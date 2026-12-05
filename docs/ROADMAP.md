@@ -86,7 +86,8 @@ nothing installed, and the board stays the authority.
   a configurable endpoint so a **Companion or LAN host running Laya behind the
   same API shape** works unchanged (sold boards: Jev with the buyer's own key,
   or fully offline with Laya). Says so when there is no internet.
-- **Phase 2 (needs the Companion):** multi-step goals that must see the screen:
+- **Phase 2 (needs the Companion):** planned in full in
+  [AI_CONTROL_PLAN.md](AI_CONTROL_PLAN.md) (2026-12-04). Multi-step goals that must see the screen:
   the Companion reads the OS accessibility tree (UIA, AX, AT-SPI), offers
   "click element N" candidates, the board executes with `mouse_abs`; verify
   each step; step budget. Multi-monitor coordinate mapping is the risk.

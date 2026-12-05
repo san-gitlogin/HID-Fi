@@ -1,0 +1,135 @@
+"""macOS accessibility: what an agent can read from the OS instead of a screenshot.
+
+Needs the Accessibility permission for the process that runs it. Read-only: nothing
+here sends input (input goes through the board). Prototype for the Companion's eyes
+(docs/AI_CONTROL_RESEARCH.md); the product version is Rust in companion/.
+"""
+import time
+
+import AppKit
+import ApplicationServices as AX
+
+INTERACTIVE = {"AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
+               "AXMenuButton", "AXLink", "AXComboBox", "AXSlider", "AXIncrementor", "AXDisclosureTriangle",
+               "AXSearchField", "AXSegmentedControl", "AXTab", "AXSwitch", "AXColorWell", "AXDateField",
+               "AXCell", "AXMenuItem", "AXToggle"}
+
+
+def attr(e, name):
+    err, v = AX.AXUIElementCopyAttributeValue(e, name, None)
+    return v if err == 0 else None
+
+
+def ws():
+    return AppKit.NSWorkspace.sharedWorkspace()
+
+
+def front_pid():
+    a = ws().frontmostApplication()
+    return a.processIdentifier() if a else None
+
+
+def app_named(*names):
+    for a in ws().runningApplications():
+        if a.localizedName() in names:
+            return a
+    return None
+
+
+def app_element(pid):
+    e = AX.AXUIElementCreateApplication(pid)
+    AX.AXUIElementSetMessagingTimeout(e, 1.0)
+    return e
+
+
+def windows(pid):
+    return attr(app_element(pid), "AXWindows") or []
+
+
+def focused_window(pid):
+    return attr(app_element(pid), "AXFocusedWindow")
+
+
+def same(a, b):
+    return a is not None and b is not None and AX.CFEqual(a, b)
+
+
+def find_all(e, role, depth=12):
+    out = []
+
+    def rec(x, d):
+        if d > depth:
+            return
+        if attr(x, "AXRole") == role:
+            out.append(x)
+        for k in attr(x, "AXChildren") or []:
+            rec(k, d + 1)
+    rec(e, 0)
+    return out
+
+
+def text_length(area):
+    n = attr(area, "AXNumberOfCharacters")
+    return int(n) if n is not None else len(attr(area, "AXValue") or "")
+
+
+def text_value(area):
+    return attr(area, "AXValue") or ""
+
+
+def activate(pid, window=None):
+    """Bring an app (and one of its windows) to the front, without Apple Events
+    (those need an Automation permission prompt)."""
+    app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+    if window is not None:
+        AX.AXUIElementPerformAction(window, "AXRaise")
+    app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        if front_pid() == pid and (window is None or same(focused_window(pid), window)):
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def elements(window, limit=400):
+    """The window's clickable things as (role, label, frame), in tree order."""
+    out = []
+
+    def rec(x, d):
+        if len(out) >= limit or d > 40:
+            return
+        role = attr(x, "AXRole") or ""
+        if role in INTERACTIVE:
+            label = (attr(x, "AXTitle") or attr(x, "AXDescription") or attr(x, "AXPlaceholderValue")
+                     or attr(x, "AXHelp") or "")
+            out.append((role[2:].lower(), str(label)[:60], x))
+        for k in attr(x, "AXChildren") or []:
+            rec(k, d + 1)
+    rec(window, 0)
+    return out
+
+
+def menu_catalogue(pid):
+    """Every menu command of an app: [(path, shortcut)], e.g. ("File > Save As…", "⇧⌘S")."""
+    bar = attr(app_element(pid), "AXMenuBar")
+    out = []
+    mods = {0: "⌘", 1: "⇧⌘", 2: "⌥⌘", 3: "⌥⇧⌘", 4: "⌃⌘", 5: "⌃⇧⌘", 6: "⌃⌥⌘", 8: "", 9: "⇧", 12: "⌃", 24: "⌥"}
+
+    def rec(x, path, d):
+        if d > 8:
+            return
+        role, title = attr(x, "AXRole"), attr(x, "AXTitle") or ""
+        here = path
+        if role in ("AXMenuBarItem", "AXMenuItem") and title:
+            here = path + [title]
+            if role == "AXMenuItem":
+                ch = attr(x, "AXMenuItemCmdChar") or ""
+                m = attr(x, "AXMenuItemCmdModifiers")
+                key = (mods.get(int(m), "?") + ch) if ch else ""
+                out.append((" > ".join(here[1:] if here[0] == "Apple" else here), key))
+        for k in attr(x, "AXChildren") or []:
+            rec(k, here, d + 1)
+    if bar is not None:
+        rec(bar, [], 0)
+    return out

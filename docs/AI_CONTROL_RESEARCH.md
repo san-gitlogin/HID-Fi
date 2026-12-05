@@ -1,0 +1,511 @@
+# Driving a computer for almost no tokens: research
+
+Status: **research, v2** (2026-12-05). v1 (2026-12-04) put together known techniques
+without checking what is new or measuring anything. This version does three things v1
+did not:
+
+1. **Prior art, checked** (section 1): what already exists, with its numbers, so we
+   know where the open ground is.
+2. **Measurements on a real computer** (section 2): eight pilot experiments on the
+   owner's Mac. Scripts are in `tools/ai_research/`, and they print metrics only.
+3. **New ideas, each against its nearest prior work** (sections 3-4), each with a
+   test that could prove it wrong.
+
+The hands design from v1 (both pointers always present, so no reboot; the Companion
+reaches the board over their shared USB cable) is unchanged and is kept in section 5.
+
+---
+
+## 1. What already exists (checked 2026-12-05)
+
+| Area | Best known work | What it showed | What it leaves open |
+|---|---|---|---|
+| Hardware hands and eyes for agents | HIDAgent (CMU, UIST '26: RP2040 + HDMI capture, <$30), KaiVM (Pi 4 + HDMI, digitizer descriptor), NanoKVM-Go (MCP), mcp-kvm (PiKVM/BliKVM), AgentHands | out-of-band control of any computer, BIOS to desktop | **pixel-only**: no meaning, no events, a screenshot every step |
+| Accessibility-tree agents | Windows-MCP, Vercel agent-desktop (31K vs 198K tokens on 52 steps), A11yPilot (-89%) | 78-96% fewer tokens than screenshots | coverage: **only 33% of macOS apps have full accessibility support** (Screen2AX); web content and Electron need help (our E7) |
+| Observation pruning | AgentOccam, D2Snap (DOM downsampling: 67% vs 65% success at ~1e3 tokens), FocusAgent (>50% AX reduction) | pruning keeps success at a fraction of the size | each snapshot is still sent whole, every step |
+| Looking less often | Agent-Computer Observation Interface (+17-48 points over screenshot baselines), "Don't Sleep, Keep Watch", WaitLens | continuous perception, narrated into text; adaptive waiting | pixel-gated; **no attribution of a change to the agent's own action** (the survey below lists none either) |
+| Replay and caching | AgentRR (2-3x faster), PreAct (8.5-13x faster on repeats), GPA (10x vs Gemini CUA, 100% in a pilot), EchoPath | compiled routines replay with checks, falling back to the model | per-user; repositories are mentioned but not built with privacy |
+| UI maps | AutoDroid (UI transition graph), UI-KOBE, ActionEngine (state-machine memory + programs), GUI-explorer | a map of an app's screens cuts planning | built by **crawling** an app offline (risky on a real machine), single device, mostly mobile |
+| Code as action | Anthropic "code execution with MCP" (150K → 2K tokens, -98.7%), CodeAct | loops and data stay out of the context | not yet applied to screen control |
+| App APIs | UFO² (Microsoft): hybrid GUI + API, Excel export 5 steps → 1, up to 50% fewer steps | climbing to the app's own verbs | Windows/Office-centred |
+| Speed | Speculative Actions (ICLR '26: predict the next action with a small model, up to 55% right) | speculation cuts latency | speculates on **actions**, not on what the screen will show |
+| Efficiency itself | OSWorld-Human (MLSys '26): best agents take 1.4-2.7x more steps than needed; model calls dominate latency; later steps take 3x longer | steps and calls are the cost | - |
+| Survey | "Efficient GUI Agents: a systems survey" (arXiv 2609.02309) | five patterns: selective reading, global-to-local vision, recoverable memory, verification, hybrid runtimes | open: honest cost accounting, co-design across layers; **nothing on input-output causality, hardware, or OS events** |
+| Keyboard use | A11y-CUA (agents under keyboard-only conditions) | agents are mouse-first; blind users are keyboard-first and fast | no agent that **plans** keyboard paths |
+
+**Where the open ground is.** Hardware projects have hands and pixels but no meaning.
+Software agents have meaning but die at a reboot, are refused at a UAC prompt, and
+read only what accessibility exposes. Nobody has **both a hardware input device and
+an in-OS sensor sharing one clock**. HID-Fi has, which is why several of the ideas
+below are possible only here.
+
+## 2. Measurements on a real computer (pilot, 2026-12-05)
+
+On the owner's MacBook (macOS 15.6, 1512×982 points at 2x), with whatever apps were
+open. Small sample, one machine: it shows direction, not general truth. Text sizes
+are in characters; tokens are estimated at 3.5 characters each (Claude's tokenizer is
+not public; to be confirmed with `count_tokens`).
+
+### E1 · Accessibility trees of the front windows (`axsurvey.swift`)
+
+| App | Nodes | Clickable | Labelled | Full dump | Compact list | Walk |
+|---|---|---|---|---|---|---|
+| Google Chrome | 80 | 52 | 96% | 4,950 ch | 1,805 ch (~520 tok) | 17 ms |
+| Brave | 63 | 24 | 91% | 2,667 | 725 | 20 ms |
+| TextEdit | 49 | 22 | 72% | 2,178 | 577 | 60 ms |
+| Preview | 185 | 60 | **15%** | 7,698 | 888 | 65 ms |
+| Terminal | 16 | 8 | **25%** | 863 | 167 | 138 ms |
+| VS Code | 12 | 3 | 33% | 327 | 85 | 10 ms |
+| Finder | 11 | 0 | - | 523 | 0 | 9 ms |
+
+- **Cheap when it works.** A compact list is 50-520 tokens, against 1,944 for the
+  screen. Walks take 9-138 ms, and finding one element by name takes 0-20 ms (E5).
+- **Labels are often missing.** Preview has 60 clickable things and only 15% have a
+  name. A tree alone cannot click "the rotate button" there.
+
+### E7 · Web pages and Electron apps are invisible (`chromium.swift`)
+
+Chrome's window shows 80 nodes: the browser's own toolbar, **nothing of the page**.
+VS Code shows 12. Setting `AXManualAccessibility` (accepted by VS Code, refused by
+Chrome with -25205) and waiting 5 s changed nothing. Both flags were cleared
+afterwards. **For browsers and Electron apps, the accessibility tree is not an
+answer**, and those are where people spend most of their day. A browser extension
+(DOM + ARIA snapshot, pruned the AgentOccam/D2Snap way) is needed. Relaunching apps
+with debug flags is not acceptable.
+
+### E6 · The menu bar is a complete command catalogue
+
+| App | Menu items | With a shortcut | Size |
+|---|---|---|---|
+| Chrome | 487 | 73 | 15,817 ch |
+| VS Code | 331 | 108 | 7,547 |
+| Terminal | 250 | 102 | 5,833 |
+| Preview | 247 | 94 | 5,345 |
+| Finder | 240 | 110 | 5,057 |
+| TextEdit | 238 | 69 | 4,908 |
+
+Every Mac app lists **all its commands** as text, 238-487 of them, and 69-110 have a
+keyboard shortcut. That is too large to send each turn (~1.4-4.5K tokens), but it can
+be searched locally for nothing. It points to idea 4.
+
+### E4 · Events when nobody acts (`axevents.swift`)
+
+With the person idle 13 → 33 s, 20 s of listening to 8 apps got **143 events. 142
+came from one Terminal window** (this session's own output), mostly `AXValueChanged`.
+Forwarding changes naively would bury the AI in changes nobody caused. Raw OS events
+need a filter, and that filter is idea 1.
+
+### E2 · What pictures cost on this screen (`image_tokens.py`)
+
+| Capture | Tokens |
+|---|---|
+| Whole screen, native Retina (3024×1964) | 4,760 |
+| Whole screen, logical points (1512×982) | **1,944** (2.4x less) |
+| A maximised window, logical | 1,674-1,728 |
+| TextEdit's window, logical | 357 |
+
+- **Logical capture is the big picture saving** on a Retina screen.
+- **Cropping to the window barely helps on a laptop**, because windows are near full
+  screen. It helps on large monitors. (A negative result, kept.)
+
+### E8 · A terminal's text reads back whole, in milliseconds (`termread.swift`)
+
+| Terminal window | Buffer | Read in |
+|---|---|---|
+| 1 | 5,626,147 characters, 57,006 lines | 98 ms |
+| 2 | 391,879 characters | 7.6 ms |
+| 3 | 35,080 characters | 1.4 ms |
+
+`AXNumberOfCharacters` matches the text exactly, so the output of one command is
+"the characters after position N". That is what makes idea 11 cheap.
+
+### Not measured yet (each needs the owner's OK)
+
+- Dirty-rectangle sizes per action. Screen capture from a script may show macOS 15's
+  monthly "bypass the window picker" dialog.
+- The same survey on Windows (the VM) and Linux.
+- Every number on the board itself.
+
+## 3. Eleven new ideas
+
+Each idea lists the nearest prior work, what is new, and what would kill it.
+
+### Idea 1 · Causal perception: the computer tells the AI what *it* changed
+
+HID-Fi puts every keystroke and click onto the USB bus itself, so it knows the
+**exact moment** each input entered the computer. The Companion sees every OS event
+and every changed screen region, timestamped. Put the two clocks together and every
+change gets a cause:
+
+| Cause | Example | What the AI hears |
+|---|---|---|
+| the AI's own input | the dialog its click opened | the effect, in full |
+| the person's input | they typed in another window | "the person is using X" (and the AI pauses) |
+| nothing (live content) | a terminal scrolling, a clock, a video | nothing; learned as "live" from quiet-time baselines like E4 |
+| nothing, but significant | a notification, an error dialog, a finished download | one line |
+
+It also gives **exact "done"**: an action is finished when the changes it caused have
+stopped. No fixed sleeps, no premature screenshots. And every observed cause → effect
+pair is a free edge of the app's map (idea 7).
+
+- **Nearest prior work:** AOI and "Don't Sleep, Keep Watch" (pixel streams, no
+  attribution); WaitLens (a vision model judging when to stop waiting).
+- **New:** attribution through an input-side hardware clock, which only a device that
+  injects the input can have.
+- **Killed if:** OS event and damage timestamps jitter so much against the board's
+  timestamps that attribution is wrong more than 5% of the time at a 50 ms window.
+
+### Idea 2 · Prediction-error observations: send predictions, receive surprises
+
+Models predict app behaviour well ("Ctrl+S on an untitled file opens Save As"). So
+every action carries its predicted effect. The Companion compares that with the
+caused effects from idea 1 and returns **only the difference**:
+
+```
+act: key cmd+s  =>  dialog "Save As"
+result: ok                                  (prediction held: 1 token)
+result: ✗ got dialog "Replace existing file?" [#31 Replace] [#32 Cancel]
+```
+
+Observation cost becomes proportional to **surprise**, which is the information-theory
+floor: a right prediction carries no new information, so it should cost nothing.
+
+- **Nearest prior work:** Speculative Actions (predicts the agent's next *action*);
+  PreAct and GPA (check the screen against a stored program).
+- **New:** speculation on the *environment* side, live, for any action; the
+  observation shrinks to the prediction error.
+- **Killed if:** predictions are right less than ~60% of the time on the benchmark,
+  so mismatches cost more than they save.
+
+### Idea 3 · The context mirror: never show the model anything twice
+
+The model's context works like a video decoder's frame buffer: anything already sent
+can be referred to. The Companion keeps a **mirror of what this conversation has
+already been shown**, and encodes each new observation against it, like a P-frame
+against an earlier frame:
+
+- **Stable identity.** A button keeps its id for the whole session (a hash of role,
+  label, ancestor path and window), so `#e41` always means the same "Export…".
+- **Back-references, not repeats.** "The Save As dialog again, filename field now
+  empty" instead of listing it again.
+- **Epochs.** A host that compacts or summarises history breaks the mirror. The
+  bridge notices (the model asks about an id it should know) and re-sends a keyframe.
+
+- **Nearest prior work:** pruning and downsampling (AgentOccam, D2Snap), which make
+  each snapshot smaller but still send it whole.
+- **New:** an observation codec with **decoder-state tracking**, where the decoder is
+  the LLM's context.
+- **Killed if:** models resolve back-references worse than repeated content, measured
+  as a success drop of more than 2 points.
+
+### Idea 4 · Keyboard-native control: never point if you can type
+
+HID-Fi is a keyboard first. E6 shows every Mac app publishes its whole command set,
+and a third of it has shortcuts. So the Companion plans the cheapest **key path** to
+any target, and pointing becomes the fallback:
+
+1. **A shortcut**, from the menu catalogue (E6), Windows accelerators, or Office
+   KeyTips (Alt sequences).
+2. **The app's command search.** On macOS, Help ▸ Search (Shift+Cmd+/) finds *any*
+   menu item of *any* app by name: type it, press Enter. Windows Office has Alt+Q;
+   VS Code, Chrome and many others have command palettes.
+3. **Focus traversal.** The accessibility tree knows the tab order: N × Tab, then
+   Space, each focus change confirmed by idea 1.
+4. **Pointing**, by element, then by text, then by vision.
+
+Keyboard paths don't depend on resolution, scaling, monitors, themes or window
+position, so they can't miss a target. They keep working where pixels are useless:
+a remote desktop window, a VM, an unlabeled toolbar (Preview's 15%). Menu searches
+are local, so they cost no tokens. And this is how blind keyboard users work, so
+HID-Fi gets better for them too (ROADMAP's UX-for-everyone line).
+
+- **Nearest prior work:** A11y-CUA (studies agents under keyboard-only conditions);
+  UFO² (APIs, not keys).
+- **New:** a key-path planner over the OS's own command catalogues, driven by a
+  hardware keyboard.
+- **Killed if:** key paths fail more often than element clicks on the benchmark, for
+  example from focus being stolen.
+
+### Idea 5 · An agent that outlives the computer's power cycle
+
+In-OS agents die when the computer restarts. KVM agents survive, but are blind to
+meaning. HID-Fi has both, plus a board that stays powered and **sees the USB host's
+lifecycle**:
+
+- **Boot-phase sensing from the HID side.** Re-enumeration means a restart.
+  `SET_PROTOCOL(boot)` means firmware (BIOS/UEFI) or a pre-OS loader. The string
+  descriptor read pattern means the OS is loaded (already the basis of passive OS
+  detection, non-negotiable 10). USB suspend and resume mean sleep and wake.
+- **The plan lives on the board.** A task like "enable virtualization in BIOS, boot,
+  confirm it's on" runs blind keystrokes in the firmware phase. It resumes when the
+  Companion's heartbeat returns, then **verifies with in-OS state** (a system query)
+  instead of trusting the blind steps.
+- **A one-bit return channel with no software.** The host writes the keyboard's lock
+  LEDs (Caps, Num, Scroll), and the board already listens (`keyboardLedCb`). Watched
+  passively, that tells the board the host is up and processing HID. An active check
+  (toggle twice, restore) types something, so non-negotiable 10 keeps it out of OS
+  detection. It is allowed only inside an AI session the person started.
+
+- **Nearest prior work:** KVM agents (KaiVM, HIDAgent), which survive reboots with
+  pixels only and no in-OS verification.
+- **New:** cross-power-cycle continuity with semantic verification, and USB-lifecycle
+  phase sensing used for agents.
+- **Killed if:** the phase signatures (enumeration, `SET_PROTOCOL`, string reads) are
+  not stable across the benchmark machines' firmwares.
+
+### Idea 6 · Control plane and data plane: the AI moves data it never reads
+
+The model decides; the Companion carries. Values on screen (amounts, emails, names,
+cell contents) reach the model as **typed handles** unless it asks for one:
+
+```
+see: table "Invoices" 30 rows: [date#1..30] [client#1..30] [total#1..30]
+act: for each row: click field "Amount" · type total#i · ...
+```
+
+The data never enters the context, so it costs nothing and never leaves the machine.
+The model reads a value only when a decision depends on it, and that read is logged.
+
+- **Nearest prior work:** Anthropic's code-execution article (keeps intermediate
+  data in the sandbox, tokenizes PII for MCP).
+- **New:** applied to what is *on the screen*, with reveal-on-demand and an audit
+  trail.
+- **Killed if:** too many tasks need the values to decide, so most handles end up
+  revealed anyway.
+
+### Idea 7 · A shared UI atlas, learned from use, private by construction
+
+Every HID-Fi learns its apps' maps passively: each state is a structural signature,
+each action → caused effect (idea 1) is an edge. No crawling. These maps can be
+**shared** without sharing anyone's content:
+
+- Only **static labels** travel: strings seen identically by at least k independent
+  installs ("Save", "Bluetooth", "Display"). Your file names and messages never reach
+  k, so they never leave.
+- Keyed by app and version. A changed layout shows up as a new version of the map,
+  not a broken one.
+- With the atlas, "open Bluetooth settings" is a **local shortest-path walk**: zero
+  model tokens. The model plans at the level of goals.
+- Network effect: **the more people use HID-Fi, the less every task costs.**
+
+- **Nearest prior work:** AutoDroid, UI-KOBE, ActionEngine (single-device maps built
+  by crawling); AgentRR's experience repository (proposed, not built privately).
+- **New:** passive (causal traces, no crawling), crowd-shared, k-anonymous labels,
+  version-aware, desktop.
+- **Killed if:** static-label agreement across installs is too low (localisation,
+  personalised toolbars) to cover the common paths.
+
+### Idea 8 · Learn when to look
+
+A small bandit per app and state picks the cheapest observation (nothing, a state
+line, elements, text, a picture, a zoom) that has worked before. Reward = success −
+λ·tokens. It starts from the atlas's priors and tunes itself per person.
+
+- **Nearest prior work:** fixed observation pipelines everywhere; adaptive waiting
+  only decides *when*, not *what*.
+- **Killed if:** it never beats a fixed "elements first" rule by more than 10% tokens.
+
+### Idea 9 · Pipelined execution: act while the model is still writing
+
+In our own agent (not inside a host app like Claude Desktop, which delivers whole tool
+calls), tool input streams. A batch's first step is final the moment its line ends,
+because generation only appends. So the Companion **starts step 1 while the model is
+still writing step 5**. A 300-token batch takes 3-6 s to generate; most of that time
+becomes execution time.
+
+- **Nearest prior work:** Speculative Actions; TomasuLLM (out-of-order agent
+  execution).
+- **New:** commit-on-line for GUI step batches; it needs no speculation, because the
+  prefix can't change.
+- **Killed if:** fine-grained tool streaming delivers lines in bursts too coarse to
+  overlap.
+
+### Idea 10 · Learn from every surprise (the owner's addition, 2026-12-05)
+
+A surprise from idea 2 is the most valuable thing the system ever sees: the exact
+place the model's picture of the computer was wrong. Throwing it away wastes it.
+
+**We cannot retrain Claude.** Fine-tuning changes a model's own weights. For Claude it
+exists only for the old Claude 3 Haiku on Amazon Bedrock, and never for a person using
+their Claude plan. So the system **around** the model learns, the way ExpeL does (AAAI
+'24: lessons in plain words, voted up and down, no retraining). It is also how this
+assistant's own memory works across sessions.
+
+| Step | What happens |
+|---|---|
+| 1. Catch | every surprise is logged: app and version, state signature, action, predicted, got |
+| 2. Resolve | when the task later succeeds, the step that fixed it is attached |
+| 3. Distil | at the end of the task, the model writes one line: "PowerShell 5.1: `ls -la` fails; use `Get-ChildItem -Force`" |
+| 4. Recall | before acting in a matching context, the Companion adds the matching lessons (20-100 tokens) to the next result, and nothing else |
+| 5. Prove | a lesson gains weight each time it prevents a surprise, loses weight when contradicted, and expires with the app version it was learned on |
+| 6. Graduate | a lesson used often becomes part of a routine (zero tokens); one learned identically by k installs joins the shared atlas (idea 7) |
+
+**The number that must fall:** surprises per 100 actions, per app, over weeks. The
+number that must not fall at the same time: task success (a lesson that makes the
+model timid lowers surprises *and* success). Both are on the dashboard.
+
+Later, and in our hands: the logged experience (state, action, outcome) is exactly the
+data to train a **small local model** for the zero-token tier (idea 3.7 of v1: local
+grammar, then Laya). That *is* fine-tuning, but of a model we own, on the owner's
+machines, opt-in.
+
+- **Nearest prior work:** ExpeL, Reflexion, AgentRR's experiences.
+- **New:** surprises measured exactly (idea 1's causal effects against idea 2's
+  predictions) instead of judged by the model afterwards; lessons keyed by
+  structural state and app version; promoted to routines and the shared atlas.
+- **Killed if:** surprise rate does not fall over a month of the owner's own use, or
+  success falls with it.
+
+### Idea 11 · The terminal over a real keyboard (the owner's addition, 2026-12-05)
+
+An AI is at its best in a terminal: it reads and writes text, knows bash, zsh,
+PowerShell and cmd fluently, and does in one line what a person needs ten windows
+for. Agents like this assistant usually work in a **sandbox** with a narrow allowance.
+HID-Fi types into the real machine as its real user. To the OS, every keystroke is a
+person at the keyboard: no API to allow, no automation permission, no sandbox. That
+also works where nothing can be installed: an SSH session, a VM or remote-desktop
+window, a recovery console, a router's serial console, a locked-down PC.
+
+**Text is also the cheapest thing to read.** "How full is the disk?" is a 50-token
+command output, not three screenshots of a settings window.
+
+**How a command runs, exactly, every time:**
+
+```
+sh: Get-Process | Sort CPU -desc | Select -First 5
+board types:  Get-Process | Sort CPU -desc | Select -First 5; echo "@@HF7f3a $?"
+Companion:    reads only the characters after the command (AXNumberOfCharacters
+              before, the range after), stops at @@HF7f3a, takes the exit status
+result:       5 lines + "exit True", ~80 tokens
+```
+
+- **The sentinel** (a fresh random marker per command) tells exactly when the output
+  has ended and whether the command succeeded. No waiting guesses, no screenshots.
+  It is the decades-old `expect` technique, done with a hardware keyboard.
+- **Only the new text comes back** (E8: Terminal's whole buffer, 5.6 M characters,
+  reads in 98 ms; the new part costs nothing). Long output stays local behind a
+  handle (idea 6), with head, tail and grep on request.
+- **Long scripts** are pasted (the Companion sets the clipboard, the board presses
+  paste, the old clipboard is put back) or typed at the board's pace (D-18).
+- **A terminal of its own.** The Companion opens and keeps a dedicated window, so
+  typing never lands in the person's work.
+
+**Reading the output, by what is available:**
+
+| Return path | Needs | Speed |
+|---|---|---|
+| The terminal's text through accessibility (Terminal, iTerm2, Windows Terminal/conhost via UIA, GNOME's VTE via AT-SPI) | the Companion | E8: ms |
+| The typed command pipes its own output to the board: `… \| curl -s -X POST http://<board>/api/out` (curl ships with Windows 10+, macOS, Linux) | the board on the same network, a one-session token | network speed |
+| OCR of the terminal (monospace text is OCR's easiest case) | any eyes, Companion or HDMI capture | ~100 ms |
+| **The lock-key LEDs.** The typed command toggles Caps/Num/Scroll Lock; the host writes the LED state to every keyboard; the board reads the bits | nothing at all: no Companion, no network | slow (bits per second); for short answers like an exit code or a hash |
+
+The last row is Hak5's "Keystroke Reflection", a penetration-testing exfiltration
+trick. Here it would be a **consented** return path for a machine with nothing
+installed and no network. Two cautions: security software may flag the pattern, and
+non-negotiable 10 forbids typing probes for OS detection. So it runs only inside an AI
+session the person started, and always restores the lock-key state.
+
+**Because the OS cannot tell, the safety has to be ours:**
+
+- Every command is classified before it is typed: read-only, changes files, deletes,
+  installs, network, admin. Anything past read-only shows on the phone first, with
+  what it will do.
+- Admin (`sudo`, UAC, an elevated PowerShell) only after the person approves.
+- A full transcript (commands and exit codes, outputs as hashes, the rule for board
+  data) for every session.
+- Where it exists, a preview first: `-WhatIf` in PowerShell, `--dry-run`, `ls` before
+  `rm`.
+- Interactive programs (vim, `top`, password prompts) are detected by no sentinel
+  returning in time. The AI is told, and never types into a password prompt except
+  through `secret fill`.
+
+- **Nearest prior work:** KVM agents type commands too (mcp-kvm, KaiVM), reading the
+  result from pixels; Claude Code-style agents run commands in a sandbox.
+- **New:** sentinel-delimited, exit-coded command execution over a hardware keyboard,
+  with the output read as text from the OS (or, with nothing installed, from the
+  network, OCR or the lock-key LEDs), as the real user on the real machine.
+- **Killed if:** the sentinel misfires (an echoed marker read as the end, a prompt
+  theme rewriting output) more than once in 1,000 commands across the three OS and
+  their default shells.
+
+## 4. Where each idea saves
+
+In the cost model `input ≈ s·n + o·n(n+1)/2` (n turns, o observation per turn,
+s fixed context per turn):
+
+| Idea | Cuts | Mechanism |
+|---|---|---|
+| 1 Causal perception | `o` | only caused or significant changes |
+| 2 Prediction error | `o` | only surprises; right predictions cost about 1 token |
+| 3 Context mirror | `o` | never repeat what the context holds |
+| 4 Keyboard-native | `n`, errors | no grounding retries, local menu search |
+| 5 Outlives the power cycle | capability | tasks across restarts and firmware |
+| 6 Data plane | `o` | values stay local |
+| 7 UI atlas | `n` → 0 for known paths | local route finding |
+| 8 Learn when to look | `o` | cheapest sufficient observation |
+| 9 Pipelining | wall time | overlap generation and execution |
+| 10 Learn from surprises | surprises fall, `o` and `n` with them | lessons recalled where they apply |
+| 11 Terminal over a real keyboard | `o`, `n` | text in and out, exact completion, no sandbox |
+| (known) programs, replay, app APIs | `n` | from code execution with MCP, PreAct, UFO² |
+
+## 5. The hands (unchanged from v1)
+
+- **Both pointers, always.** Our own HID device with two report IDs: relative first
+  (for the person, games and BIOS), absolute second (for the AI). Chosen per message,
+  so there are no reboots. The reboot today comes from the core's
+  `USBHIDMouseBase`: a class-wide `static bool initialized`, and one report ID shared
+  by both types. PiKVM ships the same dual mode.
+  - To prove before shipping: Linux input-device split, Windows absolute monitor
+    coverage, macOS, UEFI, iPadOS.
+- **The closed loop.** Move, read back, correct, then press, as one board operation.
+  The HID endpoint already polls at 1 ms (`bInterval = 1` in the core). On Windows,
+  the absolute pointer is reported to map to the primary monitor only; relative steps
+  corrected from the read-back cover the others.
+- **The USB channel (F8).** The Companion talks to the board down the cable they
+  share: about 1 ms, no WiFi. It is HMAC-signed, off until the person starts an AI
+  session, and never active on a secure desktop without approval. WiFi stays as the
+  fallback.
+- **The human always wins.** The AI pauses the moment a person moves the mouse or
+  types; a burst saves and restores the pointer and the front window.
+
+## 6. The research programme
+
+| Step | What | Answers | Needs |
+|---|---|---|---|
+| R1 | Repeat E1-E7 on Windows 11 (VM) and Linux; add dirty-rect sizes | do the pilot findings hold beyond one Mac? | owner OK for capture prompts; the VM |
+| R2 | Clock-sync experiment: board timestamps vs OS event and damage timestamps over the USB channel | idea 1's kill test | a dev firmware with timestamps; board flash (ask first) |
+| R3 | Prediction accuracy: on recorded tasks, how often is the model's predicted effect right? | idea 2's kill test | API budget (ask) |
+| R4 | Key-path vs element-click success and turns on ~30 tasks | idea 4's kill test | benchmark harness |
+| R5 | Boot-phase signatures on 3-5 machines' firmwares | idea 5's kill test | the board, real reboots (ask) |
+| R6 | Back-references vs repeats: success and tokens | idea 3's kill test | API budget |
+| R7 | Static-label agreement across languages and versions (simulated with several user profiles and locales) | idea 7's kill test | VMs |
+| R9 | Sentinel reliability: 1,000 commands per OS and default shell; output read via accessibility, network pipe and OCR | idea 11's kill test | VMs, the board |
+| R10 | A month of lessons on the owner's own use: surprises per 100 actions and success, weekly | idea 10's kill test | phase 2 built |
+| R8 | The full benchmark: screenshot baseline vs each idea switched on, one at a time and together | the headline numbers | all of the above |
+
+**Honest accounting** (the survey's main open problem): every result reports success,
+input and output tokens, turns, wall time, mechanical latency, wrong clicks, the
+Companion's CPU and memory, and the cost of any local model. A saving that moves cost
+elsewhere is not a saving.
+
+## Sources (accessed 2026-12-05)
+
+- HIDAgent: https://arxiv.org/abs/2602.00492 · KaiVM: https://github.com/hardrave/KaiVM · mcp-kvm: https://github.com/ki-sum/mcp-kvm · NanoKVM-Go: https://www.producthunt.com/products/nanokvm-go · AgentHands: https://github.com/GoxyRep/AgentHands
+- Screen2AX (33% of macOS apps fully accessible): https://arxiv.org/abs/2507.16704
+- Vercel agent-desktop: https://www.marktechpost.com/2026/10/31/vercel-labs-agent-desktop-computer-use/ · A11yPilot: https://github.com/AryaMehr-Nam/A11yPilot
+- AgentOccam: https://arxiv.org/abs/2410.13825 · D2Snap: https://arxiv.org/abs/2508.04412
+- Agent-Computer Observation Interfaces: https://arxiv.org/abs/2606.29472 · Don't Sleep, Keep Watch: https://arxiv.org/abs/2611.28947 · WaitLens: https://arxiv.org/abs/2610.32482
+- AgentRR: https://arxiv.org/abs/2505.17716 · PreAct: https://arxiv.org/abs/2606.17929 · EchoPath: https://arxiv.org/abs/2609.16635 · GPA: https://www.salesforce.com/blog/gpa-gui-process-automation/
+- AutoDroid: https://arxiv.org/abs/2308.15272 · GUI-explorer: https://arxiv.org/abs/2505.16827
+- Code execution with MCP: https://www.anthropic.com/engineering/code-execution-with-mcp
+- UFO²: https://arxiv.org/abs/2504.14603
+- Speculative Actions: https://arxiv.org/abs/2510.04371 · TomasuLLM: https://arxiv.org/abs/2609.38201
+- OSWorld-Human: https://arxiv.org/abs/2506.16042
+- Efficient GUI Agents survey: https://arxiv.org/abs/2609.02309
+- A11y-CUA: https://arxiv.org/abs/2602.09310
+- ExpeL: https://arxiv.org/abs/2308.10144 · Claude fine-tuning (Claude 3 Haiku, Bedrock only): https://www.anthropic.com/news/fine-tune-claude-3-haiku-ga
+- Hak5 Keystroke Reflection: https://shop.hak5.org/blogs/usb-rubber-ducky/keystroke-reflection
+- Claude vision (token formula): https://platform.claude.com/docs/en/build-with-claude/vision
+- DXGI dirty rects: https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgioutputduplication-getframedirtyrects · ScreenCaptureKit frame info: https://developer.apple.com/documentation/screencapturekit/scstreamframeinfo
+- Absolute HID mouse on Windows monitors: https://community.osr.com/t/absolute-mouse-data-on-multi-monitors/21698 · PiKVM dual mouse: https://docs.pikvm.org/mouse/
+- Arduino-ESP32 core 3.3.12 `libraries/USB/src/USBHIDMouse.cpp`, `USBHID.cpp` (read locally)

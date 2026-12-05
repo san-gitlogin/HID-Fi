@@ -1,0 +1,180 @@
+"""Hold a board's serial port open for many short-lived clients.
+
+On macOS every open of the board's COM port restarts the board (AGENTS.md, "Talking
+to the board over serial"), so an agent that opens it per command reboots the board
+per command. The broker opens it once and serves JSON-line commands on a Unix socket
+that only this user can reach (mode 0600: a socket anyone could reach would let any
+local program type into this computer through real hardware).
+
+    python3 tools/agent/broker.py /dev/cu.usbmodemXXXX &      # until killed, or --hours
+    python3 tools/agent/broker.py --send '{"cmd":"status"}'
+
+Every reply carries the broker's monotonic clock (`t_sent`, `t_reply`, seconds, the
+same clock as time.monotonic() in any process on this Mac: mach_absolute_time), and
+unsolicited board events are kept with their arrival time, so experiments can line
+board actions up with what the OS reported.
+"""
+import argparse
+import collections
+import json
+import os
+import queue
+import socket
+import sys
+import threading
+import time
+
+SOCK = os.path.expanduser("~/.hidfi-agent/broker.sock")
+EVENT_KEEP = 2000
+
+
+class Broker:
+    def __init__(self, port, settle=4.0):
+        import serial
+        s = serial.Serial()
+        s.port, s.baudrate, s.timeout = port, 115200, 0.2
+        s.dtr = False                      # before open: they drive the board's reset
+        s.rts = False
+        s.open()
+        self.ser = s
+        self.replies = queue.Queue()
+        self.events = collections.deque(maxlen=EVENT_KEEP)
+        self.lock = threading.Lock()
+        self.alive = True
+        threading.Thread(target=self._reader, daemon=True).start()
+        time.sleep(settle)                 # the open restarted the board: let it boot
+        self._drain()
+
+    def _drain(self):
+        while not self.replies.empty():
+            self.replies.get_nowait()
+
+    def _reader(self):
+        while self.alive:
+            try:
+                raw = self.ser.readline()
+            except Exception:              # the port went away (unplugged)
+                self.alive = False
+                return
+            if not raw:
+                continue
+            t = time.monotonic()
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("{"):
+                continue                   # log lines can hold a person's data: never kept
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if "event" in d:
+                d["t"] = t
+                self.events.append(d)
+            else:
+                self.replies.put((t, d))
+
+    def cmd(self, body, timeout=10.0):
+        with self.lock:
+            self._drain()
+            t0 = time.monotonic()
+            self.ser.write((json.dumps(body, ensure_ascii=False) + "\n").encode())
+            self.ser.flush()
+            end = t0 + timeout
+            while time.monotonic() < end:
+                try:
+                    t, d = self.replies.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if "status" in d:
+                    d["t_sent"], d["t_reply"] = t0, t
+                    return d
+            return {"status": "error", "message": "broker: no reply", "t_sent": t0}
+
+    def handle(self, msg):
+        if "broker" not in msg:
+            return self.cmd(msg, timeout=float(msg.pop("_timeout", 10.0)) if "_timeout" in msg else 10.0)
+        op = msg["broker"]
+        if op == "events":
+            since = float(msg.get("since", 0))
+            return {"status": "ok", "events": [e for e in list(self.events) if e["t"] > since]}
+        if op == "wait_event":
+            name, since = msg["name"], float(msg.get("since", 0))
+            end = time.monotonic() + float(msg.get("timeout", 10))
+            while time.monotonic() < end:
+                for e in list(self.events):
+                    if e["t"] > since and e.get("event") == name:
+                        return {"status": "ok", "event": e}
+                time.sleep(0.005)
+            return {"status": "error", "message": f"no {name} event"}
+        if op == "now":
+            return {"status": "ok", "t": time.monotonic()}
+        return {"status": "error", "message": f"unknown broker op {op}"}
+
+
+def serve(port, hours):
+    os.makedirs(os.path.dirname(SOCK), mode=0o700, exist_ok=True)
+    if os.path.exists(SOCK):
+        os.unlink(SOCK)
+    b = Broker(port)
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    old = os.umask(0o177)
+    srv.bind(SOCK)
+    os.umask(old)
+    os.chmod(SOCK, 0o600)
+    srv.listen(4)
+    srv.settimeout(1.0)
+    deadline = time.monotonic() + hours * 3600
+    print(f"broker on {SOCK} for {port}", flush=True)
+    while b.alive and time.monotonic() < deadline:
+        try:
+            conn, _ = srv.accept()
+        except socket.timeout:
+            continue
+        threading.Thread(target=_client, args=(b, conn), daemon=True).start()
+    os.unlink(SOCK)
+    print("broker stopped:", "port gone" if not b.alive else "time up", flush=True)
+
+
+def _client(b, conn):
+    f = conn.makefile("rwb")
+    try:
+        for raw in f:
+            try:
+                msg = json.loads(raw)
+                out = b.handle(msg)
+            except Exception as e:         # one bad request never ends the broker
+                out = {"status": "error", "message": f"broker: {type(e).__name__}: {e}"}
+            f.write((json.dumps(out) + "\n").encode())
+            f.flush()
+    finally:
+        conn.close()
+
+
+class Client:
+    """What tools use: one connection, one JSON line per request."""
+
+    def __init__(self, path=SOCK):
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.s.connect(path)
+        self.f = self.s.makefile("rwb")
+
+    def __call__(self, body):
+        self.f.write((json.dumps(body) + "\n").encode())
+        self.f.flush()
+        return json.loads(self.f.readline())
+
+    def close(self):
+        self.s.close()
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("port", nargs="?")
+    ap.add_argument("--hours", type=float, default=12)
+    ap.add_argument("--send")
+    a = ap.parse_args()
+    if a.send:
+        print(json.dumps(Client()(json.loads(a.send))))
+    elif a.port:
+        serve(a.port, a.hours)
+    else:
+        ap.error("give a port to serve, or --send JSON")
