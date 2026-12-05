@@ -155,6 +155,8 @@ pair is a free edge of the app's map (idea 7).
 - **Killed if:** OS event and damage timestamps jitter so much against the board's
   timestamps that attribution is wrong more than 5% of the time at a 50 ms window.
 
+**R2 measured 2026-12-05 (docs/NIGHT_LOG.md, night 1):** 80 inputs, 2,546 notifications (6% caused); time + live baseline gave 100% precision and recall up to a 50 ms window; first effect 24 ms p50 / 30 ms p99. Not exclusive to hardware (a software agent also knows when it sent input), but measured here first.
+
 ### Idea 2 · Prediction-error observations: send predictions, receive surprises
 
 Models predict app behaviour well ("Ctrl+S on an untitled file opens Save As"). So

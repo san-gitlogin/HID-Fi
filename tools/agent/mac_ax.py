@@ -25,8 +25,19 @@ def ws():
 
 
 def front_pid():
-    a = ws().frontmostApplication()
-    return a.processIdentifier() if a else None
+    """The app that owns the frontmost window, asked of the window server every time.
+
+    Not NSWorkspace.frontmostApplication: that is a cached value refreshed only when the
+    calling thread's run loop turns, so a guard on a worker thread (or a script that just
+    sleeps) keeps reading the app that was in front minutes ago - measured 2026-12-05:
+    it still said iTerm2 with TextEdit in front. The window list is live from any thread.
+    """
+    import Quartz
+    for w in Quartz.CGWindowListCopyWindowInfo(
+            Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID):
+        if w.get("kCGWindowLayer") == 0 and w.get("kCGWindowAlpha", 1) > 0:
+            return w["kCGWindowOwnerPID"]
+    return None
 
 
 def app_named(*names):
@@ -83,6 +94,10 @@ def activate(pid, window=None):
     app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
     if window is not None:
         AX.AXUIElementPerformAction(window, "AXRaise")
+        AX.AXUIElementSetAttributeValue(window, "AXMain", True)
+    # macOS 14+ lets the frontmost app refuse activateWithOptions from a background
+    # process; setting AXFrontmost through accessibility is honoured.
+    AX.AXUIElementSetAttributeValue(app_element(pid), "AXFrontmost", True)
     app.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
     end = time.monotonic() + 3
     while time.monotonic() < end:
