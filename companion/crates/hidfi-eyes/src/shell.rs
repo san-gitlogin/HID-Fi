@@ -298,6 +298,54 @@ fn walk_any_older(dir: &std::path::Path, since: f64, birth: &dyn Fn(&str) -> Opt
     })
 }
 
+/// None when the key combo or menu path quits nothing that was running before `since`; otherwise the
+/// refusal. Refused an osascript "quit", an agent pressed GUI+Q instead and quit the owner's TextEdit
+/// (2026-12-07). Same rule as tools/agent/shell.py `quit_guard`.
+pub fn quit_guard(
+    keys_or_menu: &str,
+    app: &str,
+    app_started: Option<f64>,
+    since: f64,
+) -> Option<String> {
+    const QUIT: &[&str] = &["GUI+Q", "ALT+GUI+ESC", "ALT+SHIFT+GUI+ESC"];
+    const NEVER: &[&str] = &[
+        "CTRL+GUI+Q",
+        "SHIFT+GUI+Q",
+        "ALT+SHIFT+GUI+Q",
+        "CTRL+ALT+GUI+EJECT",
+        "CTRL+GUI+POWER",
+        "CTRL+ALT+GUI+POWER",
+    ];
+    let k = keys_or_menu.to_uppercase().replace(' ', "");
+    let last = keys_or_menu
+        .rsplit('>')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    if NEVER.contains(&k.as_str())
+        || ["log out", "lock screen", "restart", "shut down", "sleep"]
+            .iter()
+            .any(|w| last.starts_with(w))
+    {
+        return Some(
+            "refused: locking, logging out, restarting or shutting down the computer is the person's to do."
+                .into(),
+        );
+    }
+    let quits = QUIT.contains(&k.as_str())
+        || last.starts_with("quit ")
+        || last.starts_with("force quit")
+        || last == "quit";
+    if quits && app_started.is_none_or(|t| t < since) {
+        return Some(format!(
+            "refused: {app} was running before this session began; quitting it could lose the person's work. \
+             Close only the windows you opened (GUI+W in that window)."
+        ));
+    }
+    None
+}
+
 /// A file's creation time (seconds since the epoch), for `undo_guard`.
 pub fn file_birth(path: &str) -> Option<f64> {
     let t = std::fs::symlink_metadata(path).ok()?.created().ok()?;
@@ -513,5 +561,41 @@ mod tests {
         assert!(super::undo_guard(&mv, now - 60.0, &super::file_birth, &none).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(super::process_start(std::process::id()).is_some());
+    }
+
+    #[test]
+    fn quitting_only_what_this_session_started() {
+        let since = 1_000_000.0;
+        for c in ["GUI+Q", "ALT+GUI+ESC", "TextEdit > Quit TextEdit"] {
+            assert!(
+                super::quit_guard(c, "TextEdit", Some(since - 50.0), since).is_some(),
+                "{c}"
+            );
+            assert!(
+                super::quit_guard(c, "TextEdit", Some(since + 50.0), since).is_none(),
+                "{c}"
+            );
+        }
+        for c in [
+            "CTRL+GUI+Q",
+            "Apple > Shut Down…",
+            "Apple > Log Out Santhosh…",
+        ] {
+            assert!(
+                super::quit_guard(c, "Finder", Some(since + 50.0), since).is_some(),
+                "{c}"
+            );
+        }
+        for c in [
+            "GUI+S",
+            "GUI+W",
+            "Edit > Quote Level",
+            "Format > Make Plain Text",
+        ] {
+            assert!(
+                super::quit_guard(c, "TextEdit", Some(since - 50.0), since).is_none(),
+                "{c}"
+            );
+        }
     }
 }

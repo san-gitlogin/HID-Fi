@@ -316,6 +316,11 @@ class Agent:
                 break
         if hit is None:
             return f"no menu command \"{path}\" in this app (see menu with q = words)"
+        import shell
+        name, started = self.front_app_started()
+        why = shell.quit_guard(hit[0], name, started, self.started)
+        if why:
+            return why
         if hit[1]:
             return self.key(eyes.board_combo(hit[1])).replace("ok ", f"ok {hit[0]} via ", 1)
         item = mac_ax.menu_item(pid, hit[0])
@@ -325,8 +330,23 @@ class Agent:
         r, changed = self._with_effects(lambda: AX.AXUIElementPerformAction(item, "AXPress"))
         return f"ok {hit[0]} (pressed through accessibility)" + (f" · {changed}" if changed else "")
 
+    def front_app_started(self):
+        """(name, process start time) of the front app, for shell.quit_guard."""
+        try:
+            import mac_ax
+            import shell
+        except ImportError:
+            return "?", None
+        pid = mac_ax.front_pid()
+        return mac_ax.app_name(pid), (shell._proc_start(pid) if pid else None)
+
     def key(self, keys):
         keys = self.normal_keys(keys)
+        import shell
+        name, started = self.front_app_started()
+        why = shell.quit_guard(keys, name, started, self.started)
+        if why:
+            return why
         busy = self.owner_quiet()
         if busy:
             return busy

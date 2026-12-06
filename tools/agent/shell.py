@@ -201,6 +201,28 @@ def undo_guard(command, since, birth=_birth, proc_start=_proc_start):
     return None
 
 
+# ---- the same rule for keys and menus ------------------------------------------------------------
+# Refused osascript "quit", an agent pressed GUI+Q instead and quit the owner's TextEdit (2026-12-07).
+_QUIT_KEYS = {"GUI+Q", "ALT+GUI+ESC", "ALT+SHIFT+GUI+ESC", "SHIFT+GUI+Q", "ALT+SHIFT+GUI+Q", "CTRL+GUI+Q",
+              "CTRL+ALT+GUI+EJECT", "CTRL+GUI+POWER", "CTRL+ALT+GUI+POWER"}
+_NEVER_KEYS = {"CTRL+GUI+Q", "SHIFT+GUI+Q", "ALT+SHIFT+GUI+Q", "CTRL+ALT+GUI+EJECT", "CTRL+GUI+POWER",
+               "CTRL+ALT+GUI+POWER"}      # lock screen, log out, restart, shut down
+
+
+def quit_guard(keys_or_menu, app, app_started, since):
+    """None when the key combo or menu path does not quit anything that was running before `since`;
+    otherwise the refusal. `app` is the front app's name, `app_started` its process start time."""
+    k = keys_or_menu.upper().replace(" ", "")
+    last = keys_or_menu.split(">")[-1].strip().lower()
+    if k in _NEVER_KEYS or re.match(r"^(log out|lock screen|restart|shut down|sleep)\b", last):
+        return "refused: locking, logging out, restarting or shutting down the computer is the person's to do."
+    if k in _QUIT_KEYS or last.startswith(("quit ", "force quit")) or last == "quit":
+        if app_started is None or app_started < since:
+            return (f"refused: {app} was running before this session began; quitting it could lose the person's "
+                    "work. Close only the windows you opened (GUI+W in that window).")
+    return None
+
+
 def clean(text):
     """Terminal text as an accessibility API returns it, made plain: iTerm2 pads tab stops
     with NUL characters."""

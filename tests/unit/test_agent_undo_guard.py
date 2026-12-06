@@ -78,3 +78,26 @@ def test_real_birth_times_on_this_machine(tmp_path):
     assert shell.undo_guard(f"rm {f}", time.time() - 60) is None
     assert shell.undo_guard(f"rm {f}", time.time() + 60).startswith("refused")
     assert os.path.exists(f)
+
+
+# ---- keys and menus: refused osascript "quit", an agent pressed GUI+Q instead (2026-12-07) ------------
+
+@pytest.mark.parametrize("combo", ["GUI+Q", "ALT+GUI+ESC", "TextEdit > Quit TextEdit", "Apple > Force Quit…"])
+def test_quitting_an_app_that_was_already_running_is_refused(combo):
+    assert shell.quit_guard(combo, "TextEdit", SINCE - 50, SINCE).startswith("refused")
+
+
+def test_quitting_an_app_this_session_started_is_allowed():
+    assert shell.quit_guard("GUI+Q", "TextEdit", SINCE + 50, SINCE) is None
+    assert shell.quit_guard("TextEdit > Quit TextEdit", "TextEdit", SINCE + 50, SINCE) is None
+
+
+@pytest.mark.parametrize("combo", ["CTRL+GUI+Q", "SHIFT+GUI+Q", "Apple > Log Out Santhosh…", "Apple > Restart…",
+                                   "Apple > Shut Down…", "Apple > Lock Screen"])
+def test_locking_logging_out_or_shutting_down_is_never_the_agents(combo):
+    assert shell.quit_guard(combo, "Finder", SINCE + 50, SINCE).startswith("refused")
+
+
+def test_ordinary_keys_and_menus_pass():
+    for k in ("GUI+S", "GUI+W", "ENTER", "GUI+N", "File > Save", "Format > Make Plain Text", "Edit > Quote Level"):
+        assert shell.quit_guard(k, "TextEdit", SINCE - 50, SINCE) is None, k

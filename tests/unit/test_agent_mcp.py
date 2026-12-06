@@ -227,3 +227,13 @@ def test_typing_that_loses_its_field_reports_what_went_where():
 def test_the_agent_process_never_becomes_the_front_app():
     src = (paths.TESTS.parent / "tools" / "agent" / "mac_ax.py").read_text(encoding="utf-8")
     assert "NSApplicationActivationPolicyProhibited" in src
+
+
+def test_gui_q_on_an_app_from_before_the_session_is_refused_before_pressing():
+    a = Fake()
+    pressed = []
+    a.front_app_started = lambda: ("TextEdit", a.started - 100)
+    board = a._board
+    a._board = lambda body: pressed.append(body) or board(body)
+    (r,) = rpc(a, tool("key", keys="cmd+q"))
+    assert r["content"][0]["text"].startswith("refused") and not any(b.get("cmd") == "press" for b in pressed)

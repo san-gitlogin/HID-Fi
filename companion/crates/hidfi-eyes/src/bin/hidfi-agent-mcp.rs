@@ -143,6 +143,22 @@ mod imp {
             }
             Ok(self.board.as_mut().unwrap())
         }
+        /// shell::quit_guard for the front app: quitting only what this session started.
+        fn quit_check(&self, keys_or_menu: &str) -> Option<String> {
+            let pid = mac::front_pid()?;
+            let name = mac::windows_on_screen()
+                .into_iter()
+                .find(|w| w.pid == pid)
+                .map(|w| w.owner)
+                .unwrap_or_else(|| "the front app".into());
+            shell::quit_guard(
+                keys_or_menu,
+                &name,
+                shell::process_start(pid as u32),
+                self.started,
+            )
+        }
+
         fn terminal(&self) -> Result<(i32, mac::Element), String> {
             let w = mac::windows_on_screen()
                 .into_iter()
@@ -499,6 +515,9 @@ mod imp {
                     "no menu command \"{path}\" in this app (see menu with q = words)"
                 ));
             };
+            if let Some(why) = self.quit_check(&p) {
+                return Ok(why);
+            }
             if !k.is_empty() {
                 let r = self.key(&agent::board_combo(&k))?;
                 return Ok(r.replacen("ok ", &format!("ok {p} via "), 1));
@@ -573,6 +592,9 @@ mod imp {
         }
 
         fn key(&mut self, keys: &str) -> Result<String, String> {
+            if let Some(why) = self.quit_check(keys) {
+                return Ok(why);
+            }
             self.owner_quiet()?;
             let before = mac::snapshot();
             let r = self.board()?.call(json!({"cmd": "press", "keys": keys}))?;

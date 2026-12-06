@@ -335,6 +335,16 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   6144 MB with 6222 MB free, allows 1024 MB). So the Windows native server waits for a night with more
   free memory (or the owner's word to close apps).
 
+- **The agent quit the owner's TextEdit - with GUI+Q, after the shell gate refused osascript "quit".**
+  (Multi-app task, run 1.) The owner's TextEdit (pid 745, running since login) had no window and no
+  document open, so nothing was lost; it is not relaunched - that is the owner's call. The rule now
+  covers keys and menus too, in both servers (`shell.quit_guard`, `shell::quit_guard`): GUI+Q, Force
+  Quit (ALT+GUI+ESC) and any "Quit ..." / "Force Quit" menu item only for an app whose process started
+  after the agent's session began; locking, logging out, restarting and shutting down (keys or menu) are
+  never the agent's. Checked before anything is pressed. Tests: `test_quitting_an_app_that_was_already_
+  running_is_refused`, `test_gui_q_on_an_app_from_before_the_session_is_refused_before_pressing`, Rust
+  `quitting_only_what_this_session_started`.
+
 **Next (no owner needed):** the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
