@@ -181,7 +181,22 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   run, `local_agent.py` before every task (`tests/unit/test_agent_headroom.py`). The external SSD
   (ExFAT, no journal) could not be verified: NeatDownloadManager holds it open - for the owner.
 
-**Next (no owner needed):** re-run the note task with the fixes (only with headroom); the native server
+- **Note task re-run** (lean, one round, after the fixes): HID-Fi failed again but in 18 turns and 127K
+  input tokens (was 127 turns); no keystroke reached another app (front-app monitor: iTerm, TextEdit,
+  iTerm). It lost its turns hunting for its own saved file with `find ~ -maxdepth 4`, which raised macOS
+  privacy prompts one after another (Apple Music, Photos, Documents) - each takes the focus, so the focus
+  guard refused to type and the screen-agent run was stopped by the new dialog check before it started.
+  I answered Don't Allow to the first two and stopped the search; the Documents one was closed by someone
+  else, answer unknown. My own `find ~` (disk hunt) had raised one an hour earlier too.
+  Fixed: `sh` refuses commands that walk the whole home folder (or ~/Library) before typing anything and
+  points to `mdfind -name` (Spotlight, no prompts); after every command it reports any system dialog
+  and tells the AI to stop and tell the user; bench.py stops when a dialog holds the focus.
+  Guards: `test_a_walk_through_the_home_folder_is_refused_before_typing`,
+  `test_a_system_dialog_after_a_command_tells_the_ai_to_stop`, the home-walk tables. The note task
+  is re-run again when the owner is away (owner_idle >= 120 s).
+
+**Next (no owner needed):** re-run the note task (only with headroom, owner away); mirror the home-walk
+refusal and dialog report into the Rust server; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 

@@ -37,6 +37,11 @@ class Fake(mcp_server.Agent):
                 return {"done": True, "out": out, "exit": 0}
         return T()
 
+    dialogs = []
+
+    def system_dialogs(self):
+        return self.dialogs
+
     def see(self, what, q=""):
         return f"saw {what} {q}".strip()
 
@@ -158,3 +163,33 @@ def test_key_symbols_and_words_become_board_names():
     assert n("cmd+shift+f") == "GUI+SHIFT+F"
     assert n("Command-Option-Esc") == "GUI+ALT+ESC"
     assert n("ctrl+c") == "CTRL+C" and n("GUI+T") == "GUI+T" and n("return") == "ENTER"
+
+
+def test_a_walk_through_the_home_folder_is_refused_before_typing():
+    # an agent's `find ~ -maxdepth 4` raised three macOS privacy prompts in a row (2026-12-06)
+    a = Fake()
+    (r,) = rpc(a, tool("sh", cmd='find ~ -maxdepth 4 -iname "hidfi-bench-note*"'))
+    assert r["content"][0]["text"].startswith("refused") and "mdfind" in r["content"][0]["text"]
+    assert a.ran == []
+
+
+def test_a_system_dialog_after_a_command_tells_the_ai_to_stop():
+    a = Fake()
+    a.dialogs = ["iTerm would like to access files in your Documents folder."]
+    (r,) = rpc(a, tool("sh", cmd="echo hi"))
+    assert "Only the owner may answer it" in r["content"][0]["text"]
+
+
+@pytest.mark.parametrize("cmd", ['find ~ -name x', 'find ~/ -name x', 'find $HOME -name x', 'find /Users/me -name x',
+                                 'du -sh ~', 'ls -lR ~', 'grep -r foo ~', 'find ~/Library -name x', 'rg foo ~',
+                                 'cd /tmp && find ~ -type f | head'])
+def test_home_walks_are_recognised(cmd):
+    import shell
+    assert shell.home_walk(cmd)
+
+
+@pytest.mark.parametrize("cmd", ['find ~/HID-Fi -name a', 'find . -name a', 'ls ~', 'ls -la ~', 'mdfind -name x',
+                                 'grep -r foo ~/HID-Fi', 'echo ~', 'du -sh ~/HID-Fi/companion/target', 'cat ~/.zshrc'])
+def test_ordinary_commands_are_not_mistaken_for_home_walks(cmd):
+    import shell
+    assert not shell.home_walk(cmd)

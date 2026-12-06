@@ -223,6 +223,11 @@ def main():
                 # every run starts a CLI, an MCP server and apps: the Mac panicked out of memory and
                 # swap during a night of these (2026-12-06), so each run asks for room first
                 why = headroom.check()
+                # a system dialog (a permission prompt) holds the focus: the focus guard would refuse
+                # every keystroke, and only the owner answers it (one raised by a home-folder scan, 2026-12-06)
+                import effects
+                if not why and effects.system_dialogs():
+                    why = "a system dialog is open and holds the focus: " + effects.system_dialogs()[0][:120]
                 if why:
                     print(json.dumps({"stopped": why}), flush=True)
                     return

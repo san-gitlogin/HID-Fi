@@ -52,3 +52,9 @@ def test_parallel_test_workers_are_capped_by_free_memory():
     assert run._workers(cpus=11, avail_gb=30) == 11
     assert run._workers(cpus=11, avail_gb=8) == 4
     assert run._workers(cpus=11, avail_gb=0.5) == 1
+
+
+def test_the_benchmark_stops_for_a_system_dialog():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
+               encoding="utf-8").read()
+    assert "effects.system_dialogs()" in src

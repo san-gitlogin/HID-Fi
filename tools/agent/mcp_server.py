@@ -112,11 +112,22 @@ class Agent:
         return {"front": eyes.front, "windows": eyes.window_list, "elements": eyes.elements_text,
                 "menu": lambda: eyes.menu_search(q), "text": eyes.text_lines}[what]()
 
+    def system_dialogs(self):
+        try:
+            import effects
+            return effects.system_dialogs()
+        except ImportError:
+            return []
+
     def sh(self, cmd, timeout=30):
         import shell
         busy = self.owner_quiet()
         if busy:
             return busy
+        if shell.home_walk(cmd):
+            return ("refused: that walks the whole home folder, which opens macOS privacy prompts only the owner "
+                    "may answer. Find files by name with mdfind -name NAME (Spotlight, no prompts), or search a "
+                    "named folder.")
         shown = self.lessons.recall(f"zsh mac {cmd}")
         # The agent's terminal comes to the front to type; put back what was in front afterwards, so
         # the next key, paste or click lands where the AI left off (a benchmark run sent a paste to
@@ -137,6 +148,9 @@ class Agent:
             if back_pid and back_pid != getattr(term, "pid", None):
                 mac_ax.activate(back_pid, back_win)
         ok = bool(r["done"]) and r["exit"] == 0
+        d = self.system_dialogs()
+        dialog = (f"\nA macOS dialog opened: \"{d[0][:120]}\". Only the owner may answer it, and keys cannot "
+                  "reach this computer until it closes: stop and tell the user.") if d else ""
         self.lessons.outcome([it["id"] for it in shown], ok)
         self.outputs.append(r["out"])
         oid = len(self.outputs)
@@ -155,7 +169,7 @@ class Agent:
         elif self.last_failed:                    # a failure, then a success: the moment to learn
             hint = "\n(you fixed an earlier failure: if it will happen again, save the fix with learn)"
             self.last_failed = None
-        return "\n".join(x for x in (notes, f"{head}{more}\n{body}".rstrip()) if x) + hint
+        return "\n".join(x for x in (notes, f"{head}{more}\n{body}".rstrip()) if x) + hint + dialog
 
     def out(self, id, head=None, tail=None, grep=None):
         if not 1 <= id <= len(self.outputs):

@@ -100,6 +100,21 @@ def parse_hooked(text, session, after_n=0):
     return False, "", None, None
 
 
+# A walk through the whole home folder reads every app's private folders (Library/Containers, Music,
+# Photos...) and each one raises a macOS privacy prompt that only the owner may answer; a prompt takes the
+# focus, so the agent cannot type until someone does (an agent's `find ~ -maxdepth 4` raised three in a row,
+# 2026-12-06). mdfind asks the Spotlight index instead and raises none.
+_HOME = r"""(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s'"]+)/?(?:Library/?)?['"]?(?=\s|$|;|\||&|\))"""
+_WALKERS = [rf"\bfind\s+(?:-[HLP]\s+)*['\"]?{_HOME}",
+            rf"\b(?:du|ls\s+-\w*R\w*|tree|rg|ag)\b[^;|&]*?\s['\"]?{_HOME}",
+            rf"\bgrep\s+-\w*[rR]\w*\b[^;|&]*?\s['\"]?{_HOME}"]
+
+
+def home_walk(command):
+    """True when the command would walk the whole home folder (or ~/Library)."""
+    return any(re.search(w, command) for w in _WALKERS)
+
+
 def clean(text):
     """Terminal text as an accessibility API returns it, made plain: iTerm2 pads tab stops
     with NUL characters."""

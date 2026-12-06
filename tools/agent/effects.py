@@ -45,6 +45,17 @@ def snapshot():
             "focus": f"{(mac_ax.attr(focus, 'AXRole') or '')[2:].lower()} \"{_label(focus)}\"" if focus is not None else ""}
 
 
+def system_dialogs():
+    """Texts of the system's own dialogs on screen (permission prompts and the like). They take the
+    focus, and only the owner may answer them."""
+    out = []
+    for name in SYSTEM_DIALOG_APPS:
+        a = mac_ax.app_named(name)
+        if a:
+            out += [_dialog_text(w) or name for w in mac_ax.windows(a.processIdentifier())]
+    return out
+
+
 def settle(before, quiet=0.15, limit=1.5):
     """Snapshots until nothing changed for `quiet` seconds (or `limit` passed)."""
     end, last, still_since = time.monotonic() + limit, snapshot(), time.monotonic()
