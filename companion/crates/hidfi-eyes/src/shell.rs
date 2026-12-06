@@ -80,6 +80,13 @@ pub fn parse(text: &str, tok: &str) -> Parsed {
     Parsed::Running(text[body..].to_string())
 }
 
+/// Output with any marker line removed: markers are never real output (another session's hooks
+/// can leave theirs in the same terminal).
+pub fn strip_markers(out: &str) -> String {
+    out.lines().filter(|l| !l.trim_start().starts_with("@@HS") && !l.trim_start().starts_with("@@HF"))
+        .collect::<Vec<_>>().join("\n")
+}
+
 /// Terminal text as an accessibility API returns it, made plain (iTerm2 pads tabs with NUL).
 pub fn clean(text: &str) -> String {
     text.replace('\0', "")
@@ -135,6 +142,11 @@ mod tests {
                 assert_eq!(parse(&printed, &tok), Parsed::Done(out.into(), code), "{sh}: {cmd}");
             }
         }
+    }
+
+    #[test]
+    fn marker_lines_never_reach_the_model() {
+        assert_eq!(strip_markers("before\n^C\n@@HFab12.37 130   \nafter"), "before\n^C\nafter");
     }
 
     #[test]

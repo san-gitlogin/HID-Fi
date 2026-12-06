@@ -71,6 +71,7 @@ pub fn trusted() -> bool {
 /// A window the window server lists: owner, title (needs Screen Recording), layer, bounds.
 #[derive(Debug, Clone)]
 pub struct WindowInfo {
+    pub number: u32,
     pub pid: i32,
     pub owner: String,
     pub title: String,
@@ -95,6 +96,7 @@ pub fn windows_on_screen() -> Vec<WindowInfo> {
     let arr: CFArray<CFDictionary<CFString, CFType>> = unsafe { CFArray::wrap_under_create_rule(raw) };
     arr.iter()
         .map(|d| WindowInfo {
+            number: dict_num(&d, "kCGWindowNumber").unwrap_or(0.0) as u32,
             pid: dict_num(&d, "kCGWindowOwnerPID").unwrap_or(0.0) as i32,
             owner: dict_str(&d, "kCGWindowOwnerName").unwrap_or_default(),
             title: dict_str(&d, "kCGWindowName").unwrap_or_default(),
@@ -108,6 +110,12 @@ pub fn windows_on_screen() -> Vec<WindowInfo> {
 /// cached value (NSWorkspace's goes stale off the main run loop; measured 2026-12-05).
 pub fn front_pid() -> Option<i32> {
     windows_on_screen().into_iter().find(|w| w.layer == 0 && w.alpha > 0.0).map(|w| w.pid)
+}
+
+/// The frontmost normal window's window-server number: stable for the window's life, unlike
+/// its title (a terminal renames itself to the running command the moment Enter is pressed).
+pub fn front_window_number() -> Option<u32> {
+    windows_on_screen().into_iter().find(|w| w.layer == 0 && w.alpha > 0.0).map(|w| w.number)
 }
 
 /// One accessibility element (an app, a window, a control).

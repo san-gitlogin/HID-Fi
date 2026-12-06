@@ -7,6 +7,7 @@
 //! stops typing (`type_stop`) the moment anything else comes forward.
 #[cfg(target_os = "macos")]
 mod imp {
+    use hidfi_eyes::lessons::Lessons;
     use hidfi_eyes::{agent, mac, shell};
     use serde_json::{json, Value};
     use std::io::{BufRead, BufReader, Write};
@@ -33,7 +34,13 @@ mod imp {
         }
     }
 
-    struct Mac { board: Option<Board>, listed: Vec<mac::Element>, map: Option<(f64, f64, f64, f64)> }
+    struct Mac {
+        board: Option<Board>,
+        listed: Vec<mac::Element>,
+        map: Option<(f64, f64, f64, f64)>,
+        lessons: Lessons,
+        last_failed: bool,
+    }
 
     impl Mac {
         fn board(&mut self) -> Result<&mut Board, String> {
@@ -65,9 +72,9 @@ mod imp {
         }
     }
 
-    fn in_front(pid: i32, title: &str) -> bool {
-        mac::front_pid() == Some(pid)
-            && mac::Element::app(pid).focused_window().map(|w| w.string("AXTitle").unwrap_or_default() == title).unwrap_or(false)
+    /// The agent's terminal window is the frontmost window - by its window-server number.
+    fn in_front(number: u32) -> bool {
+        mac::front_window_number() == Some(number)
     }
 
     impl Mac {
@@ -138,48 +145,35 @@ mod imp {
         }
 
         fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String> {
-            self.owner_quiet()?;
-            let (pid, win) = self.terminal()?;
-            let title = win.string("AXTitle").unwrap_or_default();
-            if !in_front(pid, &title) {
-                return Err("bring the agent's terminal (iTerm2) to the front first".into());
-            }
-            let area = win.find_all("AXTextArea", 12).into_iter().next().ok_or("no text area in the terminal")?;
-            let tok = shell::token();
-            let line = shell::wrap(cmd, &tok, shell::Flavour::Posix);
-            let t0 = self.board()?.call(json!({"broker": "now"}))?["t"].as_f64().unwrap_or(0.0);
-            let r = self.board()?.call(json!({"cmd": "type", "text": line, "enter": true}))?;
-            if r["status"] != "ok" { return Err(format!("board refused to type: {}", r["message"])); }
-            // watcher: stop the typing if anything else comes to the front
-            let lost = Arc::new(AtomicBool::new(false));
-            let done = Arc::new(AtomicBool::new(false));
-            let (l2, d2, t2) = (lost.clone(), done.clone(), title.clone());
-            let watcher = std::thread::spawn(move || {
-                let mut b = Board::open().ok();
-                while !d2.load(Ordering::Relaxed) {
-                    if !in_front(pid, &t2) {
-                        if let Some(b) = b.as_mut() { let _ = b.call(json!({"cmd": "type_stop"})); }
-                        l2.store(true, Ordering::Relaxed);
-                        return;
+            let shown = self.lessons.recall(&format!("zsh mac {cmd}"));
+            let r = self.sh_raw(cmd, timeout_s);
+            let ok = matches!(&r, Ok(t) if t.starts_with("exit 0"));
+            self.lessons.outcome(&shown.iter().map(|l| l.id).collect::<Vec<_>>(), ok);
+            if let Ok(t) = &r {
+                // A command that is not installed is a fact the computer states exactly: no model needed.
+                for part in t.split("command not found: ").skip(1) {
+                    let name: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || "_.+-".contains(*c)).collect();
+                    if !name.is_empty() {
+                        self.lessons.learn(&format!("zsh mac {name}"), &format!("`{name}` is not installed on this computer"));
                     }
-                    std::thread::sleep(Duration::from_millis(15));
-                }
-            });
-            let ev = self.board()?.call(json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60}))?;
-            done.store(true, Ordering::Relaxed);
-            let _ = watcher.join();
-            if lost.load(Ordering::Relaxed) { return Err("something else came to the front while typing; typing was stopped".into()); }
-            if ev["status"] != "ok" { return Err("the board never said it finished typing".into()); }
-            let end = Instant::now() + Duration::from_secs_f64(timeout_s.clamp(1.0, 300.0));
-            loop {
-                match shell::parse(&shell::clean(&area.text()), &tok) {
-                    shell::Parsed::Done(out, code) => return Ok(format!("exit {code}\n{out}").trim_end().to_string()),
-                    _ if Instant::now() >= end => return Ok(format!("still running after {timeout_s}s")),
-                    _ => std::thread::sleep(Duration::from_millis(10)),
                 }
             }
+            let mut hint = String::new();
+            if !ok { self.last_failed = true; } else if self.last_failed {
+                hint = "\n(you fixed an earlier failure: if it will happen again, save the fix with learn)".into();
+                self.last_failed = false;
+            }
+            let notes = Lessons::render(&shown);
+            r.map(|t| if notes.is_empty() { t + &hint } else { format!("{notes}\n{t}{hint}") })
         }
 
+        fn learn(&mut self, when: &str, lesson: &str) -> Result<String, String> {
+            Ok(self.lessons.learn(when, lesson))
+        }
+
+        fn instructions(&mut self) -> String {
+            Lessons::render(&self.lessons.top(8)).chars().take(900).collect()
+        }
         fn click(&mut self, id: Option<usize>, xy: Option<(f64, f64)>) -> Result<String, String> {
             self.owner_quiet()?;
             let (x, y) = match (id, xy) {
@@ -227,8 +221,78 @@ mod imp {
         }
     }
 
+    impl Mac {
+        fn sh_raw(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String> {
+            self.owner_quiet()?;
+            let (pid, win) = self.terminal()?;
+            let number = mac::windows_on_screen().into_iter().find(|w| w.pid == pid && w.layer == 0).map(|w| w.number)
+                .ok_or("the agent's terminal window is not on screen")?;
+            if !in_front(number) {
+                return Err("bring the agent's terminal (iTerm2) to the front first".into());
+            }
+            let area = win.find_all("AXTextArea", 12).into_iter().next().ok_or("no text area in the terminal")?;
+            let tok = shell::token();
+            let line = shell::wrap(cmd, &tok, shell::Flavour::Posix);
+            let t0 = self.board()?.call(json!({"broker": "now"}))?["t"].as_f64().unwrap_or(0.0);
+            let r = self.board()?.call(json!({"cmd": "type", "text": line, "enter": true}))?;
+            if r["status"] != "ok" { return Err(format!("board refused to type: {}", r["message"])); }
+            // watcher: stop the typing if anything else comes to the front
+            let lost = Arc::new(AtomicBool::new(false));
+            let done = Arc::new(AtomicBool::new(false));
+            let (l2, d2) = (lost.clone(), done.clone());
+            let watcher = std::thread::spawn(move || {
+                let mut b = Board::open().ok();
+                while !d2.load(Ordering::Relaxed) {
+                    if !in_front(number) {
+                        if let Some(b) = b.as_mut() { let _ = b.call(json!({"cmd": "type_stop"})); }
+                        l2.store(true, Ordering::Relaxed);
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(15));
+                }
+            });
+            let ev = self.board()?.call(json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60}))?;
+            done.store(true, Ordering::Relaxed);
+            let _ = watcher.join();
+            if lost.load(Ordering::Relaxed) { return Err("something else came to the front while typing; typing was stopped".into()); }
+            if ev["status"] != "ok" { return Err("the board never said it finished typing".into()); }
+            let end = Instant::now() + Duration::from_secs_f64(timeout_s.clamp(1.0, 300.0));
+            loop {
+                match shell::parse(&shell::clean(&area.text()), &tok) {
+                    shell::Parsed::Done(out, code) => return Ok(format!("exit {code}\n{}", shell::strip_markers(&out)).trim_end().to_string()),
+                    _ if Instant::now() >= end => break,
+                    _ => std::thread::sleep(Duration::from_millis(10)),
+                }
+            }
+            // Over the time limit: stop it as a person would, so the terminal is free for the next
+            // command (a run without this took 31 turns improvising its own timeout). Ctrl+C also
+            // cancels the rest of the typed line, end marker included, so the board types the end
+            // marker itself with status 130.
+            if !in_front(number) {
+                return Ok(format!("still running after {timeout_s}s (the terminal is not in front, so it was not stopped)"));
+            }
+            self.board()?.call(json!({"cmd": "press", "keys": "CTRL+C"}))?;
+            std::thread::sleep(Duration::from_millis(300));
+            if in_front(number) {
+                let t1 = self.board()?.call(json!({"broker": "now"}))?["t"].as_f64().unwrap_or(0.0);
+                self.board()?.call(json!({"cmd": "type", "text": format!("printf '@@HF%s %d\\n' {tok} 130"), "enter": true}))?;
+                self.board()?.call(json!({"broker": "wait_event", "name": "type_done", "since": t1, "timeout": 20}))?;
+            }
+            let end2 = Instant::now() + Duration::from_secs(3);
+            while Instant::now() < end2 {
+                if let shell::Parsed::Done(out, code) = shell::parse(&shell::clean(&area.text()), &tok) {
+                    return Ok(format!("stopped after {timeout_s}s (Ctrl+C), exit {code}\n{}", shell::strip_markers(&out)).trim_end().to_string());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Ok(format!("stopped after {timeout_s}s (Ctrl+C)"))
+        }
+
+    }
+
     pub fn main() {
-        let mut backend = Mac { board: None, listed: vec![], map: None };
+        let path = std::env::var("HIDFI_LESSONS").map(std::path::PathBuf::from).unwrap_or_else(|_| Lessons::default_path());
+        let mut backend = Mac { board: None, listed: vec![], map: None, lessons: Lessons::load(path), last_failed: false };
         let stdin = std::io::stdin();
         let mut out = std::io::stdout();
         for line in stdin.lock().lines().map_while(Result::ok) {

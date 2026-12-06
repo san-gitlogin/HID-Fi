@@ -11,6 +11,7 @@
 
 pub mod agent;
 pub mod causal;
+pub mod lessons;
 pub mod shell;
 
 #[cfg(target_os = "macos")]
