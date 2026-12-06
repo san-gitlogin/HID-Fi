@@ -16,19 +16,32 @@ type AXUIElementRef = *const c_void;
 extern "C" {
     fn AXIsProcessTrusted() -> bool;
     fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
-    fn AXUIElementCopyAttributeValue(e: AXUIElementRef, attr: CFStringRef, out: *mut CFTypeRef) -> i32;
+    fn AXUIElementCopyAttributeValue(
+        e: AXUIElementRef,
+        attr: CFStringRef,
+        out: *mut CFTypeRef,
+    ) -> i32;
     fn AXUIElementSetMessagingTimeout(e: AXUIElementRef, seconds: f32) -> i32;
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Point { pub x: f64, pub y: f64 }
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
+}
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
-struct Size { w: f64, h: f64 }
+struct Size {
+    w: f64,
+    h: f64,
+}
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
-struct Rect { origin: Point, size: Size }
+struct Rect {
+    origin: Point,
+    size: Size,
+}
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -57,7 +70,12 @@ pub fn cursor() -> Point {
 /// The main display's bounds: (x0, y0, x1, y1).
 pub fn main_display() -> (f64, f64, f64, f64) {
     let r = unsafe { CGDisplayBounds(CGMainDisplayID()) };
-    (r.origin.x, r.origin.y, r.origin.x + r.size.w, r.origin.y + r.size.h)
+    (
+        r.origin.x,
+        r.origin.y,
+        r.origin.x + r.size.w,
+        r.origin.y + r.size.h,
+    )
 }
 
 const ON_SCREEN_ONLY: u32 = 1 << 0;
@@ -80,11 +98,15 @@ pub struct WindowInfo {
 }
 
 fn dict_str(d: &CFDictionary<CFString, CFType>, k: &str) -> Option<String> {
-    d.find(CFString::new(k)).and_then(|v| v.downcast::<CFString>()).map(|s| s.to_string())
+    d.find(CFString::new(k))
+        .and_then(|v| v.downcast::<CFString>())
+        .map(|s| s.to_string())
 }
 
 fn dict_num(d: &CFDictionary<CFString, CFType>, k: &str) -> Option<f64> {
-    d.find(CFString::new(k)).and_then(|v| v.downcast::<CFNumber>()).and_then(|n| n.to_f64())
+    d.find(CFString::new(k))
+        .and_then(|v| v.downcast::<CFNumber>())
+        .and_then(|n| n.to_f64())
 }
 
 /// On-screen windows, front to back.
@@ -93,7 +115,8 @@ pub fn windows_on_screen() -> Vec<WindowInfo> {
     if raw.is_null() {
         return vec![];
     }
-    let arr: CFArray<CFDictionary<CFString, CFType>> = unsafe { CFArray::wrap_under_create_rule(raw) };
+    let arr: CFArray<CFDictionary<CFString, CFType>> =
+        unsafe { CFArray::wrap_under_create_rule(raw) };
     arr.iter()
         .map(|d| WindowInfo {
             number: dict_num(&d, "kCGWindowNumber").unwrap_or(0.0) as u32,
@@ -109,13 +132,19 @@ pub fn windows_on_screen() -> Vec<WindowInfo> {
 /// The app that owns the frontmost window, asked of the window server every time - never a
 /// cached value (NSWorkspace's goes stale off the main run loop; measured 2026-12-05).
 pub fn front_pid() -> Option<i32> {
-    windows_on_screen().into_iter().find(|w| w.layer == 0 && w.alpha > 0.0).map(|w| w.pid)
+    windows_on_screen()
+        .into_iter()
+        .find(|w| w.layer == 0 && w.alpha > 0.0)
+        .map(|w| w.pid)
 }
 
 /// The frontmost normal window's window-server number: stable for the window's life, unlike
 /// its title (a terminal renames itself to the running command the moment Enter is pressed).
 pub fn front_window_number() -> Option<u32> {
-    windows_on_screen().into_iter().find(|w| w.layer == 0 && w.alpha > 0.0).map(|w| w.number)
+    windows_on_screen()
+        .into_iter()
+        .find(|w| w.layer == 0 && w.alpha > 0.0)
+        .map(|w| w.number)
 }
 
 /// One accessibility element (an app, a window, a control).
@@ -134,7 +163,13 @@ impl Element {
 
     pub fn attr(&self, name: &str) -> Option<CFType> {
         let mut out: CFTypeRef = std::ptr::null();
-        let err = unsafe { AXUIElementCopyAttributeValue(self.raw(), CFString::new(name).as_concrete_TypeRef(), &mut out) };
+        let err = unsafe {
+            AXUIElementCopyAttributeValue(
+                self.raw(),
+                CFString::new(name).as_concrete_TypeRef(),
+                &mut out,
+            )
+        };
         if err != 0 || out.is_null() {
             return None;
         }
@@ -142,15 +177,21 @@ impl Element {
     }
 
     pub fn string(&self, name: &str) -> Option<String> {
-        self.attr(name).and_then(|v| v.downcast::<CFString>()).map(|s| s.to_string())
+        self.attr(name)
+            .and_then(|v| v.downcast::<CFString>())
+            .map(|s| s.to_string())
     }
 
     pub fn number(&self, name: &str) -> Option<f64> {
-        self.attr(name).and_then(|v| v.downcast::<CFNumber>()).and_then(|n| n.to_f64())
+        self.attr(name)
+            .and_then(|v| v.downcast::<CFNumber>())
+            .and_then(|n| n.to_f64())
     }
 
     pub fn flag(&self, name: &str) -> Option<bool> {
-        self.attr(name).and_then(|v| v.downcast::<CFBoolean>()).map(bool::from)
+        self.attr(name)
+            .and_then(|v| v.downcast::<CFBoolean>())
+            .map(bool::from)
     }
 
     pub fn element(&self, name: &str) -> Option<Element> {
@@ -158,12 +199,15 @@ impl Element {
     }
 
     pub fn children(&self, name: &str) -> Vec<Element> {
-        let Some(v) = self.attr(name) else { return vec![] };
+        let Some(v) = self.attr(name) else {
+            return vec![];
+        };
         if v.type_of() != unsafe { core_foundation_sys::array::CFArrayGetTypeID() } {
             return vec![];
         }
         // A CFArray of AX elements: borrowed from `v`, which keeps it alive while it is read.
-        let arr: CFArray<CFType> = unsafe { CFArray::wrap_under_get_rule(v.as_CFTypeRef() as CFArrayRef) };
+        let arr: CFArray<CFType> =
+            unsafe { CFArray::wrap_under_get_rule(v.as_CFTypeRef() as CFArrayRef) };
         arr.iter().map(|c| Element(c.clone())).collect()
     }
 
@@ -208,14 +252,15 @@ impl Element {
     fn point_attr(&self, name: &str, kind: u32) -> Option<(f64, f64)> {
         let v = self.attr(name)?;
         let mut buf = [0f64; 2];
-        let ok = unsafe { AXValueGetValue(v.as_CFTypeRef(), kind, buf.as_mut_ptr() as *mut c_void) };
+        let ok =
+            unsafe { AXValueGetValue(v.as_CFTypeRef(), kind, buf.as_mut_ptr() as *mut c_void) };
         ok.then_some((buf[0], buf[1]))
     }
 
     /// (x, y, width, height) in screen points.
     pub fn frame(&self) -> Option<(f64, f64, f64, f64)> {
-        let (x, y) = self.point_attr("AXPosition", 1)?;     // kAXValueCGPointType
-        let (w, h) = self.point_attr("AXSize", 2)?;         // kAXValueCGSizeType
+        let (x, y) = self.point_attr("AXPosition", 1)?; // kAXValueCGPointType
+        let (w, h) = self.point_attr("AXSize", 2)?; // kAXValueCGSizeType
         Some((x, y, w, h))
     }
 
@@ -229,7 +274,10 @@ impl Element {
             clips.push((wx, wy, wx + ww, wy + wh));
         }
         for (cx0, cy0, cx1, cy1) in clips {
-            x0 = x0.max(cx0); y0 = y0.max(cy0); x1 = x1.min(cx1); y1 = y1.min(cy1);
+            x0 = x0.max(cx0);
+            y0 = y0.max(cy0);
+            x1 = x1.min(cx1);
+            y1 = y1.min(cy1);
         }
         (x1 > x0 && y1 > y0).then_some(((x0 + x1) / 2.0, (y0 + y1) / 2.0))
     }
@@ -241,14 +289,35 @@ impl Element {
 }
 
 const INTERACTIVE: &[&str] = &[
-    "AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton",
-    "AXLink", "AXComboBox", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXSearchField",
-    "AXSegmentedControl", "AXTab", "AXSwitch", "AXColorWell", "AXDateField", "AXCell", "AXMenuItem", "AXToggle",
+    "AXButton",
+    "AXTextField",
+    "AXTextArea",
+    "AXCheckBox",
+    "AXRadioButton",
+    "AXPopUpButton",
+    "AXMenuButton",
+    "AXLink",
+    "AXComboBox",
+    "AXSlider",
+    "AXIncrementor",
+    "AXDisclosureTriangle",
+    "AXSearchField",
+    "AXSegmentedControl",
+    "AXTab",
+    "AXSwitch",
+    "AXColorWell",
+    "AXDateField",
+    "AXCell",
+    "AXMenuItem",
+    "AXToggle",
 ];
 
 /// The controls of a window, in tree order: (role without "AX", lower case; label).
 pub fn controls(window: &Element, limit: usize) -> Vec<(String, String)> {
-    control_elements(window, limit).into_iter().map(|(r, l, _)| (r, l)).collect()
+    control_elements(window, limit)
+        .into_iter()
+        .map(|(r, l, _)| (r, l))
+        .collect()
 }
 
 /// The same, with each control kept so it can be clicked.
@@ -260,7 +329,11 @@ pub fn control_elements(window: &Element, limit: usize) -> Vec<(String, String, 
         }
         let role = e.role();
         if INTERACTIVE.contains(&role.as_str()) {
-            out.push((role.trim_start_matches("AX").to_lowercase(), e.label(), Element(e.0.clone())));
+            out.push((
+                role.trim_start_matches("AX").to_lowercase(),
+                e.label(),
+                Element(e.0.clone()),
+            ));
         }
         for k in e.children("AXChildren") {
             rec(&k, d + 1, limit, out);
@@ -279,7 +352,10 @@ mod tests {
     #[test]
     #[ignore]
     fn the_front_app_and_its_window_are_readable() {
-        assert!(trusted(), "grant Accessibility to the terminal running the test");
+        assert!(
+            trusted(),
+            "grant Accessibility to the terminal running the test"
+        );
         let pid = front_pid().expect("a window in front");
         let app = Element::app(pid);
         let win = app.focused_window().expect("a focused window");
@@ -299,19 +375,33 @@ pub struct Snapshot {
     pub dialogs: Vec<String>,
 }
 
-const SYSTEM_DIALOG_APPS: &[&str] = &["UserNotificationCenter", "SecurityAgent", "CoreServicesUIAgent"];
+const SYSTEM_DIALOG_APPS: &[&str] = &[
+    "UserNotificationCenter",
+    "SecurityAgent",
+    "CoreServicesUIAgent",
+];
 
 pub fn snapshot() -> Snapshot {
     let pid = front_pid().unwrap_or(0);
     let shown = windows_on_screen();
-    let app_name = shown.iter().find(|w| w.pid == pid).map(|w| w.owner.clone()).unwrap_or_default();
+    let app_name = shown
+        .iter()
+        .find(|w| w.pid == pid)
+        .map(|w| w.owner.clone())
+        .unwrap_or_default();
     let app = Element::app(pid);
     let mut windows: Vec<(String, String)> = app
         .windows()
         .iter()
         .map(|w| {
             let sub = w.string("AXSubrole").unwrap_or_default();
-            let kind = if sub.contains("Floating") { "panel" } else if sub.contains("Dialog") { "dialog" } else { "window" };
+            let kind = if sub.contains("Floating") {
+                "panel"
+            } else if sub.contains("Dialog") {
+                "dialog"
+            } else {
+                "window"
+            };
             (kind.to_string(), w.string("AXTitle").unwrap_or_default())
         })
         .collect();
@@ -319,15 +409,36 @@ pub fn snapshot() -> Snapshot {
     let mut dialogs = vec![];
     for w in &shown {
         if SYSTEM_DIALOG_APPS.contains(&w.owner.as_str()) {
-            let first = Element::app(w.pid).windows().into_iter().next()
-                .and_then(|d| d.find_all("AXStaticText", 3).into_iter().find_map(|t| t.string("AXValue").filter(|s| !s.trim().is_empty())));
-            dialogs.push(first.unwrap_or_else(|| w.owner.clone()).chars().take(120).collect());
+            let first = Element::app(w.pid)
+                .windows()
+                .into_iter()
+                .next()
+                .and_then(|d| {
+                    d.find_all("AXStaticText", 3)
+                        .into_iter()
+                        .find_map(|t| t.string("AXValue").filter(|s| !s.trim().is_empty()))
+                });
+            dialogs.push(
+                first
+                    .unwrap_or_else(|| w.owner.clone())
+                    .chars()
+                    .take(120)
+                    .collect(),
+            );
         }
     }
     dialogs.sort();
     dialogs.dedup();
-    let title = app.focused_window().and_then(|w| w.string("AXTitle")).unwrap_or_default();
-    Snapshot { app: app_name, title, windows, dialogs }
+    let title = app
+        .focused_window()
+        .and_then(|w| w.string("AXTitle"))
+        .unwrap_or_default();
+    Snapshot {
+        app: app_name,
+        title,
+        windows,
+        dialogs,
+    }
 }
 
 /// Snapshots until nothing changed for 150 ms (at most 1.5 s).
@@ -341,7 +452,9 @@ pub fn settle(before: &Snapshot) -> Snapshot {
         if cur != last {
             last = cur;
             still = Instant::now();
-        } else if (still.elapsed() >= Duration::from_millis(150) && &cur != before) || still.elapsed() >= Duration::from_millis(450) {
+        } else if (still.elapsed() >= Duration::from_millis(150) && &cur != before)
+            || still.elapsed() >= Duration::from_millis(450)
+        {
             break;
         }
     }
@@ -365,9 +478,15 @@ pub fn diff(a: &Snapshot, b: &Snapshot) -> String {
         }
     }
     for d in b.dialogs.iter().filter(|d| !a.dialogs.contains(d)) {
-        out.push(format!("! system dialog: \"{d}\" (the person must answer it; never click Allow for them)"));
+        out.push(format!(
+            "! system dialog: \"{d}\" (the person must answer it; never click Allow for them)"
+        ));
     }
-    if out.is_empty() { "no visible change".into() } else { out.join("; ") }
+    if out.is_empty() {
+        "no visible change".into()
+    } else {
+        out.join("; ")
+    }
 }
 
 #[cfg(test)]
@@ -375,15 +494,26 @@ mod diff_tests {
     use super::*;
 
     fn s(app: &str, title: &str, wins: &[(&str, &str)], dialogs: &[&str]) -> Snapshot {
-        Snapshot { app: app.into(), title: title.into(),
-                   windows: wins.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect(),
-                   dialogs: dialogs.iter().map(|d| d.to_string()).collect() }
+        Snapshot {
+            app: app.into(),
+            title: title.into(),
+            windows: wins
+                .iter()
+                .map(|(k, t)| (k.to_string(), t.to_string()))
+                .collect(),
+            dialogs: dialogs.iter().map(|d| d.to_string()).collect(),
+        }
     }
 
     #[test]
     fn a_panel_that_opened_is_said() {
         let a = s("TextEdit", "doc", &[("window", "doc")], &[]);
-        let b = s("TextEdit", "doc", &[("panel", "Fonts"), ("window", "doc")], &[]);
+        let b = s(
+            "TextEdit",
+            "doc",
+            &[("panel", "Fonts"), ("window", "doc")],
+            &[],
+        );
         assert_eq!(diff(&a, &b), "+ panel \"Fonts\"");
         assert_eq!(diff(&b, &a), "- panel \"Fonts\"");
         assert_eq!(diff(&a, &a), "no visible change");
@@ -392,7 +522,12 @@ mod diff_tests {
     #[test]
     fn a_system_dialog_is_flagged_for_the_person() {
         let a = s("iTerm2", "zsh", &[], &[]);
-        let b = s("iTerm2", "zsh", &[], &["iTerm wants access to control System Events"]);
+        let b = s(
+            "iTerm2",
+            "zsh",
+            &[],
+            &["iTerm wants access to control System Events"],
+        );
         assert!(diff(&a, &b).contains("never click Allow"));
     }
 }

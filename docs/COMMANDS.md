@@ -88,7 +88,7 @@ seconds of connecting (while a PIN is set) is closed. See
 | `type_settings` | `cps`, `rhythm` (both optional) | The typing pace, saved: `cps` 0 (the board's own pace, about 50 a second - the default) or 1 to 60 characters a second; `rhythm` varies each gap by up to 30%, as a person types (only with a pace). A character never takes less than its own keys take (a Unicode entry is longer). Applies to text still typing. Error: `cps is 0 (the board's own pace) or 1 to 60`. Status carries `type_cps`, `type_rhythm`, `typing` (text still typing), `type_left` (characters) and `type_paused` |
 | `type_pause` | `on` | Pauses (`true`, the default) or resumes typing - between characters, never with a key down. Reply: `paused`, `left` |
 | `type_stop` | - | Stops typing: what is left is not typed, and exactly the keys the typing had down are lifted (a key held by hand stays held). Reply: `dropped` |
-| `press` | `keys` | A combo such as `CTRL+SHIFT+ESC` |
+| `press` | `keys` | A combo such as `CTRL+SHIFT+ESC`. Names the board does not know are not pressed and come back in `unknown` (the reply is still `ok`) |
 | `key_down` | `key` | Holds a key down |
 | `key_up` | `key` | Releases it |
 | `key_release_all` | — | Releases everything |

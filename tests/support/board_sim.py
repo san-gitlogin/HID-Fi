@@ -100,6 +100,22 @@ LAN_FAIL_BUDGET, LAN_FAIL_WINDOW, LAN_LOCK = 20, 600.0, 600.0
 AP_IP, LAN_IP = "192.168.4.2", "192.168.1.50"
 
 
+_KEY_NAMES = None
+
+
+def _key_names():
+    """Every name the firmware's mapKeyName() accepts, read from hid_fi.ino itself."""
+    global _KEY_NAMES
+    if _KEY_NAMES is None:
+        import re
+        from support import firmware
+        t = firmware.ino_text()
+        body = t[t.index("uint8_t mapKeyName(const String& name) {"):]
+        body = body[:body.index("\n}\n")]
+        _KEY_NAMES = set(re.findall(r'name == "([^"]+)"', body))
+    return _KEY_NAMES
+
+
 class BoardSim:
     URL = URL
 
@@ -1136,7 +1152,14 @@ class BoardSim:
             return OK("type_stop", dropped=left)
         if c == "press":
             k = b.get("keys", "")
-            return OK("pressed", keys=k) if k else E("No keys specified")
+            if not k:
+                return E("No keys specified")
+            r = OK("pressed", keys=k)
+            unknown = [t for t in (p.strip().upper() for p in k.split("+")) if t
+                       and t not in _key_names() and not (len(t) == 1 and ord(t) < 0x80)]
+            if unknown:
+                r["unknown"] = unknown
+            return r
         if c == "internet_share":
             online = self.sta["phase"] == "online"
             if "on" in b:

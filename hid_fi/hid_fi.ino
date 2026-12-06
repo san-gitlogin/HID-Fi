@@ -3845,11 +3845,26 @@ void handlePress(const JsonDocument& inDoc) {
     }
     
     pressQueued(keys);               // never waits: pressTick() finishes it from loop()
-    
-    StaticJsonDocument<256> doc;
+
+    StaticJsonDocument<384> doc;
     doc["status"] = "ok";
     doc["reply"] = "pressed";
     doc["keys"] = keys;
+    // Names mapKeyName() does not know were not pressed. Still "ok" (the rest went out, as
+    // always), but said, so an agent is not told a shortcut worked when nothing happened -
+    // a model's "⌘+⇧+F" pressed nothing for four turns (docs/AI_CONTROL_RESEARCH.md, R11).
+    {
+        String tokens[8];
+        const int n = comboTokens(keys, tokens);
+        JsonArray unknown;
+        for (int i = 0; i < n; i++) {
+            const bool oneAscii = tokens[i].length() == 1 && (uint8_t)tokens[i].charAt(0) < 0x80;
+            if (mapKeyName(tokens[i]) == 0 && !oneAscii) {
+                if (unknown.isNull()) unknown = doc.createNestedArray("unknown");
+                unknown.add(tokens[i]);
+            }
+        }
+    }
     sendJson(doc);
 }
 

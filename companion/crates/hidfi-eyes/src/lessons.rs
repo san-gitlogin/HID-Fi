@@ -48,7 +48,11 @@ impl Lessons {
 
     pub fn load(path: PathBuf) -> Lessons {
         let items = std::fs::read_to_string(&path)
-            .map(|s| s.lines().filter_map(|l| serde_json::from_str(l).ok()).collect())
+            .map(|s| {
+                s.lines()
+                    .filter_map(|l| serde_json::from_str(l).ok())
+                    .collect()
+            })
             .unwrap_or_default();
         Lessons { path, items }
     }
@@ -58,7 +62,11 @@ impl Lessons {
             let _ = std::fs::create_dir_all(dir);
         }
         let tmp = self.path.with_extension("jsonl.tmp");
-        let body: String = self.items.iter().map(|it| serde_json::to_string(it).unwrap() + "\n").collect();
+        let body: String = self
+            .items
+            .iter()
+            .map(|it| serde_json::to_string(it).unwrap() + "\n")
+            .collect();
         if std::fs::write(&tmp, body).is_ok() {
             #[cfg(unix)]
             {
@@ -70,20 +78,46 @@ impl Lessons {
     }
 
     pub fn learn(&mut self, when: &str, lesson: &str) -> String {
-        let when: String = when.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
-        let lesson: String = lesson.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_LEN).collect();
+        let when: String = when
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(80)
+            .collect();
+        let lesson: String = lesson
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(MAX_LEN)
+            .collect();
         if when.is_empty() || lesson.is_empty() {
             return "a lesson needs both: when it applies, and what to do".into();
         }
-        if let Some(it) = self.items.iter_mut().find(|it| it.when.eq_ignore_ascii_case(&when) && it.lesson.eq_ignore_ascii_case(&lesson)) {
+        if let Some(it) = self.items.iter_mut().find(|it| {
+            it.when.eq_ignore_ascii_case(&when) && it.lesson.eq_ignore_ascii_case(&lesson)
+        }) {
             it.weight += 1;
             let msg = format!("already known (#{}), weight {}", it.id, it.weight);
             self.save();
             return msg;
         }
         let id = self.items.iter().map(|it| it.id).max().unwrap_or(0) + 1;
-        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        self.items.push(Lesson { id, when, lesson, weight: 1, shown: 0, helped: 0, failed: 0, t });
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        self.items.push(Lesson {
+            id,
+            when,
+            lesson,
+            weight: 1,
+            shown: 0,
+            helped: 0,
+            failed: 0,
+            t,
+        });
         self.save();
         format!("learned #{id}")
     }
@@ -91,9 +125,15 @@ impl Lessons {
     /// Lessons whose when-words all appear in the context, strongest first.
     pub fn recall(&self, context: &str) -> Vec<Lesson> {
         let cw = words(context);
-        let mut hits: Vec<Lesson> = self.items.iter()
-            .filter(|it| { let w = words(&it.when); !w.is_empty() && w.is_subset(&cw) })
-            .cloned().collect();
+        let mut hits: Vec<Lesson> = self
+            .items
+            .iter()
+            .filter(|it| {
+                let w = words(&it.when);
+                !w.is_empty() && w.is_subset(&cw)
+            })
+            .cloned()
+            .collect();
         hits.sort_by(|a, b| b.weight.cmp(&a.weight).then(b.t.cmp(&a.t)));
         hits.truncate(RECALL);
         hits
@@ -105,14 +145,23 @@ impl Lessons {
         }
         for it in self.items.iter_mut().filter(|it| shown.contains(&it.id)) {
             it.shown += 1;
-            if ok { it.helped += 1; it.weight += 1; } else { it.failed += 1; it.weight -= 1; }
+            if ok {
+                it.helped += 1;
+                it.weight += 1;
+            } else {
+                it.failed += 1;
+                it.weight -= 1;
+            }
         }
         self.items.retain(|it| it.weight > DROP_BELOW);
         self.save();
     }
 
     pub fn render(hits: &[Lesson]) -> String {
-        hits.iter().map(|it| format!("lesson #{} ({}): {}", it.id, it.when, it.lesson)).collect::<Vec<_>>().join("\n")
+        hits.iter()
+            .map(|it| format!("lesson #{} ({}): {}", it.id, it.when, it.lesson))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// The strongest few, for the session's opening instructions.
@@ -129,7 +178,8 @@ mod tests {
     use super::*;
 
     fn tmp(name: &str) -> PathBuf {
-        let p = std::env::temp_dir().join(format!("hidfi-lessons-{}-{name}.jsonl", std::process::id()));
+        let p =
+            std::env::temp_dir().join(format!("hidfi-lessons-{}-{name}.jsonl", std::process::id()));
         let _ = std::fs::remove_file(&p);
         p
     }
@@ -147,11 +197,18 @@ mod tests {
         let p = tmp("weights");
         let mut l = Lessons::load(p.clone());
         l.learn("zsh ls", "use ls -la");
-        assert!(l.learn("zsh  LS", "use ls -la").starts_with("already known"));
+        assert!(l
+            .learn("zsh  LS", "use ls -la")
+            .starts_with("already known"));
         assert_eq!(l.items[0].weight, 2);
-        for _ in 0..4 { l.outcome(&[1], false); }
+        for _ in 0..4 {
+            l.outcome(&[1], false);
+        }
         assert!(l.items.is_empty());
-        assert!(Lessons::load(p).items.is_empty(), "and it stays gone on disk");
+        assert!(
+            Lessons::load(p).items.is_empty(),
+            "and it stays gone on disk"
+        );
     }
 
     #[test]

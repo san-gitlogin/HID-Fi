@@ -188,6 +188,9 @@ class Agent:
         r, changed = self._with_effects(lambda: self.board({"cmd": "press", "keys": keys}))
         if r.get("status") != "ok":
             return f"refused: {r.get('message')}"
+        if r.get("unknown"):                       # the board pressed the rest, not these
+            return (f"not pressed: the board does not know {', '.join(r['unknown'])} "
+                    f"(use GUI, CTRL, ALT, SHIFT, ENTER, ESC, TAB, F1..., letters) · {changed}")
         return f"ok {keys} · {changed}" if changed else f"ok {keys}"
 
     def auto_facts(self, cmd, r):

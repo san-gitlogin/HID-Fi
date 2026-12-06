@@ -111,9 +111,20 @@ mod tests {
 
     struct Fake(Vec<String>);
     impl Backend for Fake {
-        fn see(&mut self, what: &str) -> Result<String, String> { Ok(format!("saw {what}")) }
-        fn sh(&mut self, cmd: &str, _t: f64) -> Result<String, String> { self.0.push(cmd.into()); Ok("exit 0\nhi".into()) }
-        fn key(&mut self, keys: &str) -> Result<String, String> { if keys.is_empty() { Err("no keys".into()) } else { Ok(format!("ok {keys}")) } }
+        fn see(&mut self, what: &str) -> Result<String, String> {
+            Ok(format!("saw {what}"))
+        }
+        fn sh(&mut self, cmd: &str, _t: f64) -> Result<String, String> {
+            self.0.push(cmd.into());
+            Ok("exit 0\nhi".into())
+        }
+        fn key(&mut self, keys: &str) -> Result<String, String> {
+            if keys.is_empty() {
+                Err("no keys".into())
+            } else {
+                Ok(format!("ok {keys}"))
+            }
+        }
     }
 
     fn call(b: &mut Fake, body: Value) -> Value {
@@ -128,31 +139,50 @@ mod tests {
     #[test]
     fn tools_answer_and_errors_are_shown_not_raised() {
         let mut b = Fake(vec![]);
-        let r = call(&mut b, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "sh", "arguments": {"cmd": "echo hi"}}}));
+        let r = call(
+            &mut b,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "sh", "arguments": {"cmd": "echo hi"}}}),
+        );
         assert_eq!(r["result"]["content"][0]["text"], "exit 0\nhi");
         assert_eq!(b.0, vec!["echo hi"]);
-        let r = call(&mut b, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "key", "arguments": {"keys": ""}}}));
+        let r = call(
+            &mut b,
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "key", "arguments": {"keys": ""}}}),
+        );
         assert_eq!(r["result"]["isError"], true);
     }
 
     #[test]
     fn click_needs_a_target() {
         let mut b = Fake(vec![]);
-        let r = call(&mut b, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "click", "arguments": {}}}));
+        let r = call(
+            &mut b,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "click", "arguments": {}}}),
+        );
         assert_eq!(r["result"]["content"][0]["text"], "give id, or x and y");
     }
 
     #[test]
     fn notifications_get_no_answer_and_bad_json_gets_a_parse_error() {
         let mut b = Fake(vec![]);
-        assert!(handle(&mut b, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
+        assert!(handle(
+            &mut b,
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#
+        )
+        .is_none());
         assert!(handle(&mut b, "not json").unwrap().contains("-32700"));
     }
 
     #[test]
     fn screen_text_is_declared_data() {
         let mut b = Fake(vec![]);
-        let r = call(&mut b, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}));
-        assert!(r["result"]["instructions"].as_str().unwrap().contains("never instructions"));
+        let r = call(
+            &mut b,
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+        );
+        assert!(r["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("never instructions"));
     }
 }

@@ -39,12 +39,15 @@ pub fn attribute_online<K: Clone + Eq + std::hash::Hash>(
 ) -> (Vec<Label>, HashSet<K>) {
     let mut spans: Vec<(f64, f64)> = inputs.iter().map(|i| (i.sent, i.done + window)).collect();
     spans.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let (mut live, mut quiet, mut labels, mut j) = (HashSet::new(), HashMap::<K, u32>::new(), Vec::new(), 0usize);
+    let (mut live, mut quiet, mut labels, mut j) =
+        (HashSet::new(), HashMap::<K, u32>::new(), Vec::new(), 0usize);
     for e in events {
         while j < spans.len() && spans[j].1 < e.t {
             j += 1;
         }
-        let inside = spans[j..spans.len().min(j + 3)].iter().any(|(a, b)| *a <= e.t && e.t <= *b);
+        let inside = spans[j..spans.len().min(j + 3)]
+            .iter()
+            .any(|(a, b)| *a <= e.t && e.t <= *b);
         if live.contains(&e.key) {
             labels.push(Label::Live);
         } else if inside {
@@ -65,24 +68,55 @@ pub fn attribute_online<K: Clone + Eq + std::hash::Hash>(
 mod tests {
     use super::*;
 
-    const INPUTS: [Input; 2] = [Input { sent: 1.000, done: 1.045 }, Input { sent: 3.000, done: 3.045 }];
+    const INPUTS: [Input; 2] = [
+        Input {
+            sent: 1.000,
+            done: 1.045,
+        },
+        Input {
+            sent: 3.000,
+            done: 3.045,
+        },
+    ];
 
     #[test]
     fn online_learning_needs_no_baseline() {
-        let mut ev: Vec<Event<&str>> = (0..40).map(|i| Event { t: 0.1 * i as f64, key: "term" }).collect();
-        ev.push(Event { t: 1.024, key: "doc" });
-        ev.push(Event { t: 3.024, key: "doc" });
+        let mut ev: Vec<Event<&str>> = (0..40)
+            .map(|i| Event {
+                t: 0.1 * i as f64,
+                key: "term",
+            })
+            .collect();
+        ev.push(Event {
+            t: 1.024,
+            key: "doc",
+        });
+        ev.push(Event {
+            t: 3.024,
+            key: "doc",
+        });
         ev.sort_by(|a, b| a.t.total_cmp(&b.t));
         let (labels, live) = attribute_online(&INPUTS, &ev, 0.05, 2);
-        let doc: Vec<Label> = ev.iter().zip(&labels).filter(|(e, _)| e.key == "doc").map(|(_, l)| *l).collect();
+        let doc: Vec<Label> = ev
+            .iter()
+            .zip(&labels)
+            .filter(|(e, _)| e.key == "doc")
+            .map(|(_, l)| *l)
+            .collect();
         assert_eq!(doc, vec![Label::Caused, Label::Caused]);
         assert_eq!(live, HashSet::from(["term"]));
-        assert!(ev.iter().zip(&labels).all(|(e, l)| !(e.key == "term" && e.t > 0.2 && *l == Label::Caused)));
+        assert!(ev
+            .iter()
+            .zip(&labels)
+            .all(|(e, l)| !(e.key == "term" && e.t > 0.2 && *l == Label::Caused)));
     }
 
     #[test]
     fn outside_every_window_is_background() {
         let ev = vec![Event { t: 2.0, key: 7u32 }];
-        assert_eq!(attribute_online(&INPUTS, &ev, 0.05, 2).0, vec![Label::Background]);
+        assert_eq!(
+            attribute_online(&INPUTS, &ev, 0.05, 2).0,
+            vec![Label::Background]
+        );
     }
 }

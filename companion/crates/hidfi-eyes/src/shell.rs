@@ -72,7 +72,10 @@ pub fn parse(text: &str, tok: &str) -> Parsed {
             .collect();
         if let Ok(code) = digits.parse::<i32>() {
             let mut out = &text[body..at];
-            out = out.strip_suffix("\r\n").or_else(|| out.strip_suffix('\n')).unwrap_or(out);
+            out = out
+                .strip_suffix("\r\n")
+                .or_else(|| out.strip_suffix('\n'))
+                .unwrap_or(out);
             return Parsed::Done(out.to_string(), code);
         }
         from = at + end_marker.len();
@@ -83,8 +86,10 @@ pub fn parse(text: &str, tok: &str) -> Parsed {
 /// Output with any marker line removed: markers are never real output (another session's hooks
 /// can leave theirs in the same terminal).
 pub fn strip_markers(out: &str) -> String {
-    out.lines().filter(|l| !l.trim_start().starts_with("@@HS") && !l.trim_start().starts_with("@@HF"))
-        .collect::<Vec<_>>().join("\n")
+    out.lines()
+        .filter(|l| !l.trim_start().starts_with("@@HS") && !l.trim_start().starts_with("@@HF"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Terminal text as an accessibility API returns it, made plain (iTerm2 pads tabs with NUL).
@@ -105,7 +110,10 @@ mod tests {
         for f in [Flavour::Posix, Flavour::PowerShell, Flavour::Cmd] {
             let tok = token();
             let line = wrap("ls", &tok, f);
-            assert!(!line.contains(&format!("@@HS{tok}")) && !line.contains(&format!("@@HF{tok}")), "{f:?}");
+            assert!(
+                !line.contains(&format!("@@HS{tok}")) && !line.contains(&format!("@@HF{tok}")),
+                "{f:?}"
+            );
             assert_eq!(parse(&screen(&line, ""), &tok), Parsed::NotStarted);
         }
     }
@@ -113,40 +121,76 @@ mod tests {
     #[test]
     fn output_and_status_come_back_exactly() {
         let t = "a1b2c3d4";
-        let shown = screen(&wrap("ls", t, Flavour::Posix), &format!("@@HS{t}\nfoo\nbar baz\n@@HF{t} 0\n"));
+        let shown = screen(
+            &wrap("ls", t, Flavour::Posix),
+            &format!("@@HS{t}\nfoo\nbar baz\n@@HF{t} 0\n"),
+        );
         assert_eq!(parse(&shown, t), Parsed::Done("foo\nbar baz".into(), 0));
-        assert_eq!(parse(&format!("@@HS{t}\nnope\n@@HF{t} 127\n"), t), Parsed::Done("nope".into(), 127));
-        assert_eq!(parse(&format!("@@HS{t}\r\nC:\\>dir\r\n@@HF{t} 0\r\n"), t), Parsed::Done("C:\\>dir".into(), 0));
+        assert_eq!(
+            parse(&format!("@@HS{t}\nnope\n@@HF{t} 127\n"), t),
+            Parsed::Done("nope".into(), 127)
+        );
+        assert_eq!(
+            parse(&format!("@@HS{t}\r\nC:\\>dir\r\n@@HF{t} 0\r\n"), t),
+            Parsed::Done("C:\\>dir".into(), 0)
+        );
     }
 
     #[test]
     fn an_old_marker_or_a_lookalike_never_ends_a_command() {
         let shown = "@@HS11111111\nx\n@@HF11111111 0\n@@HS22222222\nworking\n";
-        assert_eq!(parse(shown, "22222222"), Parsed::Running("working\n".into()));
+        assert_eq!(
+            parse(shown, "22222222"),
+            Parsed::Running("working\n".into())
+        );
         let t = "cafef00d";
         let tricky = format!("@@HS{t}\nsays @@HF{t}x here\n@@HF{t} 3\n");
-        assert_eq!(parse(&tricky, t), Parsed::Done(format!("says @@HF{t}x here"), 3));
+        assert_eq!(
+            parse(&tricky, t),
+            Parsed::Done(format!("says @@HF{t}x here"), 3)
+        );
     }
 
     #[test]
     fn posix_wrapping_through_real_shells() {
         for sh in ["bash", "zsh", "sh"] {
-            if std::process::Command::new("which").arg(sh).output().map(|o| !o.status.success()).unwrap_or(true) {
+            if std::process::Command::new("which")
+                .arg(sh)
+                .output()
+                .map(|o| !o.status.success())
+                .unwrap_or(true)
+            {
                 continue;
             }
-            for (cmd, out, code) in [("echo hello", "hello", 0), ("false", "", 1), ("(exit 42)", "", 42),
-                                     ("printf 'a\\nb\\n'", "a\nb", 0), ("echo '%d %s'", "%d %s", 0)] {
+            for (cmd, out, code) in [
+                ("echo hello", "hello", 0),
+                ("false", "", 1),
+                ("(exit 42)", "", 42),
+                ("printf 'a\\nb\\n'", "a\nb", 0),
+                ("echo '%d %s'", "%d %s", 0),
+            ] {
                 let tok = token();
-                let o = std::process::Command::new(sh).arg("-c").arg(wrap(cmd, &tok, Flavour::Posix)).output().unwrap();
+                let o = std::process::Command::new(sh)
+                    .arg("-c")
+                    .arg(wrap(cmd, &tok, Flavour::Posix))
+                    .output()
+                    .unwrap();
                 let printed = String::from_utf8_lossy(&o.stdout);
-                assert_eq!(parse(&printed, &tok), Parsed::Done(out.into(), code), "{sh}: {cmd}");
+                assert_eq!(
+                    parse(&printed, &tok),
+                    Parsed::Done(out.into(), code),
+                    "{sh}: {cmd}"
+                );
             }
         }
     }
 
     #[test]
     fn marker_lines_never_reach_the_model() {
-        assert_eq!(strip_markers("before\n^C\n@@HFab12.37 130   \nafter"), "before\n^C\nafter");
+        assert_eq!(
+            strip_markers("before\n^C\n@@HFab12.37 130   \nafter"),
+            "before\n^C\nafter"
+        );
     }
 
     #[test]
