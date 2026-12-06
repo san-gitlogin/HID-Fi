@@ -65,6 +65,6 @@ def test_the_windows_vm_starts_only_with_room_for_it():
     # the VM is the biggest single thing on the 18 GB Mac that panicked out of memory (2026-12-06)
     src = open(os.path.join(os.path.dirname(__file__), "..", "..", "companion", "tests", "windows", "vm.sh"),
                encoding="utf-8").read()
-    q = src[src.index("qemu() {"):]
-    assert q.index("memory_room") < q.index("qemu-system-aarch64 \\") if "qemu-system-aarch64 \\" in q else "memory_room" in q
+    qemu = src[src.index("qemu() {"):src.index("\n}\n", src.index("qemu() {"))]
+    assert 'memory_room "${HIDFI_WIN_VM_RAM:-6144}"' in qemu
     assert "+ 3072" in src[src.index("memory_room() {"):]
