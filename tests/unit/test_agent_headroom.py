@@ -59,3 +59,12 @@ def test_the_benchmark_stops_for_a_system_dialog():
                encoding="utf-8").read()
     assert "effects.system_dialogs()" in src
 
+
+
+def test_the_windows_vm_starts_only_with_room_for_it():
+    # the VM is the biggest single thing on the 18 GB Mac that panicked out of memory (2026-12-06)
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "companion", "tests", "windows", "vm.sh"),
+               encoding="utf-8").read()
+    q = src[src.index("qemu() {"):]
+    assert q.index("memory_room") < q.index("qemu-system-aarch64 \\") if "qemu-system-aarch64 \\" in q else "memory_room" in q
+    assert "+ 3072" in src[src.index("memory_room() {"):]

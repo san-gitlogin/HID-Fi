@@ -56,8 +56,17 @@ EOF
 
 running() { [ -f "$S/qemu.pid" ] && kill -0 "$(cat "$S/qemu.pid")" 2>/dev/null; }
 
+# The owner's 18 GB Mac panicked out of memory and swap on 2026-12-06; the VM is the biggest single thing
+# that runs on it. It starts only when the free memory holds its RAM plus 3 GB for everything else.
+memory_room() { # memory_room <vm MB>
+  local need_mb=$(( $1 + 3072 )) free_mb
+  free_mb=$(vm_stat | awk -v ps="$(pagesize)" '/Pages (free|inactive|speculative)/ {gsub("\\.","",$NF); n+=$NF} END {printf "%d", n*ps/1048576}')
+  [ "$free_mb" -ge "$need_mb" ] || die "only ${free_mb} MB of memory free; the VM needs ${1} MB plus 3072 MB of room (close apps, or HIDFI_WIN_VM_RAM=<smaller>)"
+}
+
 qemu() { # qemu [extra args...]: in the background
   command -v qemu-system-aarch64 >/dev/null || die "qemu is not installed (brew install qemu)"
+  memory_room "${HIDFI_WIN_VM_RAM:-6144}"
   local a=(
     -name hidfi-win -M virt,highmem=on -accel hvf -cpu host -smp 4 -m "${HIDFI_WIN_VM_RAM:-6144}"
     -drive if=pflash,format=raw,readonly=on,file="$FW"

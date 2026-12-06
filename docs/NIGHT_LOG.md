@@ -330,9 +330,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   menu bar (the Apple menu's items came first before). Tests: `menu_shortcuts_become_board_combos_and_
   search_finds_commands`, `test_the_menu_list_is_the_menu_bar_not_the_apple_menu`.
 
-**Next (no owner needed):**
-the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
-whether one lesson cuts the 13 calls; the native server
+- **The Windows VM asks for room**: with 6.1 GB free, the VM's default 6 GB would have recreated the
+  panic. `vm.sh` now starts QEMU only when free memory holds the VM's RAM plus 3 GB (checked: refuses
+  6144 MB with 6222 MB free, allows 1024 MB). So the Windows native server waits for a night with more
+  free memory (or the owner's word to close apps).
+
+**Next (no owner needed):** the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 
