@@ -20,9 +20,44 @@ extern "C" {
     fn AXUIElementSetMessagingTimeout(e: AXUIElementRef, seconds: f32) -> i32;
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Point { pub x: f64, pub y: f64 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+struct Size { w: f64, h: f64 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+struct Rect { origin: Point, size: Size }
+
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGWindowListCopyWindowInfo(option: u32, relative_to: u32) -> CFArrayRef;
+    fn CGEventCreate(source: *const c_void) -> *const c_void;
+    fn CGEventGetLocation(event: *const c_void) -> Point;
+    fn CGMainDisplayID() -> u32;
+    fn CGDisplayBounds(display: u32) -> Rect;
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
+}
+
+/// Where the cursor really is (screen points).
+pub fn cursor() -> Point {
+    unsafe {
+        let ev = CGEventCreate(std::ptr::null());
+        let p = CGEventGetLocation(ev);
+        core_foundation_sys::base::CFRelease(ev as CFTypeRef);
+        p
+    }
+}
+
+/// The main display's bounds: (x0, y0, x1, y1).
+pub fn main_display() -> (f64, f64, f64, f64) {
+    let r = unsafe { CGDisplayBounds(CGMainDisplayID()) };
+    (r.origin.x, r.origin.y, r.origin.x + r.size.w, r.origin.y + r.size.h)
 }
 
 const ON_SCREEN_ONLY: u32 = 1 << 0;
@@ -162,6 +197,35 @@ impl Element {
         out
     }
 
+    fn point_attr(&self, name: &str, kind: u32) -> Option<(f64, f64)> {
+        let v = self.attr(name)?;
+        let mut buf = [0f64; 2];
+        let ok = unsafe { AXValueGetValue(v.as_CFTypeRef(), kind, buf.as_mut_ptr() as *mut c_void) };
+        ok.then_some((buf[0], buf[1]))
+    }
+
+    /// (x, y, width, height) in screen points.
+    pub fn frame(&self) -> Option<(f64, f64, f64, f64)> {
+        let (x, y) = self.point_attr("AXPosition", 1)?;     // kAXValueCGPointType
+        let (w, h) = self.point_attr("AXSize", 2)?;         // kAXValueCGSizeType
+        Some((x, y, w, h))
+    }
+
+    /// Centre of the part that can be seen: clipped to its window and the display (a scroll
+    /// view's content - a terminal's whole scrollback - reaches far off screen; measured).
+    pub fn visible_centre(&self) -> Option<(f64, f64)> {
+        let (x, y, w, h) = self.frame()?;
+        let (mut x0, mut y0, mut x1, mut y1) = (x, y, x + w, y + h);
+        let mut clips = vec![main_display()];
+        if let Some((wx, wy, ww, wh)) = self.element("AXWindow").and_then(|win| win.frame()) {
+            clips.push((wx, wy, wx + ww, wy + wh));
+        }
+        for (cx0, cy0, cx1, cy1) in clips {
+            x0 = x0.max(cx0); y0 = y0.max(cy0); x1 = x1.min(cx1); y1 = y1.min(cy1);
+        }
+        (x1 > x0 && y1 > y0).then_some(((x0 + x1) / 2.0, (y0 + y1) / 2.0))
+    }
+
     /// A text area's whole text (a terminal's buffer reads in milliseconds - measured).
     pub fn text(&self) -> String {
         self.string("AXValue").unwrap_or_default()
@@ -176,14 +240,19 @@ const INTERACTIVE: &[&str] = &[
 
 /// The controls of a window, in tree order: (role without "AX", lower case; label).
 pub fn controls(window: &Element, limit: usize) -> Vec<(String, String)> {
+    control_elements(window, limit).into_iter().map(|(r, l, _)| (r, l)).collect()
+}
+
+/// The same, with each control kept so it can be clicked.
+pub fn control_elements(window: &Element, limit: usize) -> Vec<(String, String, Element)> {
     let mut out = vec![];
-    fn rec(e: &Element, d: usize, limit: usize, out: &mut Vec<(String, String)>) {
+    fn rec(e: &Element, d: usize, limit: usize, out: &mut Vec<(String, String, Element)>) {
         if out.len() >= limit || d > 40 {
             return;
         }
         let role = e.role();
         if INTERACTIVE.contains(&role.as_str()) {
-            out.push((role.trim_start_matches("AX").to_lowercase(), e.label()));
+            out.push((role.trim_start_matches("AX").to_lowercase(), e.label(), Element(e.0.clone())));
         }
         for k in e.children("AXChildren") {
             rec(&k, d + 1, limit, out);

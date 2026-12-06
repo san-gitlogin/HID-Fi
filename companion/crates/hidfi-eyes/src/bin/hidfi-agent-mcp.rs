@@ -33,7 +33,7 @@ mod imp {
         }
     }
 
-    struct Mac { board: Option<Board> }
+    struct Mac { board: Option<Board>, listed: Vec<mac::Element>, map: Option<(f64, f64, f64, f64)> }
 
     impl Mac {
         fn board(&mut self) -> Result<&mut Board, String> {
@@ -70,6 +70,49 @@ mod imp {
             && mac::Element::app(pid).focused_window().map(|w| w.string("AXTitle").unwrap_or_default() == title).unwrap_or(false)
     }
 
+    impl Mac {
+        /// Board units -> screen points, measured from two read-back positions (never assumed).
+        fn calibrate(&mut self) -> Result<(f64, f64, f64, f64), String> {
+            let mut pts = vec![];
+            for b in [4096.0, 28672.0] {
+                self.board()?.call(json!({"cmd": "mouse_abs", "x": b as i64, "y": b as i64}))?;
+                std::thread::sleep(Duration::from_millis(80));
+                pts.push((b, mac::cursor()));
+            }
+            let ((b0, c0), (b1, c1)) = (pts[0], pts[1]);
+            let ax = (c1.x - c0.x) / (b1 - b0);
+            let ay = (c1.y - c0.y) / (b1 - b0);
+            if ax.abs() < 1e-9 || ay.abs() < 1e-9 { return Err("the cursor did not follow the board's absolute pointer".into()); }
+            let m = (ax, c0.x - ax * b0, ay, c0.y - ay * b0);
+            self.map = Some(m);
+            Ok(m)
+        }
+
+        /// Move, read back, correct; Ok(point reached) within 2 points of the target.
+        fn aim(&mut self, x: f64, y: f64) -> Result<mac::Point, String> {
+            let mut got = mac::cursor();
+            for _ in 0..3 {
+                let (ax, bx, ay, by) = match self.map { Some(m) => m, None => self.calibrate()? };
+                let tx = (((x - bx) / ax).round()).clamp(0.0, 32767.0) as i64;
+                let ty = (((y - by) / ay).round()).clamp(0.0, 32767.0) as i64;
+                self.board()?.call(json!({"cmd": "mouse_abs", "x": tx, "y": ty}))?;
+                std::thread::sleep(Duration::from_millis(50));
+                got = mac::cursor();
+                if (got.x - x).abs() <= 2.0 && (got.y - y).abs() <= 2.0 { return Ok(got); }
+                self.map = None;              // a display changed? measure again
+            }
+            Err(format!("cursor reached ({:.0},{:.0}), not ({x:.0},{y:.0})", got.x, got.y))
+        }
+
+        fn titles(&self) -> Vec<String> {
+            let mut t: Vec<String> = mac::windows_on_screen().into_iter().map(|w| w.title).collect();
+            if let Some(pid) = mac::front_pid() {
+                t.extend(mac::Element::app(pid).windows().iter().map(|w| w.string("AXTitle").unwrap_or_default()));
+            }
+            t
+        }
+    }
+
     impl agent::Backend for Mac {
         fn see(&mut self, what: &str) -> Result<String, String> {
             let pid = mac::front_pid().ok_or("no window in front")?;
@@ -84,9 +127,11 @@ mod imp {
                     .map(|w| format!("{} · \"{}\"", w.owner, w.title)).collect::<Vec<_>>().join("\n")),
                 "elements" => {
                     let win = app.focused_window().ok_or("no focused window")?;
-                    let c = mac::controls(&win, 80);
-                    Ok(c.iter().enumerate().map(|(i, (r, l))| if l.is_empty() { format!("#{} {r}", i + 1) } else { format!("#{} {r} \"{l}\"", i + 1) })
-                        .collect::<Vec<_>>().join("\n"))
+                    let c = mac::control_elements(&win, 80);
+                    let text = c.iter().enumerate().map(|(i, (r, l, _))| if l.is_empty() { format!("#{} {r}", i + 1) } else { format!("#{} {r} \"{l}\"", i + 1) })
+                        .collect::<Vec<_>>().join("\n");
+                    self.listed = c.into_iter().map(|(_, _, e)| e).collect();
+                    Ok(text)
                 }
                 _ => Err("what: front | windows | elements".into()),
             }
@@ -135,6 +180,43 @@ mod imp {
             }
         }
 
+        fn click(&mut self, id: Option<usize>, xy: Option<(f64, f64)>) -> Result<String, String> {
+            self.owner_quiet()?;
+            let (x, y) = match (id, xy) {
+                (Some(i), _) => self.listed.get(i.wrapping_sub(1)).and_then(|e| e.visible_centre())
+                    .ok_or(format!("no element #{i} on screen now (see elements again)"))?,
+                (None, Some(p)) => p,
+                _ => return Err("give id, or x and y".into()),
+            };
+            let before = mac::snapshot();
+            let at = self.aim(x, y)?;
+            let r = self.board()?.call(json!({"cmd": "mouse_click", "button": "left", "count": 1}))?;
+            if r["status"] != "ok" { return Err(format!("refused: {}", r["message"])); }
+            let changed = mac::diff(&before, &mac::settle(&before));
+            Ok(format!("clicked at {:.0},{:.0} · {changed}", at.x, at.y))
+        }
+
+        fn wait(&mut self, until: &str, timeout_s: f64) -> Result<String, String> {
+            let (kind, arg) = until.split_once(':').map(|(k, a)| (k, a.trim().to_lowercase())).unwrap_or(("", String::new()));
+            if arg.is_empty() || !["window", "gone", "file"].contains(&kind) {
+                return Err("until must be window:<words>, gone:<words> or file:<path>".into());
+            }
+            let home = std::env::var("HOME").unwrap_or_default();
+            let path = if let Some(rest) = until.split_once(':').map(|(_, a)| a.trim()).and_then(|a| a.strip_prefix("~/")) { format!("{home}/{rest}") } else { until.split_once(':').map(|(_, a)| a.trim().to_string()).unwrap_or_default() };
+            let t0 = Instant::now();
+            let limit = Duration::from_secs_f64(timeout_s.clamp(1.0, 300.0));
+            loop {
+                let hit = match kind {
+                    "window" => self.titles().iter().any(|t| t.to_lowercase().contains(&arg)),
+                    "gone" => !self.titles().iter().any(|t| t.to_lowercase().contains(&arg)),
+                    _ => std::path::Path::new(&path).exists(),
+                };
+                if hit { return Ok(format!("true after {:.1}s: {until}", t0.elapsed().as_secs_f64())); }
+                if t0.elapsed() >= limit { return Ok(format!("not yet after {:.0}s: {until}", limit.as_secs_f64())); }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        }
+
         fn key(&mut self, keys: &str) -> Result<String, String> {
             self.owner_quiet()?;
             let before = mac::snapshot();
@@ -146,7 +228,7 @@ mod imp {
     }
 
     pub fn main() {
-        let mut backend = Mac { board: None };
+        let mut backend = Mac { board: None, listed: vec![], map: None };
         let stdin = std::io::stdin();
         let mut out = std::io::stdout();
         for line in stdin.lock().lines().map_while(Result::ok) {

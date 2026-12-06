@@ -14,6 +14,14 @@ pub trait Backend {
     fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String>;
     /// A key combo pressed by the board.
     fn key(&mut self, keys: &str) -> Result<String, String>;
+    /// Click element #id from the last `see elements`, or a screen point.
+    fn click(&mut self, _id: Option<usize>, _xy: Option<(f64, f64)>) -> Result<String, String> {
+        Err("click is not available here".into())
+    }
+    /// Wait on the computer until a condition holds (window:/gone:/file:), told once.
+    fn wait(&mut self, _until: &str, _timeout_s: f64) -> Result<String, String> {
+        Err("wait is not available here".into())
+    }
 }
 
 fn schema(props: Value, required: &[&str]) -> Value {
@@ -27,8 +35,12 @@ pub fn tools() -> Value {
          "inputSchema": schema(json!({"what": {"type": "string", "enum": ["front", "windows", "elements"]}}), &["what"])},
         {"name": "sh", "description": "Run a shell command on the computer, typed by the HID-Fi keyboard into the agent's own terminal. Returns output and exit code.",
          "inputSchema": schema(json!({"cmd": {"type": "string"}, "timeout": {"type": "number"}}), &["cmd"])},
-        {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER).",
+        {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). Says what changed.",
          "inputSchema": schema(json!({"keys": {"type": "string"}}), &["keys"])},
+        {"name": "click", "description": "Click element #id from see elements (preferred) or screen point x,y; the cursor is read back and corrected first.",
+         "inputSchema": schema(json!({"id": {"type": "integer"}, "x": {"type": "number"}, "y": {"type": "number"}}), &[])},
+        {"name": "wait", "description": "Wait on the computer itself until window:<title words> appears, gone:<title words> closes, or file:<path> exists. timeout s (default 30).",
+         "inputSchema": schema(json!({"until": {"type": "string"}, "timeout": {"type": "number"}}), &["until"])},
     ])
 }
 
@@ -55,6 +67,15 @@ pub fn handle(backend: &mut dyn Backend, line: &str) -> Option<String> {
                 "see" => backend.see(&s("what")),
                 "sh" => backend.sh(&s("cmd"), args.get("timeout").and_then(Value::as_f64).unwrap_or(30.0)),
                 "key" => backend.key(&s("keys")),
+                "click" => {
+                    let id = args.get("id").and_then(Value::as_u64).map(|v| v as usize);
+                    let xy = match (args.get("x").and_then(Value::as_f64), args.get("y").and_then(Value::as_f64)) {
+                        (Some(x), Some(y)) => Some((x, y)),
+                        _ => None,
+                    };
+                    if id.is_none() && xy.is_none() { Err("give id, or x and y".into()) } else { backend.click(id, xy) }
+                }
+                "wait" => backend.wait(&s("until"), args.get("timeout").and_then(Value::as_f64).unwrap_or(30.0)),
                 other => Err(format!("unknown tool {other}")),
             };
             let (text, err) = match out { Ok(t) => (t, false), Err(e) => (e, true) };
@@ -94,6 +115,13 @@ mod tests {
         assert_eq!(b.0, vec!["echo hi"]);
         let r = call(&mut b, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "key", "arguments": {"keys": ""}}}));
         assert_eq!(r["result"]["isError"], true);
+    }
+
+    #[test]
+    fn click_needs_a_target() {
+        let mut b = Fake(vec![]);
+        let r = call(&mut b, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "click", "arguments": {}}}));
+        assert_eq!(r["result"]["content"][0]["text"], "give id, or x and y");
     }
 
     #[test]
