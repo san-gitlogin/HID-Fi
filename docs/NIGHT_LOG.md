@@ -136,7 +136,11 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   Recording for Claude Desktop (its child process reads the screen). Not installed by me: it changes
   the owner's Claude Desktop.
 
-**Next (no owner needed):** R1 on the Windows VM over SSH (UIA survey).
+- **R1 on Windows** (VM, UI Automation in the desktop session): Notepad, File Explorer, Calculator -
+  33-46 nodes, **100% labelled**, 95-204 ms, ~80-160 tokens as a compact list (macOS Preview 15%).
+
+**Next (no owner needed):** port the eyes to Windows (UIA) in hidfi-eyes; a harder benchmark (multi-app);
+the router in the Rust server.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path

@@ -144,6 +144,18 @@ need a filter, and that filter is idea 1.
 `AXNumberOfCharacters` matches the text exactly, so the output of one command is
 "the characters after position N". That is what makes idea 11 cheap.
 
+### R1 · The same survey on Windows 11 (VM, UI Automation, 2026-12-06; `uia_survey.ps1`)
+
+| App | Nodes | Interactive | Labelled | Compact list | Walk |
+|---|---|---|---|---|---|
+| Notepad | 37 | 16 | **100%** | 287 ch (~80 tok) | 95 ms |
+| File Explorer | 33 | 17 | **100%** | 509 ch | 204 ms |
+| Calculator | 46 | 33 | **100%** | 561 ch | 98 ms |
+
+Windows' own apps label every control (macOS: Preview 15%, Terminal 25%), so the element list carries
+more of the load there and the text rung less. Three inbox apps on an ARM VM: a first look, not a
+census; third-party Windows apps (Electron, games) remain to be measured.
+
 ### Not measured yet (each needs the owner's OK)
 
 - Dirty-rectangle sizes per action. Screen capture from a script may show macOS 15's
