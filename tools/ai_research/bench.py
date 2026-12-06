@@ -85,6 +85,30 @@ def sw_vers():
     return subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip()
 
 
+BENCH_DIR = os.path.expanduser("~/hidfi-bench")
+
+
+def files_setup():
+    import shutil
+    shutil.rmtree(BENCH_DIR, ignore_errors=True)
+    to_iterm()
+
+
+def files_check(_res):
+    import shutil
+    try:
+        names = sorted(os.listdir(BENCH_DIR))
+    except OSError:
+        return False
+    ok = names == [f"a{i}.md" for i in range(1, 6)]
+    shutil.rmtree(BENCH_DIR, ignore_errors=True)       # leave nothing behind
+    return ok
+
+
+def swift_count():
+    return str(sum(1 for f in os.listdir(HERE) if f.endswith(".swift")))
+
+
 TASKS = [
     {"id": "version", "prompt": "What macOS version is this computer running? Answer with the version number.",
      "setup": to_iterm, "check": lambda res: sw_vers() in res},
@@ -94,7 +118,16 @@ TASKS = [
      "setup": textedit_doc, "check": lambda res: "TextEdit" in res and "bench_doc" in res},
     {"id": "fonts", "prompt": "Show the Fonts panel in the app that is in front. Say done when it is showing.",
      "setup": textedit_doc, "check": lambda res: fonts_open()},
+    {"id": "files", "prompt": "Create a folder named hidfi-bench in the home folder, make five empty files in it "
+                              "named a1.txt to a5.txt, then rename all of them so they end in .md instead. "
+                              "Say done and list the final names.",
+     "setup": files_setup, "check": files_check},
+    {"id": "count", "prompt": f"How many files ending in .swift are in the folder {HERE}? Answer with the number.",
+     "setup": to_iterm, "check": lambda res: swift_count() in res},
 ]
+ONLY = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
+if ONLY:
+    TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
 
 
 def run(task, agent):

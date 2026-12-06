@@ -63,8 +63,11 @@ network. Commits are local only.
   HID-Fi 30 turns, 177K input, $0.063 vs screenshot 43 turns, 312K, $0.260 (-43% tokens,
   -76% cost). A contaminated round (old answers left on screen) was found and discarded.
 
-**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer; harder
-benchmark tasks (multi-app, a form, a file job, an app without accessibility).
+- **Harder tasks** (file job, count): HID-Fi 4/4, 47.6K tokens; screenshot agent 3/4, 511K tokens
+  (10.7x), one failure after 21 turns / 188 s.
+
+**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer;
+tasks in an app without accessibility and in a web page (needs the browser snapshot).
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 

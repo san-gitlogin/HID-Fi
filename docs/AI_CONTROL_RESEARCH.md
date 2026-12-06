@@ -560,6 +560,18 @@ Per task: version 2 vs 4 turns; front app 2 vs 2; Fonts panel 3-4 vs 5-9 turns (
 36.6-84.7K tokens); free disk 2-3 vs 2 turns - the screenshot agent read it off the System
 Settings "About" window that was open, which is fair.
 
+**Harder tasks, lean host, two rounds:** a file job (create a folder, five files, rename all to
+.md; checked on disk, then removed) and a count (.swift files in a folder).
+
+| Task | HID-Fi agent | Screenshot agent |
+|---|---|---|
+| files | 2/2 ok; 2 turns, ~12K tokens, ~6 s each | 1/2 ok; 5 turns / 37.5K, then **failed after 21 turns, 399K tokens, 188 s** |
+| count | 2/2 ok; 2 turns, 11.7K | 2/2 ok; 5 turns, ~36.9K |
+| **Both** | **4/4, 8 turns, 47.6K tokens** | 3/4, 36 turns, 511K tokens (**10.7x more**) |
+
+The more a task is real work rather than a glance, the wider the gap: exact command output against
+reading a picture of a terminal, and one turn per job against one turn per look.
+
 **Honest accounting** (the survey's main open problem): every result reports success,
 input and output tokens, turns, wall time, mechanical latency, wrong clicks, the
 Companion's CPU and memory, and the cost of any local model. A saving that moves cost
