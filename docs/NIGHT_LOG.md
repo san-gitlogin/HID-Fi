@@ -357,6 +357,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - My own 00:44 test launched TextEdit's binary directly from Python; macOS killed it (Launch Constraint
   Violation) and Problem Reporter showed two crash reports later. Apps are launched with `open`, only.
 
+- **Night paused at 01:45** to protect the owner's plan: the week is at 77% (resets Tue 08 Dec 23:30), and
+  every hourly resume and agent run spends it. The hourly resume job is removed; nothing runs until the
+  owner says. Board broker and caffeinate are still up; all work is committed locally (none pushed).
+
 **Next (no owner needed, no plan usage):** the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
