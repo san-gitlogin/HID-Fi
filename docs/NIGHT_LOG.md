@@ -195,8 +195,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `test_a_system_dialog_after_a_command_tells_the_ai_to_stop`, the home-walk tables. The note task
   is re-run again when the owner is away (owner_idle >= 120 s).
 
-**Next (no owner needed):** re-run the note task (only with headroom, owner away); mirror the home-walk
-refusal and dialog report into the Rust server; the native server
+- **Rust server**: the same `home_walk` refusal (shell.rs, same table as the Python tests) and the
+  system-dialog report after every `sh` (from `mac::snapshot().dialogs`).
+
+**Next (no owner needed):** re-run the note task (only with headroom, owner away); the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 

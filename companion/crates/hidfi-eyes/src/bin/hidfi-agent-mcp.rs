@@ -303,8 +303,25 @@ mod imp {
         }
 
         fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String> {
+            if shell::home_walk(cmd) {
+                return Ok("refused: that walks the whole home folder, which opens macOS privacy prompts only the \
+                           owner may answer. Find files by name with mdfind -name NAME (Spotlight, no prompts), or \
+                           search a named folder."
+                    .into());
+            }
             let shown = self.lessons.recall(&format!("zsh mac {cmd}"));
             let r = self.sh_raw(cmd, timeout_s);
+            // a system dialog (a permission prompt) holds the focus: nothing can type until the owner answers
+            let dialog = mac::snapshot()
+                .dialogs
+                .first()
+                .map(|d| {
+                    format!(
+                        "\nA macOS dialog opened: \"{d}\". Only the owner may answer it, and keys cannot reach \
+                         this computer until it closes: stop and tell the user."
+                    )
+                })
+                .unwrap_or_default();
             let ok = matches!(&r, Ok(t) if t.starts_with("exit 0"));
             self.lessons
                 .outcome(&shown.iter().map(|l| l.id).collect::<Vec<_>>(), ok);
@@ -333,9 +350,9 @@ mod imp {
             let notes = Lessons::render(&shown);
             r.map(|t| {
                 if notes.is_empty() {
-                    t + &hint
+                    t + &hint + &dialog
                 } else {
-                    format!("{notes}\n{t}{hint}")
+                    format!("{notes}\n{t}{hint}{dialog}")
                 }
             })
         }

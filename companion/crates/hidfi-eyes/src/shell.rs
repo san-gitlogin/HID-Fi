@@ -97,6 +97,48 @@ pub fn clean(text: &str) -> String {
     text.replace('\0', "")
 }
 
+/// True when the command would walk the whole home folder (or ~/Library). Such a walk reads every
+/// app's private folders (Library/Containers, Music, Photos, Documents...) and each raises a macOS
+/// privacy prompt only the owner may answer; a prompt takes the focus, so nothing can type until
+/// someone does (an agent's `find ~ -maxdepth 4` raised three in a row, 2026-12-06). `mdfind` asks
+/// the Spotlight index instead and raises none. Same rule as tools/agent/shell.py `home_walk`.
+pub fn home_walk(command: &str) -> bool {
+    let is_home = |w: &str| {
+        let w = w.trim_matches(['\'', '"']);
+        let w = w.trim_end_matches('/');
+        let w = w.strip_suffix("/Library").unwrap_or(w);
+        if matches!(w, "~" | "$HOME" | "${HOME}") {
+            return true;
+        }
+        match w.strip_prefix("/Users/") {
+            Some(name) => !name.is_empty() && !name.contains('/'),
+            None => false,
+        }
+    };
+    command.split([';', '|', '&', '(', ')']).any(|seg| {
+        let words: Vec<&str> = seg.split_whitespace().collect();
+        let Some((&first, rest)) = words.split_first() else {
+            return false;
+        };
+        match first {
+            // find's start folders come first, after -H/-L/-P
+            "find" => rest
+                .iter()
+                .find(|w| !matches!(**w, "-H" | "-L" | "-P"))
+                .is_some_and(|w| is_home(w)),
+            "du" | "tree" | "rg" | "ag" => rest.iter().any(|w| is_home(w)),
+            "ls" | "grep" => {
+                // recursive: ls -R; grep -r or -R
+                let flags: &[char] = if first == "ls" { &['R'] } else { &['r', 'R'] };
+                rest.iter()
+                    .any(|w| w.starts_with('-') && !w.starts_with("--") && w.contains(flags))
+                    && rest.iter().any(|w| is_home(w))
+            }
+            _ => false,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +238,36 @@ mod tests {
     #[test]
     fn nul_padding_is_removed() {
         assert_eq!(clean("Name:\0\0\tmacOS"), "Name:\tmacOS");
+    }
+
+    #[test]
+    fn home_walks_are_refused_and_ordinary_commands_are_not() {
+        for c in [
+            "find ~ -maxdepth 4 -iname \"x*\"",
+            "find ~/ -name a",
+            "find $HOME -name a",
+            "find /Users/me -name a",
+            "du -sh ~",
+            "ls -lR ~",
+            "grep -r foo ~",
+            "find ~/Library -name x",
+            "rg foo ~",
+            "cd /tmp && find ~ -type f | head",
+        ] {
+            assert!(super::home_walk(c), "{c}");
+        }
+        for c in [
+            "find ~/HID-Fi -name a",
+            "find . -name a",
+            "ls ~",
+            "ls -la ~",
+            "mdfind -name x",
+            "grep -r foo ~/HID-Fi",
+            "echo ~",
+            "du -sh ~/HID-Fi/companion/target",
+            "cat ~/.zshrc",
+        ] {
+            assert!(!super::home_walk(c), "{c}");
+        }
     }
 }
