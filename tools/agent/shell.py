@@ -24,10 +24,16 @@ def wrap(command, tok, flavour="posix"):
     if flavour == "posix":            # bash, zsh, sh, dash, fish 3+
         return f"printf '@@HS%s\\n' {tok}; {command}; printf '@@HF%s %d\\n' {tok} $?"
     if flavour == "powershell":       # Windows PowerShell 5.1 and pwsh 7
-        return (f"'@@HS'+'{tok}'; {command}; "
-                f"'@@HF'+'{tok}'+' '+$(if($?){{0}}else{{if($LASTEXITCODE){{$LASTEXITCODE}}else{{1}}}})")
+        # try/catch: a terminating error (throw, -ErrorAction Stop) would end the whole typed
+        # line and the end marker would never print (seen in the Win11 VM, 2026-12-06).
+        # LASTEXITCODE is reset first: it keeps the last native program's code forever.
+        return (f"'@@HS'+'{tok}'; $global:LASTEXITCODE=0; $hfx=0; "
+                f"try {{ {command}; if(-not $?){{$hfx=1}}; if($LASTEXITCODE){{$hfx=$LASTEXITCODE}} }} "
+                f"catch {{ $_ | Out-String | Write-Output; $hfx=1 }}; '@@HF'+'{tok}'+' '+$hfx")
     if flavour == "cmd":              # cmd.exe: ^ is removed when echo runs, not when typed
-        return f"echo @@HS^{tok} & {command} & echo @@HF^{tok} %errorlevel%"
+        # %errorlevel% would expand when the line is read, before the command runs; "call"
+        # parses it again afterwards, and the ^ keeps the first parse from touching it.
+        return f"echo @@HS^{tok} & {command} & call echo @@HF^{tok} %^errorlevel%"
     raise ValueError(f"unknown shell flavour {flavour}")
 
 
