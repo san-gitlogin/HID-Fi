@@ -9,6 +9,7 @@
 //! - [`mac`]: macOS eyes - the front app from the window server (never a cached value),
 //!   windows, labelled controls and a terminal's text through accessibility.
 
+pub mod agent;
 pub mod causal;
 pub mod shell;
 
