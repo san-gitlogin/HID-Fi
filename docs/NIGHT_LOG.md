@@ -107,8 +107,17 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `see menu` with no words; explicit labels in `see front`. Memory guard held (loads only with
   >= 5 GB free; the resident model counts once).
 
-**Next (no owner needed):** a local-first router (escalate on a failed check); the AI rerun of the
-lessons task on the Rust server; text (OCR) in Rust; R1 on the Windows VM over SSH.
+- **`press` names unknown keys** (`unknown: [...]`, still ok), flashed and live-checked on 09F7C8; the
+  agent's `key` refuses on them. Rust agent: no socket clone (static rule), rustfmt.
+- **Local-first router:** 15/18 routed vs 9/18 local alone, with 47% fewer cloud tokens than all-cloud
+  (offline evaluation; details R11 follow-up). An end-to-end routed run hung the CLI after finishing
+  its work - open.
+- The project's Stop hook ran the ui tier while the Mac was loaded: 5 gesture/timing failures, all
+  6 cases pass alone (load flakes, not regressions). Memory guard refused a model load at 4.3 GB free
+  while that ran - as designed.
+
+**Next (no owner needed):** the CLI hang after a routed run; the AI rerun of the lessons task on the
+Rust server; text (OCR) in Rust; R1 on the Windows VM over SSH.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path

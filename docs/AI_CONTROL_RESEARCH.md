@@ -621,6 +621,26 @@ make a free, private, offline first tier real for simple lookups and file jobs; 
 app knowledge or arithmetic still wants a larger model - a router (local first, escalate on a failed
 check) is the design, not either alone.
 
+**Local first, cloud on missing evidence (R11 follow-up, 2026-12-06)** (`tools/agent/router.py`):
+the small model's answer is kept only when the computer's own evidence backs it - every number in
+it appears in a tool output, a "done" follows a step that worked (exit 0, a shown change), and it
+does not give up - otherwise the task goes to the cloud model. Evaluated offline on 18 local runs
+(ministral-3:3b, 3 rounds x 6 tasks), escalations counted at the cloud agent's measured cost and
+success (R8 lean, 12/12):
+
+| | Success | Cloud tokens |
+|---|---|---|
+| Local alone | 9/18 | 0 |
+| **Routed** | **15/18** | **131K (-47%)** |
+| All cloud | 18/18 | 249K |
+
+The three misses are one systematic case: "62%" for free disk - a number the tools did show, for a
+different question (left as is: a rule for it would fit the benchmark, not the world). The router is
+also cautious once: it escalated a correct file job whose final names no tool had printed. Prior art:
+cost cascades between models (FrugalGPT); new here is deciding from the computer's own evidence (exact
+command output and change reports) rather than a learned confidence score. One end-to-end routed run
+escalated correctly, did the work, and then hung the CLI for 10 minutes after finishing - open.
+
 **Honest accounting** (the survey's main open problem): every result reports success,
 input and output tokens, turns, wall time, mechanical latency, wrong clicks, the
 Companion's CPU and memory, and the cost of any local model. A saving that moves cost
