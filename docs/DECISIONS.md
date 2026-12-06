@@ -593,3 +593,31 @@ appear only while a paced text types.
 - `tests/e2e/test_typing_pace.py::test_a_pace_of_ten_puts_characters_a_tenth_of_a_second_apart`
 - `tests/e2e/test_typing_pace.py::test_a_shortcut_sent_while_typing_goes_after_the_text`
 - `tests/e2e/test_typing_pace.py::test_stop_leaves_a_prefix_and_no_key_held`
+
+## D-19 · 2026-12-06 · Both pointers always: switching never reboots
+
+**Asked:** the owner, on AI control: "You shifting to absolute mode, coming back is a bad
+user experience making the board reboot again and again, tossing its wifi connectivity as
+well as the user's browser connectivity. Think of a better design."
+
+**Decision:** one HID device (`hid_fi/pointer.h`) carries a relative mouse (first, report ID
+2) and an absolute pointer (second, report ID 7). `mouse_abs` and the `0x03` frame work in
+either mode; `pointer_mode` is a saved preference for how the trackpad's relative moves are
+sent, applied at once (`rebooting: false`). Buttons are one state: before the other pointer
+reports, or when the mode changes, a held button is released, so a switch ends a press and
+never leaves one down. The gamepad switch still reboots (it adds a device).
+
+**Measured** (09F7C8, macOS 15.8.1, 2026-12-06): absolute 16384/16384 -> exact centre,
+0 and 32767 -> the corners; relative before and after; mode switches with uptime counting
+on; press, pointer switch, mode switch, double click: left button up after each.
+
+**Not yet proven:** Linux (two Mouse application collections in one interface may merge
+into one input device), Windows absolute monitor coverage, UEFI. If one misbehaves, the
+absolute pointer moves to its own HID interface, as PiKVM does.
+
+**Guarded by:**
+- `tests/unit/test_dual_pointer.py::test_the_firmware_carries_both_pointers_in_one_device`
+- `tests/unit/test_dual_pointer.py::test_a_held_button_is_released_before_the_other_pointer_reports`
+- `tests/unit/test_dual_pointer.py::test_switching_the_pointer_mode_never_reboots`
+- `tests/unit/test_dual_pointer.py::test_mouse_abs_works_in_relative_mode`
+- `tests/ui/bdd/features/settings.feature: Switching the pointer mode is instant and never restarts the board`

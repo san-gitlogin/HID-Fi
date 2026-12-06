@@ -134,12 +134,9 @@ def main():
 
     # Both of these depend on how the board is currently configured, and those
     # settings live in NVS so they survive a reflash.
-    if absolute:
-        results.append(check(ser, "mouse_abs accepted in absolute mode", {"cmd": "mouse_abs", "x": 16384, "y": 16384},
-                             "mouse_abs"))
-    else:
-        results.append(check(ser, "mouse_abs rejected in relative mode", {"cmd": "mouse_abs", "x": 100, "y": 100},
-                             None, {"status": "error"}))
+    # D-19: the absolute pointer exists in either mode.
+    results.append(check(ser, f"mouse_abs accepted (pointer_mode {'absolute' if absolute else 'relative'})",
+                         {"cmd": "mouse_abs", "x": 16384, "y": 16384}, "mouse_abs"))
 
     if gamepad_on:
         ok = check(ser, "gamepad accepted while enabled", {"cmd": "gamepad", "button": 0, "pressed": True},

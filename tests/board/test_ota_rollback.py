@@ -88,24 +88,25 @@ def test_a_crash_before_the_verdict_goes_back(_board_holder, two_slot, images):
 
 def test_a_restart_asked_for_while_proving_itself_waits(_board_holder, two_slot, images):
     board = _board_holder.get()
-    mode = board.status()["pointer_mode"]
-    other = "absolute" if mode == "relative" else "relative"
+    # The gamepad switch still restarts the board (the pointer mode no longer does: D-19).
+    mode = bool(board.status()["gamepad"])
+    other = not mode
     board, was, now = install(_board_holder, images["good"])
     try:
-        r = board.cmd({"cmd": "pointer_mode", "mode": other}, "pointer_mode")
+        r = board.cmd({"cmd": "gamepad_enable", "on": other}, "gamepad_enable")
         assert r.get("rebooting") is True
         time.sleep(5)
         st = board.status()
         assert st["ota_state"] == "pending_verify" and st["uptime_sec"] >= 5, \
             "the board restarted while the new firmware was proving itself - that rolls the update back"
         assert board.cmd({"cmd": "ota_status"}, "ota_status")["restart_deferred"] is True
-        st = wait_status(board, lambda s: s.get("pointer_mode") == other, 150, "the deferred restart, after the verdict")
+        st = wait_status(board, lambda s: bool(s.get("gamepad")) == other, 150, "the deferred restart, after the verdict")
         assert st["ota_slot"] == now and st["ota_result"] == "updated", "the update must be kept, then the restart run"
     finally:
         board = _board_holder.get()
-        if board.status().get("pointer_mode") != mode:
-            board.cmd({"cmd": "pointer_mode", "mode": mode}, "pointer_mode")
-            wait_status(board, lambda s: s.get("pointer_mode") == mode, 30, "restoring the pointer mode")
+        if bool(board.status().get("gamepad")) != mode:
+            board.cmd({"cmd": "gamepad_enable", "on": mode}, "gamepad_enable")
+            wait_status(board, lambda s: bool(s.get("gamepad")) == mode, 30, "restoring the gamepad setting")
 
 
 def test_opening_the_port_while_proving_itself_rolls_back(_board_holder, two_slot, images):

@@ -50,7 +50,7 @@
     Present:  {"cmd":"presenter","action":"next|prev|start|end|black|white"}
     Macros:   {"cmd":"macro_save","slot":0,"name":"...","steps":["key CTRL+S","delay 200"]}
               {"cmd":"macro_run"|"macro_get"|"macro_delete","slot":0} / {"cmd":"macro_list"}
-    Modes:    {"cmd":"pointer_mode","mode":"relative|absolute"}   (reboots)
+    Modes:    {"cmd":"pointer_mode","mode":"relative|absolute"}   (instant: both pointers always exist)
               {"cmd":"gamepad_enable","on":true}                  (reboots)
               {"cmd":"gamepad","button":0,"pressed":true,"hat":0,"lx":0,"ly":0}
     Security: {"cmd":"set_auth","token":"1234"} / {"cmd":"auth","token":"1234"}
@@ -75,6 +75,7 @@
 #include "USBHIDConsumerControl.h"
 #include "USBHIDSystemControl.h"
 #include "USBHIDGamepad.h"
+#include "pointer.h"          // both pointers in one device: no reboot to switch (D-19)
 #include <WiFi.h>
 #include <WebServer.h>
 #include <WebSocketsServer.h>
@@ -140,20 +141,19 @@ HardwareSerial ComSerial(0);  // UART0 (TX=GPIO43, RX=GPIO44) → CH343 COM port
 void serialLine(Print& p, const String& line);   // a whole line in one write (defined by sendJson)
 
 // ==================== USB HID ====================
-// Composite HID: keyboard + ONE mouse + consumer control + system control,
-// plus an optional gamepad. USBHIDMouseBase registers its report descriptor in
-// its CONSTRUCTOR and a class-wide `static bool initialized` means only the
-// first instance ever registers -- so exactly one mouse object may be created,
-// which is why the mouse is heap-allocated in setup() from the saved mode.
+// Composite HID: keyboard + both pointers (relative and absolute, pointer.h) + consumer
+// control + system control, plus an optional gamepad. The mouse classes of the core allow one
+// mouse per firmware with one shared report ID, so switching meant a reboot; DualPointer
+// carries both with their own IDs. It is heap-allocated in setup() so its descriptor is
+// added after the keyboard, as the single mouse was.
 USBHIDKeyboard         Keyboard;
 USBHIDConsumerControl  Consumer;
 USBHIDSystemControl    SystemCtl;
-USBHIDRelativeMouse   *mouseRel = nullptr;
-USBHIDAbsoluteMouse   *mouseAbs = nullptr;
+DualPointer           *pointer  = nullptr;
 USBHIDGamepad         *Gamepad  = nullptr;
 bool hidReady = false;
 
-bool    absoluteMode   = false;          // persisted; changing it reboots (USB re-enumerates)
+bool    absoluteMode   = false;          // persisted; how trackpad moves are sent (instant, no reboot)
 bool    gamepadEnabled = false;          // persisted; changing it reboots
 int32_t absX = 16384, absY = 16384;      // virtual cursor for absolute mode, 0..32767
 
@@ -962,7 +962,6 @@ void ledApply(uint8_t r, uint8_t g, uint8_t b);
 bool colorNameToRGB(const char* name, uint8_t& r, uint8_t& g, uint8_t& b);
 
 // Trackpad / remote-control additions (v3.4)
-USBHIDMouseBase* activeMouse();
 void hidMouseMove(int32_t dx, int32_t dy, int32_t wheel, int32_t pan);
 void hidMouseAbs(int32_t x, int32_t y);
 void hidMouseButtons(uint8_t mask, uint8_t action, uint8_t count);
@@ -1441,7 +1440,6 @@ void setup() {
     preferences.end();
     compLoad();
 
-    // Exactly one mouse object may exist -- see the note on the globals.
     COM_SERIAL.printf("[HID] Initializing USB HID (pointer=%s, gamepad=%s)...\n",
                       absoluteMode ? "absolute" : "relative", gamepadEnabled ? "on" : "off");
     Keyboard.begin();
@@ -1455,8 +1453,7 @@ void setup() {
                                             usbHidCtrlCb, NULL);
     arduino_usb_event_handler_register_with(ARDUINO_USB_HID_EVENTS, ARDUINO_USB_HID_SET_PROTOCOL_EVENT,
                                             usbHidCtrlCb, NULL);
-    if (absoluteMode) { mouseAbs = new USBHIDAbsoluteMouse(); mouseAbs->begin(); }
-    else              { mouseRel = new USBHIDRelativeMouse(); mouseRel->begin(); }
+    pointer = new DualPointer(); pointer->begin();
     Consumer.begin();
     SystemCtl.begin();
     if (gamepadEnabled) { Gamepad = new USBHIDGamepad(); Gamepad->begin(); }
@@ -5564,26 +5561,20 @@ void handleLedStatus() {
 // ============================================================================
 
 // ==================== POINTER PLUMBING ====================
-USBHIDMouseBase* activeMouse() {
-    if (mouseRel) return (USBHIDMouseBase*)mouseRel;
-    if (mouseAbs) return (USBHIDMouseBase*)mouseAbs;
-    return nullptr;
-}
-
 // The HID relative report carries a signed byte per axis, so a fast swipe used
 // to be clipped at 127 and the cursor fell behind the finger. Split the motion
-// across as many reports as it needs instead.
+// across as many reports as it needs instead. In absolute mode (a preference now,
+// D-19) trackpad relative moves drive the virtual cursor of the board instead.
 void hidMouseMove(int32_t dx, int32_t dy, int32_t wheel, int32_t pan) {
-    if (!hidReady) return;
+    if (!hidReady || !pointer) return;
     usbWakeHost();
-    if (mouseAbs) {
+    if (absoluteMode) {
         absX = constrain(absX + dx * 8, 0, 32767);
         absY = constrain(absY + dy * 8, 0, 32767);
-        mouseAbs->move((int16_t)absX, (int16_t)absY,
-                       (int8_t)constrain(wheel, -127, 127), (int8_t)constrain(pan, -127, 127));
+        pointer->moveAbs((int16_t)absX, (int16_t)absY,
+                     (int8_t)constrain(wheel, -127, 127), (int8_t)constrain(pan, -127, 127));
         return;
     }
-    if (!mouseRel) return;
     dx    = constrain(dx, -4000, 4000);
     dy    = constrain(dy, -4000, 4000);
     wheel = constrain(wheel, -127, 127);
@@ -5593,30 +5584,32 @@ void hidMouseMove(int32_t dx, int32_t dy, int32_t wheel, int32_t pan) {
         int8_t sy = (int8_t)constrain(dy, -127, 127);
         int8_t sw = (int8_t)constrain(wheel, -127, 127);
         int8_t sp = (int8_t)constrain(pan, -127, 127);
-        mouseRel->move(sx, sy, sw, sp);
+        pointer->moveRel(sx, sy, sw, sp);
         dx -= sx; dy -= sy; wheel -= sw; pan -= sp;
     }
 }
 
+// Absolute moves work in either mode: the absolute pointer always exists.
 void hidMouseAbs(int32_t x, int32_t y) {
-    if (!hidReady || !mouseAbs) return;
+    if (!hidReady || !pointer) return;
+    usbWakeHost();
     absX = constrain(x, 0, 32767);
     absY = constrain(y, 0, 32767);
-    mouseAbs->move((int16_t)absX, (int16_t)absY, 0, 0);
+    pointer->moveAbs((int16_t)absX, (int16_t)absY, 0, 0);
 }
 
 // action: 0 = release, 1 = press, 2 = click
 void hidMouseButtons(uint8_t mask, uint8_t action, uint8_t count) {
-    USBHIDMouseBase* m = activeMouse();
-    if (!hidReady || !m) return;
+    if (!hidReady || !pointer) return;
     usbWakeHost();
-    if (action == 1)      m->press(mask);
-    else if (action == 0) m->release(mask);
+    if (action == 1)      pointer->press(mask);
+    else if (action == 0) pointer->release(mask);
     else {
         if (count < 1) count = 1;
         if (count > 10) count = 10;
         for (uint8_t i = 0; i < count; i++) {
-            m->click(mask);
+            pointer->press(mask);
+            pointer->release(mask);
             if (i + 1 < count) delay(55);
         }
     }
@@ -5936,19 +5929,15 @@ void handlePresenter(const JsonDocument& inDoc) {
 }
 
 void handleMouseAbs(const JsonDocument& inDoc) {
-    if (!mouseAbs) {
-        StaticJsonDocument<224> d;
-        d["status"]="error";
-        d["message"]="Pointer is in relative mode - send pointer_mode absolute first (reboots)";
-        sendJson(d); return;
-    }
     hidMouseAbs(inDoc["x"] | 0, inDoc["y"] | 0);
     StaticJsonDocument<160> doc;
     doc["status"]="ok"; doc["reply"]="mouse_abs"; doc["x"]=absX; doc["y"]=absY;
     sendJson(doc);
 }
 
-// ==================== MODE SWITCHES (need a reboot: USB re-enumerates) ====================
+// ==================== MODE SWITCHES ====================
+// The pointer mode is instant (both pointers always exist, D-19): it only says how the
+// trackpad relative moves are sent. The reboot field is still accepted and ignored, for old callers.
 void handlePointerMode(const JsonDocument& inDoc) {
     String m = String(inDoc["mode"] | "");
     m.toLowerCase();
@@ -5963,17 +5952,16 @@ void handlePointerMode(const JsonDocument& inDoc) {
         preferences.begin("hid_cfg", false);
         preferences.putBool("abs", want);
         preferences.end();
+        if (pointer && pointer->held()) pointer->buttons(0);   // nothing stays down across the switch
+        absoluteMode = want;
     }
-    bool reboot = (inDoc["reboot"] | true) && changed;
-    if (reboot) pendingRestartAt = millis() + 600;
-
     StaticJsonDocument<256> doc;
     doc["status"]="ok"; doc["reply"]="pointer_mode";
-    doc["mode"]=m; doc["changed"]=changed; doc["rebooting"]=reboot;
-    if (changed && !reboot) doc["note"]="Saved - takes effect on next boot";
+    doc["mode"]=m; doc["changed"]=changed; doc["rebooting"]=false;
     sendJson(doc);
 }
 
+// The gamepad still changes the USB device itself, so it still needs a reboot.
 void handleGamepadEnable(const JsonDocument& inDoc) {
     bool want = inDoc["on"] | false;
     bool changed = (want != gamepadEnabled);

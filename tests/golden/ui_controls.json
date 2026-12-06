@@ -1220,6 +1220,20 @@
    "J{\"cmd\":\"set_host_os\",\"os\":\"win\"}"
   ]
  ],
+ "1400|v-setup||ptr=absolute|Absolute": [
+  [
+   "J{\"cmd\":\"pointer_mode\",\"mode\":\"absolute\"}",
+   "J{\"cmd\":\"wifi_networks\"}",
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
+ "1400|v-setup||ptr=relative|Relative": [
+  [
+   "J{\"cmd\":\"pointer_mode\",\"mode\":\"relative\"}",
+   "J{\"cmd\":\"wifi_networks\"}",
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "1400|v-setup||pwr=balanced|Balanced": [
   [
    "J{\"cmd\":\"power_mode\",\"mode\":\"balanced\"}"
@@ -3083,6 +3097,20 @@
    "J{\"cmd\":\"set_host_os\",\"os\":\"win\"}"
   ]
  ],
+ "390|v-setup||ptr=absolute|Absolute": [
+  [
+   "J{\"cmd\":\"pointer_mode\",\"mode\":\"absolute\"}",
+   "J{\"cmd\":\"wifi_networks\"}",
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
+ "390|v-setup||ptr=relative|Relative": [
+  [
+   "J{\"cmd\":\"pointer_mode\",\"mode\":\"relative\"}",
+   "J{\"cmd\":\"wifi_networks\"}",
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "390|v-setup||pwr=balanced|Balanced": [
   [
    "J{\"cmd\":\"power_mode\",\"mode\":\"balanced\"}"
@@ -4944,6 +4972,20 @@
  "820|v-setup||osSet=win|Windows": [
   [
    "J{\"cmd\":\"set_host_os\",\"os\":\"win\"}"
+  ]
+ ],
+ "820|v-setup||ptr=absolute|Absolute": [
+  [
+   "J{\"cmd\":\"pointer_mode\",\"mode\":\"absolute\"}",
+   "J{\"cmd\":\"wifi_networks\"}",
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
+ "820|v-setup||ptr=relative|Relative": [
+  [
+   "J{\"cmd\":\"pointer_mode\",\"mode\":\"relative\"}",
+   "J{\"cmd\":\"wifi_networks\"}",
+   "J{\"cmd\":\"companion_list\"}"
   ]
  ],
  "820|v-setup||pwr=balanced|Balanced": [

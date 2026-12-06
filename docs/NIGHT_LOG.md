@@ -41,8 +41,20 @@ network. Commits are local only.
   with the lessons (details in the research doc, R10). `sh` past its timeout now stops the
   command with Ctrl+C and says so; missing commands are recorded without asking the model.
 
-**Next:** dual pointer firmware (no reboot); the Companion (Rust) port of eyes + sh; a
-benchmark against a screenshot-only agent.
+- **Dual pointer, no reboot (D-19), flashed and proven on 09F7C8:** `hid_fi/pointer.h/.cpp`
+  carries a relative mouse and an absolute pointer in one device. Absolute 16384 -> the exact
+  screen centre, 0/32767 -> corners; relative before and after; `pointer_mode` instant (uptime
+  kept counting); press + pointer switch, press + mode switch, double click: button up after
+  each. A build trap found on the way: slicing source by a function name hit its forward
+  declaration first, and an empty slice inserted code at line 1, which broke the Arduino
+  prototype generator with misleading errors. Still to prove: Linux, Windows monitors, UEFI.
+
+- **Closed-loop click** (`tools/agent/aim.py`, MCP `click`): 25 random targets, max error
+  0.03 pt; `click #1` 287 ms. Dashboard: the pointer switch asks nothing and restarts nothing
+  (BDD scenario revised with D-19).
+
+**Next:** the Companion (Rust) port of eyes + sh; a benchmark against a screenshot-only agent;
+Linux/Windows proof of the dual pointer.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 

@@ -39,6 +39,12 @@ TOOLS = [
     {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). "
                                    "see menu gives each command's combo: pressing it beats clicking.",
      "inputSchema": schema(keys={"type": "string"})},
+    {"name": "click", "description": "Click element #id from see elements (preferred), or a screen point x,y. "
+                                     "The cursor is moved, read back and corrected before the press.",
+     "inputSchema": schema(id={"type": "integer", "_optional": True}, x={"type": "number", "_optional": True},
+                           y={"type": "number", "_optional": True},
+                           button={"type": "string", "enum": ["left", "right"], "_optional": True},
+                           count={"type": "integer", "_optional": True})},
     {"name": "learn", "description": "Save a one-line lesson after a surprise you fixed, so it comes back next "
                                      "time. when = words that say where it applies (e.g. 'powershell ls').",
      "inputSchema": schema(when={"type": "string"}, lesson={"type": "string"})},
@@ -57,6 +63,7 @@ class Agent:
         self.outputs = []
         self._lessons = None
         self.last_failed = None
+        self._aim = None
 
     @property
     def lessons(self):
@@ -160,6 +167,24 @@ class Agent:
     def learn(self, when, lesson):
         return self.lessons.learn(when, lesson)
 
+    def click(self, id=None, x=None, y=None, button="left", count=1):
+        busy = self.owner_quiet()
+        if busy:
+            return busy
+        if id is not None:
+            import eyes
+            pt = eyes.centre(int(id))
+            if pt is None:
+                return f"no element #{id} on screen now (see elements again)"
+            x, y = pt
+        if x is None or y is None:
+            return "give id, or x and y"
+        if self._aim is None:
+            from aim import Aim
+            self._aim = Aim(self.board)
+        r = self._aim.click(float(x), float(y), button, int(count))
+        return f"clicked at {r['at'][0]},{r['at'][1]}" if r["ok"] else f"not clicked: {r['why']}"
+
     def do(self, a):
         busy = self.owner_quiet()
         if busy:
@@ -171,7 +196,7 @@ class Agent:
 
 
 def call(agent, name, args):
-    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "learn": agent.learn,
+    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "click": agent.click, "learn": agent.learn,
           "do": agent.do}.get(name)
     if fn is None:
         return f"unknown tool {name}", True

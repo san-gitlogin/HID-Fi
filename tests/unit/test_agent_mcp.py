@@ -55,7 +55,7 @@ def tool(name, **args):
 def test_the_tool_list_stays_small():
     (res,) = rpc(Fake(), {"method": "tools/list"})
     assert len(json.dumps(res["tools"])) < 3500          # paid on every turn (same cap as tools/hidfi.py)
-    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "learn", "do"}
+    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "click", "learn", "do"}
 
 
 def test_screen_text_is_declared_data_not_instructions():

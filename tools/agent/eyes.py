@@ -9,6 +9,7 @@ import Quartz
 import mac_ax
 
 _ids = {}           # element key -> id, stable for the session
+_els = {}           # id -> the element, for click
 
 
 def _eid(el):
@@ -16,7 +17,40 @@ def _eid(el):
            hash(el))
     if key not in _ids:
         _ids[key] = len(_ids) + 1
+    _els[_ids[key]] = el
     return _ids[key]
+
+
+def centre(eid):
+    """Screen point at the middle of element #eid, or None if it is gone."""
+    import ApplicationServices as AX
+    el = _els.get(eid)
+    if el is None:
+        return None
+    pos, size = mac_ax.attr(el, "AXPosition"), mac_ax.attr(el, "AXSize")
+    if pos is None or size is None:
+        return None
+    _, p = AX.AXValueGetValue(pos, AX.kAXValueCGPointType, None)
+    _, s = AX.AXValueGetValue(size, AX.kAXValueCGSizeType, None)
+    x0, y0, x1, y1 = p.x, p.y, p.x + s.width, p.y + s.height
+    # Only the part that can be seen: a scroll view's content (a terminal's whole scrollback)
+    # reaches far outside its window. Clip to the window, then to the screen.
+    win = mac_ax.attr(el, "AXWindow")
+    clips = []
+    if win is not None:
+        wp, ws = mac_ax.attr(win, "AXPosition"), mac_ax.attr(win, "AXSize")
+        if wp is not None and ws is not None:
+            _, q = AX.AXValueGetValue(wp, AX.kAXValueCGPointType, None)
+            _, z = AX.AXValueGetValue(ws, AX.kAXValueCGSizeType, None)
+            clips.append((q.x, q.y, q.x + z.width, q.y + z.height))
+    import Quartz
+    b = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
+    clips.append((b.origin.x, b.origin.y, b.origin.x + b.size.width, b.origin.y + b.size.height))
+    for cx0, cy0, cx1, cy1 in clips:
+        x0, y0, x1, y1 = max(x0, cx0), max(y0, cy0), min(x1, cx1), min(y1, cy1)
+    if x1 <= x0 or y1 <= y0:
+        return None                          # scrolled out of sight
+    return (x0 + x1) / 2, (y0 + y1) / 2
 
 
 def front():

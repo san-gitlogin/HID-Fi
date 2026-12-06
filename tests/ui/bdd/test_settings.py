@@ -105,6 +105,12 @@ def field_disabled(ctx, el_id):
     assert ctx["ui"].page.locator(f"#{el_id}").is_disabled()
 
 
+@then("the board does not restart")
+def no_restart(ctx):
+    ctx["ui"].page.wait_for_timeout(800)
+    assert ctx["ui"].page.locator("#boot.on").count() == 0, "the reboot overlay appeared"
+
+
 @then(parsers.parse('the reboot overlay says "{text}"'))
 def boot_overlay(ctx, text):
     ctx["ui"].page.wait_for_selector("#boot.on", timeout=3000)

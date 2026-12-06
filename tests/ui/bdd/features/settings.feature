@@ -311,20 +311,18 @@ Feature: The Settings tab
 
   # ---- Pointer mode -------------------------------------------------------------
 
-  Scenario: Switching the pointer mode reboots the board, and asks first
+  # D-19 (2026-12-06): both pointers always exist, so switching asks nothing and restarts nothing.
+  Scenario: Switching the pointer mode is instant and never restarts the board
     Given the dashboard is open
     When I open the "Settings" tab
     Then "#ptrMode" reads "relative"
-    When I will answer "no" to the next question
-    And I tap "Absolute"
-    Then the board does not receive "pointer_mode"
-    When I will answer "yes" to the next question
-    And I tap "Absolute"
-    Then the board receives {"cmd": "pointer_mode", "mode": "absolute", "reboot": true}
-    And the reboot overlay says "Switching the pointer to absolute. Windows will install the new device."
-    And the dashboard reconnects
-    And I see the message "Board is back"
+    When I tap "Absolute"
+    Then the board receives {"cmd": "pointer_mode", "mode": "absolute"}
+    And I see the message "Pointer: absolute"
     And "#ptrMode" reads "absolute"
+    And the board does not restart
+    When I tap "Relative"
+    Then "#ptrMode" reads "relative"
 
   # ---- Power --------------------------------------------------------------------
 

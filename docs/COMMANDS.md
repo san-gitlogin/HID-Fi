@@ -197,11 +197,15 @@ See [AGENT_CONTROL.md](AGENT_CONTROL.md) for driving the board from an AI agent.
 | `mouse_press` | `button` |
 | `mouse_release` | `button` |
 | `mouse_scroll` | `amount` |
-| `mouse_abs` | `x`, `y` — absolute pointer mode only |
-| `pointer_mode` | `mode` (`relative`/`absolute`), `reboot` |
+| `mouse_abs` | `x`, `y` (0-32767 across the screen) — in either pointer mode |
+| `pointer_mode` | `mode` (`relative`/`absolute`); `reboot` is accepted and ignored |
 
-Switching pointer mode **reboots the board**, because only one mouse object can
-ever exist — see [ARCHITECTURE.md](ARCHITECTURE.md).
+The board has **both pointers at once** (relative first, for BIOS and games; absolute
+second), so switching is instant and `mouse_abs` works in either mode (D-19). The mode
+only says how the trackpad's relative moves are sent: as relative reports, or as the
+board's own absolute cursor. A button held while the next report comes from the other
+pointer, or while the mode changes, is released first - never left down. See
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -982,7 +986,7 @@ keyboard streams with no JSON parsing and no reply.
 |---|---|---|
 | `0x01` | `i16 dx, i16 dy, i8 wheel, i8 pan` | Relative move and scroll |
 | `0x02` | `u8 mask, u8 action, u8 count` | Buttons — action 0 release, 1 press, 2 click |
-| `0x03` | `u16 x, u16 y` | Absolute move, absolute mode only |
+| `0x03` | `u16 x, u16 y` | Absolute move (either mode) |
 | `0x04` | `u32 id` | Ping, answered with `0x81` and the same id |
 | `0x05` | `i8 lx, i8 ly, i8 rx, i8 ry, u8 hat, u32 buttons` | Gamepad state |
 | `0x06` | `u16 usage` | Consumer control, e.g. volume |

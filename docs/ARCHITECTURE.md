@@ -70,15 +70,19 @@ diagnosis is to reflash. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Two hardware constraints that shape the code
 
-### Only one mouse object may ever exist
+### Both pointers in one device (D-19)
 
-`USBHIDMouseBase` registers its HID descriptor in its **constructor**, behind a
-class-wide `static bool`. Only the first instance ever registers.
-
-Relative and absolute mice therefore cannot coexist. The mouse is heap allocated
-at boot from a flag in NVS, and switching modes **reboots the board** so USB
-re-enumerates. This is not a design preference; constructing both simply does not
-work.
+The core's `USBHIDMouseBase` registers its descriptor in its constructor behind a
+class-wide `static bool`, and its relative and absolute mice share one report ID, so
+two of them cannot coexist; until v4.6 switching mode rebooted the board.
+`hid_fi/pointer.h` (`DualPointer`) is one HID device with two top-level collections
+and their own report IDs: the relative mouse first (BIOS/UEFI take the first mouse
+they find), the absolute pointer second (0-32767). Each report picks its pointer;
+the buttons are one shared state, released on the old pointer before the other one
+reports. Measured on macOS 15.8.1: 16384,16384 lands on the screen's exact centre and
+0/32767 on its corners; no button left down by any switch. Linux and Windows
+behaviour with two Mouse collections in one interface is still to be proven
+(docs/AI_CONTROL_RESEARCH.md section 5).
 
 ### The board cannot read the PC back
 

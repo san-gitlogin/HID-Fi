@@ -1226,22 +1226,15 @@ class BoardSim:
             return OK({"mouse_press": "mouse_pressed", "mouse_release": "mouse_released"}[c], button=b.get("button", "left"))
         if c == "mouse_scroll":
             return OK("mouse_scrolled", amount=b.get("amount", 0), pan=b.get("pan", 0))
-        if c == "mouse_abs":
-            if self.pointer_mode != "absolute":
-                return E("Pointer is in relative mode - send pointer_mode absolute first (reboots)")
-            return OK("mouse_abs", x=b.get("x"), y=b.get("y"))
+        if c == "mouse_abs":              # D-19: the absolute pointer always exists
+            return OK("mouse_abs", x=max(0, min(32767, int(b.get("x", 0) or 0))), y=max(0, min(32767, int(b.get("y", 0) or 0))))
         if c == "pointer_mode":
             m = str(b.get("mode", "")).lower()
             if m not in ("relative", "absolute"):
                 return E("Invalid mode (relative|absolute)")
             changed = m != self.pointer_mode
-            self.pointer_mode = m
-            reboot = b.get("reboot", True) and changed
-            self._reboot_pending = reboot
-            r = OK("pointer_mode", mode=m, changed=changed, rebooting=reboot)
-            if changed and not reboot:
-                r["note"] = "Saved - takes effect on next boot"
-            return r
+            self.pointer_mode = m                 # D-19: instant, both pointers always exist
+            return OK("pointer_mode", mode=m, changed=changed, rebooting=False)
         if c == "wiggle":
             mode = b.get("mode", "single")
             if mode in ("interval", "timed") and self.wiggle and not b.get("force"):

@@ -2228,7 +2228,7 @@ L.ms=Date.now()-t0;
         <div class="card">
           <div class="ch"><svg class="ic"><use href="#i-cursor"/></svg><h2>Pointer mode</h2></div>
           <div class="item"><svg class="ic"><use href="#i-cursor"/></svg>
-            <div class="tx"><b id="ptrMode">relative</b><span>Switching re-enumerates USB and reboots</span></div>
+            <div class="tx"><b id="ptrMode">relative</b><span>Both pointers are always there: switching is instant</span></div>
           </div>
           <div class="row" style="margin-top:10px">
             <button class="btn sm" data-ptr="relative">Relative</button>
@@ -5571,7 +5571,7 @@ const HELP={
   ['lock','Wrong PINs','The board locks out for longer after each wrong guess, up to five minutes a try, so 10,000 combinations cannot be walked through.'],
   ['shield','Where your WiFi password goes','Type it while you are on the board\'s own access point and WPA2 covers it the whole way - nothing else is in between. There is no HTTPS here, because a board this size cannot hold a certificate anyone could trust, so over your home network the same form travels in the clear and anyone able to watch that network could read it. Join from the access point.'],
   ['bolt','Power','The radio is where the power goes, and keeping it awake is what makes the pointer feel instant. Balanced keeps it awake while you are connected and lets it sleep when you are not.'],
-  ['cursor','Pointer mode','Relative moves by deltas like a mouse. Absolute jumps to a coordinate. Switching re-enumerates USB, so the board reboots.'],
+  ['cursor','Pointer mode','Relative moves by deltas like a mouse. Absolute moves the board\'s own cursor to a coordinate. The board has both pointers at once, so switching is instant and nothing restarts.'],
   ['cpu','Test HID','Types HID_OK on the PC, which proves the USB keyboard is alive.']
  ],'A join can only fail for a handful of reasons: the board is 2.4 GHz only and cannot see a 5 GHz network at all, and anything else is almost always the password. Reset WiFi clears only the saved home network - the access point name and password stay exactly as they are. If power saving has switched the access point off, holding BOOT for two seconds always brings it back.']
 };
@@ -5663,10 +5663,12 @@ function bindAll(){
     });
   });
   document.querySelectorAll('[data-pr]').forEach(b=>b.onclick=()=>{send({cmd:'presenter',action:b.dataset.pr});buzz(8);});
+  // D-19: both pointers always exist, so the mode is a saved preference that applies at once.
   document.querySelectorAll('[data-ptr]').forEach(b=>b.onclick=()=>{
-    if(!confirm('Switch pointer to '+b.dataset.ptr+'? The board reboots.'))return;
-    send({cmd:'pointer_mode',mode:b.dataset.ptr,reboot:true});
-    bootStart('Switching the pointer to '+b.dataset.ptr+'. Windows will install the new device.');});
+    send({cmd:'pointer_mode',mode:b.dataset.ptr},r=>{
+      if(r&&r.status==='ok'){$('ptrMode').textContent=r.mode;toast('Pointer: '+r.mode,'ok');buzz(8);}
+      syncAll();
+    });});
 
   // macOS = content follows your fingers, Windows = classic wheel direction.
   // It flips both axes, not just vertical.

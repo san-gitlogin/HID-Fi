@@ -495,6 +495,13 @@ s fixed context per turn):
 - **The human always wins.** The AI pauses the moment a person moves the mouse or
   types; a burst saves and restores the pointer and the front window.
 
+**Measured 2026-12-06 (09F7C8, dual pointer, macOS 15.8.1, one display):** calibration by two
+read-back points; 25 random targets across the screen landed with a **maximum error of 0.03
+points** and no retries. `click #id` (accessibility box, clipped to what is visible) -> verified
+move -> press: 287 ms, no button left down. A scroll view's content (iTerm's scrollback) reaches
+8,000 points off screen: the first attempt was correctly refused, then fixed by clipping the box
+to its window and the display.
+
 ## 6. The research programme
 
 | Step | What | Answers | Needs |

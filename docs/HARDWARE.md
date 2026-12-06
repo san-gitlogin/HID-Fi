@@ -175,7 +175,7 @@ composite device with several HID collections:
 | COL01 | Keyboard |
 | COL02 | Consumer control (media keys) |
 | COL03 | System control (sleep, wake, power) |
-| COL04 | Mouse — relative or absolute, chosen at boot |
+| COL04 | Mouse — relative (first) and absolute pointer, both always (D-19) |
 | Optional | Gamepad, only when enabled |
 
 All are standard HID. No driver is installed and no software runs on the host.
