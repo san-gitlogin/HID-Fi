@@ -639,9 +639,13 @@ text in the home folder; checked on disk). This is the screenshot agent's home g
 | after type/menu tools, never-paste, settle (2026-12-06) | failed, 18 turns, 127K (lost its turns hunting its file with `find ~`, which raised privacy prompts) | not run (a prompt held the focus) |
 | after the home-walk refusal (1 round) | **ok, 21 turns, 160K, $0.096, 63 s** | ok, 17 turns, 207K, $0.143, 42 s |
 
-One round, so a direction, not a result: on a task made of clicks and menus HID-Fi now succeeds with
-23% fewer input tokens and a third lower cost, but takes more turns and more time than reading
-pictures. GUI work is where the text eyes help least; the gap is widest on real work (above).
+| three more rounds | ok 3/3: 54 turns / 814K / 398 s, 25 / 211K / 92 s, 37 / 367K / 119 s | ok 3/3: 24 / 361K, 27 / 447K, 35 / 721K |
+| **all four rounds** | **4/4, 137 turns, 1.55M tokens, $0.65** | **4/4, 103 turns, 1.74M tokens, $0.83** |
+
+On a task made of clicks and menus the two are about level: HID-Fi 11% fewer input tokens and 23%
+lower cost, but a third more turns, slower, and with a wide spread (one 54-turn run). GUI work is
+where text eyes help least; the gap is widest on real work (above), 10.7x. The outlier is not
+explained yet: bench.py keeps no transcript, so the next step is to save each run's tool calls.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

@@ -202,7 +202,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   tokens, $0.096, 63 s; screenshot 17 turns, 207K, $0.143, 42 s. No dialog, no key outside the agents'
   own windows, nothing left behind. Research doc R8 has the table.
 
-**Next (no owner needed):** three more note rounds when the owner is away (one round is a direction); the native server
+- **Three more note rounds**: both 3/3 again. Over four rounds HID-Fi 137 turns, 1.55M tokens, $0.65;
+  screenshot 103 turns, 1.74M, $0.83 - about level on GUI work, with one 54-turn HID-Fi outlier that
+  cannot be explained without the run's tool calls. No dialog; the screenshot agent opened a Finder
+  window on its own (in task).
+
+**Next (no owner needed):** bench.py keeps each run's tool calls (to explain outliers); the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 
