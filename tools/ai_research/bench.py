@@ -51,6 +51,10 @@ def to_iterm():
 
 
 def textedit_doc():
+    # A new file name every time: rewriting a file TextEdit still holds open makes it raise
+    # "could not be autosaved, the file has been changed by another application" (seen 2026-12-06).
+    global DOC
+    DOC = os.path.join(OUT, f"bench_doc_{int(time.time() * 1000) % 10**8}.txt")
     open(DOC, "w").close()
     os.system(f"open -a TextEdit '{DOC}'")
     for _ in range(50):

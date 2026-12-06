@@ -26,8 +26,9 @@ def schema(**props):
 TOOLS = [
     {"name": "see", "description": "Read the computer as text. what: front (app, window, focus) | windows | "
                                    "elements (front window's controls, numbered) | menu (search the front app's "
-                                   "menu commands; q = words). Cheap: prefer it to guessing.",
-     "inputSchema": schema(what={"type": "string", "enum": ["front", "windows", "elements", "menu"]},
+                                   "menu commands; q = words) | text (words visible in the front window, for apps "
+                                   "whose controls are unlabeled). Cheap: prefer it to guessing.",
+     "inputSchema": schema(what={"type": "string", "enum": ["front", "windows", "elements", "menu", "text"]},
                            q={"type": "string", "_optional": True})},
     {"name": "sh", "description": "Run a shell command on the computer (zsh, its real user), typed by the "
                                   "HID-Fi keyboard into the agent's own terminal. Returns output and exit code; past timeout "
@@ -39,9 +40,10 @@ TOOLS = [
     {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). "
                                    "see menu gives each command's combo: pressing it beats clicking.",
      "inputSchema": schema(keys={"type": "string"})},
-    {"name": "click", "description": "Click element #id from see elements (preferred), or a screen point x,y. "
-                                     "The cursor is moved, read back and corrected before the press.",
-     "inputSchema": schema(id={"type": "integer", "_optional": True}, x={"type": "number", "_optional": True},
+    {"name": "click", "description": "Click element #id from see elements (preferred), visible text (see text), "
+                                     "or a screen point x,y. The cursor is moved, read back and corrected first.",
+     "inputSchema": schema(id={"type": "integer", "_optional": True}, text={"type": "string", "_optional": True},
+                           x={"type": "number", "_optional": True},
                            y={"type": "number", "_optional": True},
                            button={"type": "string", "enum": ["left", "right"], "_optional": True},
                            count={"type": "integer", "_optional": True})},
@@ -108,7 +110,7 @@ class Agent:
     def see(self, what, q=""):
         import eyes
         return {"front": eyes.front, "windows": eyes.window_list, "elements": eyes.elements_text,
-                "menu": lambda: eyes.menu_search(q)}[what]()
+                "menu": lambda: eyes.menu_search(q), "text": eyes.text_lines}[what]()
 
     def sh(self, cmd, timeout=30):
         import shell
@@ -177,11 +179,17 @@ class Agent:
     def learn(self, when, lesson):
         return self.lessons.learn(when, lesson)
 
-    def click(self, id=None, x=None, y=None, button="left", count=1):
+    def click(self, id=None, text=None, x=None, y=None, button="left", count=1):
         busy = self.owner_quiet()
         if busy:
             return busy
-        if id is not None:
+        if text:
+            import eyes
+            pt = eyes.text_point(text)
+            if pt is None:
+                return f"no visible text matches \"{text}\" (see text)"
+            x, y = pt
+        elif id is not None:
             import eyes
             pt = eyes.centre(int(id))
             if pt is None:

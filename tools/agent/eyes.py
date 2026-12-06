@@ -126,3 +126,25 @@ def menu_search(q, limit=8):
         return f"no menu command matches \"{q}\" ({len(cat)} commands in this app)"
     return "\n".join(f"{p}" + (f"  [key {board_combo(k)}]" if k else "") for p, k in hits[:limit]) + \
         (f"\n(+{len(hits) - limit} more)" if len(hits) > limit else "")
+
+
+_texts = {}         # "t<n>" -> screen point, for click text
+
+
+def text_lines(limit=120):
+    """Rung 3: the front window's visible text, numbered, with no picture (Apple Vision)."""
+    import ocr
+    found = ocr.lines()
+    _texts.clear()
+    rows = []
+    for i, (t, c, *_rest) in enumerate(found[:limit], 1):
+        _texts[t.strip().lower()] = c
+        rows.append(f"{t}")
+    more = f"\n(+{len(found) - limit} more lines)" if len(found) > limit else ""
+    return " | ".join(rows) + more if rows else "no text found in the front window"
+
+
+def text_point(text):
+    import ocr
+    m = ocr.find(text)
+    return m[1] if m else None

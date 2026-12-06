@@ -455,6 +455,12 @@ session the person started, and always restores the lock-key state.
   theme rewriting output) more than once in 1,000 commands across the three OS and
   their default shells.
 
+**Rung 3 built, 2026-12-06** (`tools/agent/ocr.py`, Apple Vision, front window only, no
+picture to the model): the System Settings window read as 51 text lines in 484 ms, ~168 tokens as
+text against 1,944 for its screenshot (11.6x less). `click text="..."` in a TextEdit document:
+whole lines 3/3; single words inside a line (Vision's per-substring box) 5/6 - the miss most
+likely the blinking insertion point read as a character beside the word.
+
 ## 4. Where each idea saves
 
 In the cost model `input ≈ s·n + o·n(n+1)/2` (n turns, o observation per turn,
