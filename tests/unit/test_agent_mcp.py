@@ -196,3 +196,9 @@ def test_home_walks_are_recognised(cmd):
 def test_ordinary_commands_are_not_mistaken_for_home_walks(cmd):
     import shell
     assert not shell.home_walk(cmd)
+
+
+def test_a_destructive_command_on_the_persons_things_is_refused_before_typing():
+    a = Fake()
+    (r,) = rpc(a, tool("sh", cmd="osascript -e 'tell application \"TextEdit\" to close every document'"))
+    assert r["content"][0]["text"].startswith("refused") and a.ran == []

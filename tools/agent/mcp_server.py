@@ -60,6 +60,8 @@ class Agent:
     """The real backends, created on first use (an MCP host may only list tools)."""
 
     def __init__(self):
+        import time as _t
+        self.started = _t.time()        # what appeared after this moment is the agent's own (shell.undo_guard)
         self._term = None
         self._board = None
         self.outputs = []
@@ -124,6 +126,9 @@ class Agent:
         busy = self.owner_quiet()
         if busy:
             return busy
+        why = shell.undo_guard(cmd, self.started)
+        if why:
+            return why
         if shell.home_walk(cmd):
             return ("refused: that walks the whole home folder, which opens macOS privacy prompts only the owner "
                     "may answer. Find files by name with mdfind -name NAME (Spotlight, no prompts), or search a "

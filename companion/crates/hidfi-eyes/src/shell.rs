@@ -146,6 +146,181 @@ pub fn home_walk(command: &str) -> bool {
     })
 }
 
+/// Words of one shell command, quotes removed (enough for the guard below: it never runs them).
+fn words(part: &str) -> Vec<String> {
+    let (mut out, mut cur, mut quote, mut any) = (vec![], String::new(), None::<char>, false);
+    let mut chars = part.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                any = true;
+            }
+            (Some(q), c) if c == q => quote = None,
+            (None, '\\') | (Some('"'), '\\') => {
+                if let Some(n) = chars.next() {
+                    cur.push(n);
+                }
+            }
+            (None, c) if c.is_whitespace() => {
+                if any || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                any = false;
+            }
+            (_, c) => cur.push(c),
+        }
+    }
+    if any || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn expand_home(p: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if p == "~" {
+        home
+    } else if let Some(rest) = p.strip_prefix("~/") {
+        format!("{home}/{rest}")
+    } else {
+        p.replace("${HOME}", &home).replace("$HOME", &home)
+    }
+}
+
+/// None when the command removes, moves or stops only what appeared after `since` (seconds since the
+/// epoch); otherwise the refusal, in words the AI can act on. A night of benchmark runs (2026-12-07)
+/// had the agent close every TextEdit document, quit TextEdit, kill processes and rm/mv a file in the
+/// owner's iCloud folder - each reached only the agent's own things, by luck. Same rule as
+/// tools/agent/shell.py `undo_guard`. `birth` gives a path's creation time, `proc_start` a process's
+/// start time (both in seconds since the epoch; None when unknown).
+pub fn undo_guard(
+    command: &str,
+    since: f64,
+    birth: &dyn Fn(&str) -> Option<f64>,
+    proc_start: &dyn Fn(u32) -> Option<f64>,
+) -> Option<String> {
+    let split = command.replace("&&", ";").replace("||", ";");
+    for part in split.split([';', '|', '&', '\n']) {
+        let mut w = words(part);
+        while w.first().is_some_and(|x| {
+            x.split_once('=').is_some_and(|(k, _)| {
+                !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+        }) {
+            w.remove(0);
+        }
+        let Some(first) = w.first() else { continue };
+        let cmd = first.rsplit('/').next().unwrap_or(first).to_string();
+        let args = &w[1..];
+        match cmd.as_str() {
+            "sudo" => return Some("refused: no sudo - the agent works as the person, never above them.".into()),
+            "killall" | "pkill" => {
+                return Some(
+                    "refused: stopping apps by name can close the person's own copies and lose their work. \
+                     Close a window you opened with GUI+W, or stop a command with CTRL+C."
+                        .into(),
+                )
+            }
+            "osascript"
+                if ["quit", "close", "delete", "System Events"]
+                    .iter()
+                    .any(|k| part.contains(k)) =>
+            {
+                return Some(
+                    "refused: scripts that quit, close or delete, or drive System Events, act on the person's \
+                     own documents and apps. Use the window you opened (GUI+W closes it)."
+                        .into(),
+                )
+            }
+            "kill" => {
+                for a in args.iter().filter(|a| !a.starts_with('-')) {
+                    let Ok(pid) = a.parse::<u32>() else {
+                        return Some(
+                            "refused: kill only a process id you started (%job and names cannot be checked).".into(),
+                        );
+                    };
+                    if proc_start(pid).is_some_and(|t| t < since) {
+                        return Some(format!(
+                            "refused: process {pid} was running before this session began; it is not yours to stop."
+                        ));
+                    }
+                }
+            }
+            "rm" | "unlink" | "rmdir" | "mv" | "trash" | "srm" => {
+                let mut paths: Vec<String> =
+                    args.iter().filter(|a| !a.starts_with('-')).map(|a| expand_home(a)).collect();
+                if cmd == "mv" && paths.len() >= 2 {
+                    let dst = paths.pop().unwrap();
+                    if std::fs::symlink_metadata(&dst).is_ok() {
+                        paths.push(dst);
+                    }
+                }
+                for p in &paths {
+                    if p.contains(['*', '?', '[', ']', '{', '}', '$', '`']) {
+                        return Some(format!(
+                            "refused: {cmd} with a pattern or variable ({p}) cannot be checked; name each file."
+                        ));
+                    }
+                    let Ok(meta) = std::fs::symlink_metadata(p) else { continue };
+                    let mut old = birth(p).is_some_and(|t| t < since);
+                    if meta.is_dir() && !old {
+                        old = walk_any_older(std::path::Path::new(p), since, birth);
+                    }
+                    if old {
+                        return Some(format!(
+                            "refused: {p} was there before this session began; only what this session created \
+                             may be removed or moved."
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn walk_any_older(dir: &std::path::Path, since: f64, birth: &dyn Fn(&str) -> Option<f64>) -> bool {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    rd.flatten().any(|e| {
+        let p = e.path();
+        let s = p.to_string_lossy().to_string();
+        birth(&s).is_some_and(|t| t < since)
+            || (p.is_dir() && !p.is_symlink() && walk_any_older(&p, since, birth))
+    })
+}
+
+/// A file's creation time (seconds since the epoch), for `undo_guard`.
+pub fn file_birth(path: &str) -> Option<f64> {
+    let t = std::fs::symlink_metadata(path).ok()?.created().ok()?;
+    Some(t.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs_f64())
+}
+
+/// When a process started (seconds since the epoch), from `ps -o etime=` ([[dd-]hh:]mm:ss ago).
+pub fn process_start(pid: u32) -> Option<f64> {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "etime=", "-p", &pid.to_string()])
+        .output()
+        .ok()?;
+    let e = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let (days, rest) = match e.split_once('-') {
+        Some((d, r)) => (d.parse::<f64>().ok()?, r.to_string()),
+        None => (0.0, e),
+    };
+    let mut secs = 0.0;
+    for part in rest.split(':') {
+        secs = secs * 60.0 + part.parse::<f64>().ok()?;
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs_f64();
+    Some(now - days * 86400.0 - secs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,5 +455,52 @@ mod tests {
         ] {
             assert!(!super::home_walk(c), "{c}");
         }
+    }
+
+    #[test]
+    fn the_agent_undoes_only_what_it_made() {
+        let since = 1_000_000.0;
+        let old = |_: &str| Some(since - 100.0);
+        let pid_old = |_: u32| Some(since - 5.0);
+        let pid_new = |_: u32| Some(since + 5.0);
+        let g = |c: &str| super::undo_guard(c, since, &old, &pid_old);
+        for c in [
+            "osascript -e 'tell application \"TextEdit\" to close every document'",
+            "osascript -e 'tell application \"TextEdit\" to quit'",
+            "killall TextEdit",
+            "pkill -f TextEdit",
+            "sudo rm -rf /tmp/x",
+            "kill 10",
+            "kill %1",
+            "rm /tmp/*.txt",
+        ] {
+            assert!(g(c).is_some_and(|r| r.starts_with("refused")), "{c}");
+        }
+        assert!(super::undo_guard("kill -9 12", since, &old, &pid_new).is_none());
+        for c in [
+            "ls -la ~",
+            "echo rm is a word",
+            "open -a TextEdit",
+            "rm /nonexistent/x",
+        ] {
+            assert!(g(c).is_none(), "{c}");
+        }
+    }
+
+    #[test]
+    fn real_files_by_their_birth_time() {
+        let dir = std::env::temp_dir().join(format!("hidfi-undo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("made-now.txt");
+        std::fs::write(&f, "x").unwrap();
+        let now = super::file_birth(f.to_str().unwrap()).unwrap();
+        let rm = format!("rm {}", f.display());
+        let none = |_: u32| None;
+        assert!(super::undo_guard(&rm, now - 60.0, &super::file_birth, &none).is_none());
+        assert!(super::undo_guard(&rm, now + 60.0, &super::file_birth, &none).is_some());
+        let mv = format!("mv {} {}", f.display(), dir.join("other.txt").display());
+        assert!(super::undo_guard(&mv, now - 60.0, &super::file_birth, &none).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(super::process_start(std::process::id()).is_some());
     }
 }

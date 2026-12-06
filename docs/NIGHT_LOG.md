@@ -245,7 +245,25 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   overall, n=1. Stopped when the owner came back. The trace showed a false refusal: `find ~ -maxdepth 1`
   lists the top level like `ls ~`; -maxdepth 0/1 is now allowed (both servers, tests both ways).
 
-**Next (no owner needed):** finish the lesson A/B (2 more runs with, 2 without, same session); a lesson for Save dialogs (type the full path into the name field) and measure
+- **Lesson A/B, 3 pairs** (alternating, the lesson file reset each run, each started only with the owner
+  idle >= 120 s): with the lesson 24 / 53 / 14 turns (1.05M input tokens, $0.40); without 31 / 28 / 56
+  (1.27M, $0.52). All 6 ok. The lesson helps a little (median 24 vs 31 turns) but the 50+-turn runs, in
+  both arms, decide the total - those are the lever, not one more lesson.
+- **What the long runs did - and the gate that came of it.** Trace 6: `osascript ... TextEdit to
+  close every document`, `... to quit`, a System Events script, `kill` of two pids. Trace 9: its save
+  went to iCloud Drive, then `rm` and `mv` in the owner's `Library/Mobile Documents/...`. Each reached
+  only the agent's own things (its own TextEdit copies, its own note) - by luck; the owner's TextEdit
+  (745) is untouched. New rule in both servers (`shell.undo_guard`, `shell::undo_guard`): **the agent
+  removes, moves or stops only what appeared after its session began** - rm/mv by each file's birth
+  time (a folder only when everything in it is new; patterns and variables refused, mv onto an older
+  file refused), kill by the process's start time; `killall`/`pkill`, `osascript` that quits, closes,
+  deletes or drives System Events, and `sudo` are refused outright, each with the safe way to do it.
+  Checked before anything is typed. Guards: `tests/unit/test_agent_undo_guard.py` (incl. real birth
+  times), `test_a_destructive_command_on_the_persons_things_is_refused_before_typing`, Rust
+  `the_agent_undoes_only_what_it_made`, `real_files_by_their_birth_time`.
+
+**Next (no owner needed):** why runs go long (the agent re-checks a save that worked; it opens a second
+TextEdit with `open -n`; Escape on the Open panel); a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.

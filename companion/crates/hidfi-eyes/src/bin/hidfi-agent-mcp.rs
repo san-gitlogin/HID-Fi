@@ -132,6 +132,8 @@ mod imp {
         map: Option<(f64, f64, f64, f64)>,
         lessons: Lessons,
         last_failed: bool,
+        // what appeared after this moment is the agent's own (shell::undo_guard)
+        started: f64,
     }
 
     impl Mac {
@@ -303,6 +305,11 @@ mod imp {
         }
 
         fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String> {
+            if let Some(why) =
+                shell::undo_guard(cmd, self.started, &shell::file_birth, &shell::process_start)
+            {
+                return Ok(why);
+            }
             if shell::home_walk(cmd) {
                 return Ok("refused: that walks the whole home folder, which opens macOS privacy prompts only the \
                            owner may answer. Find files by name with mdfind -name NAME (Spotlight, no prompts), or \
@@ -579,6 +586,10 @@ mod imp {
             map: None,
             lessons: Lessons::load(path),
             last_failed: false,
+            started: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0),
         };
         let stdin = std::io::stdin();
         let mut out = std::io::stdout();

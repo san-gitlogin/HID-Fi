@@ -8,8 +8,11 @@ the printed start marker and the printed end marker, which also carries the exit
 
 Pure functions: no terminal, no board. tools/agent/term.py does the typing and reading.
 """
+import os
 import re
 import secrets
+import shlex
+import subprocess
 
 FLAVOURS = ("posix", "powershell", "cmd")
 
@@ -117,6 +120,82 @@ def home_walk(command):
         if any(re.search(w, part) for w in _WALKERS) and not re.search(r"\bfind\b.*\s-maxdepth\s+[01]\b", part):
             return True
     return False
+
+
+# ---- what the agent may undo: only what it made itself ---------------------------------------------
+# A night of benchmark runs (2026-12-07) had the agent run `osascript ... TextEdit to close every
+# document`, `... to quit`, `kill <pids>`, and rm/mv a file in the owner's iCloud folder - each one
+# reached only things the agent had made, by luck. The rule: remove, move or stop only what was created
+# after this agent session began (file birth time, process start time); anything it cannot check is
+# refused, with the way to do it safely.
+
+_SPLIT = re.compile(r"&&|\|\||[;|&\n]")
+
+
+def _birth(path):
+    st = os.stat(path)
+    return getattr(st, "st_birthtime", st.st_mtime)
+
+
+def _proc_start(pid):
+    out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+    if not out:
+        return None
+    import time as _t
+    return _t.mktime(_t.strptime(out, "%a %b %d %H:%M:%S %Y"))
+
+
+def undo_guard(command, since, birth=_birth, proc_start=_proc_start):
+    """None when the command removes, moves or stops only what appeared after `since` (epoch s);
+    otherwise the refusal, in words the AI can act on."""
+    for part in _SPLIT.split(command):
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            words = part.split()
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words = words[1:]                      # FOO=bar cmd
+        if not words:
+            continue
+        cmd, args = os.path.basename(words[0]), words[1:]
+        if cmd == "sudo":
+            return "refused: no sudo - the agent works as the person, never above them."
+        if cmd in ("killall", "pkill"):
+            return ("refused: stopping apps by name can close the person's own copies and lose their work. "
+                    "Close a window you opened with GUI+W, or stop a command with CTRL+C.")
+        if cmd == "osascript" and re.search(r"\b(quit|close|delete|System Events)\b", part):
+            return ("refused: scripts that quit, close or delete, or drive System Events, act on the person's "
+                    "own documents and apps. Use the window you opened (GUI+W closes it).")
+        if cmd == "kill":
+            for a in args:
+                if a.startswith("-"):
+                    continue
+                if not a.isdigit():
+                    return "refused: kill only a process id you started (%job and names cannot be checked)."
+                t = proc_start(int(a))
+                if t is not None and t < since:
+                    return f"refused: process {a} was running before this session began; it is not yours to stop."
+        if cmd in ("rm", "unlink", "rmdir", "mv", "trash", "srm"):
+            paths = [a for a in args if not a.startswith("-")]
+            if cmd == "mv" and len(paths) >= 2:
+                *srcs, dst = paths
+                paths = srcs + ([dst] if os.path.lexists(os.path.expanduser(os.path.expandvars(dst))) else [])
+            for a in paths:
+                if re.search(r"[*?\[\]{}$`]", os.path.expanduser(os.path.expandvars(a))):
+                    return f"refused: {cmd} with a pattern or variable ({a}) cannot be checked; name each file."
+                path = os.path.expanduser(os.path.expandvars(a))
+                if not os.path.lexists(path):
+                    continue
+                if os.path.isdir(path) and not os.path.islink(path):
+                    for root, dirs, files in os.walk(path):
+                        for f in [root] + [os.path.join(root, x) for x in files]:
+                            if birth(f) < since:
+                                return (f"refused: {a} holds files that were there before this session began; "
+                                        "only what this session created may be removed or moved.")
+                elif birth(path) < since:
+                    return (f"refused: {a} was there before this session began; only files this session created "
+                            "may be removed or moved.")
+    return None
 
 
 def clean(text):
