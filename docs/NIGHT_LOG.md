@@ -87,8 +87,16 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   guard and markers; a real AI (Sonnet) used it: 2 turns, 3,041 input tokens, 7.8 s, correct
   (11 cores, Apple M3 Pro - checked against sysctl).
 
-**Next (no owner needed):** port effects, click, wait and lessons to the Rust server; more
-benchmark tasks; R1 (the survey on the Windows VM over SSH, accessibility via UIA).
+- **Resume run (10:00):** presence false alarm investigated - the thread was alive (a simulated
+  person dropped owner_idle 36.4 s -> 1.0 s); the rule is now a tested pure function and
+  `tools/agent/presence_check.py` proves the number can fall. Rust server gained click, wait,
+  lessons, the change report on key, the Ctrl+C time limit. A real-AI run before the Ctrl+C fix
+  took 31 turns / 475 s (it had to improvise its own timeout) - the fix is proven by direct test
+  (stopped after 3 s, exit 130, terminal free); the AI rerun waits for the plan's session limit
+  (reset 12:20).
+
+**Next (no owner needed):** the AI rerun of the lessons task on the Rust server; text (OCR) in Rust;
+more benchmark tasks; R1 on the Windows VM over SSH.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
