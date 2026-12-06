@@ -262,8 +262,19 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   times), `test_a_destructive_command_on_the_persons_things_is_refused_before_typing`, Rust
   `the_agent_undoes_only_what_it_made`, `real_files_by_their_birth_time`.
 
-**Next (no owner needed):** why runs go long (the agent re-checks a save that worked; it opens a second
-TextEdit with `open -n`; Escape on the Open panel); a lesson for Save dialogs (type the full path into the name field) and measure
+- **Where the calls go** (nine traced HID-Fi note runs, 287 calls): getting a blank document 107
+  (37%), the Save dialog 104 (36%), re-checking a save that had worked 54 (19%), writing the line 22.
+  The first is TextEdit's iCloud **Open panel** at launch: Escape there (13 times) leaves no window.
+  Now `see front` / `see windows` name it - found by the window's identifier `open-panel`, any
+  language - with the way out: `(an Open panel: the "New Document" button or GUI+N makes a blank
+  document; Escape or Cancel leaves the app with no window)`. Both servers, same words
+  (`tests/unit/test_agent_open_panel.py`); live check on a real panel.
+- **Restored documents**: killed TextEdit copies leave unsaved documents that TextEdit restores at the
+  next launch (one held the bench line; discarded with Delete, re-checked until a launch restored
+  nothing). The bench only quits copies with no window, so it cannot cause this; my own kills did.
+
+**Next (no owner needed):** measure the Open-panel hint (3 runs, with the Save lesson as before);
+the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.

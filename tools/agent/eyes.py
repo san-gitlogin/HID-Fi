@@ -67,7 +67,19 @@ def front():
     if focus is not None:
         fdesc = f"{(mac_ax.attr(focus, 'AXRole') or '')[2:].lower()} " \
                 f"\"{mac_ax.attr(focus, 'AXTitle') or mac_ax.attr(focus, 'AXDescription') or ''}\""
-    return f"app: {name} | window: \"{title or ''}\" | focus: {fdesc.strip() or 'none'}"
+    return f"app: {name} | window: \"{title or ''}\"{panel_hint(win)} | focus: {fdesc.strip() or 'none'}"
+
+
+# A document app synced with iCloud (TextEdit, Preview, Pages...) opens with its Open panel, not a
+# document. In nine benchmark runs the agent pressed Escape there 13 times, was left with no window, and
+# spent 37% of its calls just getting a blank document (2026-12-07). Named by the panel's identifier,
+# not its title, so it holds in every language.
+OPEN_PANEL_HINT = (" (an Open panel: the \"New Document\" button or GUI+N makes a blank document; Escape or "
+                   "Cancel leaves the app with no window)")
+
+
+def panel_hint(win):
+    return OPEN_PANEL_HINT if win is not None and mac_ax.attr(win, "AXIdentifier") == "open-panel" else ""
 
 
 def window_list(limit=20):
@@ -80,7 +92,7 @@ def window_list(limit=20):
         for w in mac_ax.windows(pid):
             sub = (mac_ax.attr(w, "AXSubrole") or "")[2:]
             kind = " (panel)" if "Floating" in sub else " (dialog)" if "Dialog" in sub else ""
-            rows.append(f"{app}{kind} · \"{mac_ax.attr(w, 'AXTitle') or ''}\" (front app)")
+            rows.append(f"{app}{kind} · \"{mac_ax.attr(w, 'AXTitle') or ''}\" (front app){panel_hint(w)}")
     for w in Quartz.CGWindowListCopyWindowInfo(
             Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID):
         if w.get("kCGWindowLayer") != 0:

@@ -7,6 +7,14 @@ use serde_json::{json, Value};
 pub const PROTOCOL: &str = "2025-06-18";
 
 /// What the tools need from the computer.
+/// A document app synced with iCloud (TextEdit, Preview...) opens with its Open panel, not a document;
+/// in nine benchmark runs the agent pressed Escape there 13 times and spent 37% of its calls getting a
+/// blank document (2026-12-07). Shown when the front window's identifier is "open-panel" (any language).
+/// Same words as tools/agent/eyes.py OPEN_PANEL_HINT.
+pub const OPEN_PANEL_HINT: &str =
+    " (an Open panel: the \"New Document\" button or GUI+N makes a blank document; \
+                                   Escape or Cancel leaves the app with no window)";
+
 pub trait Backend {
     /// `front`, `windows` or `elements`, as short text.
     fn see(&mut self, what: &str) -> Result<String, String>;

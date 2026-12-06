@@ -257,11 +257,19 @@ mod imp {
                         .find(|w| w.pid == pid)
                         .map(|w| w.owner)
                         .unwrap_or_default();
-                    let title = app
-                        .focused_window()
+                    let win = app.focused_window();
+                    let title = win
+                        .as_ref()
                         .and_then(|w| w.string("AXTitle"))
                         .unwrap_or_default();
-                    Ok(format!("app: {owner} | window: \"{title}\""))
+                    let hint = if win.and_then(|w| w.string("AXIdentifier")).as_deref()
+                        == Some("open-panel")
+                    {
+                        agent::OPEN_PANEL_HINT
+                    } else {
+                        ""
+                    };
+                    Ok(format!("app: {owner} | window: \"{title}\"{hint}"))
                 }
                 "windows" => Ok(mac::windows_on_screen()
                     .into_iter()
