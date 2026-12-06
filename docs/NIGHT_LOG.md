@@ -210,7 +210,19 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **bench.py keeps each run's tool calls** (name + shortened arguments, never results) in the scratch
   folder, `trace_<task>_<agent>_<n>.jsonl` (`tests/unit/test_bench_trace.py`).
 
-**Next (no owner needed):** re-run the note task to see what the slow HID-Fi runs do; the native server
+- **Traced note rounds** (2): round 1 both ok (HID-Fi 23 turns / 199K / $0.080; screenshot 27 / 431K /
+  $0.206). The trace shows where HID-Fi's turns go: making the document took 8 calls, **the Save
+  dialog 13** (typing the name, then clicking through elements to reach the home folder). Round 2: the
+  HID-Fi agent started a second TextEdit (`open -a TextEdit -n`), its `sh` calls then stopped
+  working (cause unknown - the trace had no results), and it wandered to Spotlight, which opened
+  System Settings > Displays. I stopped that run at once (no setting was changed that I can see; the
+  Displays window is left open as found). Screenshot round 2 ok (29 / 537K / $0.243).
+  Fixed: the trace now keeps each result's first line when it is a status the tool writes itself
+  (`exit 0`, `refused`, `FocusLost: ...`), never output; bench.py quits copies of TextEdit that a
+  run started and left without a window (two were found; quit, nothing open in them).
+
+**Next (no owner needed):** a lesson for Save dialogs (type the full path into the name field) and
+measure whether one lesson cuts the 13 calls; find why `sh` stalled after `open -n`; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 

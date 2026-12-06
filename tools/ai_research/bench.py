@@ -80,6 +80,15 @@ def close_textedit_extras():
                     AX.AXUIElementPerformAction(b, "AXPress")
 
 
+def quit_new_empty_instances(before, names=("TextEdit",)):
+    """An agent's `open -n` starts another copy of an app; copies started during the run with no
+    window left are quit (two were found after a run, 2026-12-06). Copies from before are never touched."""
+    for a in mac_ax.ws().runningApplications():
+        if a.localizedName() in names and a.processIdentifier() not in before \
+                and not mac_ax.windows(a.processIdentifier()):
+            a.terminate()
+
+
 def fonts_open():
     te = mac_ax.app_named("TextEdit")
     return bool(te) and "Fonts" in {mac_ax.attr(w, "AXTitle") for w in mac_ax.windows(te.processIdentifier())}
@@ -171,11 +180,16 @@ if ONLY:
     TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
 
 
+import re  # noqa: E402
+
+_STATUS = re.compile(r"^(exit -?\d+|stopped after|still running|refused|the owner|[A-Z][A-Za-z]*(Error|Lost|Exception): )")
+
+
 def trace(raw):
     """(the final result event, the run's tool calls) from stream-json output. Only each call's tool
     name and its arguments are kept, shortened, never what the tools returned: results hold screen
     text, which stays out of any file (test output holds metrics, not a person's data)."""
-    d, calls = {}, []
+    d, calls, by_id = {}, [], {}
     for line in raw.splitlines():
         try:
             e = json.loads(line)
@@ -188,6 +202,20 @@ def trace(raw):
                 if c.get("type") == "tool_use":
                     calls.append({"tool": c.get("name", "").split("__")[-1],
                                   "args": json.dumps(c.get("input", {}), ensure_ascii=False)[:160]})
+                    by_id[c.get("id")] = calls[-1]
+        elif e.get("type") == "user":
+            for c in e.get("message", {}).get("content", []):
+                call = by_id.get(c.get("tool_use_id")) if isinstance(c, dict) else None
+                if call is None:
+                    continue
+                body = c.get("content")
+                text = body if isinstance(body, str) else " ".join(
+                    b.get("text", "") for b in body or [] if isinstance(b, dict))
+                first = text.split("\n", 1)[0]
+                call["error"] = bool(c.get("is_error"))
+                # only a status line the tool itself writes (exit 0, refused, FocusLost...), never output
+                if _STATUS.match(first):
+                    call["status"] = first[:100]
     if not d:
         d = {"result": raw[-300:]}
     return d, calls
@@ -254,10 +282,12 @@ def main():
                     print(json.dumps({"stopped": why}), flush=True)
                     return
                 close_textedit_extras()
+                before = {a.processIdentifier() for a in mac_ax.ws().runningApplications()}
                 task["setup"]()
                 time.sleep(0.5)
                 r = run(task, agent)
                 close_textedit_extras()
+                quit_new_empty_instances(before)
                 with open(path, "a") as f:
                     f.write(json.dumps(r) + "\n")
                 print(json.dumps({k: v for k, v in r.items() if k != "answer"}), flush=True)

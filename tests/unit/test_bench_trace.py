@@ -12,14 +12,25 @@ def test_benchmark_traces_keep_tool_calls_but_never_tool_results():
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research"))
     src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
                encoding="utf-8").read()
-    ns = {}
-    exec(compile(src[src.index("def trace(raw):"):src.index("def run(task, agent):")], "bench", "exec"),
-         {"json": json}, ns)
+    ns = {"json": json}
+    exec(compile(src[src.index("import re  # noqa"):src.index("def run(task, agent):")], "bench", "exec"), ns)
     raw = "\n".join(json.dumps(e) for e in [
         {"type": "assistant", "message": {"content": [
-            {"type": "tool_use", "name": "mcp__hidfi-agent__sh", "input": {"cmd": "ls"}}]}},
-        {"type": "user", "message": {"content": [{"type": "tool_result", "content": "SECRET screen text"}]}},
+            {"type": "tool_use", "id": "a", "name": "mcp__hidfi-agent__sh", "input": {"cmd": "ls"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "a",
+                                                  "content": [{"type": "text", "text": "exit 0\nSECRET file"}]}]}},
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "b", "name": "mcp__hidfi-agent__see", "input": {"what": "text"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "b",
+                                                  "content": "SECRET screen text"}]}},
+        {"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": "c", "name": "mcp__hidfi-agent__sh", "input": {"cmd": "x"}}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "c", "is_error": True,
+                                                  "content": "FocusLost: could not keep the terminal in front"}]}},
         {"type": "result", "num_turns": 2, "result": "done"}])
     d, calls = ns["trace"](raw)
-    assert d["num_turns"] == 2 and calls == [{"tool": "sh", "args": '{"cmd": "ls"}'}]
+    assert d["num_turns"] == 2
+    assert calls[0] == {"tool": "sh", "args": '{"cmd": "ls"}', "error": False, "status": "exit 0"}
+    assert calls[1] == {"tool": "see", "args": '{"what": "text"}', "error": False}
+    assert calls[2]["status"].startswith("FocusLost:") and calls[2]["error"]
     assert "SECRET" not in json.dumps(calls)
