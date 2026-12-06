@@ -73,8 +73,18 @@ network. Commits are local only.
   a TextEdit "changed by another application" sheet on my scratch file (Revert; setup now uses a
   fresh file each run) and the System Events permission prompt (Don't Allow).
 
-**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer (Windows
-needs QEMU as root, i.e. the owner's password); a web-page snapshot for browsers.
+- **Companion port started** (`companion/crates/hidfi-eyes`): the shell markers and online causal
+  labelling (pure, same tests), and macOS eyes in Rust through raw accessibility FFI (no new
+  crates): live front app, windows, controls, terminal text. Workspace builds; clippy clean.
+- Full no-board suite green after everything (static, unit 679, ui 985, build).
+- A results-at-a-glance table now opens `docs/AI_CONTROL_RESEARCH.md`.
+
+**Needs the owner:** the root password for real USB drivers in the Windows VM (dual pointer on
+Windows); a real PC's BIOS for the boot-protocol question; whether to install a browser extension
+for web pages (it changes the owner's browser); pushing the `ai-control` branch.
+
+**Next:** the Companion's agent server (MCP bridge) on hidfi-eyes; the USB channel (F8); a web-page
+snapshot.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 

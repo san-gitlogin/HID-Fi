@@ -14,6 +14,31 @@ did not:
 The hands design from v1 (both pointers always present, so no reboot; the Companion
 reaches the board over their shared USB cable) is unchanged and is kept in section 5.
 
+## Results at a glance (2026-12-06)
+
+Measured on the owner's Mac with board 09F7C8; details and caveats in the sections cited.
+
+| Finding | Number | Where |
+|---|---|---|
+| A real AI (Sonnet) drives the Mac through the board's keyboard and mouse | all benchmark runs succeeded on simple tasks | R8 |
+| Same hands, HID-Fi eyes vs screenshot eyes, lean host, 4 tasks x 3 | **-43% input tokens, -76% cost**, 30 vs 43 turns | R8 |
+| Harder tasks (a file job, a count) | **10.7x fewer tokens**; 4/4 vs 3/4 success | R8 |
+| Every action says what it changed (`+ panel "Fonts"`) | turned a 10-57-turn spiral into 5-6 turns | R8, idea 1 |
+| Causal labelling of OS notifications by input time + live learning | **100% precision and recall** at <= 50 ms, no baseline | R2, idea 1 |
+| Learning from surprises, no retraining | a task went **9 -> 4 turns** after one session | R10, idea 10 |
+| Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
+| Both pointers in one device, no reboot (D-19) | absolute exact to the screen corners; no button left down | section 5 |
+| Closed-loop pointing | **max error 0.03 pt** over 25 targets; click #id in 287 ms | section 5 |
+| Keyboard path from the menu catalogue | **20/20** at 264 ms (Help search: 2/9) | R4, idea 4 |
+| On-screen text (Apple Vision) instead of a picture | **11.6x fewer tokens** for a whole window | rung 3 |
+| What the board sees of a reboot | firmware, then the OS ~8 s later; "boot protocol = BIOS" refuted on the VM's UEFI | R5, idea 5 |
+
+What is genuinely new (no prior work found doing it): attributing OS changes to the agent's own
+input by time, with live learning; the change report as the default observation; the
+end-marker shell over a hardware keyboard; a key-path planner over menu catalogues; reading the
+host's lifecycle from the USB side for an agent. What is not new and is used as such: accessibility
+trees, replay, code-as-action, OCR, hardware KVM control.
+
 ---
 
 ## 1. What already exists (checked 2026-12-05)
