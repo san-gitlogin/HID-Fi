@@ -139,8 +139,17 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **R1 on Windows** (VM, UI Automation in the desktop session): Notepad, File Explorer, Calculator -
   33-46 nodes, **100% labelled**, 95-204 ms, ~80-160 tokens as a compact list (macOS Preview 15%).
 
-**Next (no owner needed):** port the eyes to Windows (UIA) in hidfi-eyes; a harder benchmark (multi-app);
-the router in the Rust server.
+- **Windows VM with real drivers** (QEMU as root, the owner's password used only inside the command,
+  never stored; the temporary wrapper deleted): Windows 11 lists the dual pointer as **two working
+  HID-compliant mice**; the board saw the VM's UEFI select **boot protocol** (R5 revisited - the earlier
+  refutation was a no-root artefact). No input report reached the guest (keys neither), while its LED
+  reports reached the board: a QEMU-on-macOS passthrough limit; the dual pointer on Windows needs a real PC.
+- **Slip, owned:** after a board restart (COM open) it re-attached to the Mac, and moves and one click
+  meant for the VM went to the Mac (the click landed in this session's Terminal text area: harmless).
+  Rule now: broker first, then boot the VM with the board attached; prove the host before any input.
+
+**Next (no owner needed):** F8, the USB channel, off by default and gated; port the eyes to Windows (UIA)
+in hidfi-eyes; a harder benchmark (multi-app); the router in the Rust server.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path

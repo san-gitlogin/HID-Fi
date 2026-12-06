@@ -309,6 +309,16 @@ protocol, like an OS, so boot-vs-report alone does not tell firmware from an OS 
 reports `usb_protocol`, `usb_idle_rate` and `usb_proto_log` (passive) so a real PC's BIOS can settle
 it. Limit: without root, Windows' own HID drivers do not start in the VM, so its requests are partial.
 
+**R5 revisited with QEMU as root (real drivers in the guest, 2026-12-06):** the board's protocol log
+read `921:r 111646:b 382945:r` - macOS (report), then **the VM's UEFI selected boot protocol** at
+power-on, then macOS again (report) after the VM shut down. The earlier "UEFI chose report"
+was an artefact of passthrough without root (the guest's drivers could not start). So boot protocol
+is a usable "the host is in firmware" signal on this firmware; a real PC's BIOS is still to be seen.
+Windows 11 listed both pointers as two working HID-compliant mice. Driving them was blocked by the
+setup, not the board: no input report reached the guest - typed keys did not either - while the
+guest's LED reports did reach the board (control transfers pass, the board's interrupt input does not,
+in QEMU usb-host on macOS). The dual pointer on Windows still needs a real PC.
+
 ### Idea 6 · Control plane and data plane: the AI moves data it never reads
 
 The model decides; the Companion carries. Values on screen (amounts, emails, names,
