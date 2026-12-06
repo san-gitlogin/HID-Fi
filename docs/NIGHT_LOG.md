@@ -154,8 +154,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   with events over it. The broker now runs on it (`--link DCB4D909F7C8`) - no COM cable needed.
   Static 190 + unit 694 green.
 
-**Next (no owner needed):** the Rust agent server on the agent link (sign in Rust); port the eyes to
-Windows (UIA); a harder multi-app benchmark.
+- **The native server drives the board straight down the agent link** (`HIDFI_LINK=MAC`): Rust signer
+  cross-checked against the board's proof and the prototype's; presence computed in-process; live
+  with no broker and no COM cable. The Claude Desktop extension (v0.2.0, validated) now asks for the
+  board's MAC and uses the link - to try: switch the link on (`{"cmd":"agent_link","on":true}` over
+  USB or the dashboard with the PIN), build with `companion/package/mcpb/build.sh`, double-click.
+
+**Next (no owner needed):** port the eyes to Windows (UIA) in hidfi-eyes; a harder multi-app benchmark;
+the router in the Rust server.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
