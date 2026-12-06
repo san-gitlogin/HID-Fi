@@ -233,8 +233,11 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `test_front_pid_matches_what_launchservices_says_is_active` (Python), and
   `the_active_app_matches_launchservices` (Rust), each checked against `lsappinfo front`.
 
-**Next (no owner needed):** live proof of the guard fix (a windowless TextEdit in front: the agent must
-refuse to type); a lesson for Save dialogs (type the full path into the name field) and measure
+  **Proved live**: a TextEdit copy with its windows closed made the active app; the guard said "not in
+  front", brought the terminal forward, and the typed command ran (it wrote its file) - the same
+  command was lost before the fix.
+
+**Next (no owner needed):** a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
