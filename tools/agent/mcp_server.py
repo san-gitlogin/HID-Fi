@@ -35,6 +35,9 @@ TOOLS = [
     {"name": "out", "description": "More of a long sh output by its id: head N, tail N, or lines matching grep.",
      "inputSchema": schema(id={"type": "integer"}, head={"type": "integer", "_optional": True},
                            tail={"type": "integer", "_optional": True}, grep={"type": "string", "_optional": True})},
+    {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). "
+                                   "see menu gives each command's combo: pressing it beats clicking.",
+     "inputSchema": schema(keys={"type": "string"})},
     {"name": "do", "description": "One board action, keys chosen for this computer's OS (copy, paste, new_tab, "
                                   "close_tab, lock, screenshot_area, ...).",
      "inputSchema": schema(a={"type": "string"})},
@@ -94,6 +97,10 @@ class Agent:
             lines = lines[:int(head or 50)]
         return "\n".join(lines)
 
+    def key(self, keys):
+        r = self.board({"cmd": "press", "keys": keys})
+        return f"ok {keys}" if r.get("status") == "ok" else f"refused: {r.get('message')}"
+
     def do(self, a):
         r = self.board({"cmd": "do", "a": a})
         if r.get("status") != "ok":
@@ -102,7 +109,7 @@ class Agent:
 
 
 def call(agent, name, args):
-    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "do": agent.do}.get(name)
+    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "do": agent.do}.get(name)
     if fn is None:
         return f"unknown tool {name}", True
     try:

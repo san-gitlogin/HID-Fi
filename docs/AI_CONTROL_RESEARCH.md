@@ -228,6 +228,15 @@ HID-Fi gets better for them too (ROADMAP's UX-for-everyone line).
 - **Killed if:** key paths fail more often than element clicks on the benchmark, for
   example from focus being stolen.
 
+**R4 measured 2026-12-06 (TextEdit, macOS 15.8.1):** pressing the shortcut the menu catalogue
+lists (Show Fonts, ⌘T) through the board: **20/20, median 264 ms** including the check. Typing the
+command's name into Help ▸ Search: **2/9, ~4.5 s**, and a failed attempt left the search field in a
+state where the next query never arrived. So the key-path planner is: catalogue shortcut first;
+Help search is not a reliable fallback (an accessibility press by the Companion is). Two guard
+lessons on the way: the app's own popups (Help, an open menu) are not "another window" - raising
+the document closes them; and menu titles in accessibility refresh only when a menu opens, so they
+cannot verify a toggle - check the effect (a window, a value) instead.
+
 ### Idea 5 · An agent that outlives the computer's power cycle
 
 In-OS agents die when the computer restarts. KVM agents survive, but are blind to

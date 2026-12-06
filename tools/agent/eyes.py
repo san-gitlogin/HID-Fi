@@ -61,6 +61,19 @@ def elements_text(limit=80):
     return "\n".join(lines) + tail if lines else "no controls exposed (try menu, or keys)"
 
 
+_MODS = {"⌃": "CTRL", "⌥": "ALT", "⇧": "SHIFT", "⌘": "GUI"}
+
+
+def board_combo(shortcut):
+    """'⇧⌘S' -> 'SHIFT+GUI+S': the menu's own shortcut, as the board presses it."""
+    if not shortcut:
+        return ""
+    mods = [_MODS[c] for c in shortcut if c in _MODS]
+    key = "".join(c for c in shortcut if c not in _MODS)
+    order = ["CTRL", "ALT", "SHIFT", "GUI"]
+    return "+".join(sorted(mods, key=order.index) + [key.upper()])
+
+
 def menu_search(q, limit=8):
     pid = mac_ax.front_pid()
     cat = mac_ax.menu_catalogue(pid) if pid else []
@@ -68,5 +81,5 @@ def menu_search(q, limit=8):
     hits = [(p, k) for p, k in cat if all(w in p.lower() for w in words)]
     if not hits:
         return f"no menu command matches \"{q}\" ({len(cat)} commands in this app)"
-    return "\n".join(f"{p}" + (f"  [{k}]" if k else "") for p, k in hits[:limit]) + \
+    return "\n".join(f"{p}" + (f"  [key {board_combo(k)}]" if k else "") for p, k in hits[:limit]) + \
         (f"\n(+{len(hits) - limit} more)" if len(hits) > limit else "")

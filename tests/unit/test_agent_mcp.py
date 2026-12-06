@@ -50,7 +50,7 @@ def tool(name, **args):
 def test_the_tool_list_stays_small():
     (res,) = rpc(Fake(), {"method": "tools/list"})
     assert len(json.dumps(res["tools"])) < 3500          # paid on every turn (same cap as tools/hidfi.py)
-    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "do"}
+    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "do"}
 
 
 def test_screen_text_is_declared_data_not_instructions():
@@ -72,3 +72,11 @@ def test_an_error_is_shown_to_the_model_not_raised():
     assert res["content"][0]["text"] == "no output 9"
     (res,) = rpc(Fake(), tool("nope"))
     assert res["isError"]
+
+
+def test_menu_shortcuts_become_board_combos():
+    import importlib
+    eyes = importlib.import_module("eyes") if sys.platform == "darwin" else pytest.skip("macOS eyes")
+    assert eyes.board_combo("⇧⌘S") == "SHIFT+GUI+S"
+    assert eyes.board_combo("⌃⌥⌘T") == "CTRL+ALT+GUI+T"
+    assert eyes.board_combo("") == ""
