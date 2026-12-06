@@ -241,7 +241,7 @@ def trace(raw):
     """(the final result event, the run's tool calls) from stream-json output. Only each call's tool
     name and its arguments are kept, shortened, never what the tools returned: results hold screen
     text, which stays out of any file (test output holds metrics, not a person's data)."""
-    d, calls, by_id = {}, [], {}
+    d, calls, by_id, usage = {}, [], {}, {}
     for line in raw.splitlines():
         try:
             e = json.loads(line)
@@ -249,6 +249,12 @@ def trace(raw):
             continue
         if e.get("type") == "result":
             d = e
+        elif e.get("type") == "rate_limit_event":
+            info = e.get("rate_limit_info") or {}
+            for name, w in (info.get("unifiedWindows") or {}).items():
+                usage[name] = w.get("utilization")
+            if info.get("rateLimitType") and info.get("utilization") is not None:
+                usage.setdefault(info["rateLimitType"], info.get("utilization"))
         elif e.get("type") == "assistant":
             for c in e.get("message", {}).get("content", []):
                 if c.get("type") == "tool_use":
@@ -270,7 +276,18 @@ def trace(raw):
                     call["status"] = first[:100]
     if not d:
         d = {"result": raw[-300:]}
+    d["_usage"] = usage
     return d, calls
+
+
+USAGE_STOP = 0.80      # the person's plan is shared with their own work: stop well before it runs out
+
+
+def usage_over(usage):
+    """The plan-usage windows a run reported (5-hour, 7-day), as fractions; a reason to stop when any is
+    at or above USAGE_STOP. A night of benchmarks reached 86% of the five-hour window (2026-12-07)."""
+    hot = {k: v for k, v in (usage or {}).items() if isinstance(v, (int, float)) and v >= USAGE_STOP}
+    return f"plan usage at {', '.join(f'{k} {v:.0%}' for k, v in hot.items())}: benchmark stopped" if hot else None
 
 
 def run(task, agent):
@@ -319,7 +336,7 @@ def run(task, agent):
             "out_tok": u.get("output_tokens"),
             "in_tok": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
             + (u.get("cache_creation_input_tokens") or 0),
-            "usd": d.get("total_cost_usd"), "answer": res[:160]}
+            "usd": d.get("total_cost_usd"), "usage": d.get("_usage") or None, "answer": res[:160]}
 
 
 def main():
@@ -344,11 +361,15 @@ def main():
                 task["setup"]()
                 time.sleep(0.5)
                 r = run(task, agent)
+                over = usage_over(r.get("usage"))
                 close_textedit_extras()
                 quit_new_empty_instances(before)
                 with open(path, "a") as f:
                     f.write(json.dumps(r) + "\n")
                 print(json.dumps({k: v for k, v in r.items() if k != "answer"}), flush=True)
+                if over:
+                    print(json.dumps({"stopped": over}), flush=True)
+                    return
 
 
 if __name__ == "__main__":

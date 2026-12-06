@@ -42,3 +42,21 @@ def test_bench_cleanup_sees_every_textedit_copy():
                encoding="utf-8").read()
     body = src[src.index("def close_textedit_extras"):src.index("def fonts_open")]
     assert "textedit_pids()" in body and "app_named" not in body and "runningApplications" not in body
+
+
+def test_the_benchmark_stops_before_the_persons_plan_runs_out():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
+               encoding="utf-8").read()
+    ns = {"json": json}
+    exec(compile(src[src.index("import re  # noqa"):src.index("def run(task, agent):")], "bench", "exec"), ns)
+    raw = "\n".join(json.dumps(e) for e in [
+        {"type": "rate_limit_event", "rate_limit_info": {"rateLimitType": "seven_day", "utilization": 0.77,
+                                                        "unifiedWindows": {"five_hour": {"utilization": 0.86},
+                                                                           "seven_day": {"utilization": 0.77}}}},
+        {"type": "result", "num_turns": 3}])
+    d, _ = ns["trace"](raw)
+    assert d["_usage"] == {"five_hour": 0.86, "seven_day": 0.77}
+    assert "five_hour 86%" in ns["usage_over"](d["_usage"])
+    assert ns["usage_over"]({"five_hour": 0.5, "seven_day": 0.6}) is None
+    d, _ = ns["trace"](raw.split("\n")[0])                  # a run that never finished still reports usage
+    assert d["_usage"]["five_hour"] == 0.86

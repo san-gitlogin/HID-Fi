@@ -345,7 +345,19 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   running_is_refused`, `test_gui_q_on_an_app_from_before_the_session_is_refused_before_pressing`, Rust
   `quitting_only_what_this_session_started`.
 
-**Next (no owner needed):** the native server
+- **Multi-app task** (count .swift files in the shell, save the number from TextEdit as plain text in the
+  home folder; checked on disk), round 1: HID-Fi without lessons ok, 43 turns, 478K tokens, $0.22;
+  HID-Fi with the Save lesson did the whole task in 16 calls, then the host CLI sat with no further model
+  turn until the 10-minute limit (ok, no token figures); screenshot agent ok, 38 turns, 1.01M tokens,
+  $0.44. One round: HID-Fi at half the screenshot agent's tokens and cost on a two-app task.
+- **Stopped for the owner's plan.** A probe showed the plan at 86% of its five-hour window and 77% of the
+  week - the benchmarks spend the owner's own plan. I stopped the loop after the screenshot run. Guard:
+  each run's own `rate_limit_event` is read (5-hour and 7-day utilization, kept in the result) and the
+  benchmark stops by itself at 80% (`test_the_benchmark_stops_before_the_persons_plan_runs_out`).
+- My own 00:44 test launched TextEdit's binary directly from Python; macOS killed it (Launch Constraint
+  Violation) and Problem Reporter showed two crash reports later. Apps are launched with `open`, only.
+
+**Next (no owner needed, no plan usage):** the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 
