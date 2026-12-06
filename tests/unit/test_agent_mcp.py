@@ -55,7 +55,7 @@ def tool(name, **args):
 def test_the_tool_list_stays_small():
     (res,) = rpc(Fake(), {"method": "tools/list"})
     assert len(json.dumps(res["tools"])) < 3500          # paid on every turn (same cap as tools/hidfi.py)
-    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "click", "learn", "do"}
+    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "click", "wait", "learn", "do"}
 
 
 def test_screen_text_is_declared_data_not_instructions():
@@ -137,3 +137,15 @@ def test_a_command_over_its_time_limit_is_stopped_and_said_so(monkeypatch):
     monkeypatch.setattr(Fake, "term", property(lambda self: T()))
     (res,) = rpc(a, tool("sh", cmd="sleep 30", timeout=3))
     assert res["content"][0]["text"].startswith("stopped after 3s (Ctrl+C), exit 130")
+
+
+def test_wait_for_a_file_is_answered_once_when_it_appears(tmp_path):
+    import threading
+    target = tmp_path / "done.flag"
+    threading.Timer(0.6, target.touch).start()
+    (res,) = rpc(Fake(), tool("wait", until=f"file:{target}", timeout=5))
+    assert res["content"][0]["text"].startswith("true after")
+    (res,) = rpc(Fake(), tool("wait", until=f"file:{tmp_path / 'never'}", timeout=1))
+    assert res["content"][0]["text"].startswith("not yet after 1s")
+    (res,) = rpc(Fake(), tool("wait", until="nonsense"))
+    assert "until must be" in res["content"][0]["text"]

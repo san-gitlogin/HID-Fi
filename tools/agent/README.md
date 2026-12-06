@@ -19,15 +19,16 @@ Needs: macOS with the Accessibility permission for the terminal that runs it; py
 pyserial; iTerm2 for `sh` (a separate app from the Terminal that may run the AI, so the
 focus guard can prove where keys go).
 
-## Tools the AI sees (about 2.5 KB)
+## Tools the AI sees (about 3 KB)
 
 | Tool | Does |
 |---|---|
-| `see` | `front`, `windows`, `elements` (numbered controls), `menu` (search the front app's commands, with the board combo for each) |
+| `see` | `front`, `windows`, `elements` (numbered controls), `menu` (the front app's commands, with the board combo for each), `text` (words in the front window, Apple Vision) |
 | `sh` | a command typed by the board into the agent's terminal; exact output and exit code back (end markers); stopped with Ctrl+C past its timeout |
 | `out` | head / tail / grep of a long `sh` output, never resent whole |
 | `key` | a key combo (`see menu` gives them: pressing beats clicking) |
-| `click` | element `#id` or a point: absolute move, read back, correct, press |
+| `click` | element `#id`, visible text, or a point: absolute move, read back, correct, press; says what changed |
+| `wait` | until a window appears or closes, text shows, or a file exists - checked here, told once |
 | `learn` | save a one-line lesson after a surprise; lessons return in later sessions |
 | `do` | one of the board's OS-aware actions |
 
@@ -52,6 +53,9 @@ focus guard can prove where keys go).
 | `aim.py` | closed-loop pointing |
 | `mac_ax.py`, `eyes.py` | accessibility and window-server reads |
 | `causal.py` | which OS notifications the agent's input caused - pure |
+| `effects.py` | what an action changed (windows, panels, dialogs, focus) |
+| `ocr.py` | rung 3: text in the front window |
+| `baseline_server.py` | the screenshot agent the benchmark compares against |
 | `lessons.py` | the lesson store |
 | `mcp_server.py` | the tools above, over MCP |
 

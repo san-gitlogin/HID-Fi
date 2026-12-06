@@ -47,6 +47,10 @@ TOOLS = [
                            y={"type": "number", "_optional": True},
                            button={"type": "string", "enum": ["left", "right"], "_optional": True},
                            count={"type": "integer", "_optional": True})},
+    {"name": "wait", "description": "Wait on the computer itself, at no cost per check, until: window:<title "
+                                    "words> appears, gone:<title words> closes, text:<words> shows in the front "
+                                    "window, or file:<path> exists. timeout s (default 30, at most 300).",
+     "inputSchema": schema(until={"type": "string"}, timeout={"type": "number", "_optional": True})},
     {"name": "learn", "description": "Save a one-line lesson after a surprise you fixed, so it comes back next "
                                      "time. when = words that say where it applies (e.g. 'powershell ls').",
      "inputSchema": schema(when={"type": "string"}, lesson={"type": "string"})},
@@ -179,6 +183,39 @@ class Agent:
     def learn(self, when, lesson):
         return self.lessons.learn(when, lesson)
 
+    def _window_titles(self):
+        import Quartz
+        import mac_ax
+        titles = [str(w.get("kCGWindowName") or "") for w in Quartz.CGWindowListCopyWindowInfo(
+            Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)]
+        pid = mac_ax.front_pid()                  # the front app's panels and dialogs too
+        titles += [str(mac_ax.attr(w, "AXTitle") or "") for w in (mac_ax.windows(pid) if pid else [])]
+        return titles
+
+    def wait(self, until, timeout=30):
+        """Checked here every quarter second; the model is told once, when it is true or the time is up."""
+        import os
+        import time as _t
+        kind, _, arg = until.partition(":")
+        arg = arg.strip()
+        timeout = max(1.0, min(float(timeout), 300.0))
+        checks = {
+            "window": lambda: any(arg.lower() in t.lower() for t in self._window_titles()),
+            "gone": lambda: not any(arg.lower() in t.lower() for t in self._window_titles()),
+            "text": lambda: __import__("ocr").find(arg) is not None,
+            "file": lambda: os.path.exists(os.path.expanduser(arg)),
+        }
+        if kind not in checks or not arg:
+            return "until must be window:<words>, gone:<words>, text:<words> or file:<path>"
+        t0 = _t.monotonic()
+        period = 1.0 if kind == "text" else 0.25          # text recognition costs ~0.5 s a look
+        while True:
+            if checks[kind]():
+                return f"true after {(_t.monotonic() - t0):.1f}s: {until}"
+            if _t.monotonic() - t0 >= timeout:
+                return f"not yet after {timeout:.0f}s: {until}"
+            _t.sleep(period)
+
     def click(self, id=None, text=None, x=None, y=None, button="left", count=1):
         busy = self.owner_quiet()
         if busy:
@@ -216,7 +253,8 @@ class Agent:
 
 
 def call(agent, name, args):
-    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "click": agent.click, "learn": agent.learn,
+    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "click": agent.click, "wait": agent.wait,
+          "learn": agent.learn,
           "do": agent.do}.get(name)
     if fn is None:
         return f"unknown tool {name}", True
