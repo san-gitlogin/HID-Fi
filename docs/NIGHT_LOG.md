@@ -295,7 +295,27 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   list, then the (live) lookup by pid. Guard: `test_no_tool_asks_the_cached_app_list`. The Rust server
   reads names from the live window list and never had this.
 
-**Next (no owner needed):** a clean A/B of the Open-panel hint (alternating, Save lesson in both);
+- **Clean hint A/B (3 pairs, environment checked after every run - only the owner's TextEdit left):**
+  hint 50 / 15 / 62 turns (1.40M tokens, $0.51), no hint 37 / 43 / 51 (1.34M, $0.51). **No measurable
+  effect** - and in a clean Mac the launch is no longer the cost (about 4 calls a run; the 37% earlier
+  was the piled-up copies). Kept: it is true and costs nothing, but it is not a win.
+- **Why the saves failed: the keys outran the dialog.** Replayed the agent's exact calls through its own
+  tools and it failed the same way. A Save panel opens its path field the moment it sees `~`; the board
+  types faster than the panel moves the focus, so `/` vanished, `h` went to the name field and the rest
+  to the path field; with the path right (typed in pieces) the panel needed a varying number of Enters,
+  and once resolved `~/` to the read-only system volume. So my "verified" lesson was wrong: I had tried it
+  once, at a person's speed. **Fixes:** (1) `type` now watches the focused element and stops the board the
+  moment it changes, then says exactly what was typed and what was not ("stopped: the focus moved to
+  textfield "PathTextField" after 4 of 22 characters (typed: '~/hi'; not typed: 'dfi-bench-note.txt')") -
+  proved live; a stopped typing sends no type_done, so the wait is now in 0.2 s slices (it hung 60 s).
+  (2) The agent's own process can never become the front app (activation policy Prohibited): a test
+  script's Python took the front mid-type and swallowed 18 characters. (3) The reliable way, proved
+  end to end: GUI+S, **GUI+SHIFT+H** (home folder), GUI+A, the name, ENTER - saved, content exact. The
+  benchmark lesson is now that.
+  Lesson for me: a lesson is checked several times, at the agent's speed, through the agent's tools.
+
+**Next (no owner needed):** A/B the corrected lesson; mirror the focus-watching `type` into the Rust
+server;
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the

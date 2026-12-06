@@ -217,17 +217,87 @@ class Agent:
         if busy:
             return busy
         t0 = self.board({"broker": "now"})["t"]
+        moved = {}
 
         def act():
+            # Typing goes on only while the field it began in keeps the focus. A Save panel opens its
+            # path field the moment it sees "~", and the board, typing faster than the panel moves the
+            # focus, put "/" nowhere, "h" in the name field and the rest in the path field - the file
+            # was never saved (2026-12-07). Stopped at the change, the AI is told exactly what went where.
+            watch = self.focus_watch(moved)
             r = self.board({"cmd": "type", "text": text, "enter": bool(enter)})
             if r.get("status") == "ok":
-                self.board({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60})
+                # short waits: a stopped typing sends no type_done, so the watcher ends the wait
+                import time as _t
+                end = _t.monotonic() + 60
+                while _t.monotonic() < end and moved.get("to") is None:
+                    ev = self.board({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 0.2})
+                    if ev.get("status") == "ok":
+                        moved["typed"] = (ev.get("event") or {}).get("typed")
+                        break
+            watch()
             return r
         r, changed = self._with_effects(act)
         if r.get("status") != "ok":
             return f"refused: {r.get('message') or r.get('error')}"
         skipped = f" ({r['skipped']} characters could not be typed)" if r.get("skipped") else ""
+        if moved.get("to") is not None:
+            n = moved.get("typed")
+            n = n if isinstance(n, int) else len(text) - int(moved.get("dropped") or 0)
+            n = max(0, min(n, len(text)))
+            return (f"stopped: the focus moved to {moved['to']} after {n} of {len(text)} characters "
+                    f"(typed: {text[:n]!r}; not typed: {text[n:]!r}). Check where they went, then type the "
+                    f"rest where it belongs." + (f" · {changed}" if changed else ""))
         return f"typed {len(text)} characters{skipped}" + (f" · {changed}" if changed else "")
+
+    def focus_watch(self, out):
+        """Watch the focused element while the board types; on a change, stop the typing and note what
+        took the focus in out["to"] (and the board's dropped count). Returns the function that ends the
+        watch. Elements are the same when equal, or when role, identifier and place all match (some apps
+        make a new element object for the same field)."""
+        try:
+            import mac_ax
+        except ImportError:
+            return lambda: None
+        import threading
+        import time as _t
+        pid = mac_ax.front_pid()
+
+        def focus():
+            return mac_ax.attr(mac_ax.app_element(pid), "AXFocusedUIElement") if pid else None
+
+        def key(el):
+            return (mac_ax.attr(el, "AXRole"), mac_ax.attr(el, "AXIdentifier"), str(mac_ax.attr(el, "AXPosition")))
+
+        start = focus()
+        if start is None:
+            return lambda: None
+        start_key = key(start)
+        done = threading.Event()
+
+        def run():
+            from broker import Client
+            c = None
+            while not done.is_set():
+                now_pid = mac_ax.front_pid()
+                f = focus() if now_pid == pid else None
+                if now_pid != pid or (f is not None and not mac_ax.same(f, start) and key(f) != start_key):
+                    c = Client()
+                    out["dropped"] = c({"cmd": "type_stop"}).get("dropped")
+                    out["to"] = ("another app" if now_pid != pid else
+                                 f"{(mac_ax.attr(f, 'AXRole') or '')[2:].lower()} "
+                                 f"\"{mac_ax.attr(f, 'AXTitle') or mac_ax.attr(f, 'AXDescription') or mac_ax.attr(f, 'AXIdentifier') or ''}\"")
+                    break
+                _t.sleep(0.015)
+            if c is not None:
+                c.close()
+        th = threading.Thread(target=run, daemon=True)
+        th.start()
+
+        def stop():
+            done.set()
+            th.join(1)
+        return stop
 
     def menu(self, path):
         """By its shortcut through the board when it has one; otherwise pressed through accessibility."""

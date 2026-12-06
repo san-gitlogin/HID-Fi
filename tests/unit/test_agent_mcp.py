@@ -206,3 +206,24 @@ def test_a_destructive_command_on_the_persons_things_is_refused_before_typing():
     a = Fake()
     (r,) = rpc(a, tool("sh", cmd="osascript -e 'tell application \"TextEdit\" to close every document'"))
     assert r["content"][0]["text"].startswith("refused") and a.ran == []
+
+
+def test_typing_that_loses_its_field_reports_what_went_where():
+    # a Save panel opened its path field on "~" and the fast keys scattered (2026-12-07)
+    a = Fake()
+
+    def watch(out):
+        out["to"], out["dropped"] = 'textfield "PathTextField"', 18
+        return lambda: None
+    a.focus_watch = watch
+    a._board = lambda body: {"status": "ok", "seconds": 60} if body.get("broker") == "owner_idle" else \
+        {"status": "error"} if body.get("broker") == "wait_event" else {"status": "ok", "t": 0}
+    (r,) = rpc(a, tool("type", text="~/hidfi-bench-note.txt"))
+    t = r["content"][0]["text"]
+    assert t.startswith("stopped: the focus moved to textfield") and "after 4 of 22" in t
+    assert "'~/hi'" in t and "'dfi-bench-note.txt'" in t
+
+
+def test_the_agent_process_never_becomes_the_front_app():
+    src = (paths.TESTS.parent / "tools" / "agent" / "mac_ax.py").read_text(encoding="utf-8")
+    assert "NSApplicationActivationPolicyProhibited" in src

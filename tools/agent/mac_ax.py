@@ -12,6 +12,12 @@ import time
 import AppKit
 import ApplicationServices as AX
 
+# The agent's own process never becomes the front app. A Python process that loads AppKit can be made
+# active when it first talks to the window server, and the keys meant for the person's app then go to
+# a process with no window (a type call reported "front: TextEdit -> Python" and its 18 characters were
+# lost, 2026-12-07). Prohibited: no Dock icon, no menu bar, never activated.
+AppKit.NSApplication.sharedApplication().setActivationPolicy_(AppKit.NSApplicationActivationPolicyProhibited)
+
 INTERACTIVE = {"AXButton", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton",
                "AXMenuButton", "AXLink", "AXComboBox", "AXSlider", "AXIncrementor", "AXDisclosureTriangle",
                "AXSearchField", "AXSegmentedControl", "AXTab", "AXSwitch", "AXColorWell", "AXDateField",
