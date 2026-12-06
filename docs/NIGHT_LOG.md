@@ -125,7 +125,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   on pipes a left-behind MCP server held open); fixed with an output file and a process group.
   12 routed runs: 10/12 correct, 6 escalations all successful, ~40% fewer cloud tokens.
 
-**Next (no owner needed):** text (OCR) in Rust; R1 on the Windows VM over SSH.
+- **On-screen text in Rust** (`hidfi-eyes::ocr`, Apple Vision through objc2 messaging, no new crate):
+  `see text`, `click text=`, `wait text:` in the native server; live in a TextEdit document. The
+  Rust server now has every tool the Python prototype was measured with.
+
+**Next (no owner needed):** R1 on the Windows VM over SSH (UIA survey); package the native server as
+a Claude Desktop extension (.mcpb) for the owner to try.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
