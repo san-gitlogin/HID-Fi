@@ -15,6 +15,20 @@ pub const OPEN_PANEL_HINT: &str =
     " (an Open panel: the \"New Document\" button or GUI+N makes a blank document; \
                                    Escape or Cancel leaves the app with no window)";
 
+/// What `type` says when the focus moved while the board typed: what was typed and what was not, so the
+/// AI can look and type the rest where it belongs (a Save panel opened its path field on "~" and the
+/// fast keys scattered the path over two fields, 2026-12-07). Same words as tools/agent/mcp_server.py.
+pub fn moved_report(text: &str, typed: usize, to: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let n = typed.min(chars.len());
+    let (a, b): (String, String) = (chars[..n].iter().collect(), chars[n..].iter().collect());
+    format!(
+        "stopped: the focus moved to {to} after {n} of {} characters (typed: '{a}'; not typed: '{b}'). Check \
+         where they went, then type the rest where it belongs.",
+        chars.len()
+    )
+}
+
 pub trait Backend {
     /// `front`, `windows` or `elements`, as short text.
     fn see(&mut self, what: &str) -> Result<String, String>;
@@ -22,6 +36,10 @@ pub trait Backend {
     fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String>;
     /// A key combo pressed by the board.
     fn key(&mut self, keys: &str) -> Result<String, String>;
+    /// Text typed by the board into whatever has the focus; stopped if the focus moves.
+    fn type_text(&mut self, _text: &str, _enter: bool) -> Result<String, String> {
+        Err("type is not available here".into())
+    }
     /// Click element #id from the last `see elements`, or a screen point.
     fn click(
         &mut self,
@@ -58,6 +76,8 @@ pub fn tools() -> Value {
          "inputSchema": schema(json!({"cmd": {"type": "string"}, "timeout": {"type": "number"}}), &["cmd"])},
         {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). Says what changed.",
          "inputSchema": schema(json!({"keys": {"type": "string"}}), &["keys"])},
+        {"name": "type", "description": "Type text where the focus is (enter: press Return after). Stops if the focus moves and says what went where.",
+         "inputSchema": schema(json!({"text": {"type": "string"}, "enter": {"type": "boolean"}}), &["text"])},
         {"name": "click", "description": "Click element #id from see elements (preferred), visible text, or screen point x,y; the cursor is read back and corrected first.",
          "inputSchema": schema(json!({"id": {"type": "integer"}, "text": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}}), &[])},
         {"name": "learn", "description": "Save a one-line lesson after a surprise you fixed, so it comes back next time. when = words that say where it applies.",
@@ -97,6 +117,7 @@ pub fn handle(backend: &mut dyn Backend, line: &str) -> Option<String> {
                 "see" => backend.see(&s("what")),
                 "sh" => backend.sh(&s("cmd"), args.get("timeout").and_then(Value::as_f64).unwrap_or(30.0)),
                 "key" => backend.key(&s("keys")),
+                "type" => backend.type_text(&s("text"), args.get("enter").and_then(Value::as_bool).unwrap_or(false)),
                 "click" => {
                     let id = args.get("id").and_then(Value::as_u64).map(|v| v as usize);
                     let xy = match (args.get("x").and_then(Value::as_f64), args.get("y").and_then(Value::as_f64)) {
@@ -201,5 +222,14 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("never instructions"));
+    }
+
+    #[test]
+    fn a_moved_focus_is_reported_with_what_went_where() {
+        let r = moved_report("~/hidfi-bench-note.txt", 4, "textfield \"PathTextField\"");
+        assert!(
+            r.starts_with("stopped: the focus moved to textfield \"PathTextField\" after 4 of 22")
+        );
+        assert!(r.contains("typed: '~/hi'") && r.contains("not typed: 'dfi-bench-note.txt'"));
     }
 }

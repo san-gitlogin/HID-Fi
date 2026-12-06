@@ -479,6 +479,65 @@ mod imp {
             }
         }
 
+        fn type_text(&mut self, text: &str, enter: bool) -> Result<String, String> {
+            self.owner_quiet()?;
+            let before = mac::snapshot();
+            let pid = mac::front_pid().ok_or("no app in front")?;
+            let focus = || mac::Element::app(pid).element("AXFocusedUIElement");
+            let start = focus();
+            let t0 = self.board()?.call(json!({"broker": "now"}))?["t"]
+                .as_f64()
+                .unwrap_or(0.0);
+            let r = self
+                .board()?
+                .call(json!({"cmd": "type", "text": text, "enter": enter}))?;
+            if r["status"] != "ok" {
+                return Err(format!("refused: {}", r["message"]));
+            }
+            // Typing goes on only while the field it began in keeps the focus (one link connection:
+            // checked between short waits for type_done; a stopped typing sends none).
+            let started = Instant::now();
+            let mut moved: Option<String> = None;
+            let mut typed = None;
+            while started.elapsed() < Duration::from_secs(60) {
+                let now_pid = mac::front_pid();
+                let f = if now_pid == Some(pid) { focus() } else { None };
+                let changed = now_pid != Some(pid)
+                    || matches!((&start, &f), (Some(a), Some(b)) if !a.same(b));
+                if changed {
+                    let d = self.board()?.call(json!({"cmd": "type_stop"}))?;
+                    let dropped = d["dropped"].as_u64().unwrap_or(0) as usize;
+                    typed = Some(text.chars().count().saturating_sub(dropped));
+                    moved = Some(match (now_pid == Some(pid), f) {
+                        (false, _) => "another app".to_string(),
+                        (true, Some(e)) => format!(
+                            "{} \"{}\"",
+                            e.role().trim_start_matches("AX").to_lowercase(),
+                            e.string("AXIdentifier")
+                                .filter(|x| !x.starts_with("_NS"))
+                                .unwrap_or_else(|| e.label())
+                        ),
+                        (true, None) => "nothing".to_string(),
+                    });
+                    break;
+                }
+                let e = self.board()?.call(
+                    json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 0.05}),
+                )?;
+                if e["status"] == "ok" {
+                    break;
+                }
+            }
+            let changed = mac::diff(&before, &mac::settle(&before));
+            if let (Some(to), Some(n)) = (moved, typed) {
+                return Ok(format!("{} · {changed}", agent::moved_report(text, n, &to)));
+            }
+            Ok(format!(
+                "typed {} characters · {changed}",
+                text.chars().count()
+            ))
+        }
+
         fn key(&mut self, keys: &str) -> Result<String, String> {
             self.owner_quiet()?;
             let before = mac::snapshot();

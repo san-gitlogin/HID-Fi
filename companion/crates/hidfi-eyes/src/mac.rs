@@ -260,6 +260,15 @@ impl Element {
         arr.iter().map(|c| Element(c.clone())).collect()
     }
 
+    /// The same accessibility element (CFEqual), or one with the same role, identifier and place: some
+    /// apps make a new object for the same field.
+    pub fn same(&self, other: &Element) -> bool {
+        self.0 == other.0
+            || (self.role() == other.role()
+                && self.string("AXIdentifier") == other.string("AXIdentifier")
+                && self.frame() == other.frame())
+    }
+
     pub fn role(&self) -> String {
         self.string("AXRole").unwrap_or_default()
     }
