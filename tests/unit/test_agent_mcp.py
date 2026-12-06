@@ -55,7 +55,7 @@ def tool(name, **args):
 def test_the_tool_list_stays_small():
     (res,) = rpc(Fake(), {"method": "tools/list"})
     assert len(json.dumps(res["tools"])) < 3500          # paid on every turn (same cap as tools/hidfi.py)
-    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "do"}
+    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "key", "learn", "do"}
 
 
 def test_screen_text_is_declared_data_not_instructions():
@@ -93,3 +93,22 @@ def test_nothing_is_typed_while_the_person_is_using_the_computer():
     assert "using the computer" in res["content"][0]["text"] and a.ran == []
     (res,) = rpc(a, tool("key", keys="GUI+C"))
     assert "nothing was typed" in res["content"][0]["text"]
+
+
+def test_a_failure_then_a_fix_invites_a_lesson_which_comes_back(tmp_path, monkeypatch):
+    import lessons as lessons_mod
+    a = Fake()
+    a._lessons = lessons_mod.Lessons(str(tmp_path / "l.jsonl"))
+    outs = iter([{"done": True, "out": "sed: 1: bad", "exit": 1}, {"done": True, "out": "", "exit": 0},
+                 {"done": True, "out": "", "exit": 0}])
+
+    class T:
+        def run(self, cmd, timeout):
+            return next(outs)
+    monkeypatch.setattr(Fake, "term", property(lambda self: T()))
+    first, second, learned, third = rpc(a, tool("sh", cmd="sed -i 's/a/b/' f"), tool("sh", cmd="sed -i '' 's/a/b/' f"),
+                                        tool("learn", when="zsh sed -i", lesson="macOS sed: -i ''"),
+                                        tool("sh", cmd="sed -i 's/c/d/' g"))
+    assert "save the fix with learn" in second["content"][0]["text"]
+    assert learned["content"][0]["text"] == "learned #1"
+    assert third["content"][0]["text"].startswith("lesson #1 (zsh sed -i): macOS sed: -i ''")
