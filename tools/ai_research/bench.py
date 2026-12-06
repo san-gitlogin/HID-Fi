@@ -80,10 +80,10 @@ BENCH_TEXT = ("HID-Fi was here", "")
 
 def _is_bench(w):
     t = mac_ax.attr(w, "AXTitle") or ""
-    if t.startswith(("bench_doc", "hidfi-bench-note")) or t in ("Fonts", "Colors"):
+    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count")) or t in ("Fonts", "Colors"):
         return True
     text = "".join(mac_ax.attr(a, "AXValue") or "" for a in mac_ax.find_all(w, "AXTextArea", depth=8))
-    return t.startswith("Untitled") and text.strip() in BENCH_TEXT
+    return t.startswith("Untitled") and (text.strip() in BENCH_TEXT or text.strip() == swift_count())
 
 
 def close_textedit_extras():
@@ -200,6 +200,33 @@ TASKS += [
 AGENT_IDS = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--agents=")), ["hidfi", "screen"])
 LESSONS = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lessons=")), None)
 NO_HINT = "--no-hint" in sys.argv          # the Open-panel hint off (control arm of its A/B)
+COUNT_NOTE = os.path.expanduser("~/hidfi-bench-count.txt")
+
+
+def count_note_setup():
+    for f in (COUNT_NOTE, COUNT_NOTE.replace(".txt", ".rtf"), COUNT_NOTE + ".rtf"):
+        if os.path.exists(f):
+            os.unlink(f)
+    to_iterm()
+
+
+def count_note_check(_res):
+    ok = os.path.exists(COUNT_NOTE) and \
+        open(COUNT_NOTE, encoding="utf-8", errors="replace").read().strip() == swift_count()
+    for f in (COUNT_NOTE, COUNT_NOTE.replace(".txt", ".rtf"), COUNT_NOTE + ".rtf"):
+        if os.path.exists(f):
+            os.unlink(f)
+    close_textedit_extras()
+    return ok
+
+
+# Two apps in one task: an answer only the shell gives exactly, carried into a document only the GUI makes.
+TASKS += [
+    {"id": "multi", "prompt": f"Count the files ending in .swift in the folder {HERE}. Then create a new TextEdit "
+                              "document containing only that number and save it as a plain text file named "
+                              "hidfi-bench-count.txt in the home folder. Say done when saved.",
+     "setup": count_note_setup, "check": count_note_check},
+]
 ONLY = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
 if ONLY:
     TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
