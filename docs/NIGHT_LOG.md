@@ -116,8 +116,13 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   6 cases pass alone (load flakes, not regressions). Memory guard refused a model load at 4.3 GB free
   while that ran - as designed.
 
-**Next (no owner needed):** the CLI hang after a routed run; the AI rerun of the lessons task on the
-Rust server; text (OCR) in Rust; R1 on the Windows VM over SSH.
+- **Rust agent rerun** (Sonnet, the missing-`timeout`/`python` task): 3 turns, 12-15 s, correct sum,
+  in all 3 runs - against 31 turns / 475 s before the Ctrl+C time limit. No lesson was saved: the
+  model was never surprised, so this measured the fix, not learning. The reported exit code (124)
+  was not checked against a transcript.
+
+**Next (no owner needed):** the CLI hang after a routed run; text (OCR) in Rust; R1 on the Windows VM
+over SSH.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
