@@ -131,10 +131,24 @@ class Term:
             if done:
                 break
             time.sleep(poll)
+        stopped = False
+        if not done and n:
+            # Over the time limit: stop it as a person would (Ctrl+C), so the terminal is free
+            # for the next command, and report what it printed. zsh's precmd then prints the
+            # end marker with status 130.
+            self.ensure_front()
+            self.board({"cmd": "press", "keys": "CTRL+C"})
+            stopped = True
+            end2 = time.monotonic() + 3
+            while time.monotonic() < end2:
+                done, out, code, n = shell.parse_hooked(shell.clean(mac_ax.text_value(self.area)), self.session, self.n)
+                if done:
+                    break
+                time.sleep(poll)
         if n:
             self.n = n
         t_end = time.monotonic()
-        return {"done": done, "out": out, "exit": code, "typed": len(command), "skipped": ev.get("skipped", 0),
+        return {"done": done, "out": out, "exit": code, "stopped": stopped, "typed": len(command), "skipped": ev.get("skipped", 0),
                 "type_ms": round((t_typed - t_start) * 1000), "run_ms": round((t_end - t_typed) * 1000),
                 "cps": r.get("cps")}
 

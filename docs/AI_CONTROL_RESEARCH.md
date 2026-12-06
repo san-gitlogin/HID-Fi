@@ -375,6 +375,14 @@ machines, opt-in.
 - **Killed if:** surprise rate does not fall over a month of the owner's own use, or
   success falls with it.
 
+**R10 first live result 2026-12-06 (Sonnet via `claude -p`, only the hidfi-agent tools):** a
+task that hits two missing commands on this Mac (`timeout`, `python`), three fresh sessions sharing
+one lesson store. Run 1 (no lessons): 9 turns, 32.7 s, 1,708 output tokens; the server recorded both
+missing commands itself and the model saved its own fix. Runs 2 and 3 (lessons in the session
+instructions): 4 turns each, 13.4 s and 16.7 s, 394 and 790 output tokens. One task, one run per
+condition: direction, not a benchmark. The first attempt without automatic facts learned nothing -
+the model did not save a lesson when nudged only after a later success.
+
 ### Idea 11 · The terminal over a real keyboard (the owner's addition, 2026-12-05)
 
 An AI is at its best in a terminal: it reads and writes text, knows bash, zsh,

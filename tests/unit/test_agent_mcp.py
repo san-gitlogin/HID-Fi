@@ -112,3 +112,28 @@ def test_a_failure_then_a_fix_invites_a_lesson_which_comes_back(tmp_path, monkey
     assert "save the fix with learn" in second["content"][0]["text"]
     assert learned["content"][0]["text"] == "learned #1"
     assert third["content"][0]["text"].startswith("lesson #1 (zsh sed -i): macOS sed: -i ''")
+
+
+def test_a_missing_command_is_remembered_without_asking_the_model(tmp_path, monkeypatch):
+    import lessons as lessons_mod
+    a = Fake()
+    a._lessons = lessons_mod.Lessons(str(tmp_path / "l.jsonl"))
+
+    class T:
+        def run(self, cmd, timeout):
+            return {"done": True, "out": "zsh: command not found: timeout", "exit": 127}
+    monkeypatch.setattr(Fake, "term", property(lambda self: T()))
+    rpc(a, tool("sh", cmd="timeout 3 sleep 30"))
+    (init,) = rpc(a, {"method": "initialize", "params": {}})
+    assert "`timeout` is not installed on this computer" in init["instructions"]
+
+
+def test_a_command_over_its_time_limit_is_stopped_and_said_so(monkeypatch):
+    a = Fake()
+
+    class T:
+        def run(self, cmd, timeout):
+            return {"done": True, "out": "", "exit": 130, "stopped": True}
+    monkeypatch.setattr(Fake, "term", property(lambda self: T()))
+    (res,) = rpc(a, tool("sh", cmd="sleep 30", timeout=3))
+    assert res["content"][0]["text"].startswith("stopped after 3s (Ctrl+C), exit 130")

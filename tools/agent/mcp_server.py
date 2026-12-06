@@ -30,7 +30,8 @@ TOOLS = [
      "inputSchema": schema(what={"type": "string", "enum": ["front", "windows", "elements", "menu"]},
                            q={"type": "string", "_optional": True})},
     {"name": "sh", "description": "Run a shell command on the computer (zsh, its real user), typed by the "
-                                  "HID-Fi keyboard into the agent's own terminal. Returns output and exit code.",
+                                  "HID-Fi keyboard into the agent's own terminal. Returns output and exit code; past timeout "
+                                  "(s, default 30) it is stopped with Ctrl+C.",
      "inputSchema": schema(cmd={"type": "string"}, timeout={"type": "number", "_optional": True})},
     {"name": "out", "description": "More of a long sh output by its id: head N, tail N, or lines matching grep.",
      "inputSchema": schema(id={"type": "integer"}, head={"type": "integer", "_optional": True},
@@ -114,7 +115,11 @@ class Agent:
         self.outputs.append(r["out"])
         oid = len(self.outputs)
         lines = r["out"].count("\n") + 1 if r["out"] else 0
-        head = f"exit {r['exit']}" if r["done"] else f"still running after {timeout}s"
+        if r.get("stopped"):
+            head = f"stopped after {timeout}s (Ctrl+C), exit {r['exit']}"
+        else:
+            head = f"exit {r['exit']}" if r["done"] else f"still running after {timeout}s"
+        self.auto_facts(cmd, r)
         body = shell.clip(r["out"], head=30, tail=30)
         more = f" · id {oid}, {lines} lines (use out for more)" if lines > 60 else ""
         notes = self.lessons.render(shown)
@@ -145,6 +150,12 @@ class Agent:
             return busy
         r = self.board({"cmd": "press", "keys": keys})
         return f"ok {keys}" if r.get("status") == "ok" else f"refused: {r.get('message')}"
+
+    def auto_facts(self, cmd, r):
+        """Facts the computer states exactly need no model to distil them: a command that is not
+        installed is recorded as such, so the next session knows before it tries."""
+        for name in re.findall(r"(?:zsh: )?command not found: ([\w.+-]+)", r.get("out", "")):
+            self.lessons.learn(f"zsh mac {name}", f"`{name}` is not installed on this computer")
 
     def learn(self, when, lesson):
         return self.lessons.learn(when, lesson)

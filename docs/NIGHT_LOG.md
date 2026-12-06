@@ -35,8 +35,14 @@ network. Commits are local only.
 - **Learned:** the board's own typing resets macOS's HID idle time, so "owner idle" must subtract
   the agent's own input. NSWorkspace front app is stale off the main run loop (fixed night 1).
 
-**Next:** human-only idle; dual pointer firmware (no reboot); surprise-lesson store (idea 10);
-the Companion (Rust) port of eyes + sh.
+- **Owner presence** that ignores the board's own input (broker `owner_idle`); input tools wait
+  while a person used the keyboard or mouse in the last 2 s.
+- **Lessons from surprises (idea 10) work live:** run 1 9 turns / 32.7 s, then 4 turns / 13.4 s
+  with the lessons (details in the research doc, R10). `sh` past its timeout now stops the
+  command with Ctrl+C and says so; missing commands are recorded without asking the model.
+
+**Next:** dual pointer firmware (no reboot); the Companion (Rust) port of eyes + sh; a
+benchmark against a screenshot-only agent.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 
