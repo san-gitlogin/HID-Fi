@@ -17,9 +17,14 @@ import mcp_server  # noqa: E402
 
 
 class Fake(mcp_server.Agent):
-    def __init__(self):
+    WAIT_S = 0.2
+
+    def __init__(self, owner_idle=60.0):
         super().__init__()
         self.ran = []
+        self.idle = owner_idle
+        self._board = lambda body: {"status": "ok", "seconds": self.idle} if body.get("broker") == "owner_idle" \
+            else {"status": "ok", "keys": "GUI+C"}
 
     @property
     def term(self):
@@ -80,3 +85,11 @@ def test_menu_shortcuts_become_board_combos():
     assert eyes.board_combo("⇧⌘S") == "SHIFT+GUI+S"
     assert eyes.board_combo("⌃⌥⌘T") == "CTRL+ALT+GUI+T"
     assert eyes.board_combo("") == ""
+
+
+def test_nothing_is_typed_while_the_person_is_using_the_computer():
+    a = Fake(owner_idle=0.5)
+    (res,) = rpc(a, tool("sh", cmd="echo hi"))
+    assert "using the computer" in res["content"][0]["text"] and a.ran == []
+    (res,) = rpc(a, tool("key", keys="GUI+C"))
+    assert "nothing was typed" in res["content"][0]["text"]

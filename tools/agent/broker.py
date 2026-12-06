@@ -41,9 +41,31 @@ class Broker:
         self.events = collections.deque(maxlen=EVENT_KEEP)
         self.lock = threading.Lock()
         self.alive = True
+        # Owner presence. macOS's HID idle time counts every keyboard and mouse - the board
+        # included - so an agent that types makes the owner look busy. The broker sees every
+        # input it sends, so HID activity outside the agent's own input windows is a person.
+        self.agent_busy_until = 0.0
+        self.last_human = time.monotonic()      # unknown at start: assume present
         threading.Thread(target=self._reader, daemon=True).start()
+        threading.Thread(target=self._presence, daemon=True).start()
         time.sleep(settle)                 # the open restarted the board: let it boot
         self._drain()
+
+    INPUT_CMDS = {"type", "press", "do", "open", "steps", "key_down", "key_up", "mouse_move", "mouse_abs",
+                  "mouse_click", "click", "scroll", "macro_run", "vault_type"}
+
+    def _presence(self):
+        try:
+            import Quartz
+        except ImportError:
+            return
+        while self.alive:
+            idle = Quartz.CGEventSourceSecondsSinceLastEventType(
+                Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType)
+            last_hid = time.monotonic() - idle
+            if last_hid > self.agent_busy_until and last_hid > self.last_human:
+                self.last_human = last_hid
+            time.sleep(0.25)
 
     def _drain(self):
         while not self.replies.empty():
@@ -69,6 +91,8 @@ class Broker:
             if "event" in d:
                 d["t"] = t
                 self.events.append(d)
+                if d.get("event") == "type_done":
+                    self.agent_busy_until = max(self.agent_busy_until, t + 0.4)
             else:
                 self.replies.put((t, d))
 
@@ -76,6 +100,10 @@ class Broker:
         with self.lock:
             self._drain()
             t0 = time.monotonic()
+            if body.get("cmd") in self.INPUT_CMDS:
+                # typing goes on after the reply; type_done (below) extends this again
+                n = len(body.get("text", "")) if body.get("cmd") == "type" else 0
+                self.agent_busy_until = max(self.agent_busy_until, t0 + 0.6 + n / 40)
             self.ser.write((json.dumps(body, ensure_ascii=False) + "\n").encode())
             self.ser.flush()
             end = t0 + timeout
@@ -107,6 +135,8 @@ class Broker:
             return {"status": "error", "message": f"no {name} event"}
         if op == "now":
             return {"status": "ok", "t": time.monotonic()}
+        if op == "owner_idle":
+            return {"status": "ok", "seconds": round(time.monotonic() - self.last_human, 1)}
         return {"status": "error", "message": f"unknown broker op {op}"}
 
 

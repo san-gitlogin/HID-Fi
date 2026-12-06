@@ -67,6 +67,23 @@ class Agent:
             self._term.start_session()
         return self._term
 
+    # ---- the person comes first ------------------------------------------------
+    QUIET_S, WAIT_S = 2.0, 6.0
+
+    def owner_quiet(self):
+        """Input waits while a person is using the computer (keyboard or mouse in the last
+        QUIET_S seconds, the agent's own board input not counted). Returns None when clear."""
+        import time as _t
+        end = _t.monotonic() + self.WAIT_S
+        while True:
+            r = self.board({"broker": "owner_idle"})
+            idle = r.get("seconds", 1e9) if r.get("status") == "ok" else 1e9
+            if idle >= self.QUIET_S:
+                return None
+            if _t.monotonic() >= end:
+                return "the person is using the computer right now; nothing was typed. Try again shortly."
+            _t.sleep(0.3)
+
     # ---- tools ----------------------------------------------------------------
     def see(self, what, q=""):
         import eyes
@@ -75,6 +92,9 @@ class Agent:
 
     def sh(self, cmd, timeout=30):
         import shell
+        busy = self.owner_quiet()
+        if busy:
+            return busy
         r = self.term.run(cmd, timeout=float(timeout))
         self.outputs.append(r["out"])
         oid = len(self.outputs)
@@ -98,10 +118,16 @@ class Agent:
         return "\n".join(lines)
 
     def key(self, keys):
+        busy = self.owner_quiet()
+        if busy:
+            return busy
         r = self.board({"cmd": "press", "keys": keys})
         return f"ok {keys}" if r.get("status") == "ok" else f"refused: {r.get('message')}"
 
     def do(self, a):
+        busy = self.owner_quiet()
+        if busy:
+            return busy
         r = self.board({"cmd": "do", "a": a})
         if r.get("status") != "ok":
             return f"refused: {r.get('message') or r.get('reply')}"
