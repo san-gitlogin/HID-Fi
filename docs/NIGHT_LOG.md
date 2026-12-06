@@ -59,8 +59,12 @@ network. Commits are local only.
   spiral; every input now reports what it changed (`effects.py`). That run's `osascript` raised
   "iTerm wants to control System Events": answered **Don't Allow** (never grant on the owner's behalf).
 
-**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer; more
-benchmark tasks (multi-app, a form, a file job) and our own lean agent loop.
+- **Lean-host benchmark** (the host's 31K system prompt replaced by one line): 12/12 each;
+  HID-Fi 30 turns, 177K input, $0.063 vs screenshot 43 turns, 312K, $0.260 (-43% tokens,
+  -76% cost). A contaminated round (old answers left on screen) was found and discarded.
+
+**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer; harder
+benchmark tasks (multi-app, a form, a file job, an app without accessibility).
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 

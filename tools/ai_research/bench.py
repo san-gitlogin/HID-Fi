@@ -20,7 +20,10 @@ import ApplicationServices as AX  # noqa: E402
 import mac_ax  # noqa: E402
 
 OUT = sys.argv[1]
-ROUNDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+ROUNDS = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 1
+# --lean: replace the AI host's own ~31K-token system prompt with one line and drop its built-in
+# tools, so what is measured is the agent's own observations (as in our own agent loop, Phase 6).
+LEAN = "--lean" in sys.argv
 DOC = os.path.join(OUT, "bench_doc.txt")
 
 AGENTS = {
@@ -37,8 +40,14 @@ def front_app():
 
 
 def to_iterm():
+    """iTerm in front with an empty screen and scrollback: an earlier run's answer left on
+    screen let the screenshot agent read it instead of finding it (seen 2026-12-06)."""
+    from hands import Guarded
     it = mac_ax.app_named("iTerm2").processIdentifier()
-    mac_ax.activate(it, mac_ax.windows(it)[0])
+    w = mac_ax.windows(it)[0]
+    mac_ax.activate(it, w)
+    Guarded(it, w).press("GUI+K")            # iTerm: Clear Buffer
+    time.sleep(0.3)
 
 
 def textedit_doc():
@@ -95,8 +104,10 @@ def run(task, agent):
     allowed = [f"mcp__{a['name']}__{t}" for t in a["tools"]]
     prompt = (f"Use only the {a['name']} tools; they operate this real computer. " + task["prompt"])
     t0 = time.time()
+    lean = ["--system-prompt", "You operate a real computer through the tools you are given. Be brief.",
+            "--tools", ""] if LEAN else []
     p = subprocess.run(["claude", "-p", prompt, "--model", "sonnet", "--mcp-config", cfg, "--strict-mcp-config",
-                        "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
+                        *lean, "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
                         "WebFetch", "WebSearch", "--output-format", "json"],
                        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
     try:
@@ -105,7 +116,7 @@ def run(task, agent):
         d = {"result": p.stdout[-300:], "error": p.stderr[-300:]}
     u = d.get("usage", {})
     res = d.get("result") or ""
-    return {"task": task["id"], "agent": agent, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
+    return {"task": task["id"], "agent": agent, "lean": LEAN, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
             "s": round(d.get("duration_ms", (time.time() - t0) * 1000) / 1000, 1),
             "out_tok": u.get("output_tokens"),
             "in_tok": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
@@ -114,7 +125,7 @@ def run(task, agent):
 
 
 def main():
-    path = os.path.join(OUT, "bench_results.jsonl")
+    path = os.path.join(OUT, "bench_lean.jsonl" if LEAN else "bench_results.jsonl")
     for _ in range(ROUNDS):
         for task in TASKS:
             for agent in ("hidfi", "screen"):

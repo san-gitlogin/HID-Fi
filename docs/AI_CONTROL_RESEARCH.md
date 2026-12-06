@@ -543,6 +543,23 @@ host's own system prompt resent every turn (~31K in Claude Code), so savings sho
 turns; per look the difference is far larger (a ~20-token change line vs a 1,944-token picture), and
 a leaner host (our own agent, Phase 6) would keep most of it.
 
+**Lean host** (`bench.py --lean`: the AI host's own system prompt replaced by one line, its
+built-in tools dropped, so the agent's observations are what is measured - as in our own loop):
+four tasks x three rounds, iTerm cleared before each task (an earlier run's answer left on screen
+had let the screenshot agent read it; that contaminated run is discarded).
+
+| | HID-Fi agent | Screenshot agent |
+|---|---|---|
+| Success | 12/12 | 12/12 |
+| Turns | **30** | 43 |
+| Input tokens | **177K** (-43%) | 312K |
+| Output tokens | **1,838** (-43%) | 3,208 |
+| Cost the CLI reported | **$0.063** (-76%) | $0.260 |
+
+Per task: version 2 vs 4 turns; front app 2 vs 2; Fonts panel 3-4 vs 5-9 turns (17.7-24.4K vs
+36.6-84.7K tokens); free disk 2-3 vs 2 turns - the screenshot agent read it off the System
+Settings "About" window that was open, which is fair.
+
 **Honest accounting** (the survey's main open problem): every result reports success,
 input and output tokens, turns, wall time, mechanical latency, wrong clicks, the
 Companion's CPU and memory, and the cost of any local model. A saving that moves cost
