@@ -49,6 +49,22 @@ mod imp {
         }
     }
 
+    impl Mac {
+        /// Input waits while a person is using the computer (their keyboard or mouse in the last
+        /// 2 s; the board's own input is not counted - the broker knows what it sent).
+        fn owner_quiet(&mut self) -> Result<(), String> {
+            let end = Instant::now() + Duration::from_secs(6);
+            loop {
+                let r = self.board()?.call(json!({"broker": "owner_idle"}))?;
+                if r["seconds"].as_f64().unwrap_or(1e9) >= 2.0 { return Ok(()); }
+                if Instant::now() >= end {
+                    return Err("the person is using the computer right now; nothing was typed. Try again shortly.".into());
+                }
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+    }
+
     fn in_front(pid: i32, title: &str) -> bool {
         mac::front_pid() == Some(pid)
             && mac::Element::app(pid).focused_window().map(|w| w.string("AXTitle").unwrap_or_default() == title).unwrap_or(false)
@@ -77,6 +93,7 @@ mod imp {
         }
 
         fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String> {
+            self.owner_quiet()?;
             let (pid, win) = self.terminal()?;
             let title = win.string("AXTitle").unwrap_or_default();
             if !in_front(pid, &title) {
@@ -119,8 +136,12 @@ mod imp {
         }
 
         fn key(&mut self, keys: &str) -> Result<String, String> {
+            self.owner_quiet()?;
+            let before = mac::snapshot();
             let r = self.board()?.call(json!({"cmd": "press", "keys": keys}))?;
-            if r["status"] == "ok" { Ok(format!("ok {keys}")) } else { Err(format!("refused: {}", r["message"])) }
+            if r["status"] != "ok" { return Err(format!("refused: {}", r["message"])); }
+            let changed = mac::diff(&before, &mac::settle(&before));
+            Ok(format!("ok {keys} · {changed}"))
         }
     }
 

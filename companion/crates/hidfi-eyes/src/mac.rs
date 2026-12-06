@@ -209,3 +209,113 @@ mod tests {
         assert!(!win.role().is_empty());
     }
 }
+
+/// What an action changed, in one line (port of tools/agent/effects.py). The front app's
+/// windows come from accessibility, which includes panels and dialogs - the window server's
+/// normal layer leaves floating panels out, and an agent that cannot see the panel its key
+/// opened toggles it shut again (measured: a 57-turn spiral).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    pub app: String,
+    pub title: String,
+    pub windows: Vec<(String, String)>, // (kind, title), sorted
+    pub dialogs: Vec<String>,
+}
+
+const SYSTEM_DIALOG_APPS: &[&str] = &["UserNotificationCenter", "SecurityAgent", "CoreServicesUIAgent"];
+
+pub fn snapshot() -> Snapshot {
+    let pid = front_pid().unwrap_or(0);
+    let shown = windows_on_screen();
+    let app_name = shown.iter().find(|w| w.pid == pid).map(|w| w.owner.clone()).unwrap_or_default();
+    let app = Element::app(pid);
+    let mut windows: Vec<(String, String)> = app
+        .windows()
+        .iter()
+        .map(|w| {
+            let sub = w.string("AXSubrole").unwrap_or_default();
+            let kind = if sub.contains("Floating") { "panel" } else if sub.contains("Dialog") { "dialog" } else { "window" };
+            (kind.to_string(), w.string("AXTitle").unwrap_or_default())
+        })
+        .collect();
+    windows.sort();
+    let mut dialogs = vec![];
+    for w in &shown {
+        if SYSTEM_DIALOG_APPS.contains(&w.owner.as_str()) {
+            let first = Element::app(w.pid).windows().into_iter().next()
+                .and_then(|d| d.find_all("AXStaticText", 3).into_iter().find_map(|t| t.string("AXValue").filter(|s| !s.trim().is_empty())));
+            dialogs.push(first.unwrap_or_else(|| w.owner.clone()).chars().take(120).collect());
+        }
+    }
+    dialogs.sort();
+    dialogs.dedup();
+    let title = app.focused_window().and_then(|w| w.string("AXTitle")).unwrap_or_default();
+    Snapshot { app: app_name, title, windows, dialogs }
+}
+
+/// Snapshots until nothing changed for 150 ms (at most 1.5 s).
+pub fn settle(before: &Snapshot) -> Snapshot {
+    use std::time::{Duration, Instant};
+    let end = Instant::now() + Duration::from_millis(1500);
+    let (mut last, mut still) = (snapshot(), Instant::now());
+    while Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
+        let cur = snapshot();
+        if cur != last {
+            last = cur;
+            still = Instant::now();
+        } else if (still.elapsed() >= Duration::from_millis(150) && &cur != before) || still.elapsed() >= Duration::from_millis(450) {
+            break;
+        }
+    }
+    last
+}
+
+pub fn diff(a: &Snapshot, b: &Snapshot) -> String {
+    let mut out = vec![];
+    if a.app != b.app {
+        out.push(format!("front: {} -> {}", a.app, b.app));
+    }
+    for w in b.windows.iter().filter(|w| !a.windows.contains(w)) {
+        out.push(format!("+ {} \"{}\"", w.0, w.1));
+    }
+    if a.app == b.app {
+        for w in a.windows.iter().filter(|w| !b.windows.contains(w)) {
+            out.push(format!("- {} \"{}\"", w.0, w.1));
+        }
+        if a.title != b.title {
+            out.push(format!("title: \"{}\" -> \"{}\"", a.title, b.title));
+        }
+    }
+    for d in b.dialogs.iter().filter(|d| !a.dialogs.contains(d)) {
+        out.push(format!("! system dialog: \"{d}\" (the person must answer it; never click Allow for them)"));
+    }
+    if out.is_empty() { "no visible change".into() } else { out.join("; ") }
+}
+
+#[cfg(test)]
+mod diff_tests {
+    use super::*;
+
+    fn s(app: &str, title: &str, wins: &[(&str, &str)], dialogs: &[&str]) -> Snapshot {
+        Snapshot { app: app.into(), title: title.into(),
+                   windows: wins.iter().map(|(k, t)| (k.to_string(), t.to_string())).collect(),
+                   dialogs: dialogs.iter().map(|d| d.to_string()).collect() }
+    }
+
+    #[test]
+    fn a_panel_that_opened_is_said() {
+        let a = s("TextEdit", "doc", &[("window", "doc")], &[]);
+        let b = s("TextEdit", "doc", &[("panel", "Fonts"), ("window", "doc")], &[]);
+        assert_eq!(diff(&a, &b), "+ panel \"Fonts\"");
+        assert_eq!(diff(&b, &a), "- panel \"Fonts\"");
+        assert_eq!(diff(&a, &a), "no visible change");
+    }
+
+    #[test]
+    fn a_system_dialog_is_flagged_for_the_person() {
+        let a = s("iTerm2", "zsh", &[], &[]);
+        let b = s("iTerm2", "zsh", &[], &["iTerm wants access to control System Events"]);
+        assert!(diff(&a, &b).contains("never click Allow"));
+    }
+}
