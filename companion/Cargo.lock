@@ -1913,6 +1913,8 @@ dependencies = [
 name = "hidfi-eyes"
 version = "4.5.1"
 dependencies = [
+ "core-foundation",
+ "core-foundation-sys",
  "getrandom 0.3.4",
  "hex",
 ]

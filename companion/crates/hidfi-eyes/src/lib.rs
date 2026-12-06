@@ -6,6 +6,11 @@
 //!   output and exit status (zsh/bash/sh, PowerShell 5.1, cmd.exe - proven in the VM).
 //! - [`causal`]: which OS change notifications the agent's own input caused (100%
 //!   precision and recall at <= 50 ms in the measurement, with online live learning).
+//! - [`mac`]: macOS eyes - the front app from the window server (never a cached value),
+//!   windows, labelled controls and a terminal's text through accessibility.
 
 pub mod causal;
 pub mod shell;
+
+#[cfg(target_os = "macos")]
+pub mod mac;
