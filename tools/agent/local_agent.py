@@ -113,7 +113,7 @@ def run(task, max_turns=10, agent=None):
                     args = {}
             stats["tool_calls"] += 1
             text, _err = mcp_server.call(agent, fn, args)
-            stats["trace"].append(f"{fn} {json.dumps(args)[:80]} -> {str(text)[:90]!r}")
+            stats["trace"].append({"tool": fn, "args": args, "out": str(text)[:1500]})
             messages.append({"role": "tool", "content": str(text)[:4000], "tool_name": fn})
     return {**stats, "answer": answer, "s": round(time.monotonic() - t0, 1)}
 
