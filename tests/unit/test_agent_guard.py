@@ -31,6 +31,31 @@ def test_front_app_is_asked_of_the_window_server_not_a_cached_value():
     assert "CGWindowListCopyWindowInfo" in body
 
 
+def test_front_app_is_the_app_the_keys_go_to_not_the_top_window():
+    # 2026-12-06: a TextEdit copy with no window was the active app; the window list still showed the
+    # terminal on top, so the guard let the board type - into TextEdit, where every key was lost
+    body = _func((AGENT / "mac_ax.py").read_text(encoding="utf-8"), "front_pid")
+    assert body.index("_front_process()") < body.index("CGWindowListCopyWindowInfo"), \
+        "the live active app first; the window list is only the fallback"
+
+
+@pytest.mark.skipif(not __import__("sys").platform == "darwin", reason="macOS LaunchServices")
+def test_front_pid_matches_what_launchservices_says_is_active():
+    import subprocess
+    import sys
+    sys.path.insert(0, str(AGENT))
+    try:
+        import mac_ax
+    except ImportError:
+        pytest.skip("pyobjc not installed")
+    out = subprocess.run(["lsappinfo", "info", "-only", "pid", subprocess.run(
+        ["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()], capture_output=True, text=True).stdout
+    expected = int(out.split("=")[-1]) if "=" in out else None
+    if expected is None:
+        pytest.skip("no front app (login window)")
+    assert mac_ax.front_pid() == expected
+
+
 def test_typing_is_watched_and_stopped_when_focus_moves():
     src = (AGENT / "term.py").read_text(encoding="utf-8")
     body = _func(src, "_type_guarded")

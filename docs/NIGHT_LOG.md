@@ -221,8 +221,21 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (`exit 0`, `refused`, `FocusLost: ...`), never output; bench.py quits copies of TextEdit that a
   run started and left without a window (two were found; quit, nothing open in them).
 
-**Next (no owner needed):** a lesson for Save dialogs (type the full path into the name field) and
-measure whether one lesson cuts the 13 calls; find why `sh` stalled after `open -n`; the native server
+- **Why `sh` stalled: a hole in the focus guard.** Reproduced: the board typed, macOS counted the keys
+  (key-idle went from 19.8 s to 0.3 s), but nothing reached the terminal. The active app was a TextEdit
+  with **no window**; the guard asked "who owns the top window?" (the window server), which was still
+  the terminal, so it let the board type - every key went to the windowless TextEdit and was lost.
+  Here the keys were harmless; in principle the same hole sends them to an app nobody can see.
+  Fixed in both servers: the front app is the app the keys go to, from LaunchServices'
+  GetFrontProcess (live from any thread, 2 us; lsappinfo takes 2.9 ms), the window list only as a
+  fallback; the Rust guard's window number is now the active app's own top window, None when it has
+  none. Guards: `test_front_app_is_the_app_the_keys_go_to_not_the_top_window`,
+  `test_front_pid_matches_what_launchservices_says_is_active` (Python), and
+  `the_active_app_matches_launchservices` (Rust), each checked against `lsappinfo front`.
+
+**Next (no owner needed):** live proof of the guard fix (a windowless TextEdit in front: the agent must
+refuse to type); a lesson for Save dialogs (type the full path into the name field) and measure
+whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 

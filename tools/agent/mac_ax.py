@@ -4,6 +4,7 @@ Needs the Accessibility permission for the process that runs it. Read-only: noth
 here sends input (input goes through the board). Prototype for the Companion's eyes
 (docs/AI_CONTROL_RESEARCH.md); the product version is Rust in companion/.
 """
+import ctypes
 import time
 
 import AppKit
@@ -25,19 +26,45 @@ def ws():
 
 
 def front_pid():
-    """The app that owns the frontmost window, asked of the window server every time.
+    """The app the keyboard goes to, asked live every time.
 
-    Not NSWorkspace.frontmostApplication: that is a cached value refreshed only when the
-    calling thread's run loop turns, so a guard on a worker thread (or a script that just
-    sleeps) keeps reading the app that was in front minutes ago - measured 2026-12-05:
-    it still said iTerm2 with TextEdit in front. The window list is live from any thread.
+    Not NSWorkspace.frontmostApplication: that is a cached value refreshed only when the calling
+    thread's run loop turns, so a guard on a worker thread kept reading the app that was in front
+    minutes ago (measured 2026-12-05). Not the owner of the top window either: an app can be active
+    with no window at all, and then the window list still shows the terminal on top while every key
+    goes to the other app - a TextEdit copy started by `open -n` took the keys and the agent's typing
+    went nowhere (2026-12-06). LaunchServices' GetFrontProcess is live from any thread (2 us); the
+    window list is the fallback where it is missing.
     """
+    pid = _front_process()
+    if pid:
+        return pid
     import Quartz
     for w in Quartz.CGWindowListCopyWindowInfo(
             Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID):
         if w.get("kCGWindowLayer") == 0 and w.get("kCGWindowAlpha", 1) > 0:
             return w["kCGWindowOwnerPID"]
     return None
+
+
+_ls = None
+
+
+class _PSN(ctypes.Structure):
+    _fields_ = [("hi", ctypes.c_uint32), ("lo", ctypes.c_uint32)]
+
+
+def _front_process():
+    global _ls
+    try:
+        if _ls is None:
+            _ls = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        psn, pid = _PSN(), ctypes.c_int()
+        if _ls.GetFrontProcess(ctypes.byref(psn)) != 0 or _ls.GetProcessPID(ctypes.byref(psn), ctypes.byref(pid)) != 0:
+            return None
+        return pid.value or None
+    except (OSError, AttributeError):
+        return None
 
 
 def app_named(*names):

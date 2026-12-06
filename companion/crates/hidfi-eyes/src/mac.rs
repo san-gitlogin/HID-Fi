@@ -150,21 +150,49 @@ pub fn windows_on_screen() -> Vec<WindowInfo> {
         .collect()
 }
 
-/// The app that owns the frontmost window, asked of the window server every time - never a
-/// cached value (NSWorkspace's goes stale off the main run loop; measured 2026-12-05).
-pub fn front_pid() -> Option<i32> {
-    windows_on_screen()
-        .into_iter()
-        .find(|w| w.layer == 0 && w.alpha > 0.0)
-        .map(|w| w.pid)
+#[repr(C)]
+#[derive(Default)]
+struct ProcessSerialNumber {
+    high: u32,
+    low: u32,
 }
 
-/// The frontmost normal window's window-server number: stable for the window's life, unlike
-/// its title (a terminal renames itself to the running command the moment Enter is pressed).
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn GetFrontProcess(psn: *mut ProcessSerialNumber) -> i32;
+    fn GetProcessPID(psn: *const ProcessSerialNumber, pid: *mut i32) -> i32;
+}
+
+/// The app the keyboard goes to, asked of LaunchServices every time (live from any thread, ~2 us).
+/// Not NSWorkspace's cached answer (stale off the main run loop; measured 2026-12-05), and not the
+/// owner of the top window: an app can be active with no window, and then the terminal is still
+/// on top while every key goes to the other app (a TextEdit copy from `open -n`, 2026-12-06).
+pub fn active_pid() -> Option<i32> {
+    let mut psn = ProcessSerialNumber::default();
+    let mut pid = 0;
+    // SAFETY: both pointers are valid for the call; the functions only write through them.
+    let ok = unsafe { GetFrontProcess(&mut psn) == 0 && GetProcessPID(&psn, &mut pid) == 0 };
+    (ok && pid > 0).then_some(pid)
+}
+
+/// The active app; the owner of the top window only where LaunchServices does not answer.
+pub fn front_pid() -> Option<i32> {
+    active_pid().or_else(|| {
+        windows_on_screen()
+            .into_iter()
+            .find(|w| w.layer == 0 && w.alpha > 0.0)
+            .map(|w| w.pid)
+    })
+}
+
+/// The window-server number of the active app's frontmost normal window: stable for the window's
+/// life, unlike its title (a terminal renames itself to the running command when Enter is pressed).
+/// None when the active app has no window - keys typed then reach no window anyone can see.
 pub fn front_window_number() -> Option<u32> {
+    let pid = front_pid()?;
     windows_on_screen()
         .into_iter()
-        .find(|w| w.layer == 0 && w.alpha > 0.0)
+        .find(|w| w.layer == 0 && w.alpha > 0.0 && w.pid == pid)
         .map(|w| w.number)
 }
 
@@ -550,5 +578,32 @@ mod diff_tests {
             &["iTerm wants access to control System Events"],
         );
         assert!(diff(&a, &b).contains("never click Allow"));
+    }
+
+    /// The active app as LaunchServices names it, the same as `lsappinfo front` (2026-12-06: the
+    /// owner of the top window was the terminal while a windowless TextEdit took the keys).
+    #[test]
+    fn the_active_app_matches_launchservices() {
+        let asn = std::process::Command::new("lsappinfo")
+            .arg("front")
+            .output()
+            .unwrap();
+        let asn = String::from_utf8_lossy(&asn.stdout).trim().to_string();
+        if asn.is_empty() {
+            return; // no session (CI runner without a login window)
+        }
+        let info = std::process::Command::new("lsappinfo")
+            .args(["info", "-only", "pid", &asn])
+            .output()
+            .unwrap();
+        let info = String::from_utf8_lossy(&info.stdout).to_string();
+        let Some(pid) = info
+            .rsplit('=')
+            .next()
+            .and_then(|p| p.trim().parse::<i32>().ok())
+        else {
+            return;
+        };
+        assert_eq!(active_pid(), Some(pid));
     }
 }
