@@ -84,3 +84,14 @@ def test_commands_are_typed_never_pasted():
     assert "PASTE_OVER = 10**9" in src
     body = _func(src, "ensure_front")
     assert "settle" in body, "the terminal must stay in front for a moment before keys go out"
+
+
+def test_no_tool_asks_the_cached_app_list():
+    # NSWorkspace.runningApplications never shows an app started after the process: a long-running
+    # server missed TextEdit copies and could miss a permission dialog (2026-12-07)
+    for f in list(AGENT.glob("*.py")) + [AGENT.parent / "ai_research" / "bench.py"]:
+        code = "\n".join(l.split("#")[0] for l in f.read_text(encoding="utf-8").splitlines()
+                         if not l.strip().startswith(('"""', "#")))
+        if f.name == "mac_ax.py":
+            code = code.replace("NSWorkspace's runningApplications", "")
+        assert "runningApplications()" not in code, f.name

@@ -288,6 +288,13 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (`test_bench_cleanup_sees_every_textedit_copy`). The earlier A/B runs were exposed to the same drift,
   so their spread is partly the environment's.
 
+- **The same cache in the agent itself.** `mac_ax.app_named` (the terminal, the system-dialog check)
+  and the name lookups in `effects`/`eyes` asked NSWorkspace's runningApplications, which never shows an
+  app started after the process - proved: a TextEdit started 3 s later was missing. A long-running
+  agent server could therefore miss a permission dialog that appears later. Now: the live process
+  list, then the (live) lookup by pid. Guard: `test_no_tool_asks_the_cached_app_list`. The Rust server
+  reads names from the live window list and never had this.
+
 **Next (no owner needed):** a clean A/B of the Open-panel hint (alternating, Save lesson in both);
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server

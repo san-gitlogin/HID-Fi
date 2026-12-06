@@ -40,8 +40,7 @@ class Baseline:
 
     def _safe(self):
         import mac_ax
-        front = [a.localizedName() for a in mac_ax.ws().runningApplications()
-                 if a.processIdentifier() == mac_ax.front_pid()]
+        front = [mac_ax.app_name(mac_ax.front_pid())]
         if front and front[0] == "Terminal":
             return "refused: Terminal is in front (it runs the AI session itself)"
         r = self.board({"broker": "owner_idle"})

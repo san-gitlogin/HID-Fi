@@ -5,6 +5,8 @@ here sends input (input goes through the board). Prototype for the Companion's e
 (docs/AI_CONTROL_RESEARCH.md); the product version is Rust in companion/.
 """
 import ctypes
+import os
+import subprocess
 import time
 
 import AppKit
@@ -68,10 +70,27 @@ def _front_process():
 
 
 def app_named(*names):
-    for a in ws().runningApplications():
-        if a.localizedName() in names:
-            return a
+    """A running app by name, asked live: NSWorkspace's runningApplications is cached in a process with no
+    run loop and never shows an app started after it - a long-running agent server missed TextEdit copies
+    and could miss a permission dialog that appears later (2026-12-07). The process list is live, and so
+    is the lookup by pid."""
+    out = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        pid, _, comm = line.strip().partition(" ")
+        if os.path.basename(comm.strip()) in names:
+            a = app_by_pid(int(pid))
+            if a is not None:
+                return a
     return None
+
+
+def app_by_pid(pid):
+    return AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid) if pid else None
+
+
+def app_name(pid, default="?"):
+    a = app_by_pid(pid)
+    return str(a.localizedName()) if a is not None and a.localizedName() else default
 
 
 def app_element(pid):

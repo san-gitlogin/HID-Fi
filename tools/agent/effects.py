@@ -25,7 +25,7 @@ def _dialog_text(win):
 
 def snapshot():
     pid = mac_ax.front_pid()
-    app = next((a for a in mac_ax.ws().runningApplications() if a.processIdentifier() == pid), None)
+    app = mac_ax.app_by_pid(pid)
     wins = set()
     for w in mac_ax.windows(pid) if pid else []:
         sub = (mac_ax.attr(w, "AXSubrole") or "")[2:]

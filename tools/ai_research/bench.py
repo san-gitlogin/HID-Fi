@@ -36,7 +36,7 @@ AGENTS = {
 
 def front_app():
     pid = mac_ax.front_pid()
-    return next((a.localizedName() for a in mac_ax.ws().runningApplications() if a.processIdentifier() == pid), "?")
+    return mac_ax.app_name(pid)
 
 
 def to_iterm():
