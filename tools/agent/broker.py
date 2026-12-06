@@ -51,6 +51,12 @@ class Broker:
         time.sleep(settle)                 # the open restarted the board: let it boot
         self._drain()
 
+    @staticmethod
+    def human_seen(last_hid, agent_busy_until, last_human):
+        """HID activity counts as a person when it is newer than the last one seen and falls
+        outside the agent's own input windows (macOS counts the board's input too)."""
+        return last_hid > agent_busy_until and last_hid > last_human
+
     INPUT_CMDS = {"type", "press", "do", "open", "steps", "key_down", "key_up", "mouse_move", "mouse_abs",
                   "mouse_click", "click", "scroll", "macro_run", "vault_type"}
 
@@ -63,7 +69,7 @@ class Broker:
             idle = Quartz.CGEventSourceSecondsSinceLastEventType(
                 Quartz.kCGEventSourceStateHIDSystemState, Quartz.kCGAnyInputEventType)
             last_hid = time.monotonic() - idle
-            if last_hid > self.agent_busy_until and last_hid > self.last_human:
+            if self.human_seen(last_hid, self.agent_busy_until, self.last_human):
                 self.last_human = last_hid
             time.sleep(0.25)
 

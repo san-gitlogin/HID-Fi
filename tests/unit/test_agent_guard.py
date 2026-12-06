@@ -41,3 +41,13 @@ def test_typing_is_watched_and_stopped_when_focus_moves():
 def test_the_broker_socket_is_private():
     src = (AGENT / "broker.py").read_text(encoding="utf-8")
     assert "0o600" in src and "AF_UNIX" in src, "a socket others can reach lets them type through real hardware"
+
+
+def test_presence_counts_a_person_but_not_the_agents_own_input():
+    import sys
+    sys.path.insert(0, str(AGENT))
+    from broker import Broker
+    seen = Broker.human_seen
+    assert seen(last_hid=100.0, agent_busy_until=90.0, last_human=50.0)        # a person, after the agent stopped
+    assert not seen(last_hid=100.0, agent_busy_until=101.0, last_human=50.0)   # the board typing: not a person
+    assert not seen(last_hid=40.0, agent_busy_until=0.0, last_human=50.0)      # older than the last person seen
