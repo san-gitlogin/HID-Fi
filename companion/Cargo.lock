@@ -1910,6 +1910,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hidfi-eyes"
+version = "4.5.1"
+dependencies = [
+ "getrandom 0.3.4",
+ "hex",
+]
+
+[[package]]
 name = "hidfi-flash"
 version = "4.5.1"
 dependencies = [

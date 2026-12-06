@@ -1,0 +1,11 @@
+[package]
+name = "hidfi-eyes"
+description = "HID-Fi companion: what an AI agent reads from the computer and how it runs commands through the board's keyboard (docs/AI_CONTROL_RESEARCH.md). Pure parts first; the Python prototype is tools/agent/."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+getrandom = "0.3.4"
+hex = "0.4.3"
