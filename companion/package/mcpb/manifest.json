@@ -1,0 +1,28 @@
+{
+  "manifest_version": "0.3",
+  "name": "hidfi-agent",
+  "display_name": "HID-Fi",
+  "version": "0.1.0",
+  "description": "Let Claude use the computer HID-Fi is plugged into: read it as text (apps, windows, controls, on-screen words), run shell commands typed by the HID-Fi keyboard, press keys and click through the HID-Fi mouse.",
+  "long_description": "Eyes from macOS (accessibility and the window server), hands from the HID-Fi board (a real USB keyboard and mouse). Tools: see, sh, key, click, wait, learn. Nothing is typed while a person is using the computer, and system permission dialogs are reported, never answered for you. Needs the HID-Fi board broker running and iTerm2 open with one window (the agent's own terminal). Research and measurements: docs/AI_CONTROL_RESEARCH.md in the HID-Fi repository.",
+  "author": { "name": "HID-Fi" },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/hidfi-agent-mcp",
+    "mcp_config": {
+      "command": "${__dirname}/server/hidfi-agent-mcp",
+      "args": [],
+      "env": {}
+    }
+  },
+  "tools": [
+    { "name": "see", "description": "Read the computer as text: front app, windows, controls, visible words" },
+    { "name": "sh", "description": "Run a shell command typed by the HID-Fi keyboard; exact output and exit code" },
+    { "name": "key", "description": "Press a key combo; says what changed" },
+    { "name": "click", "description": "Click a control, visible text or a point, with the cursor read back first" },
+    { "name": "wait", "description": "Wait on the computer for a window, text or file, told once" },
+    { "name": "learn", "description": "Save a one-line lesson after a surprise" }
+  ],
+  "compatibility": { "platforms": ["darwin"] },
+  "license": "PolyForm Noncommercial 1.0.0"
+}
