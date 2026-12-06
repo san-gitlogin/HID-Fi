@@ -630,6 +630,19 @@ Settings "About" window that was open, which is fair.
 The more a task is real work rather than a glance, the wider the gap: exact command output against
 reading a picture of a terminal, and one turn per job against one turn per look.
 
+**A GUI-heavy task, lean host** (`note`: make a TextEdit document with one line, save it as plain
+text in the home folder; checked on disk). This is the screenshot agent's home ground.
+
+| Run | HID-Fi agent | Screenshot agent |
+|---|---|---|
+| before the fixes | failed, 127 turns | ok, 17 turns, 81K |
+| after type/menu tools, never-paste, settle (2026-12-06) | failed, 18 turns, 127K (lost its turns hunting its file with `find ~`, which raised privacy prompts) | not run (a prompt held the focus) |
+| after the home-walk refusal (1 round) | **ok, 21 turns, 160K, $0.096, 63 s** | ok, 17 turns, 207K, $0.143, 42 s |
+
+One round, so a direction, not a result: on a task made of clicks and menus HID-Fi now succeeds with
+23% fewer input tokens and a third lower cost, but takes more turns and more time than reading
+pictures. GUI work is where the text eyes help least; the gap is widest on real work (above).
+
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
 same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).

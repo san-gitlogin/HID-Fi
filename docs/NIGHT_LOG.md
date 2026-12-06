@@ -198,7 +198,11 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **Rust server**: the same `home_walk` refusal (shell.rs, same table as the Python tests) and the
   system-dialog report after every `sh` (from `mac::snapshot().dialogs`).
 
-**Next (no owner needed):** re-run the note task (only with headroom, owner away); the native server
+- **Note task, after the home-walk refusal** (one round, lean): both pass. HID-Fi 21 turns, 160K input
+  tokens, $0.096, 63 s; screenshot 17 turns, 207K, $0.143, 42 s. No dialog, no key outside the agents'
+  own windows, nothing left behind. Research doc R8 has the table.
+
+**Next (no owner needed):** three more note rounds when the owner is away (one round is a direction); the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 
