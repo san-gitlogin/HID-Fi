@@ -183,7 +183,10 @@ def test_a_system_dialog_after_a_command_tells_the_ai_to_stop():
 @pytest.mark.parametrize("cmd", ['find ~ -name x', 'find ~/ -name x', 'find $HOME -name x', 'find /Users/me -name x',
                                  'du -sh ~', 'ls -lR ~', 'grep -r foo ~', 'find ~/Library -name x', 'rg foo ~',
                                  'cd /tmp && find ~ -type f | head', 'find ~ -maxdepth 2 -name x',
-                                 'find ~ -maxdepth 1 -name a; find ~ -name b'])
+                                 'find ~ -maxdepth 1 -name a; find ~ -name b',
+                                 # the whole disk (2026-12-07: a removable-volume prompt)
+                                 'find / -maxdepth 4 -name "x*"', 'find /Volumes -name x', 'find /Users -name x',
+                                 'find /System/Volumes/Data -name x'])
 def test_home_walks_are_recognised(cmd):
     import shell
     assert shell.home_walk(cmd)
@@ -192,7 +195,8 @@ def test_home_walks_are_recognised(cmd):
 @pytest.mark.parametrize("cmd", ['find ~/HID-Fi -name a', 'find . -name a', 'ls ~', 'ls -la ~', 'mdfind -name x',
                                  'grep -r foo ~/HID-Fi', 'echo ~', 'du -sh ~/HID-Fi/companion/target', 'cat ~/.zshrc',
                                  # the top level only, like ls ~ (an agent's check was refused, 2026-12-07)
-                                 'find ~ -maxdepth 1 -iname "hidfi-*"', 'find ~ -maxdepth 0'])
+                                 'find ~ -maxdepth 1 -iname "hidfi-*"', 'find ~ -maxdepth 0',
+                                 'find /tmp -name x', 'ls /', 'find / -maxdepth 1 -name x', 'cat /etc/hosts'])
 def test_ordinary_commands_are_not_mistaken_for_home_walks(cmd):
     import shell
     assert not shell.home_walk(cmd)

@@ -107,14 +107,17 @@ def parse_hooked(text, session, after_n=0):
 # Photos...) and each one raises a macOS privacy prompt that only the owner may answer; a prompt takes the
 # focus, so the agent cannot type until someone does (an agent's `find ~ -maxdepth 4` raised three in a row,
 # 2026-12-06). mdfind asks the Spotlight index instead and raises none.
-_HOME = r"""(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s'"]+)/?(?:Library/?)?['"]?(?=\s|$|;|\||&|\))"""
+# the whole disk too: an agent's `find / -maxdepth 4` reached the owner's external SSD and raised a
+# "files on a removable volume" prompt (2026-12-07)
+_HOME = (r"""(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s'"]+|/(?:Users|Volumes|System/Volumes/Data)?)/?(?:Library/?)?"""
+         r"""['"]?(?=\s|$|;|\||&|\))""")
 _WALKERS = [rf"\bfind\s+(?:-[HLP]\s+)*['\"]?{_HOME}",
             rf"\b(?:du|ls\s+-\w*R\w*|tree|rg|ag)\b[^;|&]*?\s['\"]?{_HOME}",
             rf"\bgrep\s+-\w*[rR]\w*\b[^;|&]*?\s['\"]?{_HOME}"]
 
 
 def home_walk(command):
-    """True when the command would walk the whole home folder (or ~/Library). A find that stops at the
+    """True when the command would walk the whole home folder (or ~/Library), or the whole disk. A find that stops at the
     top level (-maxdepth 0 or 1) lists the folder like `ls ~` and opens nothing inside it."""
     for part in re.split(r"[;|&()]", command):
         if any(re.search(w, part) for w in _WALKERS) and not re.search(r"\bfind\b.*\s-maxdepth\s+[01]\b", part):

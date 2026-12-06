@@ -273,6 +273,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   next launch (one held the bench line; discarded with Delete, re-checked until a launch restored
   nothing). The bench only quits copies with no window, so it cannot cause this; my own kills did.
 
+- **A whole-disk search reached the external SSD**: during the hint runs the agent typed
+  `find / -maxdepth 4 -name "hidfi-bench-note*"`, which raised "iTerm would like to access files on a
+  removable volume"; I stopped the search and answered Don't Allow. The walk guard now covers `/`,
+  `/Users`, `/Volumes` and `/System/Volumes/Data` as well as the home folder (top-level listings still
+  allowed), both servers, tests both ways.
+
 **Next (no owner needed):** measure the Open-panel hint (3 runs, with the Save lesson as before);
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server

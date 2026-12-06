@@ -319,7 +319,7 @@ mod imp {
                 return Ok(why);
             }
             if shell::home_walk(cmd) {
-                return Ok("refused: that walks the whole home folder, which opens macOS privacy prompts only the \
+                return Ok("refused: that walks the whole home folder or disk, which opens macOS privacy prompts only the \
                            owner may answer. Find files by name with mdfind -name NAME (Spotlight, no prompts), or \
                            search a named folder."
                     .into());

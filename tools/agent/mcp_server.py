@@ -130,7 +130,7 @@ class Agent:
         if why:
             return why
         if shell.home_walk(cmd):
-            return ("refused: that walks the whole home folder, which opens macOS privacy prompts only the owner "
+            return ("refused: that walks the whole home folder or disk, which opens macOS privacy prompts only the owner "
                     "may answer. Find files by name with mdfind -name NAME (Spotlight, no prompts), or search a "
                     "named folder.")
         shown = self.lessons.recall(f"zsh mac {cmd}")

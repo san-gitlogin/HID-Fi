@@ -107,7 +107,12 @@ pub fn home_walk(command: &str) -> bool {
         let w = w.trim_matches(['\'', '"']);
         let w = w.trim_end_matches('/');
         let w = w.strip_suffix("/Library").unwrap_or(w);
-        if matches!(w, "~" | "$HOME" | "${HOME}") {
+        // the whole disk too: an agent's `find / -maxdepth 4` reached the owner's external SSD and
+        // raised a "files on a removable volume" prompt (2026-12-07)
+        if matches!(
+            w,
+            "~" | "$HOME" | "${HOME}" | "" | "/Users" | "/Volumes" | "/System/Volumes/Data"
+        ) {
             return true;
         }
         match w.strip_prefix("/Users/") {
@@ -437,6 +442,9 @@ mod tests {
             "cd /tmp && find ~ -type f | head",
             "find ~ -maxdepth 2 -name x",
             "find ~ -maxdepth 1 -name a; find ~ -name b",
+            "find / -maxdepth 4 -name \"x*\"",
+            "find /Volumes -name x",
+            "find /Users -name x",
         ] {
             assert!(super::home_walk(c), "{c}");
         }
@@ -452,6 +460,9 @@ mod tests {
             "cat ~/.zshrc",
             "find ~ -maxdepth 1 -iname \"hidfi-*\"",
             "find ~ -maxdepth 0",
+            "find /tmp -name x",
+            "ls /",
+            "find / -maxdepth 1 -name x",
         ] {
             assert!(!super::home_walk(c), "{c}");
         }
