@@ -66,8 +66,15 @@ network. Commits are local only.
 - **Harder tasks** (file job, count): HID-Fi 4/4, 47.6K tokens; screenshot agent 3/4, 511K tokens
   (10.7x), one failure after 21 turns / 188 s.
 
-**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer;
-tasks in an app without accessibility and in a web page (needs the browser snapshot).
+- **Rung 3, on-screen text** (`ocr.py`, Apple Vision): a System Settings window as 51 lines,
+  ~168 tokens (11.6x less than its screenshot); `click text=` whole lines 3/3, words 5/6.
+- **`wait`**: window / gone / text / file conditions checked on the computer, the model told once.
+- Two dialogs met on the way, both from my own setup or the agent's actions, both answered safely:
+  a TextEdit "changed by another application" sheet on my scratch file (Revert; setup now uses a
+  fresh file each run) and the System Events permission prompt (Don't Allow).
+
+**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer (Windows
+needs QEMU as root, i.e. the owner's password); a web-page snapshot for browsers.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 
