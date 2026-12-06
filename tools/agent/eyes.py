@@ -140,11 +140,7 @@ def menu_search(q, limit=8):
     pid = mac_ax.front_pid()
     cat = mac_ax.menu_catalogue(pid) if pid else []
     if not (q or "").strip():                      # no words: the menus, and how to search them
-        tops = []
-        for p, _k in cat:
-            t = p.split(" > ")[0]
-            if t not in tops:
-                tops.append(t)
+        tops = mac_ax.menu_bar_titles(pid) if pid else []
         return f"menus: {', '.join(tops[:15])} ({len(cat)} commands). Give q = words to search, e.g. q=\"font\"."
     words = [w.lower() for w in q.split()] if q else []
     hits = [(p, k) for p, k in cat if all(w in p.lower() for w in words)]

@@ -18,6 +18,67 @@ pub const OPEN_PANEL_HINT: &str =
 /// What `type` says when the focus moved while the board typed: what was typed and what was not, so the
 /// AI can look and type the rest where it belongs (a Save panel opened its path field on "~" and the
 /// fast keys scattered the path over two fields, 2026-12-07). Same words as tools/agent/mcp_server.py.
+/// "⇧⌘S" -> "SHIFT+GUI+S": a menu's own shortcut, as the board presses it (as eyes.py board_combo).
+pub fn board_combo(shortcut: &str) -> String {
+    let mut mods = vec![];
+    let mut key = String::new();
+    for c in shortcut.chars() {
+        match c {
+            '⌃' => mods.push("CTRL"),
+            '⌥' => mods.push("ALT"),
+            '⇧' => mods.push("SHIFT"),
+            '⌘' => mods.push("GUI"),
+            _ => key.push(c),
+        }
+    }
+    let order = ["CTRL", "ALT", "SHIFT", "GUI"];
+    mods.sort_by_key(|m| order.iter().position(|o| o == m));
+    mods.dedup();
+    let mut parts: Vec<String> = mods.into_iter().map(String::from).collect();
+    if !key.is_empty() {
+        parts.push(key.to_uppercase());
+    }
+    parts.join("+")
+}
+
+/// Search words over a menu catalogue: the matching paths with their key combos, at most `limit`.
+/// `tops` are the menu bar's own titles (the Apple menu left out), listed when there are no words.
+pub fn menu_search(cat: &[(String, String)], tops: &[String], q: &str, limit: usize) -> String {
+    let words: Vec<String> = q.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return format!(
+            "menus: {} ({} commands). Give q = words to search, e.g. q=\"font\".",
+            tops.iter().take(15).cloned().collect::<Vec<_>>().join(", "),
+            cat.len()
+        );
+    }
+    let hits: Vec<&(String, String)> = cat
+        .iter()
+        .filter(|(p, _)| words.iter().all(|w| p.to_lowercase().contains(w)))
+        .collect();
+    if hits.is_empty() {
+        return format!(
+            "no menu command matches \"{q}\" ({} commands in this app)",
+            cat.len()
+        );
+    }
+    let mut out: Vec<String> = hits
+        .iter()
+        .take(limit)
+        .map(|(p, k)| {
+            if k.is_empty() {
+                p.clone()
+            } else {
+                format!("{p}  [key {}]", board_combo(k))
+            }
+        })
+        .collect();
+    if hits.len() > limit {
+        out.push(format!("(+{} more)", hits.len() - limit));
+    }
+    out.join("\n")
+}
+
 pub fn moved_report(text: &str, typed: usize, to: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let n = typed.min(chars.len());
@@ -31,11 +92,16 @@ pub fn moved_report(text: &str, typed: usize, to: &str) -> String {
 
 pub trait Backend {
     /// `front`, `windows` or `elements`, as short text.
-    fn see(&mut self, what: &str) -> Result<String, String>;
+    fn see(&mut self, what: &str, q: &str) -> Result<String, String>;
     /// A shell command typed by the board, read back exactly.
     fn sh(&mut self, cmd: &str, timeout_s: f64) -> Result<String, String>;
     /// A key combo pressed by the board.
     fn key(&mut self, keys: &str) -> Result<String, String>;
+    /// A menu command by its path ("Format > Make Plain Text"): its key combo through the board when it
+    /// has one, else pressed through accessibility.
+    fn menu(&mut self, _path: &str) -> Result<String, String> {
+        Err("menu is not available here".into())
+    }
     /// Text typed by the board into whatever has the focus; stopped if the focus moves.
     fn type_text(&mut self, _text: &str, _enter: bool) -> Result<String, String> {
         Err("type is not available here".into())
@@ -70,8 +136,10 @@ fn schema(props: Value, required: &[&str]) -> Value {
 /// Small on purpose: tool definitions are paid for on every turn.
 pub fn tools() -> Value {
     json!([
-        {"name": "see", "description": "Read the computer as text. what: front (app, window) | windows | elements (front window's controls) | text (words visible in the front window, for apps whose controls are unlabeled). Cheap: prefer it to guessing.",
-         "inputSchema": schema(json!({"what": {"type": "string", "enum": ["front", "windows", "elements", "text"]}}), &["what"])},
+        {"name": "see", "description": "Read the computer as text. what: front | windows | elements (controls) | text (visible words) | menu (search commands, q = words). Cheap: prefer it to guessing.",
+         "inputSchema": schema(json!({"what": {"type": "string", "enum": ["front", "windows", "elements", "text", "menu"]}, "q": {"type": "string"}}), &["what"])},
+        {"name": "menu", "description": "Run a menu command by path, e.g. Format > Make Plain Text (from see menu).",
+         "inputSchema": schema(json!({"path": {"type": "string"}}), &["path"])},
         {"name": "sh", "description": "Run a shell command on the computer, typed by the HID-Fi keyboard into the agent's own terminal. Returns output and exit code; past timeout (s, default 30) it is stopped with Ctrl+C.",
          "inputSchema": schema(json!({"cmd": {"type": "string"}, "timeout": {"type": "number"}}), &["cmd"])},
         {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). Says what changed.",
@@ -114,7 +182,8 @@ pub fn handle(backend: &mut dyn Backend, line: &str) -> Option<String> {
             let args = m.pointer("/params/arguments").cloned().unwrap_or(json!({}));
             let s = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").to_string();
             let out = match name {
-                "see" => backend.see(&s("what")),
+                "see" => backend.see(&s("what"), &s("q")),
+                "menu" => backend.menu(&s("path")),
                 "sh" => backend.sh(&s("cmd"), args.get("timeout").and_then(Value::as_f64).unwrap_or(30.0)),
                 "key" => backend.key(&s("keys")),
                 "type" => backend.type_text(&s("text"), args.get("enter").and_then(Value::as_bool).unwrap_or(false)),
@@ -146,7 +215,7 @@ mod tests {
 
     struct Fake(Vec<String>);
     impl Backend for Fake {
-        fn see(&mut self, what: &str) -> Result<String, String> {
+        fn see(&mut self, what: &str, _q: &str) -> Result<String, String> {
             Ok(format!("saw {what}"))
         }
         fn sh(&mut self, cmd: &str, _t: f64) -> Result<String, String> {
@@ -231,5 +300,29 @@ mod tests {
             r.starts_with("stopped: the focus moved to textfield \"PathTextField\" after 4 of 22")
         );
         assert!(r.contains("typed: '~/hi'") && r.contains("not typed: 'dfi-bench-note.txt'"));
+    }
+
+    #[test]
+    fn menu_shortcuts_become_board_combos_and_search_finds_commands() {
+        assert_eq!(board_combo("⇧⌘S"), "SHIFT+GUI+S");
+        assert_eq!(board_combo("⌥⇧⌘T"), "ALT+SHIFT+GUI+T");
+        assert_eq!(board_combo("⌘,"), "GUI+,");
+        let cat = vec![
+            ("About This Mac".to_string(), String::new()),
+            ("File > Save As…".to_string(), "⇧⌘S".to_string()),
+            ("Format > Make Plain Text".to_string(), "⇧⌘T".to_string()),
+            ("Format > Font > Show Fonts".to_string(), String::new()),
+        ];
+        let tops = vec!["File".to_string(), "Format".to_string()];
+        assert_eq!(
+            menu_search(&cat, &tops, "plain", 8),
+            "Format > Make Plain Text  [key SHIFT+GUI+T]"
+        );
+        assert_eq!(
+            menu_search(&cat, &tops, "show fonts", 8),
+            "Format > Font > Show Fonts"
+        );
+        assert!(menu_search(&cat, &tops, "", 8).starts_with("menus: File, Format (4 commands)"));
+        assert!(menu_search(&cat, &tops, "zzz", 8).starts_with("no menu command matches"));
     }
 }

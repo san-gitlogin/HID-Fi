@@ -323,7 +323,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   Live: through the built binary on a TextEdit copy, the Save panel stopped it after `~/h` with the
   same report; cleaned up.
 
-**Next (no owner needed):** Rust `menu`;
+- **Rust server gains `see menu` (search, q = words) and `menu` (by path)**: the item's key combo through
+  the board when it has one, else pressed through accessibility. Live on a TextEdit copy: search found
+  "Format > Make Plain Text [key SHIFT+GUI+T]", ran it by its combo; "Check Spelling While Typing" (no
+  combo) pressed through accessibility and back. Both servers now list the app's own menus from the
+  menu bar (the Apple menu's items came first before). Tests: `menu_shortcuts_become_board_combos_and_
+  search_finds_commands`, `test_the_menu_list_is_the_menu_bar_not_the_apple_menu`.
+
+**Next (no owner needed):**
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the

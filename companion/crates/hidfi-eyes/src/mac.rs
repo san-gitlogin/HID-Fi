@@ -22,6 +22,7 @@ extern "C" {
         out: *mut CFTypeRef,
     ) -> i32;
     fn AXUIElementSetMessagingTimeout(e: AXUIElementRef, seconds: f32) -> i32;
+    fn AXUIElementPerformAction(e: AXUIElementRef, action: CFStringRef) -> i32;
 }
 
 #[repr(C)]
@@ -185,6 +186,79 @@ pub fn front_pid() -> Option<i32> {
     })
 }
 
+/// Every menu command of an app: (path, shortcut, item), e.g. ("File > Save As…", "⇧⌘S"). The same walk
+/// as tools/agent/mac_ax.py menu_catalogue.
+pub fn menu_catalogue(pid: i32) -> Vec<(String, String, Element)> {
+    fn mods(m: i64) -> &'static str {
+        match m {
+            0 => "⌘",
+            1 => "⇧⌘",
+            2 => "⌥⌘",
+            3 => "⌥⇧⌘",
+            4 => "⌃⌘",
+            5 => "⌃⇧⌘",
+            6 => "⌃⌥⌘",
+            8 => "",
+            9 => "⇧",
+            12 => "⌃",
+            24 => "⌥",
+            _ => "?",
+        }
+    }
+    fn rec(x: Element, path: &[String], d: usize, out: &mut Vec<(String, String, Element)>) {
+        if d > 8 {
+            return;
+        }
+        let role = x.role();
+        let title = x.string("AXTitle").unwrap_or_default();
+        let mut here = path.to_vec();
+        let is_item = role == "AXMenuItem";
+        if (role == "AXMenuBarItem" || is_item) && !title.is_empty() {
+            here.push(title);
+        }
+        let kids = x.children("AXChildren");
+        if is_item && here.len() > path.len() {
+            let ch = x.string("AXMenuItemCmdChar").unwrap_or_default();
+            let key = if ch.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "{}{ch}",
+                    mods(x.number("AXMenuItemCmdModifiers").unwrap_or(0.0) as i64)
+                )
+            };
+            let shown = if here.first().map(String::as_str) == Some("Apple") {
+                &here[1..]
+            } else {
+                &here[..]
+            };
+            out.push((shown.join(" > "), key, x));
+        }
+        for k in kids {
+            rec(k, &here, d + 1, out);
+        }
+    }
+    let mut out = vec![];
+    if let Some(bar) = Element::app(pid).element("AXMenuBar") {
+        rec(bar, &[], 0, &mut out);
+    }
+    out
+}
+
+/// The app's own menus, as the menu bar shows them (the Apple menu left out).
+pub fn menu_bar_titles(pid: i32) -> Vec<String> {
+    Element::app(pid)
+        .element("AXMenuBar")
+        .map(|bar| {
+            bar.children("AXChildren")
+                .into_iter()
+                .filter_map(|k| k.string("AXTitle"))
+                .filter(|t| !t.is_empty() && t != "Apple")
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The window-server number of the active app's frontmost normal window: stable for the window's
 /// life, unlike its title (a terminal renames itself to the running command when Enter is pressed).
 /// None when the active app has no window - keys typed then reach no window anyone can see.
@@ -208,6 +282,15 @@ impl Element {
 
     fn raw(&self) -> AXUIElementRef {
         self.0.as_CFTypeRef() as AXUIElementRef
+    }
+
+    /// Press it through accessibility (a menu item with no key combo, a button).
+    pub fn press(&self) -> bool {
+        // SAFETY: a live element and a CFString that outlives the call.
+        unsafe {
+            AXUIElementPerformAction(self.raw(), CFString::new("AXPress").as_concrete_TypeRef())
+                == 0
+        }
     }
 
     pub fn attr(&self, name: &str) -> Option<CFType> {

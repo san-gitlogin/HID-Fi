@@ -247,7 +247,7 @@ mod imp {
     }
 
     impl agent::Backend for Mac {
-        fn see(&mut self, what: &str) -> Result<String, String> {
+        fn see(&mut self, what: &str, q: &str) -> Result<String, String> {
             let pid = mac::front_pid().ok_or("no window in front")?;
             let app = mac::Element::app(pid);
             match what {
@@ -270,6 +270,13 @@ mod imp {
                         ""
                     };
                     Ok(format!("app: {owner} | window: \"{title}\"{hint}"))
+                }
+                "menu" => {
+                    let cat: Vec<(String, String)> = mac::menu_catalogue(pid)
+                        .into_iter()
+                        .map(|(p, k, _)| (p, k))
+                        .collect();
+                    Ok(agent::menu_search(&cat, &mac::menu_bar_titles(pid), q, 8))
                 }
                 "windows" => Ok(mac::windows_on_screen()
                     .into_iter()
@@ -477,6 +484,33 @@ mod imp {
                     250
                 }));
             }
+        }
+
+        fn menu(&mut self, path: &str) -> Result<String, String> {
+            self.owner_quiet()?;
+            let pid = mac::front_pid().ok_or("no app in front")?;
+            let want: Vec<String> = path.split('>').map(|w| w.trim().to_lowercase()).collect();
+            let hit = mac::menu_catalogue(pid).into_iter().find(|(p, _, _)| {
+                let parts: Vec<String> = p.split('>').map(|w| w.trim().to_lowercase()).collect();
+                parts.len() >= want.len() && parts[parts.len() - want.len()..] == want[..]
+            });
+            let Some((p, k, item)) = hit else {
+                return Ok(format!(
+                    "no menu command \"{path}\" in this app (see menu with q = words)"
+                ));
+            };
+            if !k.is_empty() {
+                let r = self.key(&agent::board_combo(&k))?;
+                return Ok(r.replacen("ok ", &format!("ok {p} via "), 1));
+            }
+            let before = mac::snapshot();
+            if !item.press() {
+                return Ok(format!("could not press \"{p}\""));
+            }
+            let changed = mac::diff(&before, &mac::settle(&before));
+            Ok(format!(
+                "ok {p} (pressed through accessibility) · {changed}"
+            ))
         }
 
         fn type_text(&mut self, text: &str, enter: bool) -> Result<String, String> {

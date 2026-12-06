@@ -37,3 +37,12 @@ def test_the_panel_is_found_by_its_identifier_not_its_title():
         assert eyes.panel_hint(W()) == ""
     finally:
         eyes.mac_ax.attr = real
+
+
+def test_the_menu_list_is_the_menu_bar_not_the_apple_menu():
+    # "menus: About This Mac, System Information, ... Restart" was listed before the app's own (2026-12-07)
+    src = (ROOT / "tools" / "agent" / "eyes.py").read_text(encoding="utf-8")
+    body = src[src.index("def menu_search"):src.index("_texts = {}")]
+    assert "menu_bar_titles(pid)" in body
+    rs = (ROOT / "companion" / "crates" / "hidfi-eyes" / "src" / "bin" / "hidfi-agent-mcp.rs").read_text(encoding="utf-8")
+    assert "menu_bar_titles(pid)" in rs

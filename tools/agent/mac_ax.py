@@ -202,6 +202,13 @@ def menu_catalogue(pid):
     return out
 
 
+def menu_bar_titles(pid):
+    """The app's own menus, as the menu bar shows them (the Apple menu left out)."""
+    bar = attr(app_element(pid), "AXMenuBar")
+    return [t for t in (attr(k, "AXTitle") for k in (attr(bar, "AXChildren") or [])) if t and t != "Apple"] \
+        if bar is not None else []
+
+
 def menu_item(pid, path):
     """The AXMenuItem for a catalogue path ("Format > Make Plain Text"), or None."""
     bar = attr(app_element(pid), "AXMenuBar")
