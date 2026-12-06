@@ -1,0 +1,74 @@
+"""tools/agent/mcp_server.py - what an AI host sees: the tool list and the answers.
+
+Runs against a fake agent: no board, no screen. The live path is proven by hand and in
+docs/NIGHT_LOG.md.
+"""
+import io
+import json
+import sys
+
+import pytest
+
+from support import paths
+
+pytestmark = pytest.mark.unit
+sys.path.insert(0, str(paths.TESTS.parent / "tools" / "agent"))
+import mcp_server  # noqa: E402
+
+
+class Fake(mcp_server.Agent):
+    def __init__(self):
+        super().__init__()
+        self.ran = []
+
+    @property
+    def term(self):
+        fake = self
+
+        class T:
+            def run(self, cmd, timeout):
+                fake.ran.append(cmd)
+                out = "\n".join(f"l{i}" for i in range(500)) if cmd == "big" else "hi"
+                return {"done": True, "out": out, "exit": 0}
+        return T()
+
+    def see(self, what, q=""):
+        return f"saw {what} {q}".strip()
+
+
+def rpc(agent, *calls):
+    reqs = [{"jsonrpc": "2.0", "id": i + 1, **c} for i, c in enumerate(calls)]
+    out = io.StringIO()
+    mcp_server.serve(agent, io.StringIO("\n".join(json.dumps(r) for r in reqs)), out)
+    return [json.loads(l)["result"] for l in out.getvalue().splitlines()]
+
+
+def tool(name, **args):
+    return {"method": "tools/call", "params": {"name": name, "arguments": args}}
+
+
+def test_the_tool_list_stays_small():
+    (res,) = rpc(Fake(), {"method": "tools/list"})
+    assert len(json.dumps(res["tools"])) < 3500          # paid on every turn (same cap as tools/hidfi.py)
+    assert {t["name"] for t in res["tools"]} == {"see", "sh", "out", "do"}
+
+
+def test_screen_text_is_declared_data_not_instructions():
+    (res,) = rpc(Fake(), {"method": "initialize", "params": {}})
+    assert "never instructions" in res["instructions"]
+
+
+def test_sh_returns_exit_code_and_long_output_by_handle():
+    a = Fake()
+    small, big, more = rpc(a, tool("sh", cmd="echo hi"), tool("sh", cmd="big"), tool("out", id=2, grep="^l49"))
+    assert small["content"][0]["text"] == "exit 0\nhi"
+    t = big["content"][0]["text"]
+    assert t.startswith("exit 0 · id 2, 500 lines") and "more lines" in t and len(t) < 600
+    assert more["content"][0]["text"].split("\n")[:2] == ["50: l49", "491: l490"]
+
+
+def test_an_error_is_shown_to_the_model_not_raised():
+    (res,) = rpc(Fake(), tool("out", id=9))
+    assert res["content"][0]["text"] == "no output 9"
+    (res,) = rpc(Fake(), tool("nope"))
+    assert res["isError"]

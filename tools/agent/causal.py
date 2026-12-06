@@ -51,3 +51,27 @@ def percentiles(xs, ps=(50, 90, 99)):
         return {}
     s = sorted(xs)
     return {f"p{p}": round(s[min(len(s) - 1, int(len(s) * p / 100))], 1) for p in ps}
+
+
+def attribute_online(inputs, events, window, live=frozenset(), k=2):
+    """The same labels, decided as events arrive, with no baseline needed.
+
+    An element that changes while no input is in flight counts a "quiet" change; after k
+    quiet changes it is live from then on. Only the past is used, as a running agent must.
+    Returns (labels, live set at the end)."""
+    spans = sorted((i["t0"], i["t1"] + window) for i in inputs)
+    live, quiet, labels, j = set(live), {}, [], 0
+    for e in events:
+        while j < len(spans) and spans[j][1] < e["t"]:
+            j += 1
+        inside = any(a <= e["t"] <= b for a, b in spans[j:j + 3])
+        if e["key"] in live:
+            labels.append("live")
+        elif inside:
+            labels.append("caused")
+        else:
+            labels.append("background")
+            quiet[e["key"]] = quiet.get(e["key"], 0) + 1
+            if quiet[e["key"]] >= k:
+                live.add(e["key"])
+    return labels, live
