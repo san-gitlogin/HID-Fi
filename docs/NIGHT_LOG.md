@@ -129,8 +129,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `see text`, `click text=`, `wait text:` in the native server; live in a TextEdit document. The
   Rust server now has every tool the Python prototype was measured with.
 
-**Next (no owner needed):** R1 on the Windows VM over SSH (UIA survey); package the native server as
-a Claude Desktop extension (.mcpb) for the owner to try.
+- **Claude Desktop extension:** `companion/package/mcpb/build.sh` -> `companion/target/hidfi-agent.mcpb`
+  (332 KB; the official `mcpb validate` passes; the bundled binary answers from inside the bundle).
+  To try it: start the broker (`python3 tools/agent/broker.py /dev/cu.usbmodem5AF61071891 &`),
+  open iTerm2 with one window, double-click the .mcpb. macOS will ask for Accessibility and Screen
+  Recording for Claude Desktop (its child process reads the screen). Not installed by me: it changes
+  the owner's Claude Desktop.
+
+**Next (no owner needed):** R1 on the Windows VM over SSH (UIA survey).
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
