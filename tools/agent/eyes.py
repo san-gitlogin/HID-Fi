@@ -69,6 +69,15 @@ def front():
 
 def window_list(limit=20):
     rows = []
+    # The front app's own windows from accessibility first: it includes panels, sheets and
+    # dialogs, which the window server's normal layer below leaves out (the Fonts panel).
+    pid = mac_ax.front_pid()
+    if pid:
+        app = next((a.localizedName() for a in mac_ax.ws().runningApplications() if a.processIdentifier() == pid), "?")
+        for w in mac_ax.windows(pid):
+            sub = (mac_ax.attr(w, "AXSubrole") or "")[2:]
+            kind = " (panel)" if "Floating" in sub else " (dialog)" if "Dialog" in sub else ""
+            rows.append(f"{app}{kind} · \"{mac_ax.attr(w, 'AXTitle') or ''}\" (front app)")
     for w in Quartz.CGWindowListCopyWindowInfo(
             Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID):
         if w.get("kCGWindowLayer") != 0:

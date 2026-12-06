@@ -53,8 +53,14 @@ network. Commits are local only.
   0.03 pt; `click #1` 287 ms. Dashboard: the pointer switch asks nothing and restarts nothing
   (BDD scenario revised with D-19).
 
-**Next:** the Companion (Rust) port of eyes + sh; a benchmark against a screenshot-only agent;
-Linux/Windows proof of the dual pointer.
+- **Benchmark vs a screenshot agent** (R8 first slice, research doc): after the fix below, 29 vs 40
+  turns, 69 vs 94 s, $0.44 vs $0.62 over 8 runs each, all successful. Round 1 found a perception
+  gap - floating panels were invisible to `see windows` - which sent one run into a 57-turn
+  spiral; every input now reports what it changed (`effects.py`). That run's `osascript` raised
+  "iTerm wants to control System Events": answered **Don't Allow** (never grant on the owner's behalf).
+
+**Next:** the Companion (Rust) port of eyes + sh; Linux/Windows proof of the dual pointer; more
+benchmark tasks (multi-app, a form, a file job) and our own lean agent loop.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 

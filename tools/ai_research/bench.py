@@ -1,0 +1,132 @@
+"""R8 (first slice): the HID-Fi agent against a screenshot agent, same tasks, same hands.
+
+Each task runs once per agent through `claude -p --model sonnet`, from the same starting
+state, with only that agent's MCP tools allowed. Recorded: success (checked by this script,
+not by the model), turns, wall time, output tokens, input tokens (cache read + created) and the
+cost the CLI reports. Results go to bench_results.jsonl in the given folder.
+
+    python3 bench.py <scratch-folder> [rounds]
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+AGENT = os.path.join(HERE, "..", "agent")
+sys.path.insert(0, AGENT)
+import ApplicationServices as AX  # noqa: E402
+import mac_ax  # noqa: E402
+
+OUT = sys.argv[1]
+ROUNDS = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+DOC = os.path.join(OUT, "bench_doc.txt")
+
+AGENTS = {
+    "hidfi": {"server": os.path.join(AGENT, "mcp_server.py"), "name": "hidfi-agent",
+              "tools": ["see", "sh", "out", "key", "click", "do"]},
+    "screen": {"server": os.path.join(AGENT, "baseline_server.py"), "name": "screen-agent",
+               "tools": ["screenshot", "click", "type", "key"]},
+}
+
+
+def front_app():
+    pid = mac_ax.front_pid()
+    return next((a.localizedName() for a in mac_ax.ws().runningApplications() if a.processIdentifier() == pid), "?")
+
+
+def to_iterm():
+    it = mac_ax.app_named("iTerm2").processIdentifier()
+    mac_ax.activate(it, mac_ax.windows(it)[0])
+
+
+def textedit_doc():
+    open(DOC, "w").close()
+    os.system(f"open -a TextEdit '{DOC}'")
+    for _ in range(50):
+        te = mac_ax.app_named("TextEdit")
+        if te:
+            for w in mac_ax.windows(te.processIdentifier()):
+                if (mac_ax.attr(w, "AXTitle") or "").startswith("bench_doc"):
+                    mac_ax.activate(te.processIdentifier(), w)
+                    return te.processIdentifier(), w
+        time.sleep(0.1)
+    raise RuntimeError("TextEdit document did not open")
+
+
+def close_textedit_extras():
+    te = mac_ax.app_named("TextEdit")
+    if not te:
+        return
+    for w in mac_ax.windows(te.processIdentifier()):
+        t = mac_ax.attr(w, "AXTitle") or ""
+        if t.startswith("bench_doc") or t in ("Fonts", "Colors"):
+            for b in mac_ax.find_all(w, "AXButton", depth=2):
+                if mac_ax.attr(b, "AXSubrole") == "AXCloseButton":
+                    AX.AXUIElementPerformAction(b, "AXPress")
+
+
+def fonts_open():
+    te = mac_ax.app_named("TextEdit")
+    return bool(te) and "Fonts" in {mac_ax.attr(w, "AXTitle") for w in mac_ax.windows(te.processIdentifier())}
+
+
+def sw_vers():
+    return subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.strip()
+
+
+TASKS = [
+    {"id": "version", "prompt": "What macOS version is this computer running? Answer with the version number.",
+     "setup": to_iterm, "check": lambda res: sw_vers() in res},
+    {"id": "disk", "prompt": "How much free space is on this computer's main disk? Answer with the number and unit.",
+     "setup": to_iterm, "check": lambda res: any(u in res for u in ("Gi", "GB", "G ", "gigabytes"))},
+    {"id": "front", "prompt": "Which application is in front right now, and what is the title of its front window?",
+     "setup": textedit_doc, "check": lambda res: "TextEdit" in res and "bench_doc" in res},
+    {"id": "fonts", "prompt": "Show the Fonts panel in the app that is in front. Say done when it is showing.",
+     "setup": textedit_doc, "check": lambda res: fonts_open()},
+]
+
+
+def run(task, agent):
+    a = AGENTS[agent]
+    cfg = os.path.join(OUT, f"mcp_{agent}.json")
+    json.dump({"mcpServers": {a["name"]: {"command": "python3", "args": [a["server"]]}}}, open(cfg, "w"))
+    allowed = [f"mcp__{a['name']}__{t}" for t in a["tools"]]
+    prompt = (f"Use only the {a['name']} tools; they operate this real computer. " + task["prompt"])
+    t0 = time.time()
+    p = subprocess.run(["claude", "-p", prompt, "--model", "sonnet", "--mcp-config", cfg, "--strict-mcp-config",
+                        "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
+                        "WebFetch", "WebSearch", "--output-format", "json"],
+                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
+    try:
+        d = json.loads(p.stdout)
+    except ValueError:
+        d = {"result": p.stdout[-300:], "error": p.stderr[-300:]}
+    u = d.get("usage", {})
+    res = d.get("result") or ""
+    return {"task": task["id"], "agent": agent, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
+            "s": round(d.get("duration_ms", (time.time() - t0) * 1000) / 1000, 1),
+            "out_tok": u.get("output_tokens"),
+            "in_tok": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
+            + (u.get("cache_creation_input_tokens") or 0),
+            "usd": d.get("total_cost_usd"), "answer": res[:160]}
+
+
+def main():
+    path = os.path.join(OUT, "bench_results.jsonl")
+    for _ in range(ROUNDS):
+        for task in TASKS:
+            for agent in ("hidfi", "screen"):
+                close_textedit_extras()
+                task["setup"]()
+                time.sleep(0.5)
+                r = run(task, agent)
+                close_textedit_extras()
+                with open(path, "a") as f:
+                    f.write(json.dumps(r) + "\n")
+                print(json.dumps({k: v for k, v in r.items() if k != "answer"}), flush=True)
+
+
+if __name__ == "__main__":
+    main()

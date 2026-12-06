@@ -151,12 +151,22 @@ class Agent:
             lines = lines[:int(head or 50)]
         return "\n".join(lines)
 
+    def _with_effects(self, action):
+        try:
+            import effects
+        except ImportError:                       # not on macOS: no change report
+            return action(), ""
+        r, changed = effects.around(action)
+        return r, changed
+
     def key(self, keys):
         busy = self.owner_quiet()
         if busy:
             return busy
-        r = self.board({"cmd": "press", "keys": keys})
-        return f"ok {keys}" if r.get("status") == "ok" else f"refused: {r.get('message')}"
+        r, changed = self._with_effects(lambda: self.board({"cmd": "press", "keys": keys}))
+        if r.get("status") != "ok":
+            return f"refused: {r.get('message')}"
+        return f"ok {keys} · {changed}" if changed else f"ok {keys}"
 
     def auto_facts(self, cmd, r):
         """Facts the computer states exactly need no model to distil them: a command that is not
@@ -182,17 +192,19 @@ class Agent:
         if self._aim is None:
             from aim import Aim
             self._aim = Aim(self.board)
-        r = self._aim.click(float(x), float(y), button, int(count))
-        return f"clicked at {r['at'][0]},{r['at'][1]}" if r["ok"] else f"not clicked: {r['why']}"
+        r, changed = self._with_effects(lambda: self._aim.click(float(x), float(y), button, int(count)))
+        if not r["ok"]:
+            return f"not clicked: {r['why']}"
+        return f"clicked at {r['at'][0]},{r['at'][1]}" + (f" · {changed}" if changed else "")
 
     def do(self, a):
         busy = self.owner_quiet()
         if busy:
             return busy
-        r = self.board({"cmd": "do", "a": a})
+        r, changed = self._with_effects(lambda: self.board({"cmd": "do", "a": a}))
         if r.get("status") != "ok":
             return f"refused: {r.get('message') or r.get('reply')}"
-        return f"ok {a} = {r.get('keys')}"
+        return f"ok {a} = {r.get('keys')}" + (f" · {changed}" if changed else "")
 
 
 def call(agent, name, args):

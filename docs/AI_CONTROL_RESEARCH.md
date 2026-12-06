@@ -517,6 +517,32 @@ to its window and the display.
 | R10 | A month of lessons on the owner's own use: surprises per 100 actions and success, weekly | idea 10's kill test | phase 2 built |
 | R8 | The full benchmark: screenshot baseline vs each idea switched on, one at a time and together | the headline numbers | all of the above |
 
+**R8, first slice - measured 2026-12-06** (`tools/ai_research/bench.py`; Sonnet via `claude -p`;
+same board hands, same pointing; four tasks: macOS version, free disk, front app and window,
+show the Fonts panel; success checked by the script).
+
+| | HID-Fi agent | Screenshot agent (1,944-token picture per look) |
+|---|---|---|
+| Round 1, success | 4/4 | 4/4 |
+| Rounds 2-3 (8 runs each), success | 8/8 | 8/8 |
+| Turns | **29** | 40 |
+| Wall time | **69 s** | 94 s |
+| Input tokens (cache read + created) | **0.92 M** | 1.31 M |
+| Cost the CLI reported | **$0.44** | $0.62 |
+
+What round 1 taught: on "show the Fonts panel" the HID-Fi agent lost (10 turns; a re-run with the
+transcript spiralled to 57 turns, 319 s). Its first Cmd+T *had* opened the panel, but `see windows`
+read the window server's normal layer, which leaves floating panels out, so it never saw its own
+success and toggled the panel shut and open; it also ran `osascript`, which raised a macOS
+permission prompt (answered Don't Allow - the agent must never grant one). Fix: every input now
+returns what it changed (`effects.py`: windows of the front app including panels and dialogs, front
+app, title, focus, system dialogs), e.g. `ok GUI+T · + panel "Fonts"`. After it: 5-6 turns.
+
+Honest reading: four simple tasks, two runs per cell after the fix. Most input tokens are the AI
+host's own system prompt resent every turn (~31K in Claude Code), so savings show mainly as fewer
+turns; per look the difference is far larger (a ~20-token change line vs a 1,944-token picture), and
+a leaner host (our own agent, Phase 6) would keep most of it.
+
 **Honest accounting** (the survey's main open problem): every result reports success,
 input and output tokens, turns, wall time, mechanical latency, wrong clicks, the
 Companion's CPU and memory, and the cost of any local model. A saving that moves cost
