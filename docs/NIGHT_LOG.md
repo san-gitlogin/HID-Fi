@@ -99,8 +99,16 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   is back. Hourly resume job and caffeinate stopped (they would only wake with no hardware).
   Branch ai-control, nothing pushed; working tree clean.
 
-**Next (no owner needed):** the AI rerun of the lessons task on the Rust server (needs a board);
-text (OCR) in Rust; more benchmark tasks; R1 on the Windows VM over SSH (needs the SSD).
+## Shift 3 · 2026-12-06 evening (owner back from travel, "full on")
+
+- **R11: a local model drives the Mac through HID-Fi** (offline, zero cloud tokens): ministral-3:3b
+  3/6 at 0.8-7 s a task, qwen3:4b 3-4/6 (slow, thinks aloud), vs Sonnet 6/6. Found and fixed for all
+  models: key symbols (⌘⇧) silently pressed nothing (the board ignores unknown names and says ok);
+  `see menu` with no words; explicit labels in `see front`. Memory guard held (loads only with
+  >= 5 GB free; the resident model counts once).
+
+**Next (no owner needed):** a local-first router (escalate on a failed check); the AI rerun of the
+lessons task on the Rust server; text (OCR) in Rust; R1 on the Windows VM over SSH.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path

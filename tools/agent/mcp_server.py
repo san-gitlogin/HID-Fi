@@ -165,7 +165,23 @@ class Agent:
         r, changed = effects.around(action)
         return r, changed
 
+    _KEY_WORDS = {"⌘": "GUI", "CMD": "GUI", "COMMAND": "GUI", "META": "GUI", "SUPER": "GUI", "WIN": "GUI",
+                  "⌥": "ALT", "OPTION": "ALT", "OPT": "ALT", "⇧": "SHIFT", "⌃": "CTRL", "CONTROL": "CTRL",
+                  "RETURN": "ENTER", "↩": "ENTER", "⎋": "ESC", "ESCAPE": "ESC"}
+
+    @classmethod
+    def normal_keys(cls, keys):
+        """'⌘+⇧+F', 'cmd+shift+f', '⇧⌘F' -> 'GUI+SHIFT+F'. The board's allowlist (mapKeyName)
+        ignores names it does not know and still answers ok - a small model's symbol combos
+        pressed nothing for four turns (2026-12-06)."""
+        k = keys.strip()
+        for sym in "⌘⌥⇧⌃":                       # glued symbols: ⇧⌘F
+            k = k.replace(sym, "+" + sym + "+")
+        parts = [p for p in re.split(r"[+\s-]+", k) if p]
+        return "+".join(cls._KEY_WORDS.get(p.upper(), cls._KEY_WORDS.get(p, p.upper())) for p in parts)
+
     def key(self, keys):
+        keys = self.normal_keys(keys)
         busy = self.owner_quiet()
         if busy:
             return busy

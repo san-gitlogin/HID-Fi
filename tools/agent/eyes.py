@@ -64,7 +64,7 @@ def front():
     if focus is not None:
         fdesc = f"{(mac_ax.attr(focus, 'AXRole') or '')[2:].lower()} " \
                 f"\"{mac_ax.attr(focus, 'AXTitle') or mac_ax.attr(focus, 'AXDescription') or ''}\""
-    return f"{name} · \"{title or ''}\" · focus: {fdesc.strip() or 'none'}"
+    return f"app: {name} | window: \"{title or ''}\" | focus: {fdesc.strip() or 'none'}"
 
 
 def window_list(limit=20):
@@ -120,6 +120,13 @@ def board_combo(shortcut):
 def menu_search(q, limit=8):
     pid = mac_ax.front_pid()
     cat = mac_ax.menu_catalogue(pid) if pid else []
+    if not (q or "").strip():                      # no words: the menus, and how to search them
+        tops = []
+        for p, _k in cat:
+            t = p.split(" > ")[0]
+            if t not in tops:
+                tops.append(t)
+        return f"menus: {', '.join(tops[:15])} ({len(cat)} commands). Give q = words to search, e.g. q=\"font\"."
     words = [w.lower() for w in q.split()] if q else []
     hits = [(p, k) for p, k in cat if all(w in p.lower() for w in words)]
     if not hits:

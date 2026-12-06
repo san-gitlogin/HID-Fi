@@ -149,3 +149,12 @@ def test_wait_for_a_file_is_answered_once_when_it_appears(tmp_path):
     assert res["content"][0]["text"].startswith("not yet after 1s")
     (res,) = rpc(Fake(), tool("wait", until="nonsense"))
     assert "until must be" in res["content"][0]["text"]
+
+
+def test_key_symbols_and_words_become_board_names():
+    n = mcp_server.Agent.normal_keys
+    assert n("⌘+⇧+F") == "GUI+SHIFT+F"
+    assert n("⇧⌘T") == "SHIFT+GUI+T"
+    assert n("cmd+shift+f") == "GUI+SHIFT+F"
+    assert n("Command-Option-Esc") == "GUI+ALT+ESC"
+    assert n("ctrl+c") == "CTRL+C" and n("GUI+T") == "GUI+T" and n("return") == "ENTER"

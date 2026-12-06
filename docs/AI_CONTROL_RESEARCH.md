@@ -603,6 +603,24 @@ Settings "About" window that was open, which is fair.
 The more a task is real work rather than a glance, the wider the gap: exact command output against
 reading a picture of a terminal, and one turn per job against one turn per look.
 
+**R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
+`tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
+same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).
+
+| Model (size) | Tasks done | Time per task | Notes |
+|---|---|---|---|
+| ministral-3:3b (3 GB) | 3/6 (deterministic, 2 rounds) | **0.8-7 s** | version, front app, file job; fails disk (answers % used), Fonts (believes TextEdit has none), count (lists 4 files, says 3) |
+| qwen3:4b (2.5 GB) | 3-4/6 | 12-108 s | thinks aloud even with /no_think; once never acted on the file job |
+| Claude Sonnet (cloud, R8) | 6/6 | 4-10 s | |
+
+What it taught about the tools, fixed for every model: the board's key allowlist silently ignores
+names it does not know and still answers ok, so `⌘+⇧+F` pressed nothing for four turns - `key` now
+turns symbols and words into board names; `see menu` without words now lists the menus and asks for
+words; small models need the explicit `app: | window: | focus:` labels. Reading: text observations
+make a free, private, offline first tier real for simple lookups and file jobs; anything needing
+app knowledge or arithmetic still wants a larger model - a router (local first, escalate on a failed
+check) is the design, not either alone.
+
 **Honest accounting** (the survey's main open problem): every result reports success,
 input and output tokens, turns, wall time, mechanical latency, wrong clicks, the
 Companion's CPU and memory, and the cost of any local model. A saving that moves cost

@@ -128,7 +128,7 @@ mod imp {
                 "front" => {
                     let owner = mac::windows_on_screen().into_iter().find(|w| w.pid == pid).map(|w| w.owner).unwrap_or_default();
                     let title = app.focused_window().and_then(|w| w.string("AXTitle")).unwrap_or_default();
-                    Ok(format!("{owner} · \"{title}\""))
+                    Ok(format!("app: {owner} | window: \"{title}\""))
                 }
                 "windows" => Ok(mac::windows_on_screen().into_iter().filter(|w| w.layer == 0).take(20)
                     .map(|w| format!("{} · \"{}\"", w.owner, w.title)).collect::<Vec<_>>().join("\n")),
