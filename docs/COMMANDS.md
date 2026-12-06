@@ -405,6 +405,15 @@ board from a Mac to a PC is picked up without a reboot.
   "usb_set_idle": 1, "usb_ctrl_reqs": 1, "usb_led_reports": 0 }
 ```
 
+Three more fields say **what kind of host** is talking, not which OS (passive, like the rest;
+docs/AI_CONTROL_RESEARCH.md idea 5):
+
+| Field | Meaning |
+|---|---|
+| `usb_protocol` | The HID protocol the host last selected: `boot` (what BIOS/UEFI keyboard drivers ask for), `report` (what operating systems ask for), or `none` (no SET_PROTOCOL since power-on) |
+| `usb_idle_rate` | The last SET_IDLE rate in 4 ms units (`0`: report only on change), `-1` if none |
+| `usb_proto_log` | The last eight SET_PROTOCOL requests, oldest first, as `millis:b` or `millis:r` - a restart reads as boot, then report a few seconds later: firmware, then the OS |
+
 `host_os_source` is one of:
 
 | Value | Meaning |

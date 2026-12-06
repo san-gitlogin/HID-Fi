@@ -25,19 +25,19 @@ def _func(src, name):
 
 
 def test_front_app_is_asked_of_the_window_server_not_a_cached_value():
-    body = _func((AGENT / "mac_ax.py").read_text(), "front_pid")
+    body = _func((AGENT / "mac_ax.py").read_text(encoding="utf-8"), "front_pid")
     code = "\n".join(l for l in body.splitlines() if not l.strip().startswith(("#", '"""')) and "NSWorkspace" not in l.split("#")[0] or "CGWindowList" in l)
     assert "frontmostApplication" not in code
     assert "CGWindowListCopyWindowInfo" in body
 
 
 def test_typing_is_watched_and_stopped_when_focus_moves():
-    src = (AGENT / "term.py").read_text()
+    src = (AGENT / "term.py").read_text(encoding="utf-8")
     body = _func(src, "_type_guarded")
     assert "type_stop" in body and "in_front" in body, "the watcher must stop the board's typing"
     assert "ensure_front" in body, "typing starts only with the agent's window in front"
 
 
 def test_the_broker_socket_is_private():
-    src = (AGENT / "broker.py").read_text()
+    src = (AGENT / "broker.py").read_text(encoding="utf-8")
     assert "0o600" in src and "AF_UNIX" in src, "a socket others can reach lets them type through real hardware"

@@ -255,6 +255,14 @@ lifecycle**:
 - **Killed if:** the phase signatures (enumeration, `SET_PROTOCOL`, string reads) are
   not stable across the benchmark machines' firmwares.
 
+**R5 measured 2026-12-06 (Win11 ARM VM, board passed through, QEMU without root):** after a
+hard reset the board saw an enumeration 0.8 s in (the VM's UEFI) and a second one 7.4-8.2 s later
+(Windows taking the controller), in both runs; shutdown and a hand-back to macOS read as the host
+leaving and another arriving. **Refuted on this firmware:** the VM's UEFI selected *report*
+protocol, like an OS, so boot-vs-report alone does not tell firmware from an OS here. The board now
+reports `usb_protocol`, `usb_idle_rate` and `usb_proto_log` (passive) so a real PC's BIOS can settle
+it. Limit: without root, Windows' own HID drivers do not start in the VM, so its requests are partial.
+
 ### Idea 6 · Control plane and data plane: the AI moves data it never reads
 
 The model decides; the Companion carries. Values on screen (amounts, emails, names,

@@ -600,8 +600,30 @@ void keyboardLedCb(void* /*arg*/, esp_event_base_t /*base*/, int32_t /*id*/, voi
 esp_err_t arduino_usb_event_handler_register_with(esp_event_base_t event_base, int32_t event_id,
                                                   esp_event_handler_t event_handler, void* event_handler_arg);
 
-void usbHidCtrlCb(void* /*arg*/, esp_event_base_t /*base*/, int32_t id, void* /*data*/) {
-    if (id == ARDUINO_USB_HID_SET_IDLE_EVENT) usbSetIdleCount++;
+// What the host asked for, kept as values, not just counted (docs/AI_CONTROL_RESEARCH.md,
+// idea 5). SET_PROTOCOL says which HID protocol the host wants: 0 = boot, which is what
+// firmware (BIOS/UEFI) keyboard drivers select, 1 = report, which operating systems use.
+// The log keeps the last few with the board's millis(), so a reset reads as
+// "boot @t, then report @t+8 s": firmware, then the OS. Passive: nothing is sent.
+volatile int8_t   usbProtocol  = -1;     // -1 = no SET_PROTOCOL since power-on
+volatile int16_t  usbIdleRate  = -1;     // last SET_IDLE rate, 4 ms units (0 = report only on change)
+#define USB_PROTO_LOG_LEN 8
+volatile uint32_t usbProtoLogT[USB_PROTO_LOG_LEN] = {0};
+volatile uint8_t  usbProtoLogP[USB_PROTO_LOG_LEN] = {0};
+volatile uint8_t  usbProtoLogN = 0;      // entries written, wraps
+
+void usbHidCtrlCb(void* /*arg*/, esp_event_base_t /*base*/, int32_t id, void* data) {
+    const arduino_usb_hid_event_data_t* d = (const arduino_usb_hid_event_data_t*)data;
+    if (id == ARDUINO_USB_HID_SET_IDLE_EVENT) {
+        usbSetIdleCount++;
+        if (d) usbIdleRate = d->set_idle.idle_rate;
+    } else if (id == ARDUINO_USB_HID_SET_PROTOCOL_EVENT && d) {
+        usbProtocol = (int8_t)d->set_protocol.protocol;
+        uint8_t i = usbProtoLogN % USB_PROTO_LOG_LEN;
+        usbProtoLogT[i] = millis();
+        usbProtoLogP[i] = d->set_protocol.protocol;
+        usbProtoLogN++;
+    }
     usbCtrlCount++;
 }
 
@@ -4673,6 +4695,18 @@ void buildStatusDoc(JsonDocument& doc) {
     doc["usb_led_reports"] = ledEventCount;
     doc["usb_str_reqs"] = usbStrReqCount;
     doc["usb_str_rereads"] = usbStrRereadCount;
+    doc["usb_protocol"] = usbProtocol < 0 ? "none" : (usbProtocol == 0 ? "boot" : "report");
+    doc["usb_idle_rate"] = usbIdleRate;
+    {   // "ms:b ms:r ...", oldest first: when the host chose boot (firmware) or report (an OS)
+        String log;
+        uint8_t n = usbProtoLogN, have = n < USB_PROTO_LOG_LEN ? n : USB_PROTO_LOG_LEN;
+        for (uint8_t k = 0; k < have; k++) {
+            uint8_t i = (uint8_t)(n - have + k) % USB_PROTO_LOG_LEN;
+            if (log.length()) log += ' ';
+            log += String(usbProtoLogT[i]) + ':' + (usbProtoLogP[i] ? 'r' : 'b');
+        }
+        doc["usb_proto_log"] = log;
+    }
     doc["usb_str_paired"] = hdBits(usbStrPaired);   // strings read as back-to-back pairs
     doc["usb_str_seen"]   = hdBits(usbStrSeen);     // different strings read
     // The raw fingerprint, oldest first, so a wrong verdict can be diagnosed from
