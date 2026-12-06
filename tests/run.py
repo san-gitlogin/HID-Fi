@@ -16,6 +16,8 @@ Anything after `--` goes straight to pytest. See docs/TESTING.md.
 import argparse
 import os
 import platform
+import re
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -26,6 +28,42 @@ sys.path.insert(0, str(HERE))
 
 TIERS = ["static", "unit", "ui", "build", "hostsim", "board", "e2e", "linux", "perf"]
 DEFAULT_TIERS = ["static", "unit", "ui", "build", "hostsim"]
+
+
+WORKER_GB = 1.0     # one xdist worker with its Chromium, measured ~0.7 GB (11 workers: 7.4 GB)
+
+
+def _workers(cpus=None, avail_gb=None):
+    """One worker per CPU, but never more than the free memory holds: on the owner's 18 GB Mac
+    "auto" took 7.4 GB beside a night of agent runs, and the Mac panicked out of memory and swap
+    (2026-12-06). Half of what is available, one worker per WORKER_GB, at least one."""
+    cpus = cpus or os.cpu_count() or 1
+    if avail_gb is None:
+        avail_gb = _available_gb()
+    if avail_gb is None:
+        return cpus
+    return max(1, min(cpus, int(avail_gb / 2 / WORKER_GB)))
+
+
+def _available_gb():
+    if sys.platform != "darwin":
+        try:
+            with open("/proc/meminfo") as f:
+                return next(int(l.split()[1]) for l in f if l.startswith("MemAvailable")) / 2**20
+        except (OSError, StopIteration, ValueError):
+            return None
+    try:
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    pages = {}
+    for line in out.splitlines()[1:]:
+        k, _, v = line.partition(":")
+        if v.strip().rstrip(".").isdigit():
+            pages[k.strip()] = int(v.strip().rstrip("."))
+    m = re.search(r"page size of (\d+)", out)
+    size = int(m.group(1)) if m else 16384
+    return (pages.get("Pages free", 0) + pages.get("Pages inactive", 0) + pages.get("Pages speculative", 0)) * size / 2**30
 
 
 def _have_xdist():
@@ -184,7 +222,7 @@ def main():
         timed_args[timed_args.index(f"--junitxml={HERE / '.reports' / 'junit.xml'}")] = \
             f"--junitxml={HERE / '.reports' / 'junit_timing.xml'}"
         pyargs[2] = f"({pyargs[2]}) and not (timing or alone)"
-        pyargs += ["-n", os.environ.get("HIDFI_WORKERS") or "auto", "--dist", "loadgroup"]
+        pyargs += ["-n", os.environ.get("HIDFI_WORKERS") or str(_workers()), "--dist", "loadgroup"]
     pyargs += passthrough
     if timed_args is not None:
         timed_args += passthrough

@@ -148,3 +148,25 @@ def menu_catalogue(pid):
     if bar is not None:
         rec(bar, [], 0)
     return out
+
+
+def menu_item(pid, path):
+    """The AXMenuItem for a catalogue path ("Format > Make Plain Text"), or None."""
+    bar = attr(app_element(pid), "AXMenuBar")
+    parts = [x.strip() for x in path.split(">")]
+
+    def rec(x, i):
+        if i == len(parts):
+            return x
+        for k in attr(x, "AXChildren") or []:
+            role, title = attr(k, "AXRole"), attr(k, "AXTitle") or ""
+            if role in ("AXMenuBarItem", "AXMenuItem") and title == parts[i]:
+                found = rec(k, i + 1)
+                if found is not None:
+                    return found
+            elif role == "AXMenu":
+                found = rec(k, i)
+                if found is not None:
+                    return found
+        return None
+    return rec(bar, 0) if bar is not None else None

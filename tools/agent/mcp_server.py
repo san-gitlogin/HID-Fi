@@ -24,38 +24,34 @@ def schema(**props):
 
 
 TOOLS = [
-    {"name": "see", "description": "Read the computer as text. what: front (app, window, focus) | windows | "
-                                   "elements (front window's controls, numbered) | menu (search the front app's "
-                                   "menu commands; q = words) | text (words visible in the front window, for apps "
-                                   "whose controls are unlabeled). Cheap: prefer it to guessing.",
+    {"name": "see", "description": "Read the computer as text: front | windows | elements (numbered controls) | "
+                                   "menu (search commands, q = words) | text (visible words). Prefer it to guessing.",
      "inputSchema": schema(what={"type": "string", "enum": ["front", "windows", "elements", "menu", "text"]},
                            q={"type": "string", "_optional": True})},
-    {"name": "sh", "description": "Run a shell command on the computer (zsh, its real user), typed by the "
-                                  "HID-Fi keyboard into the agent's own terminal. Returns output and exit code; past timeout "
-                                  "(s, default 30) it is stopped with Ctrl+C.",
+    {"name": "sh", "description": "Run a shell command (zsh, the real user) typed by the HID-Fi keyboard; "
+                                  "exact output and exit code. Stopped with Ctrl+C past timeout s (30).",
      "inputSchema": schema(cmd={"type": "string"}, timeout={"type": "number", "_optional": True})},
-    {"name": "out", "description": "More of a long sh output by its id: head N, tail N, or lines matching grep.",
+    {"name": "out", "description": "More of a long sh output: head N, tail N or grep.",
      "inputSchema": schema(id={"type": "integer"}, head={"type": "integer", "_optional": True},
                            tail={"type": "integer", "_optional": True}, grep={"type": "string", "_optional": True})},
-    {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). "
-                                   "see menu gives each command's combo: pressing it beats clicking.",
+    {"name": "type", "description": "Type text into the app in front; enter=true presses Return after.",
+     "inputSchema": schema(text={"type": "string"}, enter={"type": "boolean", "_optional": True})},
+    {"name": "menu", "description": "Run a menu command of the app in front by its path, e.g. 'Format > Make Plain Text'.",
+     "inputSchema": schema(path={"type": "string"})},
+    {"name": "key", "description": "Press a key combo (GUI+T, CTRL+SHIFT+ESC, ENTER).",
      "inputSchema": schema(keys={"type": "string"})},
-    {"name": "click", "description": "Click element #id from see elements (preferred), visible text (see text), "
-                                     "or a screen point x,y. The cursor is moved, read back and corrected first.",
+    {"name": "click", "description": "Click element #id (preferred), visible text, or point x,y; aim is verified.",
      "inputSchema": schema(id={"type": "integer", "_optional": True}, text={"type": "string", "_optional": True},
                            x={"type": "number", "_optional": True},
                            y={"type": "number", "_optional": True},
                            button={"type": "string", "enum": ["left", "right"], "_optional": True},
                            count={"type": "integer", "_optional": True})},
-    {"name": "wait", "description": "Wait on the computer itself, at no cost per check, until: window:<title "
-                                    "words> appears, gone:<title words> closes, text:<words> shows in the front "
-                                    "window, or file:<path> exists. timeout s (default 30, at most 300).",
+    {"name": "wait", "description": "Wait here until window:<words> appears, gone:<words> closes, text:<words> "
+                                    "shows or file:<path> exists. timeout s (30).",
      "inputSchema": schema(until={"type": "string"}, timeout={"type": "number", "_optional": True})},
-    {"name": "learn", "description": "Save a one-line lesson after a surprise you fixed, so it comes back next "
-                                     "time. when = words that say where it applies (e.g. 'powershell ls').",
+    {"name": "learn", "description": "Save a one-line lesson after a surprise you fixed; when = words where it applies.",
      "inputSchema": schema(when={"type": "string"}, lesson={"type": "string"})},
-    {"name": "do", "description": "One board action, keys chosen for this computer's OS (copy, paste, new_tab, "
-                                  "close_tab, lock, screenshot_area, ...).",
+    {"name": "do", "description": "A board action for this OS: copy, paste, new_tab, close_tab, lock, ...",
      "inputSchema": schema(a={"type": "string"})},
 ]
 
@@ -122,7 +118,24 @@ class Agent:
         if busy:
             return busy
         shown = self.lessons.recall(f"zsh mac {cmd}")
-        r = self.term.run(cmd, timeout=float(timeout))
+        # The agent's terminal comes to the front to type; put back what was in front afterwards, so
+        # the next key, paste or click lands where the AI left off (a benchmark run sent a paste to
+        # the terminal instead of TextEdit, 2026-12-06).
+        # note what is in front BEFORE touching the terminal: opening it the first time (its hooks)
+        # already brings it forward
+        back_pid = back_win = None
+        try:
+            import mac_ax
+            back_pid = mac_ax.front_pid()
+            back_win = mac_ax.focused_window(back_pid) if back_pid else None
+        except ImportError:
+            pass
+        term = self.term
+        try:
+            r = term.run(cmd, timeout=float(timeout))
+        finally:
+            if back_pid and back_pid != getattr(term, "pid", None):
+                mac_ax.activate(back_pid, back_win)
         ok = bool(r["done"]) and r["exit"] == 0
         self.lessons.outcome([it["id"] for it in shown], ok)
         self.outputs.append(r["out"])
@@ -179,6 +192,49 @@ class Agent:
             k = k.replace(sym, "+" + sym + "+")
         parts = [p for p in re.split(r"[+\s-]+", k) if p]
         return "+".join(cls._KEY_WORDS.get(p.upper(), cls._KEY_WORDS.get(p, p.upper())) for p in parts)
+
+    def type(self, text, enter=False):
+        busy = self.owner_quiet()
+        if busy:
+            return busy
+        t0 = self.board({"broker": "now"})["t"]
+
+        def act():
+            r = self.board({"cmd": "type", "text": text, "enter": bool(enter)})
+            if r.get("status") == "ok":
+                self.board({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60})
+            return r
+        r, changed = self._with_effects(act)
+        if r.get("status") != "ok":
+            return f"refused: {r.get('message') or r.get('error')}"
+        skipped = f" ({r['skipped']} characters could not be typed)" if r.get("skipped") else ""
+        return f"typed {len(text)} characters{skipped}" + (f" · {changed}" if changed else "")
+
+    def menu(self, path):
+        """By its shortcut through the board when it has one; otherwise pressed through accessibility."""
+        import eyes
+        import mac_ax
+        busy = self.owner_quiet()
+        if busy:
+            return busy
+        pid = mac_ax.front_pid()
+        want = [w.strip().lower() for w in path.split(">")]
+        hit = None
+        for p, k in mac_ax.menu_catalogue(pid):
+            parts = [x.strip().lower() for x in p.split(">")]
+            if parts[-len(want):] == want:
+                hit = (p, k)
+                break
+        if hit is None:
+            return f"no menu command \"{path}\" in this app (see menu with q = words)"
+        if hit[1]:
+            return self.key(eyes.board_combo(hit[1])).replace("ok ", f"ok {hit[0]} via ", 1)
+        item = mac_ax.menu_item(pid, hit[0])
+        if item is None:
+            return f"could not reach \"{hit[0]}\""
+        import ApplicationServices as AX
+        r, changed = self._with_effects(lambda: AX.AXUIElementPerformAction(item, "AXPress"))
+        return f"ok {hit[0]} (pressed through accessibility)" + (f" · {changed}" if changed else "")
 
     def key(self, keys):
         keys = self.normal_keys(keys)
@@ -272,7 +328,7 @@ class Agent:
 
 
 def call(agent, name, args):
-    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "click": agent.click, "wait": agent.wait,
+    fn = {"see": agent.see, "sh": agent.sh, "out": agent.out, "key": agent.key, "type": agent.type, "menu": agent.menu, "click": agent.click, "wait": agent.wait,
           "learn": agent.learn,
           "do": agent.do}.get(name)
     if fn is None:

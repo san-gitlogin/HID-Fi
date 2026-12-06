@@ -55,8 +55,11 @@ def centre(eid):
 
 def front():
     pid = mac_ax.front_pid()
-    app = next((a for a in mac_ax.ws().runningApplications() if a.processIdentifier() == pid), None)
-    name = app.localizedName() if app else "?"
+    # the name from the live window list: NSWorkspace's app list is cached, and a second instance of
+    # an app (open -n) showed as "?"
+    name = next((str(w.get("kCGWindowOwnerName")) for w in Quartz.CGWindowListCopyWindowInfo(
+        Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)
+        if w.get("kCGWindowOwnerPID") == pid), "?")
     win = mac_ax.focused_window(pid) if pid else None
     title = mac_ax.attr(win, "AXTitle") if win is not None else None
     focus = mac_ax.attr(mac_ax.app_element(pid), "AXFocusedUIElement") if pid else None

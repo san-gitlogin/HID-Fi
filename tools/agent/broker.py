@@ -133,7 +133,8 @@ class Broker:
                 # typing goes on after the reply; type_done (below) extends this again
                 n = len(body.get("text", "")) if body.get("cmd") == "type" else 0
                 self.agent_busy_until = max(self.agent_busy_until, t0 + 0.6 + n / 40)
-            line = self.signer.wrap(body) if self.signer else json.dumps(body, ensure_ascii=False)
+            clean = {k: v for k, v in body.items() if k != "_retried"}
+            line = self.signer.wrap(clean) if self.signer else json.dumps(clean, ensure_ascii=False)
             self.ser.write((line + "\n").encode())
             self.ser.flush()
             end = t0 + timeout
@@ -143,6 +144,14 @@ class Broker:
                 except queue.Empty:
                     continue
                 if "status" in d:
+                    if self.signer and d.get("reply") == "no_session" and not body.get("_retried"):
+                        # the link's session ended (10 min idle): open a new one and send it again
+                        self._hello()
+                        self.lock.release()
+                        try:
+                            return self.cmd(dict(body, _retried=True), timeout)
+                        finally:
+                            self.lock.acquire()
                     d["t_sent"], d["t_reply"] = t0, t
                     return d
             if self.signer:                   # a session that ended (idle) answers no_session: start again

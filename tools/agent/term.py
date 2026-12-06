@@ -21,7 +21,11 @@ class FocusLost(Exception):
 
 
 class Term:
-    PASTE_OVER = 48          # longer commands are pasted, not typed (one keystroke instead of N)
+    # Commands are always typed, never pasted (2026-12-06): a paste checks the focus once and then
+    # one keystroke delivers the whole text to whatever is in front a moment later, and the old
+    # clipboard came back before a slow app read it - text meant for this terminal ended up as a
+    # Google search in the owner's browser. Typing is watched every 15 ms and stopped on any change.
+    PASTE_OVER = 10**9
 
     def __init__(self, pid, window, flavour="posix", board=None):
         self.pid, self.window, self.flavour = pid, window, flavour
@@ -47,9 +51,18 @@ class Term:
     def in_front(self):
         return mac_ax.front_pid() == self.pid and mac_ax.same(mac_ax.focused_window(self.pid), self.window)
 
-    def ensure_front(self):
-        if not self.in_front() and not mac_ax.activate(self.pid, self.window):
-            raise FocusLost("could not bring the agent's terminal to the front")
+    def ensure_front(self, settle=0.3):
+        """The agent's terminal in front, and staying there for `settle` seconds: an app opened by the
+        last command can take the front a moment later, after a one-off check said all was well."""
+        for _ in range(3):
+            if not self.in_front() and not mac_ax.activate(self.pid, self.window):
+                continue
+            end = time.monotonic() + settle
+            while time.monotonic() < end and self.in_front():
+                time.sleep(0.03)
+            if self.in_front():
+                return
+        raise FocusLost("could not keep the agent's terminal in front (another app keeps taking it)")
 
     def _type_guarded(self, text, enter=True, timeout=120):
         self.ensure_front()
@@ -110,10 +123,16 @@ class Term:
 
     # ---- running a command --------------------------------------------------
     def start_session(self):
-        """Type the zsh hooks once; afterwards commands go in unwrapped."""
-        self.session, self.n = shell.token(), 0
-        self._send(shell.hooks(self.session))
+        """Type the zsh hooks once and prove them with a test command; if they did not take (garbled,
+        another shell), stay in wrapped mode, which needs nothing installed."""
+        session = shell.token()
+        self._send(shell.hooks(session))
         time.sleep(0.3)
+        self.session, self.n = session, 0
+        r = self._run_hooked("echo hfready", timeout=5, poll=0.01)
+        if not (r["done"] and r["out"].strip().endswith("hfready")):
+            self.session = None
+            self.board({"cmd": "press", "keys": "CTRL+C"})
 
     def run(self, command, timeout=30.0, poll=0.01):
         if self.session:

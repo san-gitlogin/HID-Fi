@@ -80,6 +80,10 @@ def loaded():
 
 def run(task, max_turns=10, agent=None):
     # A new load needs room; a model already resident only needs the running floor.
+    import headroom
+    why = headroom.check()
+    if why:
+        return {"ok": None, "why": why + " (guard)"}
     if not loaded() and available_gb() < LOAD_MIN_GB:
         return {"ok": None, "why": f"only {available_gb():.1f} GB available; not loading a model (guard)"}
     agent = agent or mcp_server.Agent()

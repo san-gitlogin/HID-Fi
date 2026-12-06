@@ -164,8 +164,26 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   UIA; cross-built (aarch64) and run in the VM: Notepad 20/20 labelled in 100 ms, a console's text
   (2,132 chars) in 5 ms.
 
-**Next (no owner needed):** the native server on Windows (see/sh with the Windows eyes and PowerShell
-markers); a harder multi-app benchmark; the router in the Rust server.
+- **Keystrokes leaked into the owner's Chrome** (note-task rerun): a pasted command was delivered by
+  one keystroke to whatever was in front a moment after the focus check, and became a Google search
+  (the zsh hooks text: harmless, the tab was left for the owner). Fixed: commands are always typed,
+  never pasted (typing is watched every 15 ms and stopped on any change); the terminal must stay in
+  front for 300 ms before typing starts; the hooks are proved with `echo hfready` or the session falls
+  back to wrapped mode; the front app is named from the live window list; the broker opens a new link
+  session on `no_session`. Guard: `test_commands_are_typed_never_pasted`.
+
+- **The Mac panicked at 21:11** (watchdog timeout; "compressor 100% of segments limit (BAD), 16
+  swapfiles, LOW swap space"). Memory and swap were full, and swap could not grow: the data volume is
+  95% full (24 GB free). The log for those minutes was lost, so the exact process is unknown; my runs
+  (each benchmark run starts `claude -p`, an MCP server and apps) were the active load, so I count it as
+  mine. Guard: `tools/agent/headroom.py` refuses heavy work with < 3 GB memory available, > 4 GB swap
+  in use, < 20 GB disk free, or leftover agent servers from earlier runs; `bench.py` asks before every
+  run, `local_agent.py` before every task (`tests/unit/test_agent_headroom.py`). The external SSD
+  (ExFAT, no journal) could not be verified: NeatDownloadManager holds it open - for the owner.
+
+**Next (no owner needed):** re-run the note task with the fixes (only with headroom); the native server
+on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
+router in the Rust server.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path

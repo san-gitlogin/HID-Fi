@@ -28,7 +28,7 @@ DOC = os.path.join(OUT, "bench_doc.txt")
 
 AGENTS = {
     "hidfi": {"server": os.path.join(AGENT, "mcp_server.py"), "name": "hidfi-agent",
-              "tools": ["see", "sh", "out", "key", "click", "do"]},
+              "tools": ["see", "sh", "out", "type", "menu", "key", "click", "wait", "do"]},
     "screen": {"server": os.path.join(AGENT, "baseline_server.py"), "name": "screen-agent",
                "tools": ["screenshot", "click", "type", "key"]},
 }
@@ -129,6 +129,43 @@ TASKS = [
     {"id": "count", "prompt": f"How many files ending in .swift are in the folder {HERE}? Answer with the number.",
      "setup": to_iterm, "check": lambda res: swift_count() in res},
 ]
+NOTE = os.path.expanduser("~/hidfi-bench-note.txt")
+
+
+def note_setup():
+    for f in (NOTE, NOTE.replace(".txt", ".rtf"), NOTE + ".rtf"):
+        if os.path.exists(f):
+            os.unlink(f)
+    to_iterm()
+
+
+def note_check(_res):
+    ok = os.path.exists(NOTE) and open(NOTE, encoding="utf-8", errors="replace").read().strip() == "HID-Fi was here"
+    for f in (NOTE, NOTE.replace(".txt", ".rtf"), NOTE + ".rtf"):
+        if os.path.exists(f):
+            os.unlink(f)
+    te = mac_ax.app_named("TextEdit")              # close the agent's document, leave the owner's alone
+    if te:
+        for w in mac_ax.windows(te.processIdentifier()):
+            if (mac_ax.attr(w, "AXTitle") or "").startswith("hidfi-bench-note"):
+                for b in mac_ax.find_all(w, "AXButton", depth=2):
+                    if mac_ax.attr(b, "AXSubrole") == "AXCloseButton":
+                        AX.AXUIElementPerformAction(b, "AXPress")
+    return ok
+
+
+def chip():
+    return subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip()
+
+
+TASKS += [
+    {"id": "note", "prompt": "Create a new TextEdit document containing exactly the text HID-Fi was here and save it "
+                             "as a plain text file named hidfi-bench-note.txt in the home folder. Say done when saved.",
+     "setup": note_setup, "check": note_check},
+    {"id": "chip", "prompt": "What chip does this Mac have, as shown in System Settings > General > About? Answer with "
+                             "the chip name.",
+     "setup": to_iterm, "check": lambda res: chip().replace("Apple ", "") in res},
+]
 ONLY = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
 if ONLY:
     TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
@@ -179,9 +216,16 @@ def run(task, agent):
 
 def main():
     path = os.path.join(OUT, "bench_lean.jsonl" if LEAN else "bench_results.jsonl")
+    import headroom
     for _ in range(ROUNDS):
         for task in TASKS:
             for agent in ("hidfi", "screen"):
+                # every run starts a CLI, an MCP server and apps: the Mac panicked out of memory and
+                # swap during a night of these (2026-12-06), so each run asks for room first
+                why = headroom.check()
+                if why:
+                    print(json.dumps({"stopped": why}), flush=True)
+                    return
                 close_textedit_extras()
                 task["setup"]()
                 time.sleep(0.5)

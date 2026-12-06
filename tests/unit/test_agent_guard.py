@@ -51,3 +51,11 @@ def test_presence_counts_a_person_but_not_the_agents_own_input():
     assert seen(last_hid=100.0, agent_busy_until=90.0, last_human=50.0)        # a person, after the agent stopped
     assert not seen(last_hid=100.0, agent_busy_until=101.0, last_human=50.0)   # the board typing: not a person
     assert not seen(last_hid=40.0, agent_busy_until=0.0, last_human=50.0)      # older than the last person seen
+
+
+def test_commands_are_typed_never_pasted():
+    # a paste checked the focus once, then delivered a whole command to the owner's browser
+    src = (AGENT / "term.py").read_text(encoding="utf-8")
+    assert "PASTE_OVER = 10**9" in src
+    body = _func(src, "ensure_front")
+    assert "settle" in body, "the terminal must stay in front for a moment before keys go out"
