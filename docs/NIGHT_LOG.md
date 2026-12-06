@@ -148,8 +148,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   meant for the VM went to the Mac (the click landed in this session's Terminal text area: harmless).
   Rule now: broker first, then boot the VM with the board attached; prove the host before any input.
 
-**Next (no owner needed):** F8, the USB channel, off by default and gated; port the eyes to Windows (UIA)
-in hidfi-eyes; a harder benchmark (multi-app); the router in the Rust server.
+- **D-20 / F8, the agent link, built and proven** on 09F7C8 (off by default; switched on here for the
+  test): signed commands from this Mac's Companion pairing over the keyboard's own USB; opening it
+  never restarts the board; forged proof, replay, vault and PIN commands all refused; real typing
+  with events over it. The broker now runs on it (`--link DCB4D909F7C8`) - no COM cable needed.
+  Static 190 + unit 694 green.
+
+**Next (no owner needed):** the Rust agent server on the agent link (sign in Rust); port the eyes to
+Windows (UIA); a harder multi-app benchmark.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path

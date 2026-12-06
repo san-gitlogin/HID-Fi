@@ -621,3 +621,26 @@ absolute pointer moves to its own HID interface, as PiKVM does.
 - `tests/unit/test_dual_pointer.py::test_switching_the_pointer_mode_never_reboots`
 - `tests/unit/test_dual_pointer.py::test_mouse_abs_works_in_relative_mode`
 - `tests/ui/bdd/features/settings.feature: Switching the pointer mode is instant and never restarts the board`
+
+## D-20 · 2026-12-06 · The agent link: a paired Companion over the keyboard's own USB, off by default
+
+**Asked:** the owner wants an AI to drive the computer through HID-Fi on any board (the Dongle has
+no COM port; over WiFi a PIN is needed), and took no position on the security trade-off ("not sure
+what you mean"), leaving it to the safest design.
+
+**Decision:** `agent_link {on}` (saved, off by default; it adds a USB serial interface, so the board
+restarts) puts a serial link beside HID on the native port. Opening it never restarts the board.
+A session starts with `{"op":"hello"}` (a fresh random nonce); every command carries a paired
+Companion's id, a rising `seq` and `mac = HMAC-SHA256(pairing key, "agent|nonce|seq|cmd")`, so only
+the paired Companion can drive it and nothing recorded can be replayed. Only input commands are
+taken (typing, keys, pointer, status) - never the PIN, the vault, WiFi, recovery or settings. A
+session ends after 10 minutes without a good command. On a recovery boot the recovery link takes
+the place.
+
+**Why off by default:** hardware keystrokes reach places software cannot (a UAC prompt, a login
+window); a link any local program could open must be a choice, and signed.
+
+**Guarded by:**
+- `tests/unit/test_agent_link.py::test_only_input_commands_are_allowed`
+- `tests/unit/test_agent_link.py::test_the_link_is_off_by_default_and_signed`
+- `tests/unit/test_agent_link.py::test_the_host_signs_exactly_what_the_board_checks`

@@ -298,6 +298,7 @@ class BoardSim:
             "usb_str_paired": 4, "usb_str_seen": 4,
             "usb_str_seq": "0,0,0,0,0,0,2,2,1,1,3,3,4,4,0,0", "pointer_mode": self.pointer_mode,
             "gamepad": self.gamepad, "auth_set": bool(self.pin), "verbose": self.verbose,
+            "agent_link": getattr(self, "agent_link", False), "agent_session": False, "agent_refused": 0,
             "ap_open": self.ap_open, "ap_pass_generated": self.ap_gen and not self.ap_open,
             "ap_pass_default": self.ap_pass == "hid12345",
             "wiggle_active": self.wiggle is not None, "wiggle_mode": self.wiggle["mode"] if self.wiggle else "idle",
@@ -1303,6 +1304,12 @@ class BoardSim:
             if a not in ("next", "prev", "start", "end", "black", "white"):
                 return E("Invalid action (next|prev|start|end|black|white)")
             return OK("presenter_done", action=a)
+        if c == "agent_link":               # D-20: the native-USB agent link, off by default
+            want = bool(b.get("on"))
+            changed = want != getattr(self, "agent_link", False)
+            self.agent_link = want
+            self._reboot_pending = changed
+            return OK("agent_link", on=want, changed=changed, rebooting=changed)
         if c == "gamepad_enable":
             want = bool(b.get("on"))
             changed = want != self.gamepad

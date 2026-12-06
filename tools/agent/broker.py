@@ -29,14 +29,22 @@ EVENT_KEEP = 2000
 
 
 class Broker:
-    def __init__(self, port, settle=4.0):
+    def __init__(self, port, settle=4.0, signer=None):
         import serial
         s = serial.Serial()
         s.port, s.baudrate, s.timeout = port, 115200, 0.2
-        s.dtr = False                      # before open: they drive the board's reset
+        # The COM bridge: DTR/RTS drive the board's reset, so they stay low. The agent link is
+        # TinyUSB's own serial: it sends nothing until the host raises DTR, and its firmware has
+        # reboot-on-DTR switched off (agent_link.h), so raising it is safe there.
+        s.dtr = bool(signer)
         s.rts = False
         s.open()
         self.ser = s
+        # The agent link (D-20) is the board's own USB serial: opening it restarts nothing, and
+        # every command is signed with this computer's Companion pairing (agent_link.py).
+        self.signer = signer
+        if signer:
+            settle = 0.3
         self.replies = queue.Queue()
         self.events = collections.deque(maxlen=EVENT_KEEP)
         self.lock = threading.Lock()
@@ -48,8 +56,23 @@ class Broker:
         self.last_human = time.monotonic()      # unknown at start: assume present
         threading.Thread(target=self._reader, daemon=True).start()
         threading.Thread(target=self._presence, daemon=True).start()
-        time.sleep(settle)                 # the open restarted the board: let it boot
+        time.sleep(settle)                 # the COM open restarted the board: let it boot
         self._drain()
+        if self.signer:
+            self._hello()
+
+    def _hello(self):
+        self.ser.write((self.signer.hello() + "\n").encode())
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            try:
+                _t, d = self.replies.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if d.get("reply") == "agent_hello":
+                self.signer.start(d["nonce"])
+                return
+        raise RuntimeError("the board's agent link did not answer hello (is agent_link on?)")
 
     @staticmethod
     def human_seen(last_hid, agent_busy_until, last_human):
@@ -110,7 +133,8 @@ class Broker:
                 # typing goes on after the reply; type_done (below) extends this again
                 n = len(body.get("text", "")) if body.get("cmd") == "type" else 0
                 self.agent_busy_until = max(self.agent_busy_until, t0 + 0.6 + n / 40)
-            self.ser.write((json.dumps(body, ensure_ascii=False) + "\n").encode())
+            line = self.signer.wrap(body) if self.signer else json.dumps(body, ensure_ascii=False)
+            self.ser.write((line + "\n").encode())
             self.ser.flush()
             end = t0 + timeout
             while time.monotonic() < end:
@@ -121,6 +145,8 @@ class Broker:
                 if "status" in d:
                     d["t_sent"], d["t_reply"] = t0, t
                     return d
+            if self.signer:                   # a session that ended (idle) answers no_session: start again
+                self._hello()
             return {"status": "error", "message": "broker: no reply", "t_sent": t0}
 
     def handle(self, msg):
@@ -146,11 +172,18 @@ class Broker:
         return {"status": "error", "message": f"unknown broker op {op}"}
 
 
-def serve(port, hours):
+def serve(port, hours, link_mac=None):
     os.makedirs(os.path.dirname(SOCK), mode=0o700, exist_ok=True)
     if os.path.exists(SOCK):
         os.unlink(SOCK)
-    b = Broker(port)
+    signer = None
+    if link_mac:
+        import agent_link
+        port = port or agent_link.native_port(link_mac)
+        if not port:
+            raise SystemExit(f"no agent link for {link_mac}: is agent_link on and the board on this computer's USB?")
+        signer = agent_link.Signer(*agent_link.identity(link_mac))
+    b = Broker(port, signer=signer)
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     old = os.umask(0o177)
     srv.bind(SOCK)
@@ -207,10 +240,11 @@ if __name__ == "__main__":
     ap.add_argument("port", nargs="?")
     ap.add_argument("--hours", type=float, default=12)
     ap.add_argument("--send")
+    ap.add_argument("--link", metavar="MAC", help="use the board's native-USB agent link (D-20), signed")
     a = ap.parse_args()
     if a.send:
         print(json.dumps(Client()(json.loads(a.send))))
-    elif a.port:
-        serve(a.port, a.hours)
+    elif a.port or a.link:
+        serve(a.port, a.hours, a.link)
     else:
         ap.error("give a port to serve, or --send JSON")

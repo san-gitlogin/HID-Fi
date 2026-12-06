@@ -1020,6 +1020,8 @@ uint8_t hidKeyFor(const char* name);
 // Screen sharing with the companion app: pairing, heartbeats, viewer tickets.
 // Uses the globals above, so it is included here, after them.
 #include "companion.h"
+// The agent link (D-20): a paired Companion over the native USB, off by default.
+#include "agent_link.h"
 
 // Updates: which slot runs, the self-test after an update, rollback (docs/OTA.md).
 static void broadcastJson(const JsonDocument& doc);
@@ -1422,6 +1424,7 @@ void setup() {
     preferences.begin("hid_cfg", true);
     absoluteMode   = preferences.getBool("abs", false);
     gamepadEnabled = preferences.getBool("gpad", false);
+    agentLinkOn    = preferences.getBool("agentl", false);
     authToken      = preferences.getString("auth", "");
     verboseLog     = preferences.getBool("verbose", false);
     powerMode      = (PowerMode)preferences.getUChar("pwr", PWR_BALANCED);
@@ -1464,6 +1467,10 @@ void setup() {
         recoverySerial->enableReboot(false);
         recoverySerial->begin(115200);
         recoveryLastAt = millis();
+    } else if (agentLinkOn) {               // D-20: the recovery link takes the place on a recovery boot
+        agentSerial = new USBCDC(0);
+        agentSerial->enableReboot(false);    // opening it never restarts the board
+        agentSerial->begin(115200);
     }
     USB.begin();
     delay(2000);  // PC needs time to enumerate the USB HID device
@@ -1560,6 +1567,7 @@ void loop() {
         }
     }
     if (recoverySerial) recoveryTick();
+    if (agentSerial) agentTick();
     resetRequestTick();     // only on a recovery boot: one pointer test otherwise
 
     SEC_END(0)
@@ -2260,6 +2268,7 @@ static void broadcastJson(const JsonDocument& doc) {
     serializeJson(doc, out);
     if (wifiEnabled) webSocket.broadcastTXT(out);
     serialLine(COM_SERIAL, out);
+    agentEvent(out);
 }
 
 // On the network: either a join just finished, or the address changed under us.
@@ -3428,6 +3437,9 @@ void processCommand(const String& line, CmdSource src) {
     }
     else if (strcmp(cmd, "gamepad_enable") == 0) {
         handleGamepadEnable(inDoc);
+    }
+    else if (strcmp(cmd, "agent_link") == 0) {
+        handleAgentLink(inDoc);
     }
     else if (strcmp(cmd, "gamepad") == 0) {
         handleGamepadCmd(inDoc);
@@ -4708,6 +4720,9 @@ void buildStatusDoc(JsonDocument& doc) {
     doc["usb_str_reqs"] = usbStrReqCount;
     doc["usb_str_rereads"] = usbStrRereadCount;
     doc["usb_protocol"] = usbProtocol < 0 ? "none" : (usbProtocol == 0 ? "boot" : "report");
+    doc["agent_link"] = agentLinkOn;              // D-20: the native-USB agent link is switched on
+    doc["agent_session"] = agentSerial && agentSession;
+    doc["agent_refused"] = agentRefused;
     doc["usb_idle_rate"] = usbIdleRate;
     {   // "ms:b ms:r ...", oldest first: when the host chose boot (firmware) or report (an OS)
         String log;
