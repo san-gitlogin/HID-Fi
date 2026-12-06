@@ -57,6 +57,15 @@ extern "C" {
     fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
 }
 
+/// Seconds since any keyboard or mouse input (every HID device, the board included).
+pub fn hid_idle_seconds() -> f64 {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(state: i32, kind: u32) -> f64;
+    }
+    unsafe { CGEventSourceSecondsSinceLastEventType(1, u32::MAX) } // HID system state, any input
+}
+
 /// Where the cursor really is (screen points).
 pub fn cursor() -> Point {
     unsafe {

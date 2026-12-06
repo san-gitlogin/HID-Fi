@@ -12,8 +12,6 @@ mod imp {
     use serde_json::{json, Value};
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixStream;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     fn sock() -> String {
@@ -25,23 +23,106 @@ mod imp {
 
     /// One connection to the broker; one JSON line out, one back. No socket clone: reads and
     /// writes go through references to the same stream (the broker answers one line per request).
-    struct Board {
-        s: UnixStream,
+    /// The board, through the broker's socket, or straight down the agent link (D-20) - then the
+    /// broker's own operations (now, wait_event, owner_idle) are answered here.
+    enum Board {
+        Broker(UnixStream),
+        Link {
+            link: Box<hidfi_eyes::link::Link>,
+            epoch: Instant,
+            busy_until: Instant,
+            last_human: Instant,
+        },
     }
+    const INPUT_CMDS: &[&str] = &[
+        "type",
+        "press",
+        "do",
+        "open",
+        "steps",
+        "mouse_move",
+        "mouse_abs",
+        "mouse_click",
+        "mouse_press",
+        "mouse_release",
+        "mouse_scroll",
+        "key_down",
+        "key_up",
+    ];
     impl Board {
         fn open() -> Result<Board, String> {
+            if let Ok(mac) = std::env::var("HIDFI_LINK") {
+                let link = hidfi_eyes::link::Link::open(&mac)?;
+                let now = Instant::now();
+                // the agent has not typed yet: every HID input so far was a person's
+                let last_human = now
+                    .checked_sub(Duration::from_secs_f64(mac::hid_idle_seconds()))
+                    .unwrap_or(now);
+                return Ok(Board::Link {
+                    link: Box::new(link),
+                    epoch: now,
+                    busy_until: now,
+                    last_human,
+                });
+            }
             let s = UnixStream::connect(sock())
                 .map_err(|e| format!("board broker not running: {e}"))?;
-            Ok(Board { s })
+            Ok(Board::Broker(s))
         }
         fn call(&mut self, v: Value) -> Result<Value, String> {
-            let mut w = &self.s;
-            writeln!(w, "{v}").map_err(|e| e.to_string())?;
-            let mut line = String::new();
-            BufReader::new(&self.s)
-                .read_line(&mut line)
-                .map_err(|e| e.to_string())?;
-            serde_json::from_str(&line).map_err(|e| e.to_string())
+            match self {
+                Board::Broker(s) => {
+                    let mut w = &*s;
+                    writeln!(w, "{v}").map_err(|e| e.to_string())?;
+                    let mut line = String::new();
+                    BufReader::new(&*s)
+                        .read_line(&mut line)
+                        .map_err(|e| e.to_string())?;
+                    serde_json::from_str(&line).map_err(|e| e.to_string())
+                }
+                Board::Link {
+                    link,
+                    epoch,
+                    busy_until,
+                    last_human,
+                } => match v["broker"].as_str() {
+                    Some("now") => Ok(json!({"status": "ok", "t": epoch.elapsed().as_secs_f64()})),
+                    Some("wait_event") => {
+                        let since =
+                            *epoch + Duration::from_secs_f64(v["since"].as_f64().unwrap_or(0.0));
+                        let timeout =
+                            Duration::from_secs_f64(v["timeout"].as_f64().unwrap_or(10.0));
+                        match link.wait_event(v["name"].as_str().unwrap_or(""), since, timeout) {
+                            Some(e) => {
+                                *busy_until =
+                                    (*busy_until).max(Instant::now() + Duration::from_millis(400));
+                                Ok(json!({"status": "ok", "event": e}))
+                            }
+                            None => Ok(json!({"status": "error", "message": "no event"})),
+                        }
+                    }
+                    Some("owner_idle") => {
+                        // a person = HID activity outside the agent's own input windows
+                        let idle = mac::hid_idle_seconds();
+                        let last_hid = Instant::now()
+                            .checked_sub(Duration::from_secs_f64(idle))
+                            .unwrap_or(*epoch);
+                        if last_hid > *busy_until && last_hid > *last_human {
+                            *last_human = last_hid;
+                        }
+                        Ok(json!({"status": "ok", "seconds": last_human.elapsed().as_secs_f64()}))
+                    }
+                    Some(other) => Err(format!("unknown broker op {other}")),
+                    None => {
+                        if INPUT_CMDS.contains(&v["cmd"].as_str().unwrap_or("")) {
+                            let n = v["text"].as_str().map(|t| t.len()).unwrap_or(0) as f64;
+                            *busy_until = (*busy_until)
+                                .max(Instant::now() + Duration::from_secs_f64(0.6 + n / 40.0));
+                        }
+                        link.call(&v)
+                    }
+                },
+            }
         }
     }
 
@@ -406,33 +487,21 @@ mod imp {
             if r["status"] != "ok" {
                 return Err(format!("board refused to type: {}", r["message"]));
             }
-            // watcher: stop the typing if anything else comes to the front
-            let lost = Arc::new(AtomicBool::new(false));
-            let done = Arc::new(AtomicBool::new(false));
-            let (l2, d2) = (lost.clone(), done.clone());
-            let watcher = std::thread::spawn(move || {
-                let mut b = Board::open().ok();
-                while !d2.load(Ordering::Relaxed) {
-                    if !in_front(number) {
-                        if let Some(b) = b.as_mut() {
-                            let _ = b.call(json!({"cmd": "type_stop"}));
-                        }
-                        l2.store(true, Ordering::Relaxed);
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(15));
+            // Wait for type_done in short slices, checking between them that the agent's terminal is
+            // still in front; if not, stop the typing (no second connection: the link is one port).
+            let started = Instant::now();
+            let ev = loop {
+                if !in_front(number) {
+                    let _ = self.board()?.call(json!({"cmd": "type_stop"}));
+                    return Err(
+                        "something else came to the front while typing; typing was stopped".into(),
+                    );
                 }
-            });
-            let ev = self.board()?.call(
-                json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60}),
-            )?;
-            done.store(true, Ordering::Relaxed);
-            let _ = watcher.join();
-            if lost.load(Ordering::Relaxed) {
-                return Err(
-                    "something else came to the front while typing; typing was stopped".into(),
-                );
-            }
+                let e = self.board()?.call(json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 0.05}))?;
+                if e["status"] == "ok" || started.elapsed() > Duration::from_secs(60) {
+                    break e;
+                }
+            };
             if ev["status"] != "ok" {
                 return Err("the board never said it finished typing".into());
             }

@@ -1917,10 +1917,13 @@ dependencies = [
  "core-foundation-sys",
  "getrandom 0.3.4",
  "hex",
+ "hmac 0.12.1",
  "objc2",
  "objc2-foundation",
  "serde",
  "serde_json",
+ "serialport",
+ "sha2 0.10.9",
 ]
 
 [[package]]
