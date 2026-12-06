@@ -83,8 +83,12 @@ network. Commits are local only.
 Windows); a real PC's BIOS for the boot-protocol question; whether to install a browser extension
 for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 
-**Next:** the Companion's agent server (MCP bridge) on hidfi-eyes; the USB channel (F8); a web-page
-snapshot.
+- **Native agent server** `hidfi-agent-mcp` (Rust, in hidfi-eyes): see / sh / key, the same
+  guard and markers; a real AI (Sonnet) used it: 2 turns, 3,041 input tokens, 7.8 s, correct
+  (11 cores, Apple M3 Pro - checked against sysctl).
+
+**Next:** the USB channel from the Companion to the board (F8), so the broker can go; port
+effects, click and lessons to the Rust server; a web-page snapshot.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 
