@@ -320,7 +320,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **Rust server gains `type`** (it had none): stops the board when the focused element or the front app
   changes, same report words as the Python server (`a_moved_focus_is_reported_with_what_went_where`).
 
-**Next (no owner needed):** live check of the Rust `type`; Rust `menu`;
+  Live: through the built binary on a TextEdit copy, the Save panel stopped it after `~/h` with the
+  same report; cleaned up.
+
+**Next (no owner needed):** Rust `menu`;
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
