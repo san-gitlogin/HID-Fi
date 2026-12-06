@@ -171,6 +171,28 @@ if ONLY:
     TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
 
 
+def trace(raw):
+    """(the final result event, the run's tool calls) from stream-json output. Only each call's tool
+    name and its arguments are kept, shortened, never what the tools returned: results hold screen
+    text, which stays out of any file (test output holds metrics, not a person's data)."""
+    d, calls = {}, []
+    for line in raw.splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("type") == "result":
+            d = e
+        elif e.get("type") == "assistant":
+            for c in e.get("message", {}).get("content", []):
+                if c.get("type") == "tool_use":
+                    calls.append({"tool": c.get("name", "").split("__")[-1],
+                                  "args": json.dumps(c.get("input", {}), ensure_ascii=False)[:160]})
+    if not d:
+        d = {"result": raw[-300:]}
+    return d, calls
+
+
 def run(task, agent):
     a = AGENTS[agent]
     cfg = os.path.join(OUT, f"mcp_{agent}.json")
@@ -188,7 +210,7 @@ def run(task, agent):
     with tempfile.TemporaryFile(mode="w+") as out:
         p = subprocess.Popen(["claude", "-p", prompt, "--model", "sonnet", "--mcp-config", cfg, "--strict-mcp-config",
                               *lean, "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
-                              "WebFetch", "WebSearch", "--output-format", "json"],
+                              "WebFetch", "WebSearch", "--output-format", "stream-json", "--verbose"],
                              stdout=out, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             p.wait(timeout=600)
@@ -200,10 +222,10 @@ def run(task, agent):
             pass
         out.seek(0)
         raw = out.read()
-    try:
-        d = json.loads(raw)
-    except ValueError:
-        d = {"result": raw[-300:]}
+    d, calls = trace(raw)
+    n = sum(1 for f in os.listdir(OUT) if f.startswith(f"trace_{task['id']}_{agent}_"))
+    with open(os.path.join(OUT, f"trace_{task['id']}_{agent}_{n + 1}.jsonl"), "w") as f:
+        f.writelines(json.dumps(c) + "\n" for c in calls)
     u = d.get("usage", {})
     res = d.get("result") or ""
     return {"task": task["id"], "agent": agent, "lean": LEAN, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),

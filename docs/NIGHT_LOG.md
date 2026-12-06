@@ -207,7 +207,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   cannot be explained without the run's tool calls. No dialog; the screenshot agent opened a Finder
   window on its own (in task).
 
-**Next (no owner needed):** bench.py keeps each run's tool calls (to explain outliers); the native server
+- **bench.py keeps each run's tool calls** (name + shortened arguments, never results) in the scratch
+  folder, `trace_<task>_<agent>_<n>.jsonl` (`tests/unit/test_bench_trace.py`).
+
+**Next (no owner needed):** re-run the note task to see what the slow HID-Fi runs do; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 

@@ -58,3 +58,4 @@ def test_the_benchmark_stops_for_a_system_dialog():
     src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
                encoding="utf-8").read()
     assert "effects.system_dialogs()" in src
+
