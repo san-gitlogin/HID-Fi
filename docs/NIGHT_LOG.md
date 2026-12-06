@@ -95,8 +95,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (stopped after 3 s, exit 130, terminal free); the AI rerun waits for the plan's session limit
   (reset 12:20).
 
-**Next (no owner needed):** the AI rerun of the lessons task on the Rust server; text (OCR) in Rust;
-more benchmark tasks; R1 on the Windows VM over SSH.
+- **Shift closed 17:50:** both boards and the SSD unplugged, the Mac used minutes before - the owner
+  is back. Hourly resume job and caffeinate stopped (they would only wake with no hardware).
+  Branch ai-control, nothing pushed; working tree clean.
+
+**Next (no owner needed):** the AI rerun of the lessons task on the Rust server (needs a board);
+text (OCR) in Rust; more benchmark tasks; R1 on the Windows VM over SSH (needs the SSD).
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
