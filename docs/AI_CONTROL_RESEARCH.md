@@ -647,6 +647,25 @@ lower cost, but a third more turns, slower, and with a wide spread (one 54-turn 
 where text eyes help least; the gap is widest on real work (above), 10.7x. The outlier is not
 explained yet: bench.py keeps no transcript, so the next step is to save each run's tool calls.
 
+**One verified lesson, measured (2026-12-07, after the traces and fixes below).** The traces showed the
+Save dialog as the cost, and why: the board's keys outran the dialog's focus change. Fixed in the tool
+(`type` stops when the focused field changes and says what went where) and taught as one lesson, verified
+end to end at the agent's speed through its own tools: *Save dialog: GUI+SHIFT+H (home folder), GUI+A, the
+name, ENTER*. A/B, alternating, three pairs, lesson file reset each run, environment checked after every
+run:
+
+| | turns | input tokens | cost | time |
+|---|---|---|---|---|
+| with the lesson | 18 / 19 / 21 = 58 | 445K | $0.19 | 211 s |
+| without | 52 / 26 / 24 = 102 | 1.07M | $0.45 | 609 s |
+
+-43% turns, -58% tokens, -57% cost, -65% time, and the spread collapses (18-21 turns). An earlier lesson
+for the same dialog, checked once by hand, did not help - it was wrong at the agent's speed. Per run that
+is about $0.063 against about $0.21 for the screenshot agent on the same task earlier the same night
+(those runs had stray TextEdit copies around, so the comparison is indicative, not clean). This is the
+"learning from surprises" loop working once, end to end: a trace shows where the turns go, the cause is
+found, the fix goes in the tool, and what the tool cannot fix becomes a verified lesson.
+
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
 same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).

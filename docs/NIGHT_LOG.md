@@ -314,8 +314,13 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   benchmark lesson is now that.
   Lesson for me: a lesson is checked several times, at the agent's speed, through the agent's tools.
 
-**Next (no owner needed):** A/B the corrected lesson; mirror the focus-watching `type` into the Rust
-server;
+- **The corrected lesson, A/B (3 pairs, clean every run):** with 18 / 19 / 21 turns (445K tokens, $0.19,
+  211 s); without 52 / 26 / 24 (1.07M, $0.45, 609 s): -43% turns, -58% tokens, -57% cost, -65% time, and
+  the spread collapses. All ok. Research doc R8 has the table.
+- **Rust server gains `type`** (it had none): stops the board when the focused element or the front app
+  changes, same report words as the Python server (`a_moved_focus_is_reported_with_what_went_where`).
+
+**Next (no owner needed):** live check of the Rust `type`; Rust `menu`;
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
