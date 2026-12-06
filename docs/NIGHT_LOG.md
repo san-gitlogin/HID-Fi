@@ -14,6 +14,30 @@ windows are left alone), **use the Windows VM** (needs the SSD), **install dev t
 Still off: **pushing** to any remote, spending money, touching routers or the Mac's
 network. Commits are local only.
 
+## Day 2 · 2026-12-06 (owner around in the morning; input tests only while idle)
+
+- **Resume fixed:** a recurring hourly resume job now restarts the queue after a usage-limit
+  stop (night 1 stopped at the limit and the laptop idled all night).
+- **Causal labelling online** (`causal.attribute_online`): no baseline needed; on night 1's
+  recorded run, 100% precision and recall at <= 50 ms, also in the first 10% of the run.
+- **Windows markers proven** in the Win11 VM over SSH: 11/11 on real PowerShell 5.1 and cmd.exe
+  after two fixes found there (try/catch for terminating errors; deferred `%errorlevel%`).
+- **R5 boot phases** (VM, board's native USB passed through): a reset reads as two enumerations
+  ~8 s apart (UEFI, then Windows). The VM's UEFI chose *report* protocol, refuting
+  "boot protocol = firmware" on that firmware. **Flashed 09F7C8** with three passive status fields
+  (`usb_protocol`, `usb_idle_rate`, `usb_proto_log`); static + unit tiers green (664 + 181).
+  QEMU crashed when the board restarted under passthrough; the VM came back clean.
+- **R4 keyboard path:** catalogue shortcut via the board 20/20 at 264 ms; Help-search by name
+  2/9 at ~4.5 s. `see menu` now gives each command's board combo; new `key` tool.
+- **A real AI used it:** `claude -p --model sonnet` with `tools/agent/mcp.example.json`, only the
+  hidfi-agent tools allowed: 4 questions about the Mac answered correctly in 5 turns, 13.8 s,
+  804 output tokens; `sh` typed by the board, read back exactly.
+- **Learned:** the board's own typing resets macOS's HID idle time, so "owner idle" must subtract
+  the agent's own input. NSWorkspace front app is stale off the main run loop (fixed night 1).
+
+**Next:** human-only idle; dual pointer firmware (no reboot); surprise-lesson store (idea 10);
+the Companion (Rust) port of eyes + sh.
+
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 
 **Built** (branch `ai-control`, local only):
