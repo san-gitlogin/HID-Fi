@@ -34,3 +34,11 @@ def test_benchmark_traces_keep_tool_calls_but_never_tool_results():
     assert calls[1] == {"tool": "see", "args": '{"what": "text"}', "error": False}
     assert calls[2]["status"].startswith("FocusLost:") and calls[2]["error"]
     assert "SECRET" not in json.dumps(calls)
+
+
+def test_bench_cleanup_sees_every_textedit_copy():
+    # the cached app list missed `open -n` copies; they piled up with bench documents (2026-12-07)
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
+               encoding="utf-8").read()
+    body = src[src.index("def close_textedit_extras"):src.index("def fonts_open")]
+    assert "textedit_pids()" in body and "app_named" not in body and "runningApplications" not in body

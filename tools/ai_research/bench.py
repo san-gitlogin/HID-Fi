@@ -68,25 +68,51 @@ def textedit_doc():
     raise RuntimeError("TextEdit document did not open")
 
 
+def textedit_pids():
+    # pgrep, not NSWorkspace's app list: that list is cached in a process without a run loop and missed
+    # copies started by `open -n` - they piled up all night with bench documents open (2026-12-07)
+    out = subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True, text=True).stdout
+    return [int(p) for p in out.split()]
+
+
+BENCH_TEXT = ("HID-Fi was here", "")
+
+
+def _is_bench(w):
+    t = mac_ax.attr(w, "AXTitle") or ""
+    if t.startswith(("bench_doc", "hidfi-bench-note")) or t in ("Fonts", "Colors"):
+        return True
+    text = "".join(mac_ax.attr(a, "AXValue") or "" for a in mac_ax.find_all(w, "AXTextArea", depth=8))
+    return t.startswith("Untitled") and text.strip() in BENCH_TEXT
+
+
 def close_textedit_extras():
-    te = mac_ax.app_named("TextEdit")
-    if not te:
-        return
-    for w in mac_ax.windows(te.processIdentifier()):
-        t = mac_ax.attr(w, "AXTitle") or ""
-        if t.startswith("bench_doc") or t in ("Fonts", "Colors"):
+    """Close every bench document in every TextEdit, discarding unsaved changes - a copy killed with a
+    document open has TextEdit restore it at the next launch."""
+    for pid in textedit_pids():
+        for w in mac_ax.windows(pid):
+            if not _is_bench(w):
+                continue
             for b in mac_ax.find_all(w, "AXButton", depth=2):
                 if mac_ax.attr(b, "AXSubrole") == "AXCloseButton":
                     AX.AXUIElementPerformAction(b, "AXPress")
+            time.sleep(0.5)
+            for x in mac_ax.windows(pid):
+                for sheet in mac_ax.find_all(x, "AXSheet", depth=2):
+                    for b in mac_ax.find_all(sheet, "AXButton", depth=4):
+                        if mac_ax.attr(b, "AXTitle") in ("Delete", "Don\u2019t Save", "Don't Save"):
+                            AX.AXUIElementPerformAction(b, "AXPress")
+                            time.sleep(0.3)
+                            break
 
 
-def quit_new_empty_instances(before, names=("TextEdit",)):
-    """An agent's `open -n` starts another copy of an app; copies started during the run with no
-    window left are quit (two were found after a run, 2026-12-06). Copies from before are never touched."""
-    for a in mac_ax.ws().runningApplications():
-        if a.localizedName() in names and a.processIdentifier() not in before \
-                and not mac_ax.windows(a.processIdentifier()):
-            a.terminate()
+def quit_new_empty_instances(before):
+    """An agent's `open -n` starts another copy of TextEdit; copies started during the run with no window
+    left (close_textedit_extras ran first) are quit. Copies from before are never touched."""
+    import signal
+    for pid in textedit_pids():
+        if pid not in before and not mac_ax.windows(pid):
+            os.kill(pid, signal.SIGTERM)
 
 
 def fonts_open():
@@ -153,13 +179,7 @@ def note_check(_res):
     for f in (NOTE, NOTE.replace(".txt", ".rtf"), NOTE + ".rtf"):
         if os.path.exists(f):
             os.unlink(f)
-    te = mac_ax.app_named("TextEdit")              # close the agent's document, leave the owner's alone
-    if te:
-        for w in mac_ax.windows(te.processIdentifier()):
-            if (mac_ax.attr(w, "AXTitle") or "").startswith("hidfi-bench-note"):
-                for b in mac_ax.find_all(w, "AXButton", depth=2):
-                    if mac_ax.attr(b, "AXSubrole") == "AXCloseButton":
-                        AX.AXUIElementPerformAction(b, "AXPress")
+    close_textedit_extras()                        # the agent's documents only; the owner's are left alone
     return ok
 
 
@@ -290,7 +310,7 @@ def main():
                     print(json.dumps({"stopped": why}), flush=True)
                     return
                 close_textedit_extras()
-                before = {a.processIdentifier() for a in mac_ax.ws().runningApplications()}
+                before = set(textedit_pids())
                 task["setup"]()
                 time.sleep(0.5)
                 r = run(task, agent)

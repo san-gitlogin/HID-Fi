@@ -279,7 +279,16 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `/Users`, `/Volumes` and `/System/Volumes/Data` as well as the home folder (top-level listings still
   allowed), both servers, tests both ways.
 
-**Next (no owner needed):** measure the Open-panel hint (3 runs, with the Save lesson as before);
+- **Hint runs: not a result.** Three runs with the Open-panel hint took 85 / 55 / 83 turns, but three
+  stray TextEdit copies were still running, two holding bench documents: the bench cleanup asked
+  NSWorkspace's app list for "TextEdit", which is cached in a process with no run loop and sees one
+  copy, so `open -n` copies with windows piled up through the night and each run started on a messier
+  Mac. Cleaned (documents discarded, copies quit, `mdfind` finds no bench file). The bench now finds
+  every copy with `pgrep`, closes bench documents with Don't Save, then quits the copies the run started
+  (`test_bench_cleanup_sees_every_textedit_copy`). The earlier A/B runs were exposed to the same drift,
+  so their spread is partly the environment's.
+
+**Next (no owner needed):** a clean A/B of the Open-panel hint (alternating, Save lesson in both);
 the after-save re-checking; a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
