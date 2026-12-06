@@ -19,3 +19,5 @@ pub mod shell;
 pub mod mac;
 #[cfg(target_os = "macos")]
 pub mod ocr;
+#[cfg(windows)]
+pub mod win;

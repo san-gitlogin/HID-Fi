@@ -156,6 +156,11 @@ Windows' own apps label every control (macOS: Preview 15%, Terminal 25%), so the
 more of the load there and the text rung less. Three inbox apps on an ARM VM: a first look, not a
 census; third-party Windows apps (Electron, games) remain to be measured.
 
+The Companion's own Windows eyes (`hidfi-eyes::win`, UI Automation via the `windows` crate,
+cross-built on the Mac, run in the VM's desktop session): Notepad 20 controls, all labelled, 100 ms;
+a console window 8 controls and its **whole text through UIA's text pattern - 2,132 characters in
+5 ms** - so `sh` on Windows has its read-back (the PowerShell and cmd markers are proven, R9).
+
 ### Not measured yet (each needs the owner's OK)
 
 - Dirty-rectangle sizes per action. Screen capture from a script may show macOS 15's

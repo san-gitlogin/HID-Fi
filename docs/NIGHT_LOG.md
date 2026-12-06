@@ -160,8 +160,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   board's MAC and uses the link - to try: switch the link on (`{"cmd":"agent_link","on":true}` over
   USB or the dashboard with the PIN), build with `companion/package/mcpb/build.sh`, double-click.
 
-**Next (no owner needed):** port the eyes to Windows (UIA) in hidfi-eyes; a harder multi-app benchmark;
-the router in the Rust server.
+- **Windows eyes in Rust** (`hidfi-eyes::win`): front window, cursor, controls, terminal text through
+  UIA; cross-built (aarch64) and run in the VM: Notepad 20/20 labelled in 100 ms, a console's text
+  (2,132 chars) in 5 ms.
+
+**Next (no owner needed):** the native server on Windows (see/sh with the Windows eyes and PowerShell
+markers); a harder multi-app benchmark; the router in the Rust server.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
