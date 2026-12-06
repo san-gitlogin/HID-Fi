@@ -87,8 +87,13 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   guard and markers; a real AI (Sonnet) used it: 2 turns, 3,041 input tokens, 7.8 s, correct
   (11 cores, Apple M3 Pro - checked against sysctl).
 
-**Next:** the USB channel from the Companion to the board (F8), so the broker can go; port
-effects, click and lessons to the Rust server; a web-page snapshot.
+**Next (no owner needed):** port effects, click, wait and lessons to the Rust server; more
+benchmark tasks; R1 (the survey on the Windows VM over SSH, accessibility via UIA).
+
+**Needs the owner** (added to the list above): the USB channel from the Companion to the board
+(F8) adds a USB interface - it changes how the board looks to every computer and opens a path
+any local program could use to type through real hardware (HMAC + session gate designed in the
+research doc section 7), so it is the owner's product and security call, not an unattended change.
 
 ## Night 1 · 2026-12-05 (cut short by the usage limit)
 
