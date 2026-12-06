@@ -122,10 +122,17 @@ pub fn home_walk(command: &str) -> bool {
         };
         match first {
             // find's start folders come first, after -H/-L/-P
-            "find" => rest
-                .iter()
-                .find(|w| !matches!(**w, "-H" | "-L" | "-P"))
-                .is_some_and(|w| is_home(w)),
+            // -maxdepth 0 or 1 only lists the top level, like `ls ~`, and opens nothing inside it
+            // (an agent's `find ~ -maxdepth 1` check was refused by mistake, 2026-12-07)
+            "find" => {
+                !rest
+                    .windows(2)
+                    .any(|p| p[0] == "-maxdepth" && matches!(p[1], "0" | "1"))
+                    && rest
+                        .iter()
+                        .find(|w| !matches!(**w, "-H" | "-L" | "-P"))
+                        .is_some_and(|w| is_home(w))
+            }
             "du" | "tree" | "rg" | "ag" => rest.iter().any(|w| is_home(w)),
             "ls" | "grep" => {
                 // recursive: ls -R; grep -r or -R
@@ -253,6 +260,8 @@ mod tests {
             "find ~/Library -name x",
             "rg foo ~",
             "cd /tmp && find ~ -type f | head",
+            "find ~ -maxdepth 2 -name x",
+            "find ~ -maxdepth 1 -name a; find ~ -name b",
         ] {
             assert!(super::home_walk(c), "{c}");
         }
@@ -266,6 +275,8 @@ mod tests {
             "echo ~",
             "du -sh ~/HID-Fi/companion/target",
             "cat ~/.zshrc",
+            "find ~ -maxdepth 1 -iname \"hidfi-*\"",
+            "find ~ -maxdepth 0",
         ] {
             assert!(!super::home_walk(c), "{c}");
         }

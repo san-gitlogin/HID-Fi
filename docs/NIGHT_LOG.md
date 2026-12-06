@@ -237,7 +237,15 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   front", brought the terminal forward, and the typed command ran (it wrote its file) - the same
   command was lost before the fix.
 
-**Next (no owner needed):** a lesson for Save dialogs (type the full path into the name field) and measure
+- **Save-dialog lesson, verified before teaching**: on this Mac, typing `~/name` into a Save dialog's
+  name field opens a go-to-folder sheet; Enter accepts the folder, a second Enter saves (probed with a
+  TextEdit copy of my own; file checked on disk, then removed). Lesson A/B (`bench.py --agents=hidfi
+  --lessons=FILE`, a separate store, never the person's): run 1 used the lesson exactly (Save in 5
+  calls, was 13) but then spent 25 more calls re-checking a save that had worked: 42 turns, 457K - worse
+  overall, n=1. Stopped when the owner came back. The trace showed a false refusal: `find ~ -maxdepth 1`
+  lists the top level like `ls ~`; -maxdepth 0/1 is now allowed (both servers, tests both ways).
+
+**Next (no owner needed):** finish the lesson A/B (2 more runs with, 2 without, same session); a lesson for Save dialogs (type the full path into the name field) and measure
 whether one lesson cuts the 13 calls; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.

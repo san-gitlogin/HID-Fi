@@ -111,8 +111,12 @@ _WALKERS = [rf"\bfind\s+(?:-[HLP]\s+)*['\"]?{_HOME}",
 
 
 def home_walk(command):
-    """True when the command would walk the whole home folder (or ~/Library)."""
-    return any(re.search(w, command) for w in _WALKERS)
+    """True when the command would walk the whole home folder (or ~/Library). A find that stops at the
+    top level (-maxdepth 0 or 1) lists the folder like `ls ~` and opens nothing inside it."""
+    for part in re.split(r"[;|&()]", command):
+        if any(re.search(w, part) for w in _WALKERS) and not re.search(r"\bfind\b.*\s-maxdepth\s+[01]\b", part):
+            return True
+    return False
 
 
 def clean(text):

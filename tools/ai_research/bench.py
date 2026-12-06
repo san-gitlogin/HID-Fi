@@ -175,6 +175,10 @@ TASKS += [
                              "the chip name.",
      "setup": to_iterm, "check": lambda res: chip().replace("Apple ", "") in res},
 ]
+# --agents=hidfi: one agent only; --lessons=FILE: the HID-Fi agent's lessons store for this run (an A/B on
+# what one lesson changes, without touching the store a person's agent uses)
+AGENT_IDS = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--agents=")), ["hidfi", "screen"])
+LESSONS = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lessons=")), None)
 ONLY = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
 if ONLY:
     TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
@@ -224,7 +228,10 @@ def trace(raw):
 def run(task, agent):
     a = AGENTS[agent]
     cfg = os.path.join(OUT, f"mcp_{agent}.json")
-    json.dump({"mcpServers": {a["name"]: {"command": "python3", "args": [a["server"]]}}}, open(cfg, "w"))
+    server = {"command": "python3", "args": [a["server"]]}
+    if LESSONS and agent == "hidfi":
+        server["env"] = {"HIDFI_LESSONS": os.path.abspath(LESSONS)}
+    json.dump({"mcpServers": {a["name"]: server}}, open(cfg, "w"))
     allowed = [f"mcp__{a['name']}__{t}" for t in a["tools"]]
     prompt = (f"Use only the {a['name']} tools; they operate this real computer. " + task["prompt"])
     t0 = time.time()
@@ -256,7 +263,8 @@ def run(task, agent):
         f.writelines(json.dumps(c) + "\n" for c in calls)
     u = d.get("usage", {})
     res = d.get("result") or ""
-    return {"task": task["id"], "agent": agent, "lean": LEAN, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
+    return {"task": task["id"], "agent": agent, "lean": LEAN,
+            "lessons": os.path.basename(LESSONS) if LESSONS and agent == "hidfi" else None, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
             "s": round(d.get("duration_ms", (time.time() - t0) * 1000) / 1000, 1),
             "out_tok": u.get("output_tokens"),
             "in_tok": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
@@ -269,7 +277,7 @@ def main():
     import headroom
     for _ in range(ROUNDS):
         for task in TASKS:
-            for agent in ("hidfi", "screen"):
+            for agent in AGENT_IDS:
                 # every run starts a CLI, an MCP server and apps: the Mac panicked out of memory and
                 # swap during a night of these (2026-12-06), so each run asks for room first
                 why = headroom.check()
