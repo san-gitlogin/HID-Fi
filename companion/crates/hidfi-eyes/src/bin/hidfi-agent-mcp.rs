@@ -8,7 +8,7 @@
 #[cfg(target_os = "macos")]
 mod imp {
     use hidfi_eyes::lessons::Lessons;
-    use hidfi_eyes::{agent, mac, shell};
+    use hidfi_eyes::{agent, mac, ocr, shell};
     use serde_json::{json, Value};
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixStream;
@@ -205,7 +205,19 @@ mod imp {
                     self.listed = c.into_iter().map(|(_, _, e)| e).collect();
                     Ok(text)
                 }
-                _ => Err("what: front | windows | elements".into()),
+                "text" => {
+                    let l = ocr::lines(0.4);
+                    if l.is_empty() {
+                        Ok("no text found in the front window".into())
+                    } else {
+                        Ok(l.iter()
+                            .take(120)
+                            .map(|x| x.text.clone())
+                            .collect::<Vec<_>>()
+                            .join(" | "))
+                    }
+                }
+                _ => Err("what: front | windows | elements | text".into()),
             }
         }
 
@@ -257,18 +269,30 @@ mod imp {
                 .take(900)
                 .collect()
         }
-        fn click(&mut self, id: Option<usize>, xy: Option<(f64, f64)>) -> Result<String, String> {
+        fn click(
+            &mut self,
+            id: Option<usize>,
+            text: Option<&str>,
+            xy: Option<(f64, f64)>,
+        ) -> Result<String, String> {
             self.owner_quiet()?;
-            let (x, y) = match (id, xy) {
-                (Some(i), _) => self
-                    .listed
-                    .get(i.wrapping_sub(1))
-                    .and_then(|e| e.visible_centre())
-                    .ok_or(format!(
-                        "no element #{i} on screen now (see elements again)"
-                    ))?,
-                (None, Some(p)) => p,
-                _ => return Err("give id, or x and y".into()),
+            let (x, y) = if let Some(t) = text {
+                let found = ocr::lines(0.4);
+                ocr::find(t, &found)
+                    .map(|l| l.centre)
+                    .ok_or(format!("no visible text matches \"{t}\" (see text)"))?
+            } else {
+                match (id, xy) {
+                    (Some(i), _) => self
+                        .listed
+                        .get(i.wrapping_sub(1))
+                        .and_then(|e| e.visible_centre())
+                        .ok_or(format!(
+                            "no element #{i} on screen now (see elements again)"
+                        ))?,
+                    (None, Some(p)) => p,
+                    _ => return Err("give id, text, or x and y".into()),
+                }
             };
             let before = mac::snapshot();
             let at = self.aim(x, y)?;
@@ -287,8 +311,11 @@ mod imp {
                 .split_once(':')
                 .map(|(k, a)| (k, a.trim().to_lowercase()))
                 .unwrap_or(("", String::new()));
-            if arg.is_empty() || !["window", "gone", "file"].contains(&kind) {
-                return Err("until must be window:<words>, gone:<words> or file:<path>".into());
+            if arg.is_empty() || !["window", "gone", "file", "text"].contains(&kind) {
+                return Err(
+                    "until must be window:<words>, gone:<words>, text:<words> or file:<path>"
+                        .into(),
+                );
             }
             let home = std::env::var("HOME").unwrap_or_default();
             let path = if let Some(rest) = until
@@ -307,6 +334,7 @@ mod imp {
             let limit = Duration::from_secs_f64(timeout_s.clamp(1.0, 300.0));
             loop {
                 let hit = match kind {
+                    "text" => ocr::find(&arg, &ocr::lines(0.4)).is_some(),
                     "window" => self
                         .titles()
                         .iter()
@@ -329,7 +357,12 @@ mod imp {
                         limit.as_secs_f64()
                     ));
                 }
-                std::thread::sleep(Duration::from_millis(250));
+                // a text look costs ~0.5 s of recognition: check it less often
+                std::thread::sleep(Duration::from_millis(if kind == "text" {
+                    1000
+                } else {
+                    250
+                }));
             }
         }
 

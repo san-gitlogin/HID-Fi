@@ -15,7 +15,12 @@ pub trait Backend {
     /// A key combo pressed by the board.
     fn key(&mut self, keys: &str) -> Result<String, String>;
     /// Click element #id from the last `see elements`, or a screen point.
-    fn click(&mut self, _id: Option<usize>, _xy: Option<(f64, f64)>) -> Result<String, String> {
+    fn click(
+        &mut self,
+        _id: Option<usize>,
+        _text: Option<&str>,
+        _xy: Option<(f64, f64)>,
+    ) -> Result<String, String> {
         Err("click is not available here".into())
     }
     /// Wait on the computer until a condition holds (window:/gone:/file:), told once.
@@ -39,17 +44,17 @@ fn schema(props: Value, required: &[&str]) -> Value {
 /// Small on purpose: tool definitions are paid for on every turn.
 pub fn tools() -> Value {
     json!([
-        {"name": "see", "description": "Read the computer as text. what: front (app, window) | windows | elements (front window's controls). Cheap: prefer it to guessing.",
-         "inputSchema": schema(json!({"what": {"type": "string", "enum": ["front", "windows", "elements"]}}), &["what"])},
+        {"name": "see", "description": "Read the computer as text. what: front (app, window) | windows | elements (front window's controls) | text (words visible in the front window, for apps whose controls are unlabeled). Cheap: prefer it to guessing.",
+         "inputSchema": schema(json!({"what": {"type": "string", "enum": ["front", "windows", "elements", "text"]}}), &["what"])},
         {"name": "sh", "description": "Run a shell command on the computer, typed by the HID-Fi keyboard into the agent's own terminal. Returns output and exit code; past timeout (s, default 30) it is stopped with Ctrl+C.",
          "inputSchema": schema(json!({"cmd": {"type": "string"}, "timeout": {"type": "number"}}), &["cmd"])},
         {"name": "key", "description": "Press a key combo on the computer (e.g. GUI+T, CTRL+SHIFT+ESC, ENTER). Says what changed.",
          "inputSchema": schema(json!({"keys": {"type": "string"}}), &["keys"])},
-        {"name": "click", "description": "Click element #id from see elements (preferred) or screen point x,y; the cursor is read back and corrected first.",
-         "inputSchema": schema(json!({"id": {"type": "integer"}, "x": {"type": "number"}, "y": {"type": "number"}}), &[])},
+        {"name": "click", "description": "Click element #id from see elements (preferred), visible text, or screen point x,y; the cursor is read back and corrected first.",
+         "inputSchema": schema(json!({"id": {"type": "integer"}, "text": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"}}), &[])},
         {"name": "learn", "description": "Save a one-line lesson after a surprise you fixed, so it comes back next time. when = words that say where it applies.",
          "inputSchema": schema(json!({"when": {"type": "string"}, "lesson": {"type": "string"}}), &["when", "lesson"])},
-        {"name": "wait", "description": "Wait on the computer itself until window:<title words> appears, gone:<title words> closes, or file:<path> exists. timeout s (default 30).",
+        {"name": "wait", "description": "Wait on the computer itself until window:<title words> appears, gone:<title words> closes, text:<words> shows in the front window, or file:<path> exists. timeout s (default 30).",
          "inputSchema": schema(json!({"until": {"type": "string"}, "timeout": {"type": "number"}}), &["until"])},
     ])
 }
@@ -90,7 +95,8 @@ pub fn handle(backend: &mut dyn Backend, line: &str) -> Option<String> {
                         (Some(x), Some(y)) => Some((x, y)),
                         _ => None,
                     };
-                    if id.is_none() && xy.is_none() { Err("give id, or x and y".into()) } else { backend.click(id, xy) }
+                    let text = args.get("text").and_then(Value::as_str).filter(|t| !t.is_empty());
+                    if id.is_none() && xy.is_none() && text.is_none() { Err("give id, text, or x and y".into()) } else { backend.click(id, text, xy) }
                 }
                 "wait" => backend.wait(&s("until"), args.get("timeout").and_then(Value::as_f64).unwrap_or(30.0)),
                 "learn" => backend.learn(&s("when"), &s("lesson")),
@@ -159,7 +165,10 @@ mod tests {
             &mut b,
             json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "click", "arguments": {}}}),
         );
-        assert_eq!(r["result"]["content"][0]["text"], "give id, or x and y");
+        assert_eq!(
+            r["result"]["content"][0]["text"],
+            "give id, text, or x and y"
+        );
     }
 
     #[test]

@@ -90,6 +90,8 @@ pub fn trusted() -> bool {
 #[derive(Debug, Clone)]
 pub struct WindowInfo {
     pub number: u32,
+    /// (x, y, width, height) in screen points
+    pub bounds: (f64, f64, f64, f64),
     pub pid: i32,
     pub owner: String,
     pub title: String,
@@ -120,6 +122,16 @@ pub fn windows_on_screen() -> Vec<WindowInfo> {
     arr.iter()
         .map(|d| WindowInfo {
             number: dict_num(&d, "kCGWindowNumber").unwrap_or(0.0) as u32,
+            bounds: d
+                .find(CFString::new("kCGWindowBounds"))
+                .and_then(|v| v.downcast::<CFDictionary>())
+                .map(|b| {
+                    let b: CFDictionary<CFString, CFType> =
+                        unsafe { CFDictionary::wrap_under_get_rule(b.as_concrete_TypeRef()) };
+                    let n = |k: &str| dict_num(&b, k).unwrap_or(0.0);
+                    (n("X"), n("Y"), n("Width"), n("Height"))
+                })
+                .unwrap_or_default(),
             pid: dict_num(&d, "kCGWindowOwnerPID").unwrap_or(0.0) as i32,
             owner: dict_str(&d, "kCGWindowOwnerName").unwrap_or_default(),
             title: dict_str(&d, "kCGWindowName").unwrap_or_default(),

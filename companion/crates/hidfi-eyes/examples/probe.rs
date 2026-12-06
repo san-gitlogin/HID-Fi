@@ -19,6 +19,14 @@ fn main() {
         {
             println!("  window of {} (pid {})", w.owner, w.pid);
         }
+        let t3 = std::time::Instant::now();
+        let ocr = hidfi_eyes::ocr::lines(0.4);
+        let chars: usize = ocr.iter().map(|l| l.text.chars().count()).sum();
+        println!(
+            "text lines (Vision): {} ({chars} chars) in {:.0} ms",
+            ocr.len(),
+            t3.elapsed().as_secs_f64() * 1000.0
+        );
         if let Some(pid) = pid {
             let app = mac::Element::app(pid);
             if let Some(win) = app.focused_window() {
