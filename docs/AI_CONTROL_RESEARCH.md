@@ -638,8 +638,10 @@ The three misses are one systematic case: "62%" for free disk - a number the too
 different question (left as is: a rule for it would fit the benchmark, not the world). The router is
 also cautious once: it escalated a correct file job whose final names no tool had printed. Prior art:
 cost cascades between models (FrugalGPT); new here is deciding from the computer's own evidence (exact
-command output and change reports) rather than a learned confidence score. One end-to-end routed run
-escalated correctly, did the work, and then hung the CLI for 10 minutes after finishing - open.
+command output and change reports) rather than a learned confidence score. End to end (after fixing a harness hang - `capture_output` waited
+on pipes an MCP server left behind kept open): 12 real routed runs in 1 min 45 s, **10/12 correct**,
+6 escalations all successful, 99.7K cloud tokens against ~166K for all-cloud (about -40%); the two
+misses are the same "62%" disk answer.
 
 **Honest accounting** (the survey's main open problem): every result reports success,
 input and output tokens, turns, wall time, mechanical latency, wrong clicks, the

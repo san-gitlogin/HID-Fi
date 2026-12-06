@@ -143,14 +143,30 @@ def run(task, agent):
     t0 = time.time()
     lean = ["--system-prompt", "You operate a real computer through the tools you are given. Be brief.",
             "--tools", ""] if LEAN else []
-    p = subprocess.run(["claude", "-p", prompt, "--model", "sonnet", "--mcp-config", cfg, "--strict-mcp-config",
-                        *lean, "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
-                        "WebFetch", "WebSearch", "--output-format", "json"],
-                       capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
+    # Output to a file, not a pipe, in a process group of its own: run(capture_output=True) waits
+    # for end-of-file on the pipes, and an MCP server left behind by the CLI kept them open - one
+    # routed run finished its work and then hung for the full 10 minutes (2026-12-06).
+    import signal
+    import tempfile
+    with tempfile.TemporaryFile(mode="w+") as out:
+        p = subprocess.Popen(["claude", "-p", prompt, "--model", "sonnet", "--mcp-config", cfg, "--strict-mcp-config",
+                              *lean, "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
+                              "WebFetch", "WebSearch", "--output-format", "json"],
+                             stdout=out, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            p.wait(timeout=600)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        try:
+            os.killpg(p.pid, signal.SIGTERM)        # whatever it left behind
+        except (ProcessLookupError, PermissionError):
+            pass
+        out.seek(0)
+        raw = out.read()
     try:
-        d = json.loads(p.stdout)
+        d = json.loads(raw)
     except ValueError:
-        d = {"result": p.stdout[-300:], "error": p.stderr[-300:]}
+        d = {"result": raw[-300:]}
     u = d.get("usage", {})
     res = d.get("result") or ""
     return {"task": task["id"], "agent": agent, "lean": LEAN, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
