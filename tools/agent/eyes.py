@@ -4,6 +4,8 @@ Every answer is a few lines. Element ids are stable within this process, so a mo
 refer back to #7 without the list being sent again (the context-mirror idea, at its
 simplest).
 """
+import os
+
 import Quartz
 
 import mac_ax
@@ -79,6 +81,8 @@ OPEN_PANEL_HINT = (" (an Open panel: the \"New Document\" button or GUI+N makes 
 
 
 def panel_hint(win):
+    if os.environ.get("HIDFI_PANEL_HINT") == "0":          # the benchmark's control arm only
+        return ""
     return OPEN_PANEL_HINT if win is not None and mac_ax.attr(win, "AXIdentifier") == "open-panel" else ""
 
 

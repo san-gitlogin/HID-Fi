@@ -199,6 +199,7 @@ TASKS += [
 # what one lesson changes, without touching the store a person's agent uses)
 AGENT_IDS = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--agents=")), ["hidfi", "screen"])
 LESSONS = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lessons=")), None)
+NO_HINT = "--no-hint" in sys.argv          # the Open-panel hint off (control arm of its A/B)
 ONLY = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
 if ONLY:
     TASKS = [t for t in TASKS if t["id"] in ONLY[0].split(",")]
@@ -249,8 +250,9 @@ def run(task, agent):
     a = AGENTS[agent]
     cfg = os.path.join(OUT, f"mcp_{agent}.json")
     server = {"command": "python3", "args": [a["server"]]}
-    if LESSONS and agent == "hidfi":
-        server["env"] = {"HIDFI_LESSONS": os.path.abspath(LESSONS)}
+    if agent == "hidfi" and (LESSONS or NO_HINT):
+        server["env"] = {k: v for k, v in (("HIDFI_LESSONS", LESSONS and os.path.abspath(LESSONS)),
+                                           ("HIDFI_PANEL_HINT", "0" if NO_HINT else None)) if v}
     json.dump({"mcpServers": {a["name"]: server}}, open(cfg, "w"))
     allowed = [f"mcp__{a['name']}__{t}" for t in a["tools"]]
     prompt = (f"Use only the {a['name']} tools; they operate this real computer. " + task["prompt"])
@@ -284,7 +286,8 @@ def run(task, agent):
     u = d.get("usage", {})
     res = d.get("result") or ""
     return {"task": task["id"], "agent": agent, "lean": LEAN,
-            "lessons": os.path.basename(LESSONS) if LESSONS and agent == "hidfi" else None, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
+            "lessons": os.path.basename(LESSONS) if LESSONS and agent == "hidfi" else None,
+            "hint": not NO_HINT if agent == "hidfi" else None, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
             "s": round(d.get("duration_ms", (time.time() - t0) * 1000) / 1000, 1),
             "out_tok": u.get("output_tokens"),
             "in_tok": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
