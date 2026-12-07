@@ -361,7 +361,23 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   every hourly resume and agent run spends it. The hourly resume job is removed; nothing runs until the
   owner says. Board broker and caffeinate are still up; all work is committed locally (none pushed).
 
-**Next (no owner needed, no plan usage):** the native server
+## Day 3 · 2026-12-07 (owner: "proceed... are we seeing progress?")
+
+- **Housekeeping the owner asked for:** NeatDownloadManager removed (app, login item, preferences and 19
+  support folders + its database, to the Trash; no browser helper files on disk); the external SSD then
+  verified OK; 5 GB of caches deleted (Adobe media cache and old Acrobat update downloads, VS Code update
+  staging, Homebrew/pip/CocoaPods/SwiftPM/node-gyp/TypeScript/Electron) - disk 26 -> 31 GB free. Kept:
+  Playwright, Arduino, open apps' caches, Creative Cloud Libraries, Motion Graphics Templates.
+- **R12, a result only HID-Fi can produce** (research doc R12; no model, no plan usage): typing through a
+  real keyboard into TextEdit's Save panel, blind fast arrived exact 0/15; blind pacing (HIDAgent-style)
+  15/15 but slow; watching the focus 4/15; **reading the field back from the OS and retyping 15/15, 1.8-6x
+  faster than pacing.** Prior art checked: HIDAgent and others do HID agents from pixels, none measures or
+  corrects where keys land. Now in the product `type` (Python): checked and repaired, proved live end to
+  end. Tests: `test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text`,
+  `test_a_document_is_never_select_all_retyped`, `test_what_a_field_should_hold_after_typing`.
+
+**Next (no owner needed, no plan usage):** verify+repair in the Rust server; R12 on more apps (a browser
+address bar, a terminal, Finder's Go to Folder) and at other paces; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 

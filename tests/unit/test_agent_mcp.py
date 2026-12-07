@@ -39,6 +39,9 @@ class Fake(mcp_server.Agent):
 
     dialogs = []
 
+    def field_state(self):            # tests never read this Mac's real focus
+        return None
+
     def system_dialogs(self):
         return self.dialogs
 
@@ -208,11 +211,10 @@ def test_a_destructive_command_on_the_persons_things_is_refused_before_typing():
     assert r["content"][0]["text"].startswith("refused") and a.ran == []
 
 
-def test_typing_that_loses_its_field_reports_what_went_where():
-    # a Save panel opened its path field on "~" and the fast keys scattered (2026-12-07)
+def test_typing_stops_when_another_app_takes_the_front_and_says_what_went_where():
     a = Fake()
 
-    def watch(out):
+    def watch(out, apps_only=False):
         out["to"], out["dropped"] = 'textfield "PathTextField"', 18
         return lambda: None
     a.focus_watch = watch
@@ -237,3 +239,71 @@ def test_gui_q_on_an_app_from_before_the_session_is_refused_before_pressing():
     a._board = lambda body: pressed.append(body) or board(body)
     (r,) = rpc(a, tool("key", keys="cmd+q"))
     assert r["content"][0]["text"].startswith("refused") and not any(b.get("cmd") == "press" for b in pressed)
+
+
+# ---- R12: typing read back from the OS and retyped when the app lost characters -----------------------
+
+class Field(Fake):
+    """A fake single-line field that loses "/hi" the first time, as TextEdit's Save panel did."""
+    def __init__(self, lose_first=True, role="AXTextField"):
+        super().__init__()
+        self.value, self.role, self.lose = "", role, lose_first
+        self.calls = []
+
+    def field_state(self):
+        return (1, "field", self.role, self.value, (len(self.value), 0))
+
+    def _type_raw(self, text):
+        self.calls.append(("type", text))
+        self.value += text
+
+    def _board_call(self, body):
+        if body.get("cmd") == "type":
+            t = body["text"]
+            if self.lose:
+                t, self.lose = t.replace("/hi", ""), False
+            self.value += t
+        if body.get("cmd") == "press" and body.get("keys") == "GUI+A":
+            self.value = ""
+            self.calls.append(("press", "GUI+A"))
+        if body.get("broker") == "owner_idle":
+            return {"status": "ok", "seconds": 60}
+        return {"status": "ok", "t": 0, "event": {"typed": 1}}
+
+
+def _with_fake_ax(monkeypatch):
+    import types
+    fake = types.SimpleNamespace(same=lambda a, b: a == b)
+    monkeypatch.setitem(sys.modules, "mac_ax", fake)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+
+
+def test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text(monkeypatch):
+    _with_fake_ax(monkeypatch)
+    a = Field()
+    a._board = a._board_call
+    a.focus_watch = lambda out, apps_only=False: (lambda: None)
+    a._with_effects = lambda act: (act(), "")
+    a._type_raw = lambda text: a._board_call({"cmd": "type", "text": text})
+    r = a.type("~/hidfi-r12.txt")
+    assert a.value == "~/hidfi-r12.txt" and "repaired" in r and "retyped 1x" in r
+
+
+def test_a_document_is_never_select_all_retyped(monkeypatch):
+    _with_fake_ax(monkeypatch)
+    a = Field(role="AXTextArea")
+    a._board = a._board_call
+    a.focus_watch = lambda out, apps_only=False: (lambda: None)
+    a._with_effects = lambda act: (act(), "")
+    r = a.type("~/hidfi-r12.txt")
+    assert "check failed" in r and ("press", "GUI+A") not in a.calls
+
+
+def test_what_a_field_should_hold_after_typing():
+    import typing_check as tc
+    assert tc.expected_after("abc", "X", (1, 1)) == "aXc"
+    assert tc.expected_after("abc", "X", None) == "abcX"
+    assert tc.expected_after("abc", "X", (9, 0)) is None
+    assert tc.verdict(True, "aXc", "aXc", "X") == "ok"
+    assert tc.verdict(False, "X", "aXc", "X") == "moved_ok"
+    assert not tc.may_repair("AXTextArea", True) and tc.may_repair("AXTextField", True)

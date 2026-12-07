@@ -27,6 +27,8 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Causal labelling of OS notifications by input time + live learning | **100% precision and recall** at <= 50 ms, no baseline | R2, idea 1 |
 | Learning from surprises, no retraining | a task went **9 -> 4 turns** after one session | R10, idea 10 |
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
+| **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
+| One verified lesson on a GUI task (3 A/B pairs) | **-57% cost, -43% turns**, spread 18-21 turns | R8 |
 | Both pointers in one device, no reboot (D-19) | absolute exact to the screen corners; no button left down | section 5 |
 | Closed-loop pointing | **max error 0.03 pt** over 25 targets; click #id in 287 ms | section 5 |
 | Keyboard path from the menu catalogue | **20/20** at 264 ms (Help search: 2/9) | R4, idea 4 |
@@ -665,6 +667,41 @@ is about $0.063 against about $0.21 for the screenshot agent on the same task ea
 (those runs had stray TextEdit copies around, so the comparison is indicative, not clean). This is the
 "learning from surprises" loop working once, end to end: a trace shows where the turns go, the cause is
 found, the fix goes in the tool, and what the tool cannot fix becomes a verified lesson.
+
+**R12 - where does hardware-typed text land? Measured 2026-12-07** (`tools/ai_research/hid_typing_exp.py`;
+no model; the board's own keys; each trial reset through accessibility, never the board).
+
+*Prior art (searched 2026-12-07).* Hardware HID agents exist: HIDAgent (Bigham, UIST 2026,
+arXiv 2602.00492) - RP2040 + HDMI capture, pixels in, HID out - validated through five use cases, with a
+fixed 100-200 ms sleep between commands; also usehid, agentkvm. Keys lost to focus races are known UI
+flakiness (Selenium's docs; Claude in Chrome dropping leading characters). What none reports is a measure
+of how often HID-typed text arrives wrong, nor a way to correct it: a pixel-only HID agent cannot read the
+field, and a software agent sets the value and never meets the race. HID-Fi has the keys and the OS's
+account of the focused field on the same machine.
+
+*Result (15 trials a cell):*
+
+| scenario | A blind fast | B blind paced, 150 ms/key | C watch the focus, stop on change | **D verify + repair** |
+|---|---|---|---|---|
+| TextEdit Save panel, `~/hidfi-r12.txt` | **0/15**, 0.34 s | 15/15, 2.75 s | 4/15, 0.40 s | **15/15, 1.54 s** |
+| a document (control) | 15/15, 0.91 s | 15/15, 7.59 s | 15/15, 0.91 s | **15/15, 1.27 s** |
+| Spotlight, typed at once after GUI+SPACE | 15/15, 0.34 s | 15/15, 1.65 s | 15/15, 0.34 s | **15/15, 0.70 s** |
+
+*Why C fails.* Traced: the panel keeps the focus in its name field until 0.39 s - after the last key was
+sent - then opens its path field holding `~di-r12.txt`: it took every key, and lost `/hi` and an `f` while
+replacing one field with another. The damage happens inside the app after delivery, so no watch on the
+focus can stop it; only reading the outcome can. (A smoke trial of A passed once: it is a race, nearly
+always lost.)
+
+*Kill test.* If blind pacing were as fast, or blind speed as correct, D would add nothing. It is 1.8x
+(Save panel) to 6x (document) faster than pacing, and 15/15 where blind speed is 0/15.
+
+*In the product.* `type` (Python server) now reads the focused field and its selection first, works out
+what the field should hold, types at full speed, reads it back after the app has reacted, and retypes a
+single-line field (select all, the expected text) up to twice; a document is checked and reported, never
+select-all retyped; a field the app moved the text into is repaired there. Live, through the agent's own
+tools: "typed 20 characters · repaired: the app lost characters; retyped 1x, the field now holds it (the
+app moved it to another field)", then Enter, Enter - the file saved in the home folder, exact.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

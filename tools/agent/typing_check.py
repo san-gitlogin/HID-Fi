@@ -1,0 +1,38 @@
+"""Typing checked against the OS: what a field should hold after the board types, and whether to retype.
+
+R12 (2026-12-07, tools/ai_research/hid_typing_exp.py, 15 trials a cell): typed at the board's own pace into
+TextEdit's Save panel, "~/hidfi-r12.txt" arrived exactly 0 times in 15 - the panel takes every key, opens its
+path field on "~", and loses a few in the hand-over, after the last key was sent, so no watch on the focus
+can catch it. Typed one key at a time with 150 ms between (the blind pacing a pixel-only HID agent uses) it
+arrived 15/15 but took 2.75 s; typed fast, read back from the OS and retyped when wrong, 15/15 in 1.54 s. In a
+document the pacing costs 7.6 s against 1.3 s. Only an agent that has both the keyboard and the OS's account
+of the field can close this loop.
+"""
+
+SINGLE_LINE = ("AXTextField", "AXSearchField", "AXComboBox")
+REPAIRS = 2
+
+
+def expected_after(before, text, selection=None):
+    """The value a field should hold after `text` is typed into `before`, with `selection` = (start, length)
+    selected (typing replaces it); None when the caret is unknown and the text is not simply appended."""
+    if before is None:
+        return None
+    if selection is None:
+        return before + text
+    start, length = selection
+    if start is None or start < 0 or start > len(before):
+        return None
+    return before[:start] + text + before[start + (length or 0):]
+
+
+def verdict(same_field, after, expected, typed_text):
+    """'ok', 'moved_ok' (the app carried the text into another field, which holds it), or 'wrong'."""
+    if same_field:
+        return "ok" if after == expected else "wrong"
+    return "moved_ok" if after == typed_text else "wrong"
+
+
+def may_repair(role, same_field):
+    """Retype only where select-all cannot cost the person anything beyond this one line."""
+    return role in SINGLE_LINE

@@ -212,19 +212,70 @@ class Agent:
         parts = [p for p in re.split(r"[+\s-]+", k) if p]
         return "+".join(cls._KEY_WORDS.get(p.upper(), cls._KEY_WORDS.get(p, p.upper())) for p in parts)
 
+    def field_state(self):
+        """(pid, element, role, value, selection) of the focused field, value None when it hides its text."""
+        try:
+            import mac_ax
+            import ApplicationServices as AX
+        except ImportError:
+            return None
+        pid = mac_ax.front_pid()
+        f = mac_ax.attr(mac_ax.app_element(pid), "AXFocusedUIElement") if pid else None
+        if f is None:
+            return None
+        role = mac_ax.attr(f, "AXRole")
+        value = mac_ax.attr(f, "AXValue") if role != "AXSecureTextField" else None
+        sel = None
+        rng = mac_ax.attr(f, "AXSelectedTextRange")
+        if rng is not None:
+            ok, r = AX.AXValueGetValue(rng, AX.kAXValueCFRangeType, None)
+            if ok:
+                sel = (r[0], r[1]) if isinstance(r, tuple) else (r.location, r.length)
+        return pid, f, role, value if isinstance(value, str) else None, sel
+
+    def _type_raw(self, text):
+        t0 = self.board({"broker": "now"})["t"]
+        self.board({"cmd": "type", "text": text, "enter": False})
+        self.board({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60})
+
+    def check_typing(self, before, text):
+        """Read the field back from the OS; retype a single-line field that came out wrong (R12)."""
+        import time as _t
+        import typing_check as tc
+        if before is None or before[3] is None:
+            return "not checked (this field does not show its text)"
+        expected = tc.expected_after(before[3], text, before[4])
+        for attempt in range(tc.REPAIRS + 1):
+            _t.sleep(0.35)                                   # the app's own reaction lands first
+            after = self.field_state()
+            if after is None or after[3] is None or after[0] != before[0]:
+                return "not checked (the focus left the field)"
+            import mac_ax
+            same = mac_ax.same(after[1], before[1])
+            v = tc.verdict(same, after[3], expected, text)
+            if v != "wrong":
+                where = "" if v == "ok" else " (the app moved it to another field)"
+                return ("checked: the field holds it" + where) if not attempt else \
+                    f"repaired: the app lost characters; retyped {attempt}x, the field now holds it" + where
+            if attempt == tc.REPAIRS or not tc.may_repair(after[2], same):
+                return f"check failed: the field holds {after[3][:120]!r}, expected {(expected if same else text)[:120]!r}"
+            self.board({"cmd": "press", "keys": "GUI+A"})
+            self._type_raw(expected if same else text)
+        return ""
+
     def type(self, text, enter=False):
         busy = self.owner_quiet()
         if busy:
             return busy
         t0 = self.board({"broker": "now"})["t"]
         moved = {}
+        before = None if enter else self.field_state()
 
         def act():
-            # Typing goes on only while the field it began in keeps the focus. A Save panel opens its
-            # path field the moment it sees "~", and the board, typing faster than the panel moves the
-            # focus, put "/" nowhere, "h" in the name field and the rest in the path field - the file
-            # was never saved (2026-12-07). Stopped at the change, the AI is told exactly what went where.
-            watch = self.focus_watch(moved)
+            # Typing stops if another app takes the front. Inside the app no watch helps: a Save panel takes
+            # every key, opens its path field on "~" and loses some after the last key was sent (R12) - so the
+            # field is read back afterwards and retyped when wrong (check_typing).
+            watch = self.focus_watch(moved, apps_only=True)
             r = self.board({"cmd": "type", "text": text, "enter": bool(enter)})
             if r.get("status") == "ok":
                 # short waits: a stopped typing sends no type_done, so the watcher ends the wait
@@ -248,9 +299,11 @@ class Agent:
             return (f"stopped: the focus moved to {moved['to']} after {n} of {len(text)} characters "
                     f"(typed: {text[:n]!r}; not typed: {text[n:]!r}). Check where they went, then type the "
                     f"rest where it belongs." + (f" · {changed}" if changed else ""))
-        return f"typed {len(text)} characters{skipped}" + (f" · {changed}" if changed else "")
+        check = self.check_typing(before, text) if not enter else ""
+        return f"typed {len(text)} characters{skipped}" + (f" · {check}" if check else "") + \
+            (f" · {changed}" if changed else "")
 
-    def focus_watch(self, out):
+    def focus_watch(self, out, apps_only=False):
         """Watch the focused element while the board types; on a change, stop the typing and note what
         took the focus in out["to"] (and the board's dropped count). Returns the function that ends the
         watch. Elements are the same when equal, or when role, identifier and place all match (some apps
@@ -281,7 +334,8 @@ class Agent:
             while not done.is_set():
                 now_pid = mac_ax.front_pid()
                 f = focus() if now_pid == pid else None
-                if now_pid != pid or (f is not None and not mac_ax.same(f, start) and key(f) != start_key):
+                if now_pid != pid or (not apps_only and f is not None and not mac_ax.same(f, start)
+                                      and key(f) != start_key):
                     c = Client()
                     out["dropped"] = c({"cmd": "type_stop"}).get("dropped")
                     out["to"] = ("another app" if now_pid != pid else
