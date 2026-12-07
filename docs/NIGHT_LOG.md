@@ -417,8 +417,13 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   easier than in the earlier no-lesson runs (52 / 26 / 24). Confounded; recorded as such. A fair AI-level
   test needs the panel's remembered folder reset to its default before each run.
 
-**Next (no owner needed, no plan usage):** reset the Save panel's remembered folder per bench run (fair
-comparisons); then an AI-level R12 test on a task that needs a typed path;
+- **Side effect for the owner:** my R12 trials saved through TextEdit's panel into the home folder, so
+  TextEdit's Save dialog now opens there instead of iCloud's TextEdit folder (one save into iCloud by the
+  owner sets it back). The remembered folder lives in TextEdit's sandboxed preferences; reading them from
+  Terminal is what raises the "data from other apps" prompt, so it is not reset from here.
+
+**Next (no owner needed, no plan usage):** an AI-level R12 test on a task that needs a typed path into a
+named folder (the remembered folder then does not decide it), old typing vs new from a git worktree;
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
 apps (a browser
