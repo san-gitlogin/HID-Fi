@@ -255,6 +255,16 @@ TASKS += [
 ]
 
 
+# R12 at the task level: the route goes through the Save panel's reactive field (a typed path), every run.
+TASKS += [
+    {"id": "pathsave", "prompt": "Create a new TextEdit document containing exactly the text HID-Fi was here, make it "
+                                 "plain text, and save it this way: in the Save dialog, type the full path "
+                                 "~/hidfi-bench-dest/hidfi-bench-dest.txt into the file name field and confirm. Say "
+                                 "done when saved.",
+     "setup": dest_setup, "check": dest_check},
+]
+
+
 # Two apps in one task: an answer only the shell gives exactly, carried into a document only the GUI makes.
 TASKS += [
     {"id": "multi", "prompt": f"Count the files ending in .swift in the folder {HERE}. Then create a new TextEdit "
