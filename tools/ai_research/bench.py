@@ -296,9 +296,14 @@ def run(task, agent):
     a = AGENTS[agent]
     cfg = os.path.join(OUT, f"mcp_{agent}.json")
     server = {"command": "python3", "args": [a["server"]]}
-    if agent == "hidfi" and (LESSONS or NO_HINT):
-        server["env"] = {k: v for k, v in (("HIDFI_LESSONS", LESSONS and os.path.abspath(LESSONS)),
-                                           ("HIDFI_PANEL_HINT", "0" if NO_HINT else None)) if v}
+    if agent == "hidfi":
+        # the run's own stores (lessons, field verdicts), never the ones a person's agent uses
+        env = {k: v for k, v in (("HIDFI_LESSONS", LESSONS and os.path.abspath(LESSONS)),
+                                 ("HIDFI_PANEL_HINT", "0" if NO_HINT else None),
+                                 ("HIDFI_REACTIVE", os.environ.get("HIDFI_REACTIVE")),
+                                 ("HIDFI_CALM", os.environ.get("HIDFI_CALM"))) if v}
+        if env:
+            server["env"] = env
     json.dump({"mcpServers": {a["name"]: server}}, open(cfg, "w"))
     allowed = [f"mcp__{a['name']}__{t}" for t in a["tools"]]
     prompt = (f"Use only the {a['name']} tools; they operate this real computer. " + task["prompt"])
