@@ -422,8 +422,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   owner sets it back). The remembered folder lives in TextEdit's sandboxed preferences; reading them from
   Terminal is what raises the "data from other apps" prompt, so it is not reset from here.
 
-**Next (no owner needed, no plan usage):** an AI-level R12 test on a task that needs a typed path into a
-named folder (the remembered folder then does not decide it), old typing vs new from a git worktree;
+- **R12e, AI-level A/B (save into a named folder, new typing vs the commit before R12, 3 pairs):** new
+  19 / 65 / 78 turns, old 88 / 20 / 63 - no difference beyond the spread; all ok. The agents used Go to
+  Folder (a calm field) and never typed into the reactive name field, so R12 was not exercised. Null
+  result, recorded (research doc R12e). Plan usage after: 87% of the week.
+
+**Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
 apps (a browser

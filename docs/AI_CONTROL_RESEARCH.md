@@ -760,6 +760,15 @@ The product's `type` is exact everywhere including the first encounter; it costs
 per call (the read-back and the change report), and stays 2-8x faster than pacing every key. Stores after
 the run: reactive = the Save panel's name field; calm = Finder's path, the document, the terminal.
 
+**R12e - does it show at the AI-task level? Not yet (2026-12-07).** Sonnet saving a note into a named
+folder (`bench.py --only=dest`), the new typing against the commit before R12 (`--agent-dir`, a git
+worktree), 3 alternating pairs, fresh field stores each run: new 19 / 65 / 78 turns (2.38M tokens, $0.86),
+old 88 / 20 / 63 (2.60M, $0.96), all 6 ok. No difference that the spread (19-88 turns) does not swamp.
+The traces say why: the agents reached the folder through Go to Folder (`~/hidfi-bench-dest`, Enter) - a
+calm field - and none typed a path into the panel's reactive name field; no reactive field was learned in
+any run. So R12's gain is real at the typing layer (R12-R12d) but this task did not exercise it; showing
+it at the task level needs a task whose natural route goes through a reactive field, or many more runs.
+
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
 same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).
