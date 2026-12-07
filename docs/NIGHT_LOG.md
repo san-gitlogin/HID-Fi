@@ -396,7 +396,8 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **docs/FINDING_R12.md**: R12 written up as a finding - claim, prior art, numbers, trace, kill test, limits.
 
 **Next (no owner needed, no plan usage):**
-R12 on Windows (UIA gives the same field values); R12 on more
+R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
+2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
 apps (a browser
 address bar, a terminal, Finder's Go to Folder) and at other paces; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
