@@ -280,7 +280,9 @@ def trace(raw):
     return d, calls
 
 
-USAGE_STOP = 0.80      # the person's plan is shared with their own work: stop well before it runs out
+# the person's plan is shared with their own work: stop well before it runs out. The owner can raise it for
+# a while (2026-12-07: "up to 95% week limit up until tmrw") with HIDFI_USAGE_STOP.
+USAGE_STOP = float(os.environ.get("HIDFI_USAGE_STOP", "0.80"))
 
 
 def usage_over(usage):

@@ -6,6 +6,9 @@ what needs the owner.
 
 ## Standing permissions (owner, 2026-12-05)
 
+- **Plan usage (owner, 2026-12-07 16:10):** up to **95% of the week** until 2026-12-08 (then back to 80%).
+  Benchmarks run with `HIDFI_USAGE_STOP=0.95` until then.
+
 Granted for night shifts, without asking: **flash the board**, **type on the Mac in
 tests** (a test page or a terminal window the shift opens itself; the owner's own
 windows are left alone), **use the Windows VM** (needs the SSD), **install dev tools**
