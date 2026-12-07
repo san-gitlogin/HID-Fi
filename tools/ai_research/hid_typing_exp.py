@@ -110,6 +110,29 @@ def type_verified_paced(text, pid=None):
     return f is not None and mac_ax.attr(f, "AXValue") == text
 
 
+def type_probe_first(text, pid=None):
+    """R12d: one key first, read back; if the app reacted to it (the focus moved, or the field holds something
+    other than that key), type the rest one key at a time - else the rest at full speed. No memory needed:
+    the first encounter with a reactive field is caught before the fast keys can do damage."""
+    if not text:
+        return True
+    start = focused(pid)
+    before = (mac_ax.attr(start, "AXValue") or "") if start is not None else ""
+    type_blind(text[0])
+    time.sleep(0.3)
+    f = focused(pid)
+    v = (mac_ax.attr(f, "AXValue") or "") if f is not None else ""
+    moved = start is not None and f is not None and not mac_ax.same(f, start) and key_of(f) != key_of(start)
+    reacted = moved or not (isinstance(v, str) and v.endswith(text[0]) and len(v) == len(before) + 1)
+    if reacted:
+        type_paced(text[1:])
+    else:
+        type_blind(text[1:])
+    time.sleep(0.35)
+    f = focused(pid)
+    return f is not None and isinstance(mac_ax.attr(f, "AXValue"), str)
+
+
 def type_closed(text, pid=None):
     """Full speed; stop on a focus change; carry on in the new field if it holds our text's beginning."""
     stops = 0
@@ -204,6 +227,7 @@ def close_copy(cp):
 
 def trial_doc(cp, how):
     text = "Plain text, 42 symbols: ~/a_b-c.txt (ok)!"
+    press_cancel_until_clean(cp)                           # a sheet left by an earlier scenario took the keys
     w = doc_window(cp)
     mac_ax.activate(cp, w)
     area = mac_ax.find_all(w, "AXTextArea", depth=6)[0]
@@ -446,6 +470,22 @@ def out_product(cp):
     print(json.dumps({"product_type": r[:110]}), flush=True)
 
 
+def out_probe_first(cp):
+    type_probe_first("~/hidfi-r12.txt", cp)
+
+
+def how_probe_first(text, pid):
+    type_probe_first(text, pid)
+
+
+def how_product(text, pid):
+    global _agent
+    if _agent is None:
+        import mcp_server
+        _agent = mcp_server.Agent()
+    _agent.type(text)
+
+
 def out_lesson(cp):
     b({"cmd": "press", "keys": "GUI+SHIFT+H"})
     time.sleep(0.5)
@@ -467,12 +507,17 @@ def main():
         for s in ONLY:
             hows = {"A blind fast": how_blind, "B blind paced": how_paced,
                     "C focus watch": how_closed_spotlight if s == "spotlight" else how_closed,
-                    "D verify+repair": how_verified}
+                    "D verify+repair": how_verified,
+                    "Q probe first key": how_probe_first,
+                    "P product type": how_product}
+            if os.environ.get("R12_ONLY") and s != "outcome":
+                hows = {k: v for k, v in hows.items() if k[0] in os.environ["R12_ONLY"]}
             if s == "outcome":
                 hows = {"B paced path": out_paced, "D verify+repair path": out_verified,
                         "E home key + name (lesson)": out_lesson,
                         "F verify + paced repair": out_verified_paced,
-                        "P product type (learns)": out_product}
+                        "P product type (learns)": out_product,
+                        "Q probe first key": out_probe_first}
                 if os.environ.get("R12_ONLY"):
                     hows = {k: v for k, v in hows.items() if k[0] in os.environ["R12_ONLY"]}
             for name, how in hows.items():

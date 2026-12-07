@@ -299,6 +299,30 @@ class Agent:
         if before is not None and before[5] in tc.load_reactive():
             # a field that acts on text as it arrives (R12b): one key at a time, the paced way that worked 10/10
             return self.type_paced(text, before)
+        if before is not None and before[3] is not None and len(text) > 1 and before[5] not in tc.load_calm():
+            # a field not met before: one key first, read back (R12d) - safe even on the first encounter
+            import time as _t
+            self._type_raw(text[0])
+            _t.sleep(0.3)
+            after = self.field_state()
+            import mac_ax
+            moved = after is None or not mac_ax.same(after[1], before[1])
+            verdict = tc.probe_verdict(before[3], before[4], text[0], after[3] if after else None,
+                                       after[4] if after else None, moved)
+            if verdict == "reactive":
+                tc.remember_reactive(before[5])
+                for ch in text[1:]:
+                    self._type_raw(ch)
+                    _t.sleep(tc.PACE_S)
+                check = self.check_typing(before, text, paced=True)
+                return (f"typed {len(text)} characters; the field reacted to the first key, so the rest went slowly "
+                        f"(remembered) · {check}")
+            tc.remember_calm(before[5])
+            text_rest = text[1:]
+            before = self.field_state() or before
+            r = self._type_raw(text_rest)
+            check = self.check_typing(before, text_rest)
+            return f"typed {len(text)} characters · {check}"
 
         def act():
             # Typing stops if another app takes the front. Inside the app no watch helps: a Save panel takes

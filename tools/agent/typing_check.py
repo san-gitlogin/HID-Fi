@@ -72,3 +72,36 @@ def remember_reactive(key, path=None):
     _os.makedirs(_os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         _json.dump(sorted(known), f)
+
+
+# ---- probe first (R12d) ------------------------------------------------------------------------------
+# One key first, read back: a field that reacts to it is typed slowly from the second key, so even the first
+# encounter is safe (saved file 10/10 with no memory, against 9/10 when only learning from a failure). The
+# verdict is kept per field, so the probe (about 0.4 s) is paid once per field, not per call.
+
+CALM_PATH = _os.environ.get("HIDFI_CALM", _os.path.expanduser("~/.hidfi-agent/calm_fields.json"))
+
+
+def load_calm(path=None):
+    return load_reactive(path or CALM_PATH)
+
+
+def remember_calm(key, path=None):
+    remember_reactive(key, path or CALM_PATH)
+
+
+def probe_verdict(before, selection, first, after, after_selection, moved):
+    """'calm' or 'reactive' after typing one key `first` into a field that held `before`. An inline completion
+    (the field holds what we typed plus a selected suggestion, as Spotlight does) is calm."""
+    if moved or after is None:
+        return "reactive"
+    want = expected_after(before, first, selection)
+    if want is None:
+        return "reactive"
+    if after == want:
+        return "calm"
+    if after.startswith(want) and after_selection is not None:
+        start, length = after_selection
+        if start == len(want) and start + length == len(after):
+            return "calm"
+    return "reactive"

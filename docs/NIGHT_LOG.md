@@ -401,7 +401,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **Paused at 16:05** (2026-12-07): the owner's plan is at 83% of the week (resets Tue 08 Dec 23:30), past
   the 80% line; the hourly resume job is cancelled. Everything committed locally, none pushed.
 
-**Next (no owner needed, no plan usage):**
+- **R12d: probe one key, remember per field.** No first-encounter miss: the product's `type` with fresh
+  stores was 10/10 on the saved file and 10/10 in the document, Finder, terminal and Spotlight; the probe
+  costs about 0.4 s once per field. (A 0/10 in the document was my experiment's fault - a sheet left by the
+  Save trials took the keys; reset fixed, re-run 10/10.) Python server; tests: `test_an_unknown_field_is_
+  probed_with_one_key_first`, `test_a_calm_field_is_probed_once_then_typed_fast`, `test_an_inline_
+  completion_is_calm_not_a_reaction`.
+
+**Next (no owner needed, no plan usage):** probe-first in the Rust server;
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
 apps (a browser

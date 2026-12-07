@@ -278,10 +278,13 @@ def _with_fake_ax(monkeypatch, tmp_path=None):
     monkeypatch.setitem(sys.modules, "mac_ax", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
     monkeypatch.setattr(typing_check, "REACTIVE_PATH", str((tmp_path or paths.TESTS) / ".reactive_test.json"))
+    monkeypatch.setattr(typing_check, "CALM_PATH", str((tmp_path or paths.TESTS) / ".calm_test.json"))
 
 
 def test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text(monkeypatch, tmp_path):
     _with_fake_ax(monkeypatch, tmp_path)
+    import typing_check as tc
+    tc.remember_calm("TextEdit|saveAsNameTextField|")        # known calm: no probe, the fast path
     a = Field()
     a._board = a._board_call
     a.focus_watch = lambda out, apps_only=False: (lambda: None)
@@ -293,6 +296,8 @@ def test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text(monkeyp
 
 def test_a_document_is_never_select_all_retyped(monkeypatch, tmp_path):
     _with_fake_ax(monkeypatch, tmp_path)
+    import typing_check as tc
+    tc.remember_calm("TextEdit|saveAsNameTextField|")
     a = Field(role="AXTextArea")
     a._board = a._board_call
     a.focus_watch = lambda out, apps_only=False: (lambda: None)
@@ -312,9 +317,10 @@ def test_what_a_field_should_hold_after_typing():
 
 
 def test_a_field_that_moves_our_text_is_remembered_and_then_typed_slowly(monkeypatch, tmp_path):
-    # R12b: the Save panel acts on each key; fast-and-repair saved to the wrong folder 8 in 10
+    # R12b: the Save panel acts on each key; a field that moved our text is typed slowly afterwards
     _with_fake_ax(monkeypatch, tmp_path)
     import typing_check as tc
+    tc.remember_calm("TextEdit|saveAsNameTextField|")       # thought calm, then it moves the text
     a = Field(lose_first=False)
     a._board = a._board_call
     a.focus_watch = lambda out, apps_only=False: (lambda: None)
@@ -325,9 +331,52 @@ def test_a_field_that_moves_our_text_is_remembered_and_then_typed_slowly(monkeyp
     r = a.type("~/hidfi-r12.txt")
     assert "moved it to another field" in r and "check the result" in r
     assert "TextEdit|saveAsNameTextField|" in tc.load_reactive()
-    # next time: one key at a time
     typed = []
     a.field_state = lambda: (1, "name", "AXTextField", "".join(typed), (len(typed), 0), "TextEdit|saveAsNameTextField|")
     a._type_raw = lambda ch: typed.append(ch)
     r = a.type("~/x")
     assert typed == ["~", "/", "x"] and r.startswith("typed 3 characters slowly")
+
+
+def test_an_unknown_field_is_probed_with_one_key_first(monkeypatch, tmp_path):
+    # R12d: one key, read back; a reaction sends the rest slowly - safe on the first encounter (10/10)
+    _with_fake_ax(monkeypatch, tmp_path)
+    import typing_check as tc
+    a = Field(lose_first=False)
+    a._board = a._board_call
+    typed = []
+    a._type_raw = lambda t: typed.append(t)
+    states = iter([(1, "name", "AXTextField", "", (0, 0), "TextEdit|saveAsNameTextField|"),
+                   (1, "path", "AXTextField", "~", (1, 0), "TextEdit|PathTextField|")]
+                  + [(1, "path", "AXTextField", "~/x", (3, 0), "TextEdit|PathTextField|")] * 5)
+    a.field_state = lambda: next(states)
+    r = a.type("~/x")
+    assert typed == ["~", "/", "x"] and "reacted to the first key" in r
+    assert "TextEdit|saveAsNameTextField|" in tc.load_reactive()
+
+
+def test_a_calm_field_is_probed_once_then_typed_fast(monkeypatch, tmp_path):
+    _with_fake_ax(monkeypatch, tmp_path)
+    import typing_check as tc
+    a = Field(lose_first=False)
+    a._board = a._board_call
+    typed = []
+    a._type_raw = lambda t: typed.append(t)
+    a.field_state = lambda: (1, "doc", "AXTextField", "".join(typed), (len("".join(typed)), 0), "TextEdit|doc|")
+    a.type("hello")
+    assert typed == ["h", "ello"] and "TextEdit|doc|" in tc.load_calm()
+    typed.clear()
+    a._board = a._board_call
+    a.focus_watch = lambda out, apps_only=False: (lambda: None)
+    a._with_effects = lambda act: (act(), "")
+    a.type("world")                                   # known calm: no probe
+    assert "w" not in typed
+
+
+def test_an_inline_completion_is_calm_not_a_reaction():
+    import typing_check as tc
+    # Spotlight: "T" typed, field shows "Terminal" with "erminal" selected
+    assert tc.probe_verdict("", (0, 0), "T", "Terminal", (1, 7), False) == "calm"
+    assert tc.probe_verdict("", (0, 0), "T", "T", (1, 0), False) == "calm"
+    assert tc.probe_verdict("", (0, 0), "~", "", (0, 0), False) == "reactive"
+    assert tc.probe_verdict("", (0, 0), "~", "~", (1, 0), True) == "reactive"

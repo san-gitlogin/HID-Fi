@@ -41,7 +41,8 @@ and learn which fields act on text as it arrives — those, and only those, are 
 | path typed fast, field repaired (right text showing) | **2/10** — wrong folder |
 | path typed fast, field repaired slowly | 5/10 |
 | home-folder key (⇧⌘H), then the name | 10/10 in 1.87 s |
-| **HID-Fi's `type`, learning as it goes** | **9/10** — the miss is the first encounter, and the AI is told |
+| HID-Fi's `type`, learning only from a failure | 9/10 — the miss is the first encounter, and the AI is told |
+| **HID-Fi's `type`, probing the first key** | **10/10** — and 10/10 in the document, Finder, terminal and Spotlight |
 
 ## Why, in one trace
 
@@ -63,6 +64,9 @@ Both agent servers (Python and the Rust Companion server):
 
 - every typed field is read back from the OS; a single-line field that merely lost keys is retyped; a
   document is checked and reported, never select-all retyped;
+- a field not met before is probed: one key, read back; if it reacted, the rest goes one key at a time
+  (an inline completion with its suggestion selected counts as calm); the verdict is kept per field
+  (`calm_fields.json`, `reactive_fields.json`), so the probe costs about 0.4 s once per field;
 - a field that moves our text into another one mid-typing is remembered
   (`~/.hidfi-agent/reactive_fields.json`, shared by both servers) and typed one key at a time from then on;
   the first time, the AI is told the app may have acted on part of it and the result must be checked;
@@ -71,4 +75,6 @@ Both agent servers (Python and the Rust Companion server):
 ## Limits
 
 One Mac, one board, macOS 15; five fields; 10–15 trials a cell. Windows (UIA gives the same field values)
-and browsers are not measured yet. The first encounter with a reactive field still fails once.
+and browsers are not measured yet. A field that reacts only to some later character (not the first) is
+caught by the read-back and learned, but not before that first time. The checking costs 0.5–1.2 s per
+typing call over blind speed.

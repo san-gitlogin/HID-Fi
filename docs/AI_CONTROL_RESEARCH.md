@@ -28,6 +28,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Learning from surprises, no retraining | a task went **9 -> 4 turns** after one session | R10, idea 10 |
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
+| R12d: probe one key, remember per field | **product `type` 10/10 everywhere, first encounter included** | R12d |
 | R12b: the same, scored on the saved file | fast + repaired value **2/10** (right text, wrong folder); **learned slow typing 9/9 after the first**; home key + name 10/10 in 1.87 s | R12b |
 | One verified lesson on a GUI task (3 A/B pairs) | **-57% cost, -43% turns**, spread 18-21 turns | R8 |
 | Both pointers in one device, no reboot (D-19) | absolute exact to the screen corners; no button left down | section 5 |
@@ -739,6 +740,25 @@ reading the field back from the OS, and learning which fields act on text as it 
 everywhere and the correctness on the one that needs it (R12b: 9/9 after the first encounter). This
 needs the keyboard and the OS's account of the field on the same machine - HID-Fi's combination; HIDAgent
 (pixels only) cannot read the field, a software agent never types.
+
+**R12d - probe the first key, remember the verdict (2026-12-07, 10 trials each).** Learning only from a
+failure misses the first encounter (R12b: 9/10). Probing instead: type one key, read the field back; a
+field that reacted (the focus moved, or it holds something other than that key - an inline completion with
+its suggestion selected counts as calm) gets the rest one key at a time; the verdict is kept per field
+(`reactive_fields.json`, `calm_fields.json`), so the probe is paid once per field.
+
+| | probe alone (Q) | **the product's `type`, fresh stores (P)** | blind fast (A) |
+|---|---|---|---|
+| saved file through the Save panel | 10/10, 5.09 s | **10/10, 5.10 s** | - |
+| Save panel field | 10/10, 3.28 s | - | 1/10, 0.34 s |
+| document | 10/10, 1.61 s | 10/10, 2.05 s | 10/10, 0.91 s |
+| Finder, Go to Folder | 10/10, 1.26 s | 10/10, 1.74 s | 10/10, 0.58 s |
+| terminal line | 10/10, 2.05 s | 10/10, 2.56 s | 10/10, 1.39 s |
+| Spotlight | 10/10, 2.16 s (completion read as a reaction) | 10/10, 1.33 s | 10/10, 0.35 s |
+
+The product's `type` is exact everywhere including the first encounter; it costs 0.5-1.2 s over blind speed
+per call (the read-back and the change report), and stays 2-8x faster than pacing every key. Stores after
+the run: reactive = the Save panel's name field; calm = Finder's path, the document, the terminal.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
