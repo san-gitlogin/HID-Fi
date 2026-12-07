@@ -411,7 +411,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **Rust server: probe-first**, same stores and verdict rule. Live through the binary with fresh stores: three
   Save-panel saves, 3/3 exact, the first included (`a_probe_tells_a_reacting_field_from_a_calm_one`).
 
-**Next (no owner needed, no plan usage):**
+- **AI runs with the new typing (note task, no lesson, fresh field stores): 21 / 19 / 45 turns, $0.37 - but
+  not a measure of R12.** None of the three typed a `~` path (no reactive field was learned); they typed
+  only the name, and the Save panel now remembers the home folder from my experiments, so the task was
+  easier than in the earlier no-lesson runs (52 / 26 / 24). Confounded; recorded as such. A fair AI-level
+  test needs the panel's remembered folder reset to its default before each run.
+
+**Next (no owner needed, no plan usage):** reset the Save panel's remembered folder per bench run (fair
+comparisons); then an AI-level R12 test on a task that needs a typed path;
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
 apps (a browser
