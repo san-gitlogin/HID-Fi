@@ -398,6 +398,15 @@ impl Element {
         ok.then_some((buf[0], buf[1]))
     }
 
+    /// The selected text range (start, length), in UTF-16 units as accessibility counts them.
+    pub fn selected_range(&self) -> Option<(usize, usize)> {
+        let v = self.attr("AXSelectedTextRange")?;
+        let mut buf = [0isize; 2];
+        // SAFETY: kAXValueCFRangeType (4) is a CFRange: two CFIndex values, the buffer holds both.
+        let ok = unsafe { AXValueGetValue(v.as_CFTypeRef(), 4, buf.as_mut_ptr() as *mut c_void) };
+        (ok && buf[0] >= 0 && buf[1] >= 0).then_some((buf[0] as usize, buf[1] as usize))
+    }
+
     /// (x, y, width, height) in screen points.
     pub fn frame(&self) -> Option<(f64, f64, f64, f64)> {
         let (x, y) = self.point_attr("AXPosition", 1)?; // kAXValueCGPointType

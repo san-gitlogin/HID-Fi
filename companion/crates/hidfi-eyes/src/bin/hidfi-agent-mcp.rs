@@ -143,6 +143,42 @@ mod imp {
             }
             Ok(self.board.as_mut().unwrap())
         }
+        /// Type through the board and wait for it; stop if another app takes the front (the report is
+        /// returned as Some). Inside the app no watch helps - a Save panel loses keys after the last one
+        /// was sent (R12) - so the caller reads the field back instead.
+        fn type_wait(
+            &mut self,
+            text: &str,
+            enter: bool,
+            pid: i32,
+        ) -> Result<Option<String>, String> {
+            let t0 = self.board()?.call(json!({"broker": "now"}))?["t"]
+                .as_f64()
+                .unwrap_or(0.0);
+            let r = self
+                .board()?
+                .call(json!({"cmd": "type", "text": text, "enter": enter}))?;
+            if r["status"] != "ok" {
+                return Err(format!("refused: {}", r["message"]));
+            }
+            let started = Instant::now();
+            while started.elapsed() < Duration::from_secs(60) {
+                if mac::front_pid() != Some(pid) {
+                    let d = self.board()?.call(json!({"cmd": "type_stop"}))?;
+                    let dropped = d["dropped"].as_u64().unwrap_or(0) as usize;
+                    let n = text.chars().count().saturating_sub(dropped);
+                    return Ok(Some(agent::moved_report(text, n, "another app")));
+                }
+                let e = self.board()?.call(
+                    json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 0.05}),
+                )?;
+                if e["status"] == "ok" {
+                    break;
+                }
+            }
+            Ok(None)
+        }
+
         /// shell::quit_guard for the front app: quitting only what this session started.
         fn quit_check(&self, keys_or_menu: &str) -> Option<String> {
             let pid = mac::front_pid()?;
@@ -537,56 +573,75 @@ mod imp {
             let before = mac::snapshot();
             let pid = mac::front_pid().ok_or("no app in front")?;
             let focus = || mac::Element::app(pid).element("AXFocusedUIElement");
+            let field = |e: &mac::Element| {
+                let role = e.role();
+                let value = if role == "AXSecureTextField" {
+                    None
+                } else {
+                    e.string("AXValue")
+                };
+                (role, value, e.selected_range())
+            };
             let start = focus();
-            let t0 = self.board()?.call(json!({"broker": "now"}))?["t"]
-                .as_f64()
-                .unwrap_or(0.0);
-            let r = self
-                .board()?
-                .call(json!({"cmd": "type", "text": text, "enter": enter}))?;
-            if r["status"] != "ok" {
-                return Err(format!("refused: {}", r["message"]));
+            let start_state = start.as_ref().map(field);
+            let r = self.type_wait(text, enter, pid)?;
+            if let Some(stop) = r {
+                return Ok(stop);
             }
-            // Typing goes on only while the field it began in keeps the focus (one link connection:
-            // checked between short waits for type_done; a stopped typing sends none).
-            let started = Instant::now();
-            let mut moved: Option<String> = None;
-            let mut typed = None;
-            while started.elapsed() < Duration::from_secs(60) {
-                let now_pid = mac::front_pid();
-                let f = if now_pid == Some(pid) { focus() } else { None };
-                let changed = now_pid != Some(pid)
-                    || matches!((&start, &f), (Some(a), Some(b)) if !a.same(b));
-                if changed {
-                    let d = self.board()?.call(json!({"cmd": "type_stop"}))?;
-                    let dropped = d["dropped"].as_u64().unwrap_or(0) as usize;
-                    typed = Some(text.chars().count().saturating_sub(dropped));
-                    moved = Some(match (now_pid == Some(pid), f) {
-                        (false, _) => "another app".to_string(),
-                        (true, Some(e)) => format!(
-                            "{} \"{}\"",
-                            e.role().trim_start_matches("AX").to_lowercase(),
-                            e.string("AXIdentifier")
-                                .filter(|x| !x.starts_with("_NS"))
-                                .unwrap_or_else(|| e.label())
-                        ),
-                        (true, None) => "nothing".to_string(),
-                    });
-                    break;
+            let mut check = String::new();
+            // R12: read the field back from the OS; retype a single-line field the app lost keys from.
+            if let (false, Some(s0), Some((_, Some(v0), sel))) =
+                (enter, start.as_ref(), start_state)
+            {
+                let expected = agent::expected_after(&v0, text, sel);
+                for attempt in 0..=2 {
+                    std::thread::sleep(Duration::from_millis(350));
+                    let Some(f) = (mac::front_pid() == Some(pid)).then(focus).flatten() else {
+                        check = "not checked (the focus left the field)".into();
+                        break;
+                    };
+                    let (role, value, _) = field(&f);
+                    let same = f.same(s0);
+                    let want = if same {
+                        expected.clone()
+                    } else {
+                        Some(text.to_string())
+                    };
+                    if value.is_some() && value == want {
+                        let moved = if same {
+                            ""
+                        } else {
+                            " (the app moved it to another field)"
+                        };
+                        check = if attempt == 0 {
+                            format!("checked: the field holds it{moved}")
+                        } else {
+                            format!("repaired: the app lost characters; retyped {attempt}x, the field now holds it{moved}")
+                        };
+                        break;
+                    }
+                    if attempt == 2 || !agent::may_repair(&role) || want.is_none() {
+                        let shown: String = value.unwrap_or_default().chars().take(120).collect();
+                        check = format!("check failed: the field holds {shown:?}");
+                        break;
+                    }
+                    self.board()?
+                        .call(json!({"cmd": "press", "keys": "GUI+A"}))?;
+                    if let Some(stop) = self.type_wait(&want.unwrap(), false, pid)? {
+                        return Ok(stop);
+                    }
                 }
-                let e = self.board()?.call(
-                    json!({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 0.05}),
-                )?;
-                if e["status"] == "ok" {
-                    break;
-                }
+            } else if !enter {
+                check = "not checked (this field does not show its text)".into();
             }
             let changed = mac::diff(&before, &mac::settle(&before));
-            if let (Some(to), Some(n)) = (moved, typed) {
-                return Ok(format!("{} · {changed}", agent::moved_report(text, n, &to)));
-            }
+            let check = if check.is_empty() {
+                String::new()
+            } else {
+                format!(" · {check}")
+            };
             Ok(format!(
-                "typed {} characters · {changed}",
+                "typed {} characters{check} · {changed}",
                 text.chars().count()
             ))
         }

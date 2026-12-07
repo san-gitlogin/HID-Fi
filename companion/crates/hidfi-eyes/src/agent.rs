@@ -79,6 +79,28 @@ pub fn menu_search(cat: &[(String, String)], tops: &[String], q: &str, limit: us
     out.join("\n")
 }
 
+/// The value a field should hold after `text` is typed into `before` with `sel` = (start, length) selected
+/// (UTF-16 units, as accessibility counts them); None when the selection does not fit the value. R12: the
+/// typed text is read back and a single-line field retyped when the app lost keys (same rule as
+/// tools/agent/typing_check.py).
+pub fn expected_after(before: &str, text: &str, sel: Option<(usize, usize)>) -> Option<String> {
+    let Some((start, len)) = sel else {
+        return Some(format!("{before}{text}"));
+    };
+    let units: Vec<u16> = before.encode_utf16().collect();
+    if start > units.len() || start + len > units.len() {
+        return None;
+    }
+    let head = String::from_utf16(&units[..start]).ok()?;
+    let tail = String::from_utf16(&units[start + len..]).ok()?;
+    Some(format!("{head}{text}{tail}"))
+}
+
+/// Retype (select all, the expected text) only where that cannot cost more than this one line.
+pub fn may_repair(role: &str) -> bool {
+    matches!(role, "AXTextField" | "AXSearchField" | "AXComboBox")
+}
+
 pub fn moved_report(text: &str, typed: usize, to: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let n = typed.min(chars.len());
@@ -324,5 +346,20 @@ mod tests {
         );
         assert!(menu_search(&cat, &tops, "", 8).starts_with("menus: File, Format (4 commands)"));
         assert!(menu_search(&cat, &tops, "zzz", 8).starts_with("no menu command matches"));
+    }
+
+    #[test]
+    fn what_a_field_should_hold_after_typing() {
+        assert_eq!(
+            expected_after("abc", "X", Some((1, 1))).as_deref(),
+            Some("aXc")
+        );
+        assert_eq!(expected_after("abc", "X", None).as_deref(), Some("abcX"));
+        assert_eq!(expected_after("abc", "X", Some((9, 0))), None);
+        assert_eq!(
+            expected_after("é😀z", "X", Some((3, 0))).as_deref(),
+            Some("é😀Xz")
+        ); // UTF-16 units
+        assert!(may_repair("AXTextField") && !may_repair("AXTextArea"));
     }
 }

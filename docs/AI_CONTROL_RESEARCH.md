@@ -28,6 +28,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Learning from surprises, no retraining | a task went **9 -> 4 turns** after one session | R10, idea 10 |
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
+| R12b: the same, scored on the saved file | fast + repaired value **2/10** (right text, wrong folder); **learned slow typing 9/9 after the first**; home key + name 10/10 in 1.87 s | R12b |
 | One verified lesson on a GUI task (3 A/B pairs) | **-57% cost, -43% turns**, spread 18-21 turns | R8 |
 | Both pointers in one device, no reboot (D-19) | absolute exact to the screen corners; no button left down | section 5 |
 | Closed-loop pointing | **max error 0.03 pt** over 25 targets; click #id in 287 ms | section 5 |
@@ -702,6 +703,27 @@ single-line field (select all, the expected text) up to twice; a document is che
 select-all retyped; a field the app moved the text into is repaired there. Live, through the agent's own
 tools: "typed 20 characters · repaired: the app lost characters; retyped 1x, the field now holds it (the
 app moved it to another field)", then Enter, Enter - the file saved in the home folder, exact.
+
+**R12b - the outcome, not the field (2026-12-07, 10 trials each).** Same Save panel, but scored on the
+file: a new document saved through the panel, checked on disk in the home folder.
+
+| route | file saved, exact | median |
+|---|---|---|
+| B path typed one key per 150 ms | 10/10 | 4.57 s |
+| D path fast, read back, select-all retyped | **2/10** | 4.27 s |
+| F path fast, read back, retyped one key at a time | 5/10 | 6.81 s |
+| E GUI+SHIFT+H (home folder), then the name - the lesson | **10/10** | **1.87 s** |
+| P the product's `type`, learning as it goes | **9/10** (the 1 = the first encounter, reported) | 5.09 s |
+
+*What it means.* D's field showed the right text every time (R12: 15/15) yet the file went to the wrong
+place 8 times in 10: the panel acts on each key as it arrives, so a field repaired after fast keys can
+show the right text while the app's state is wrong. Value-level checking is not enough for such fields;
+the outcome has to be checked, and the field typed slowly from the first key. So the product now:
+checks every typed field (R12); repairs fast only a field that kept the focus and merely lost keys; when
+the app moves the text into another field mid-typing, remembers that field as one that acts on text as it
+arrives (`~/.hidfi-agent/reactive_fields.json`), tells the AI the app may have acted on part of it and
+the result must be checked, and types that field one key at a time from then on - 9/9 after the first.
+Ordinary fields keep full speed (document and Spotlight: fast was already 15/15).
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

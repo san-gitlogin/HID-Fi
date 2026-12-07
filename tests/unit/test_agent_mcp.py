@@ -251,7 +251,7 @@ class Field(Fake):
         self.calls = []
 
     def field_state(self):
-        return (1, "field", self.role, self.value, (len(self.value), 0))
+        return (1, "field", self.role, self.value, (len(self.value), 0), "TextEdit|saveAsNameTextField|")
 
     def _type_raw(self, text):
         self.calls.append(("type", text))
@@ -271,15 +271,17 @@ class Field(Fake):
         return {"status": "ok", "t": 0, "event": {"typed": 1}}
 
 
-def _with_fake_ax(monkeypatch):
+def _with_fake_ax(monkeypatch, tmp_path=None):
     import types
+    import typing_check
     fake = types.SimpleNamespace(same=lambda a, b: a == b)
     monkeypatch.setitem(sys.modules, "mac_ax", fake)
     monkeypatch.setattr("time.sleep", lambda s: None)
+    monkeypatch.setattr(typing_check, "REACTIVE_PATH", str((tmp_path or paths.TESTS) / ".reactive_test.json"))
 
 
-def test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text(monkeypatch):
-    _with_fake_ax(monkeypatch)
+def test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text(monkeypatch, tmp_path):
+    _with_fake_ax(monkeypatch, tmp_path)
     a = Field()
     a._board = a._board_call
     a.focus_watch = lambda out, apps_only=False: (lambda: None)
@@ -289,8 +291,8 @@ def test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text(monkeyp
     assert a.value == "~/hidfi-r12.txt" and "repaired" in r and "retyped 1x" in r
 
 
-def test_a_document_is_never_select_all_retyped(monkeypatch):
-    _with_fake_ax(monkeypatch)
+def test_a_document_is_never_select_all_retyped(monkeypatch, tmp_path):
+    _with_fake_ax(monkeypatch, tmp_path)
     a = Field(role="AXTextArea")
     a._board = a._board_call
     a.focus_watch = lambda out, apps_only=False: (lambda: None)
@@ -307,3 +309,25 @@ def test_what_a_field_should_hold_after_typing():
     assert tc.verdict(True, "aXc", "aXc", "X") == "ok"
     assert tc.verdict(False, "X", "aXc", "X") == "moved_ok"
     assert not tc.may_repair("AXTextArea", True) and tc.may_repair("AXTextField", True)
+
+
+def test_a_field_that_moves_our_text_is_remembered_and_then_typed_slowly(monkeypatch, tmp_path):
+    # R12b: the Save panel acts on each key; fast-and-repair saved to the wrong folder 8 in 10
+    _with_fake_ax(monkeypatch, tmp_path)
+    import typing_check as tc
+    a = Field(lose_first=False)
+    a._board = a._board_call
+    a.focus_watch = lambda out, apps_only=False: (lambda: None)
+    a._with_effects = lambda act: (act(), "")
+    states = iter([(1, "name", "AXTextField", "", (0, 0), "TextEdit|saveAsNameTextField|"),
+                   (1, "path", "AXTextField", "~di-r12.txt", (11, 0), "TextEdit|PathTextField|")])
+    a.field_state = lambda: next(states)
+    r = a.type("~/hidfi-r12.txt")
+    assert "moved it to another field" in r and "check the result" in r
+    assert "TextEdit|saveAsNameTextField|" in tc.load_reactive()
+    # next time: one key at a time
+    typed = []
+    a.field_state = lambda: (1, "name", "AXTextField", "".join(typed), (len(typed), 0), "TextEdit|saveAsNameTextField|")
+    a._type_raw = lambda ch: typed.append(ch)
+    r = a.type("~/x")
+    assert typed == ["~", "/", "x"] and r.startswith("typed 3 characters slowly")

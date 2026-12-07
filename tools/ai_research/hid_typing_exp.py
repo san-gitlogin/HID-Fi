@@ -90,6 +90,26 @@ def type_verified(text, pid=None, repairs=2):
     return False
 
 
+def type_verified_paced(text, pid=None):
+    """Like type_verified, but the repair is typed one key at a time: a field that reacted while the text
+    arrived acts on it as it is typed (R12b: a fast select-all retype left the Save panel pointing at the
+    wrong folder 8 times in 10, with the right text showing)."""
+    type_blind(text)
+    time.sleep(0.35)
+    f = focused(pid)
+    if f is not None and mac_ax.attr(f, "AXValue") == text:
+        return True
+    if f is None or mac_ax.attr(f, "AXRole") not in SINGLE_LINE:
+        return False
+    b({"cmd": "press", "keys": "GUI+A"})
+    b({"cmd": "press", "keys": "DELETE"})
+    time.sleep(0.2)
+    type_paced(text)
+    time.sleep(0.35)
+    f = focused(pid)
+    return f is not None and mac_ax.attr(f, "AXValue") == text
+
+
 def type_closed(text, pid=None):
     """Full speed; stop on a focus change; carry on in the new field if it holds our text's beginning."""
     stops = 0
@@ -285,20 +305,119 @@ def how_closed_spotlight(text, _pid):
     return ok
 
 
-SCEN = {"doc": trial_doc, "save": trial_save, "spotlight": trial_spotlight}
+OUT_FILE = os.path.expanduser("~/hidfi-r12.txt")
+
+
+def trial_save_outcome(cp, how):
+    """R12b: the outcome, not the field - a new document, saved through the panel, checked on disk.
+    `how` is given the path (B, D) or is the lesson's route (E)."""
+    if os.path.exists(OUT_FILE):
+        os.unlink(OUT_FILE)
+    press_cancel_until_clean(cp)
+    mac_ax.activate(cp, doc_window(cp))
+    b({"cmd": "press", "keys": "GUI+N"})
+    time.sleep(0.8)
+    w = [x for x in mac_ax.windows(cp) if mac_ax.attr(x, "AXIdentifier") != "open-panel"][0]
+    area = mac_ax.find_all(w, "AXTextArea", depth=6)[0]
+    AX.AXUIElementSetAttributeValue(area, "AXValue", "HID-Fi was here")
+    item = mac_ax.menu_item(cp, "Format > Make Plain Text")
+    if item is not None:
+        AX.AXUIElementPerformAction(item, "AXPress")
+    time.sleep(0.3)
+    b({"cmd": "press", "keys": "GUI+S"})
+    for _ in range(30):
+        f = focused(cp)
+        if f is not None and mac_ax.attr(f, "AXIdentifier") == "saveAsNameTextField":
+            break
+        time.sleep(0.05)
+    t = time.monotonic()
+    how(cp)
+    for _ in range(3):
+        if os.path.exists(OUT_FILE):
+            break
+        b({"cmd": "press", "keys": "ENTER"})
+        time.sleep(0.9)
+    dt = time.monotonic() - t
+    ok = os.path.exists(OUT_FILE) and open(OUT_FILE, encoding="utf-8", errors="replace").read().strip() == "HID-Fi was here"
+    if os.path.exists(OUT_FILE):
+        os.unlink(OUT_FILE)
+    for x in mac_ax.windows(cp):                          # dismiss an alert (read-only volume), then close
+        for s in mac_ax.find_all(x, "AXSheet", depth=1):
+            for btn in mac_ax.find_all(s, "AXButton", depth=3):
+                if mac_ax.attr(btn, "AXTitle") == "OK":
+                    AX.AXUIElementPerformAction(btn, "AXPress")
+                    time.sleep(0.4)
+    press_cancel_until_clean(cp)
+    for x in [x for x in mac_ax.windows(cp) if mac_ax.attr(x, "AXIdentifier") != "open-panel"][:-1] or []:
+        pass
+    w2 = [x for x in mac_ax.windows(cp) if mac_ax.attr(x, "AXIdentifier") != "open-panel"]
+    if len(w2) > 1:                                       # keep one window for the next trial
+        for btn in mac_ax.find_all(w2[0], "AXButton", depth=2):
+            if mac_ax.attr(btn, "AXSubrole") == "AXCloseButton":
+                AX.AXUIElementPerformAction(btn, "AXPress")
+        time.sleep(0.5)
+        for x in mac_ax.windows(cp):
+            for s in mac_ax.find_all(x, "AXSheet", depth=2):
+                for btn in mac_ax.find_all(s, "AXButton", depth=4):
+                    if mac_ax.attr(btn, "AXTitle") in ("Delete", "Don\u2019t Save", "Don't Save"):
+                        AX.AXUIElementPerformAction(btn, "AXPress")
+                        time.sleep(0.3)
+    return ok, dt
+
+
+def out_paced(cp):
+    type_paced("~/hidfi-r12.txt")
+
+
+def out_verified(cp):
+    type_verified("~/hidfi-r12.txt", cp)
+
+
+def out_verified_paced(cp):
+    type_verified_paced("~/hidfi-r12.txt", cp)
+
+
+_agent = None
+
+
+def out_product(cp):
+    """The product's type tool, learning reactive fields as it goes (store: HIDFI_REACTIVE)."""
+    global _agent
+    if _agent is None:
+        import mcp_server
+        _agent = mcp_server.Agent()
+    r = _agent.type("~/hidfi-r12.txt")
+    print(json.dumps({"product_type": r[:110]}), flush=True)
+
+
+def out_lesson(cp):
+    b({"cmd": "press", "keys": "GUI+SHIFT+H"})
+    time.sleep(0.5)
+    b({"cmd": "press", "keys": "GUI+A"})
+    type_blind("hidfi-r12.txt")
+
+
+SCEN = {"doc": trial_doc, "save": trial_save, "spotlight": trial_spotlight, "outcome": trial_save_outcome}
 
 
 def main():
     if not owner_away():
         print(json.dumps({"stopped": "the owner is using the computer"}))
         return
-    cp = textedit_copy() if any(s in ONLY for s in ("doc", "save")) else None
+    cp = textedit_copy() if any(s in ONLY for s in ("doc", "save", "outcome")) else None
     out = {}
     try:
         for s in ONLY:
             hows = {"A blind fast": how_blind, "B blind paced": how_paced,
                     "C focus watch": how_closed_spotlight if s == "spotlight" else how_closed,
                     "D verify+repair": how_verified}
+            if s == "outcome":
+                hows = {"B paced path": out_paced, "D verify+repair path": out_verified,
+                        "E home key + name (lesson)": out_lesson,
+                        "F verify + paced repair": out_verified_paced,
+                        "P product type (learns)": out_product}
+                if os.environ.get("R12_ONLY"):
+                    hows = {k: v for k, v in hows.items() if k[0] in os.environ["R12_ONLY"]}
             for name, how in hows.items():
                 oks, dts = 0, []
                 for _ in range(TRIALS):

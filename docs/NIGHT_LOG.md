@@ -376,7 +376,15 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   end. Tests: `test_a_field_that_lost_characters_is_retyped_until_it_holds_the_text`,
   `test_a_document_is_never_select_all_retyped`, `test_what_a_field_should_hold_after_typing`.
 
-**Next (no owner needed, no plan usage):** verify+repair in the Rust server; R12 on more apps (a browser
+- **R12b: scored on the saved file, the fast repair is not enough.** The repaired field showed the right
+  text but the panel saved to the wrong folder 8/10 (slow repair 5/10): it acts on each key as it arrives.
+  Typed slowly from the first key 10/10; the home-key route 10/10 in 1.87 s. Product: a field that moves
+  our text mid-typing is remembered and typed one key at a time from then on; the first time, the AI is told
+  to check the result. Measured through the product's own `type`: 9/10, the miss being the first encounter
+  (reported). Rust server: verify+repair is in (`what_a_field_should_hold_after_typing`), live repaired
+  the value; the reactive-field memory is not yet.
+
+**Next (no owner needed, no plan usage):** reactive-field memory in the Rust server; R12 on more apps (a browser
 address bar, a terminal, Finder's Go to Folder) and at other paces; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.

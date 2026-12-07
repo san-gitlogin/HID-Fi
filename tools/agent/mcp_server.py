@@ -231,14 +231,28 @@ class Agent:
             ok, r = AX.AXValueGetValue(rng, AX.kAXValueCFRangeType, None)
             if ok:
                 sel = (r[0], r[1]) if isinstance(r, tuple) else (r.location, r.length)
-        return pid, f, role, value if isinstance(value, str) else None, sel
+        import typing_check as tc
+        key = tc.field_key(mac_ax.app_name(pid), mac_ax.attr(f, "AXIdentifier"), role,
+                           mac_ax.attr(f, "AXDescription"))
+        return pid, f, role, value if isinstance(value, str) else None, sel, key
 
     def _type_raw(self, text):
         t0 = self.board({"broker": "now"})["t"]
         self.board({"cmd": "type", "text": text, "enter": False})
         self.board({"broker": "wait_event", "name": "type_done", "since": t0, "timeout": 60})
 
-    def check_typing(self, before, text):
+    def type_paced(self, text, before):
+        import time as _t
+        import typing_check as tc
+        for ch in text:
+            if self.field_state() is None or self.field_state()[0] != before[0]:
+                return "stopped: the app lost the focus while typing slowly"
+            self._type_raw(ch)
+            _t.sleep(tc.PACE_S)
+        check = self.check_typing(before, text, paced=True)
+        return f"typed {len(text)} characters slowly (this field acts on text as it arrives) · {check}"
+
+    def check_typing(self, before, text, paced=False):
         """Read the field back from the OS; retype a single-line field that came out wrong (R12)."""
         import time as _t
         import typing_check as tc
@@ -253,6 +267,17 @@ class Agent:
             import mac_ax
             same = mac_ax.same(after[1], before[1])
             v = tc.verdict(same, after[3], expected, text)
+            if not same and paced and v == "moved_ok":
+                return "checked: the app moved it to another field, which holds it"
+            if not same:
+                # the app moved our text into another field while it arrived: it acts on text as it is
+                # typed. Remembered, so this field is typed slowly from now on (R12b); its state now may
+                # not match what it shows, so the result is the AI's to check.
+                tc.remember_reactive(before[5])
+                shown = after[3][:120]
+                return (f"the app reacted while the text arrived and moved it to another field (now {shown!r}); it may "
+                        "have acted on part of it - check the result, and if it is wrong, cancel and do it again "
+                        "(this field is typed slowly from now on)")
             if v != "wrong":
                 where = "" if v == "ok" else " (the app moved it to another field)"
                 return ("checked: the field holds it" + where) if not attempt else \
@@ -270,6 +295,10 @@ class Agent:
         t0 = self.board({"broker": "now"})["t"]
         moved = {}
         before = None if enter else self.field_state()
+        import typing_check as tc
+        if before is not None and before[5] in tc.load_reactive():
+            # a field that acts on text as it arrives (R12b): one key at a time, the paced way that worked 10/10
+            return self.type_paced(text, before)
 
         def act():
             # Typing stops if another app takes the front. Inside the app no watch helps: a Save panel takes

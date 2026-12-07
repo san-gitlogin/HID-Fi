@@ -36,3 +36,39 @@ def verdict(same_field, after, expected, typed_text):
 def may_repair(role, same_field):
     """Retype only where select-all cannot cost the person anything beyond this one line."""
     return role in SINGLE_LINE
+
+
+# ---- fields that act on text as it arrives ----------------------------------------------------------
+# R12b (outcome, 10 trials each): with the path typed fast and the field then repaired, the Save panel still
+# saved to the wrong folder 8 times in 10 (a slow repair: 5 in 10) although the field showed the right
+# text - the panel acts on each key as it arrives. Typed slowly from the first key: 10/10. Such a field is
+# remembered the first time it moves our text elsewhere, and typed slowly from then on.
+
+import json as _json
+import os as _os
+
+REACTIVE_PATH = _os.environ.get("HIDFI_REACTIVE", _os.path.expanduser("~/.hidfi-agent/reactive_fields.json"))
+PACE_S = 0.15
+
+
+def field_key(app, identifier, role, description=""):
+    return f"{app}|{identifier or role}|{description or ''}"
+
+
+def load_reactive(path=None):
+    try:
+        with open(path or REACTIVE_PATH, encoding="utf-8") as f:
+            return set(_json.load(f))
+    except (OSError, ValueError):
+        return set()
+
+
+def remember_reactive(key, path=None):
+    path = path or REACTIVE_PATH
+    known = load_reactive(path)
+    if key in known:
+        return
+    known.add(key)
+    _os.makedirs(_os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        _json.dump(sorted(known), f)
