@@ -28,6 +28,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Learning from surprises, no retraining | a task went **9 -> 4 turns** after one session | R10, idea 10 |
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
+| R12f: an AI (Sonnet) on a task through the reactive field, 10 pairs | median **25.5 vs 43.5 turns** (p = 0.045), cost $0.10 vs $0.18 (n.s.) | R12f |
 | R12d: probe one key, remember per field | **product `type` 10/10 everywhere, first encounter included** | R12d |
 | R12b: the same, scored on the saved file | fast + repaired value **2/10** (right text, wrong folder); **learned slow typing 9/9 after the first**; home key + name 10/10 in 1.87 s | R12b |
 | One verified lesson on a GUI task (3 A/B pairs) | **-57% cost, -43% turns**, spread 18-21 turns | R8 |
@@ -768,6 +769,23 @@ The traces say why: the agents reached the folder through Go to Folder (`~/hidfi
 calm field - and none typed a path into the panel's reactive name field; no reactive field was learned in
 any run. So R12's gain is real at the typing layer (R12-R12d) but this task did not exercise it; showing
 it at the task level needs a task whose natural route goes through a reactive field, or many more runs.
+
+**R12f - the AI-level test, done properly (2026-12-07, 10 alternating pairs).** Task `pathsave`: make the
+note and, in the Save dialog, type the full path `~/hidfi-bench-dest/hidfi-bench-dest.txt` - so every run goes
+through the panel's reactive field. New typing (R12d, fresh field stores each run) against the commit before
+R12 (`--agent-dir`, a git worktree). One new-arm run is excluded: the board broker reached its 12-hour limit
+mid-run (its last six tool calls failed with BrokenPipe).
+
+| | finished | turns (successful runs) | median turns | median cost |
+|---|---|---|---|---|
+| new typing | 8 of 9 | 28, 67, 38, 23, 21, 41, 19, 18 | **25.5** | **$0.10** |
+| old typing | 10 of 10 | 45, 47, 49, 38, 50, 36, 42, 73, 32, 28 | 43.5 | $0.18 |
+
+Fewer turns with the new typing: Mann-Whitney two-sided p = 0.045 (successful runs). Cost: lower but not
+significant (p = 0.12). The new arm's one failure was its first run, lost launching TextEdit before any typing.
+Every new run learned the panel's name field as reactive. Old typing always recovered - more slowly - so the
+gain shows as turns, not as success. A modest, borderline-significant AI-level effect, consistent with the
+typing-level results (R12-R12d); more pairs would firm it up.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

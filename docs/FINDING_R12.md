@@ -44,6 +44,17 @@ and learn which fields act on text as it arrives — those, and only those, are 
 | HID-Fi's `type`, learning only from a failure | 9/10 — the miss is the first encounter, and the AI is told |
 | **HID-Fi's `type`, probing the first key** | **10/10** — and 10/10 in the document, Finder, terminal and Spotlight |
 
+**An AI doing a real task** — Sonnet saving a note through the Save panel's typed path, the new typing against
+the commit before it, 10 alternating pairs (one excluded: the board's broker stopped mid-run):
+
+| | finished | median turns | median cost |
+|---|---|---|---|
+| new typing | 8 of 9 | **25.5** | **$0.10** |
+| old typing | 10 of 10 | 43.5 | $0.18 |
+
+Fewer turns, Mann-Whitney p = 0.045; the cost difference is not significant (p = 0.12). Old typing always got
+there, more slowly; the new arm's one failure came before any typing.
+
 ## Why, in one trace
 
 The Save panel keeps the focus in its name field until 0.39 s — after the last key was sent — then opens

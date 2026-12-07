@@ -451,8 +451,11 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   redirections are skipped, combos compare as sets (`test_redirections_are_not_targets`,
   `test_a_combo_is_refused_in_any_modifier_order`, Rust tests extended). The experiment's new arm picks the
   fixes up from run 2 (they touch no typing).
-- **Big R12 experiment** (pathsave: the typed path goes through the Save panel's reactive field every run,
-  new typing vs the commit before R12, 10 pairs): queued; waits for the Ollama dialog to be answered.
+- **Big R12 experiment done (R12f):** pathsave, 10 alternating pairs, new typing vs the commit before R12.
+  New 8/9 (one excluded: the broker's 12-hour limit hit mid-run), median 25.5 turns, $0.10; old 10/10, median
+  43.5 turns, $0.18. Turns: p = 0.045 (Mann-Whitney); cost: p = 0.12, not significant. Every new run learned the
+  panel's name field as reactive. Modest, borderline-significant AI-level effect. Plan usage after: 92%.
+  Lesson: the broker now starts with 24 hours; a long run must not outlast its broker.
 
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
