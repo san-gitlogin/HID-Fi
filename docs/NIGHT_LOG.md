@@ -422,6 +422,11 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   owner sets it back). The remembered folder lives in TextEdit's sandboxed preferences; reading them from
   Terminal is what raises the "data from other apps" prompt, so it is not reset from here.
 
+- **Paused at 20:10 (2026-12-07), queue blocked or deferred:** the router in the Rust server needs the
+  local-model loop with it, and a local model is the load that panicked this 18 GB Mac (6 GB free now) -
+  deferred until the owner frees memory or says so; R12 on Windows and the native Windows server need a
+  working Windows PC; more AI-level runs are noise unless a task's natural route goes through a reactive
+  field. The hourly job is cancelled so it does not spend the plan on filler (87% of the week).
 - **R12e, AI-level A/B (save into a named folder, new typing vs the commit before R12, 3 pairs):** new
   19 / 65 / 78 turns, old 88 / 20 / 63 - no difference beyond the spread; all ok. The agents used Go to
   Folder (a calm field) and never typed into the reactive name field, so R12 was not exercised. Null
