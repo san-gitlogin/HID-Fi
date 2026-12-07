@@ -12,7 +12,7 @@ def test_benchmark_traces_keep_tool_calls_but_never_tool_results():
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research"))
     src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
                encoding="utf-8").read()
-    ns = {"json": json}
+    ns = {"json": json, "os": os}
     exec(compile(src[src.index("import re  # noqa"):src.index("def run(task, agent):")], "bench", "exec"), ns)
     raw = "\n".join(json.dumps(e) for e in [
         {"type": "assistant", "message": {"content": [
@@ -47,7 +47,7 @@ def test_bench_cleanup_sees_every_textedit_copy():
 def test_the_benchmark_stops_before_the_persons_plan_runs_out():
     src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
                encoding="utf-8").read()
-    ns = {"json": json}
+    ns = {"json": json, "os": os}
     exec(compile(src[src.index("import re  # noqa"):src.index("def run(task, agent):")], "bench", "exec"), ns)
     raw = "\n".join(json.dumps(e) for e in [
         {"type": "rate_limit_event", "rate_limit_info": {"rateLimitType": "seven_day", "utilization": 0.77,
