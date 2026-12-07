@@ -395,6 +395,9 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 
 - **docs/FINDING_R12.md**: R12 written up as a finding - claim, prior art, numbers, trace, kill test, limits.
 
+- **Paused at 16:05** (2026-12-07): the owner's plan is at 83% of the week (resets Tue 08 Dec 23:30), past
+  the 80% line; the hourly resume job is cancelled. Everything committed locally, none pushed.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
