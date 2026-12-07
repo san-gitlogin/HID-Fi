@@ -160,7 +160,9 @@ def undo_guard(command, since, birth=_birth, proc_start=_proc_start):
             words = words[1:]                      # FOO=bar cmd
         if not words:
             continue
-        cmd, args = os.path.basename(words[0]), words[1:]
+        # redirections are not targets: `kill 123 2>&1` was refused as "not a process id" (2026-12-07)
+        cmd = os.path.basename(words[0])
+        args = [w for w in words[1:] if not re.match(r"^\d*[<>]", w) and not re.match(r"^&?>", w)]
         if cmd == "sudo":
             return "refused: no sudo - the agent works as the person, never above them."
         if cmd in ("killall", "pkill"):
@@ -212,11 +214,13 @@ _NEVER_KEYS = {"CTRL+GUI+Q", "SHIFT+GUI+Q", "ALT+SHIFT+GUI+Q", "CTRL+ALT+GUI+EJE
 def quit_guard(keys_or_menu, app, app_started, since):
     """None when the key combo or menu path does not quit anything that was running before `since`;
     otherwise the refusal. `app` is the front app's name, `app_started` its process start time."""
-    k = keys_or_menu.upper().replace(" ", "")
+    # a combo is a set of keys: GUI+ALT+ESC is ALT+GUI+ESC (the other order opened Force Quit, 2026-12-07)
+    combo = frozenset(keys_or_menu.upper().replace(" ", "").split("+"))
+    as_sets = lambda names: {frozenset(n.split("+")) for n in names}
     last = keys_or_menu.split(">")[-1].strip().lower()
-    if k in _NEVER_KEYS or re.match(r"^(log out|lock screen|restart|shut down|sleep)\b", last):
+    if combo in as_sets(_NEVER_KEYS) or re.match(r"^(log out|lock screen|restart|shut down|sleep)\b", last):
         return "refused: locking, logging out, restarting or shutting down the computer is the person's to do."
-    if k in _QUIT_KEYS or last.startswith(("quit ", "force quit")) or last == "quit":
+    if combo in as_sets(_QUIT_KEYS) or last.startswith(("quit ", "force quit")) or last == "quit":
         if app_started is None or app_started < since:
             return (f"refused: {app} was running before this session began; quitting it could lose the person's "
                     "work. Close only the windows you opened (GUI+W in that window).")

@@ -217,7 +217,13 @@ pub fn undo_guard(
         }
         let Some(first) = w.first() else { continue };
         let cmd = first.rsplit('/').next().unwrap_or(first).to_string();
-        let args = &w[1..];
+        // redirections are not targets: `kill 123 2>&1` was refused as "not a process id" (2026-12-07)
+        let is_redirect = |x: &String| {
+            let t = x.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+            t.starts_with('>') || t.starts_with('<')
+        };
+        let args: Vec<String> = w[1..].iter().filter(|x| !is_redirect(x)).cloned().collect();
+        let args = &args[..];
         match cmd.as_str() {
             "sudo" => return Some("refused: no sudo - the agent works as the person, never above them.".into()),
             "killall" | "pkill" => {
@@ -316,14 +322,18 @@ pub fn quit_guard(
         "CTRL+GUI+POWER",
         "CTRL+ALT+GUI+POWER",
     ];
-    let k = keys_or_menu.to_uppercase().replace(' ', "");
+    // a combo is a set of keys: GUI+ALT+ESC is ALT+GUI+ESC (the other order opened Force Quit, 2026-12-07)
+    let set = |s: &str| -> std::collections::BTreeSet<String> {
+        s.split('+').map(String::from).collect()
+    };
+    let k_set = set(&keys_or_menu.to_uppercase().replace(' ', ""));
     let last = keys_or_menu
         .rsplit('>')
         .next()
         .unwrap_or("")
         .trim()
         .to_lowercase();
-    if NEVER.contains(&k.as_str())
+    if NEVER.iter().any(|n| set(n) == k_set)
         || ["log out", "lock screen", "restart", "shut down", "sleep"]
             .iter()
             .any(|w| last.starts_with(w))
@@ -333,7 +343,7 @@ pub fn quit_guard(
                 .into(),
         );
     }
-    let quits = QUIT.contains(&k.as_str())
+    let quits = QUIT.iter().any(|q| set(q) == k_set)
         || last.starts_with("quit ")
         || last.starts_with("force quit")
         || last == "quit";
@@ -531,6 +541,7 @@ mod tests {
             "sudo rm -rf /tmp/x",
             "kill 10",
             "kill %1",
+            "kill 10 2>&1",
             "rm /tmp/*.txt",
         ] {
             assert!(g(c).is_some_and(|r| r.starts_with("refused")), "{c}");
@@ -566,7 +577,12 @@ mod tests {
     #[test]
     fn quitting_only_what_this_session_started() {
         let since = 1_000_000.0;
-        for c in ["GUI+Q", "ALT+GUI+ESC", "TextEdit > Quit TextEdit"] {
+        for c in [
+            "GUI+Q",
+            "ALT+GUI+ESC",
+            "GUI+ALT+ESC",
+            "TextEdit > Quit TextEdit",
+        ] {
             assert!(
                 super::quit_guard(c, "TextEdit", Some(since - 50.0), since).is_some(),
                 "{c}"

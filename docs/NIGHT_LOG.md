@@ -445,6 +445,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   on the Mac: the page, the download carries the setup, a report with the token is kept, one without is
   refused (`tests/unit/test_windows_setup.py`, the assistant's own tests; Windows clippy clean). Not yet run on
   Windows: the VM needs more free memory, and its keys step needs the real PC.
+- **Two guard bugs found by the big experiment's first run:** `kill -9 <pids> 2>&1` was refused because the
+  redirection was read as a target; CMD+ALT+ESCAPE (normalised GUI+ALT+ESC) slipped past a list written
+  ALT+GUI+ESC and opened Force Quit, which I closed with its own close button. Fixed in both servers:
+  redirections are skipped, combos compare as sets (`test_redirections_are_not_targets`,
+  `test_a_combo_is_refused_in_any_modifier_order`, Rust tests extended). The experiment's new arm picks the
+  fixes up from run 2 (they touch no typing).
 - **Big R12 experiment** (pathsave: the typed path goes through the Save panel's reactive field every run,
   new typing vs the commit before R12, 10 pairs): queued; waits for the Ollama dialog to be answered.
 

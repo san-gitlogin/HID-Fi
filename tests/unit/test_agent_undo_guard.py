@@ -101,3 +101,17 @@ def test_locking_logging_out_or_shutting_down_is_never_the_agents(combo):
 def test_ordinary_keys_and_menus_pass():
     for k in ("GUI+S", "GUI+W", "ENTER", "GUI+N", "File > Save", "Format > Make Plain Text", "Edit > Quote Level"):
         assert shell.quit_guard(k, "TextEdit", SINCE - 50, SINCE) is None, k
+
+
+
+def test_redirections_are_not_targets():
+    # `kill -9 82312 81647 2>&1; echo done` was refused as "not a process id" (2026-12-07)
+    assert guard("kill -9 12 13 2>&1; echo done", procs={12: SINCE + 5, 13: SINCE + 5}) is None
+    assert guard("kill 12 >/dev/null", procs={12: SINCE + 5}) is None
+    assert guard("kill 12 2>&1", procs={12: SINCE - 5}).startswith("refused")
+
+
+@pytest.mark.parametrize("combo", ["GUI+ALT+ESC", "ALT+GUI+ESC", "GUI+Q", "SHIFT+ALT+GUI+ESC", "GUI+CTRL+Q"])
+def test_a_combo_is_refused_in_any_modifier_order(combo):
+    # CMD+ALT+ESCAPE normalised to GUI+ALT+ESC slipped past a list written ALT+GUI+ESC and opened Force Quit
+    assert shell.quit_guard(combo, "TextEdit", SINCE - 50, SINCE).startswith("refused")
