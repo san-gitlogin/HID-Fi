@@ -80,7 +80,7 @@ BENCH_TEXT = ("HID-Fi was here", "")
 
 def _is_bench(w):
     t = mac_ax.attr(w, "AXTitle") or ""
-    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count")) or t in ("Fonts", "Colors"):
+    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count", "hidfi-bench-dest")) or t in ("Fonts", "Colors"):
         return True
     text = "".join(mac_ax.attr(a, "AXValue") or "" for a in mac_ax.find_all(w, "AXTextArea", depth=8))
     return t.startswith("Untitled") and (text.strip() in BENCH_TEXT or text.strip() == swift_count())
@@ -200,6 +200,10 @@ TASKS += [
 AGENT_IDS = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--agents=")), ["hidfi", "screen"])
 LESSONS = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lessons=")), None)
 NO_HINT = "--no-hint" in sys.argv          # the Open-panel hint off (control arm of its A/B)
+# --agent-dir=PATH: the HID-Fi agent server from another checkout (an older commit, as a control arm)
+AGENT_DIR = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--agent-dir=")), None)
+if AGENT_DIR:
+    AGENTS["hidfi"]["server"] = os.path.join(os.path.abspath(AGENT_DIR), "mcp_server.py")
 COUNT_NOTE = os.path.expanduser("~/hidfi-bench-count.txt")
 
 
@@ -218,6 +222,37 @@ def count_note_check(_res):
             os.unlink(f)
     close_textedit_extras()
     return ok
+
+
+DEST_DIR = os.path.expanduser("~/hidfi-bench-dest")
+DEST = os.path.join(DEST_DIR, "hidfi-bench-dest.txt")
+
+
+def dest_setup():
+    import shutil
+    shutil.rmtree(DEST_DIR, ignore_errors=True)
+    os.makedirs(DEST_DIR)
+    to_iterm()
+
+
+def dest_check(_res):
+    import shutil
+    ok = os.path.exists(DEST) and open(DEST, encoding="utf-8", errors="replace").read().strip() == "HID-Fi was here"
+    shutil.rmtree(DEST_DIR, ignore_errors=True)
+    for f in (os.path.expanduser("~/hidfi-bench-dest.txt"),):       # a save that missed the folder
+        if os.path.exists(f):
+            os.unlink(f)
+    close_textedit_extras()
+    return ok
+
+
+# A save into a named folder: the panel's remembered folder cannot do it; typing a path is a natural route.
+TASKS += [
+    {"id": "dest", "prompt": "Create a new TextEdit document containing exactly the text HID-Fi was here and save it "
+                             "as a plain text file named hidfi-bench-dest.txt inside the folder hidfi-bench-dest in "
+                             "the home folder. Say done when saved.",
+     "setup": dest_setup, "check": dest_check},
+]
 
 
 # Two apps in one task: an answer only the shell gives exactly, carried into a document only the GUI makes.
@@ -338,7 +373,8 @@ def run(task, agent):
     res = d.get("result") or ""
     return {"task": task["id"], "agent": agent, "lean": LEAN,
             "lessons": os.path.basename(LESSONS) if LESSONS and agent == "hidfi" else None,
-            "hint": not NO_HINT if agent == "hidfi" else None, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
+            "hint": not NO_HINT if agent == "hidfi" else None,
+            "agent_dir": AGENT_DIR if agent == "hidfi" else None, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
             "s": round(d.get("duration_ms", (time.time() - t0) * 1000) / 1000, 1),
             "out_tok": u.get("output_tokens"),
             "in_tok": (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
