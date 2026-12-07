@@ -247,7 +247,7 @@ class Client:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("port", nargs="?")
-    ap.add_argument("--hours", type=float, default=12)
+    ap.add_argument("--hours", type=float, default=24)   # 12 ran out in the middle of an experiment
     ap.add_argument("--send")
     ap.add_argument("--link", metavar="MAC", help="use the board's native-USB agent link (D-20), signed")
     a = ap.parse_args()

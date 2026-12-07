@@ -327,6 +327,19 @@ def trace(raw):
 
 # the person's plan is shared with their own work: stop well before it runs out. The owner can raise it for
 # a while (2026-12-07: "up to 95% week limit up until tmrw") with HIDFI_USAGE_STOP.
+def broker_down():
+    """A reason to stop when the board's broker is not answering: it reached its time limit in the middle of an
+    experiment and the run's last tool calls all failed (2026-12-07)."""
+    try:
+        from broker import Client
+        c = Client()
+        ok = c({"broker": "now"}).get("status") == "ok"
+        c.close()
+        return None if ok else "the board's broker did not answer"
+    except OSError:
+        return "the board's broker is not running"
+
+
 USAGE_STOP = float(os.environ.get("HIDFI_USAGE_STOP", "0.80"))
 
 
@@ -400,7 +413,7 @@ def main():
             for agent in AGENT_IDS:
                 # every run starts a CLI, an MCP server and apps: the Mac panicked out of memory and
                 # swap during a night of these (2026-12-06), so each run asks for room first
-                why = headroom.check()
+                why = headroom.check() or broker_down()
                 # a system dialog (a permission prompt) holds the focus: the focus guard would refuse
                 # every keystroke, and only the owner answers it (one raised by a home-folder scan, 2026-12-06)
                 import effects

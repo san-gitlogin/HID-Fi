@@ -60,3 +60,10 @@ def test_the_benchmark_stops_before_the_persons_plan_runs_out():
     assert ns["usage_over"]({"five_hour": 0.5, "seven_day": 0.6}) is None
     d, _ = ns["trace"](raw.split("\n")[0])                  # a run that never finished still reports usage
     assert d["_usage"]["five_hour"] == 0.86
+
+
+
+def test_the_benchmark_stops_when_the_broker_is_down():
+    src = open(os.path.join(os.path.dirname(__file__), "..", "..", "tools", "ai_research", "bench.py"),
+               encoding="utf-8").read()
+    assert "headroom.check() or broker_down()" in src
