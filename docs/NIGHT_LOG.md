@@ -384,7 +384,11 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (reported). Rust server: verify+repair is in (`what_a_field_should_hold_after_typing`), live repaired
   the value; the reactive-field memory is not yet.
 
-**Next (no owner needed, no plan usage):** reactive-field memory in the Rust server; R12 on more apps (a browser
+- **Rust server: reactive-field memory**, the same store and keys as the Python server (a field learned by
+  either is typed slowly by both). Live through the binary: attempt 1 caught and remembered, attempt 2
+  typed slowly and the file saved exact (`reactive_fields_are_remembered_in_the_shared_store`).
+
+**Next (no owner needed, no plan usage):** R12 on more apps (a browser
 address bar, a terminal, Finder's Go to Folder) and at other paces; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.

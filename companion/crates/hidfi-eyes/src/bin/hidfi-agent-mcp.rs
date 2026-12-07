@@ -584,8 +584,33 @@ mod imp {
             };
             let start = focus();
             let start_state = start.as_ref().map(field);
-            let r = self.type_wait(text, enter, pid)?;
-            if let Some(stop) = r {
+            let app = mac::windows_on_screen()
+                .into_iter()
+                .find(|w| w.pid == pid)
+                .map(|w| w.owner)
+                .unwrap_or_default();
+            let key = start.as_ref().map(|e| {
+                agent::field_key(
+                    &app,
+                    e.string("AXIdentifier").as_deref(),
+                    &e.role(),
+                    e.string("AXDescription").as_deref(),
+                )
+            });
+            let store = agent::reactive_path();
+            // a field known to act on text as it arrives: one key at a time (R12b: 10/10, fast 2/10)
+            let paced = !enter
+                && key
+                    .as_ref()
+                    .is_some_and(|k| agent::load_reactive(&store).contains(k));
+            if paced {
+                for ch in text.chars() {
+                    if let Some(stop) = self.type_wait(&ch.to_string(), false, pid)? {
+                        return Ok(stop);
+                    }
+                    std::thread::sleep(Duration::from_millis(150));
+                }
+            } else if let Some(stop) = self.type_wait(text, enter, pid)? {
                 return Ok(stop);
             }
             let mut check = String::new();
@@ -602,6 +627,20 @@ mod imp {
                     };
                     let (role, value, _) = field(&f);
                     let same = f.same(s0);
+                    if !same && !(paced && value.as_deref() == Some(text)) {
+                        // the app moved our text into another field while it arrived: remembered, typed
+                        // slowly from now on; what it did with the part it got is the AI's to check
+                        if let Some(k) = &key {
+                            agent::remember_reactive(&store, k);
+                        }
+                        let shown: String = value.unwrap_or_default().chars().take(120).collect();
+                        check = format!(
+                            "the app reacted while the text arrived and moved it to another field (now {shown:?}); it may \
+                             have acted on part of it - check the result, and if it is wrong, cancel and do it again (this \
+                             field is typed slowly from now on)"
+                        );
+                        break;
+                    }
                     let want = if same {
                         expected.clone()
                     } else {
@@ -640,8 +679,13 @@ mod imp {
             } else {
                 format!(" · {check}")
             };
+            let how = if paced {
+                " slowly (this field acts on text as it arrives)"
+            } else {
+                ""
+            };
             Ok(format!(
-                "typed {} characters{check} · {changed}",
+                "typed {} characters{how}{check} · {changed}",
                 text.chars().count()
             ))
         }

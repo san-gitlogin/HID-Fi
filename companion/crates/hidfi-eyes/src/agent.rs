@@ -96,6 +96,51 @@ pub fn expected_after(before: &str, text: &str, sel: Option<(usize, usize)>) -> 
     Some(format!("{head}{text}{tail}"))
 }
 
+/// Fields that act on text as it arrives (R12b): a field that moved our text into another one mid-typing is
+/// remembered and typed one key at a time from then on. The same JSON list of keys as
+/// tools/agent/typing_check.py (`HIDFI_REACTIVE`, else ~/.hidfi-agent/reactive_fields.json).
+pub fn reactive_path() -> std::path::PathBuf {
+    std::env::var_os("HIDFI_REACTIVE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join(".hidfi-agent/reactive_fields.json")
+        })
+}
+
+pub fn field_key(
+    app: &str,
+    identifier: Option<&str>,
+    role: &str,
+    description: Option<&str>,
+) -> String {
+    format!(
+        "{app}|{}|{}",
+        identifier.filter(|i| !i.is_empty()).unwrap_or(role),
+        description.unwrap_or("")
+    )
+}
+
+pub fn load_reactive(path: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn remember_reactive(path: &std::path::Path, key: &str) {
+    let mut known = load_reactive(path);
+    if known.iter().any(|k| k == key) {
+        return;
+    }
+    known.push(key.to_string());
+    known.sort();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, serde_json::to_string(&known).unwrap_or_default());
+}
+
 /// Retype (select all, the expected text) only where that cannot cost more than this one line.
 pub fn may_repair(role: &str) -> bool {
     matches!(role, "AXTextField" | "AXSearchField" | "AXComboBox")
@@ -361,5 +406,18 @@ mod tests {
             Some("é😀Xz")
         ); // UTF-16 units
         assert!(may_repair("AXTextField") && !may_repair("AXTextArea"));
+    }
+
+    #[test]
+    fn reactive_fields_are_remembered_in_the_shared_store() {
+        let dir = std::env::temp_dir().join(format!("hidfi-reactive-{}", std::process::id()));
+        let path = dir.join("reactive_fields.json");
+        let key = field_key("TextEdit", Some("saveAsNameTextField"), "AXTextField", None);
+        assert_eq!(key, "TextEdit|saveAsNameTextField|");
+        assert!(load_reactive(&path).is_empty());
+        remember_reactive(&path, &key);
+        remember_reactive(&path, &key);
+        assert_eq!(load_reactive(&path), vec![key]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
