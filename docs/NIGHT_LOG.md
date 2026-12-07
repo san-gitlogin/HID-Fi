@@ -435,8 +435,9 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **Ollama's models moved to the SSD** (owner's word): 5.3 GB copied and verified (21 files; the 3
   metadata files are named by another hash and identical to the originals), `~/.ollama/models` is now a link
   to `/Volumes/Extreme SSD/ollama-models`, the internal copy kept as `models.internal-backup` until Ollama is
-  proved. Ollama then asked "would like to access files on a removable volume" - the owner's to answer; until
-  then the model list hangs.
+  proved. Ollama then asked "would like to access files on a removable volume"; the owner allowed it. Proved:
+  all three models listed from the SSD, gemma3:270m loaded in 0.8 s and answered; the internal copy deleted -
+  the Mac's disk 31 -> 37 GB free.
 - **Windows assistant, first slice** (docs/WINDOWS_ASSISTANT.md): `hidfi-assistant.exe` (Rust, cross-built
   x64, 500 KB, no runtime DLL) runs a self-test - board on USB, paired, agent link, screen as text, keys land
   and read back - shows each step in plain words and posts it to the Mac; `tools/agent/windows_setup.py`
