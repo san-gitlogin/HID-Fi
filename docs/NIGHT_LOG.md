@@ -457,6 +457,9 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   panel's name field as reactive. Modest, borderline-significant AI-level effect. Plan usage after: 92%.
   Lesson: the broker now starts with 24 hours; a long run must not outlast its broker.
 
+- **Windows setup moved to the morning of 2026-12-08** (owner). Download page stopped overnight; a fresh one
+  (new token) starts then.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
