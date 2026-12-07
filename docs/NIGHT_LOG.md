@@ -432,6 +432,21 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   Folder (a calm field) and never typed into the reactive name field, so R12 was not exercised. Null
   result, recorded (research doc R12e). Plan usage after: 87% of the week.
 
+- **Ollama's models moved to the SSD** (owner's word): 5.3 GB copied and verified (21 files; the 3
+  metadata files are named by another hash and identical to the originals), `~/.ollama/models` is now a link
+  to `/Volumes/Extreme SSD/ollama-models`, the internal copy kept as `models.internal-backup` until Ollama is
+  proved. Ollama then asked "would like to access files on a removable volume" - the owner's to answer; until
+  then the model list hangs.
+- **Windows assistant, first slice** (docs/WINDOWS_ASSISTANT.md): `hidfi-assistant.exe` (Rust, cross-built
+  x64, 500 KB, no runtime DLL) runs a self-test - board on USB, paired, agent link, screen as text, keys land
+  and read back - shows each step in plain words and posts it to the Mac; `tools/agent/windows_setup.py`
+  serves the download with this Mac's address and a one-time token appended, and prints the reports. Proved
+  on the Mac: the page, the download carries the setup, a report with the token is kept, one without is
+  refused (`tests/unit/test_windows_setup.py`, the assistant's own tests; Windows clippy clean). Not yet run on
+  Windows: the VM needs more free memory, and its keys step needs the real PC.
+- **Big R12 experiment** (pathsave: the typed path goes through the Save panel's reactive field every run,
+  new typing vs the commit before R12, 10 pairs): queued; waits for the Ollama dialog to be answered.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
