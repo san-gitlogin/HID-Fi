@@ -408,7 +408,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   probed_with_one_key_first`, `test_a_calm_field_is_probed_once_then_typed_fast`, `test_an_inline_
   completion_is_calm_not_a_reaction`.
 
-**Next (no owner needed, no plan usage):** probe-first in the Rust server;
+- **Rust server: probe-first**, same stores and verdict rule. Live through the binary with fresh stores: three
+  Save-panel saves, 3/3 exact, the first included (`a_probe_tells_a_reacting_field_from_a_calm_one`).
+
+**Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
 apps (a browser

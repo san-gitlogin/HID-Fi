@@ -141,6 +141,43 @@ pub fn remember_reactive(path: &std::path::Path, key: &str) {
     let _ = std::fs::write(path, serde_json::to_string(&known).unwrap_or_default());
 }
 
+/// Fields probed and found calm (R12d), the same list as tools/agent/typing_check.py (`HIDFI_CALM`, else
+/// ~/.hidfi-agent/calm_fields.json): typed at full speed without a probe.
+pub fn calm_path() -> std::path::PathBuf {
+    std::env::var_os("HIDFI_CALM")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join(".hidfi-agent/calm_fields.json")
+        })
+}
+
+/// After typing one key `first` into a field that held `before`: true when it reacted (the focus moved, or the
+/// field holds something other than that key). An inline completion - what we typed plus a selected
+/// suggestion, as Spotlight shows - is calm. Same rule as typing_check.probe_verdict.
+pub fn probe_reacted(
+    before: &str,
+    sel: Option<(usize, usize)>,
+    first: char,
+    after: Option<&str>,
+    after_sel: Option<(usize, usize)>,
+    moved: bool,
+) -> bool {
+    let (Some(after), false) = (after, moved) else {
+        return true;
+    };
+    let Some(want) = expected_after(before, &first.to_string(), sel) else {
+        return true;
+    };
+    if after == want {
+        return false;
+    }
+    let want_units = want.encode_utf16().count();
+    let after_units = after.encode_utf16().count();
+    !(after.starts_with(&want)
+        && after_sel.is_some_and(|(start, len)| start == want_units && start + len == after_units))
+}
+
 /// Retype (select all, the expected text) only where that cannot cost more than this one line.
 pub fn may_repair(role: &str) -> bool {
     matches!(role, "AXTextField" | "AXSearchField" | "AXComboBox")
@@ -419,5 +456,41 @@ mod tests {
         remember_reactive(&path, &key);
         assert_eq!(load_reactive(&path), vec![key]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_probe_tells_a_reacting_field_from_a_calm_one() {
+        assert!(!probe_reacted(
+            "",
+            Some((0, 0)),
+            'T',
+            Some("Terminal"),
+            Some((1, 7)),
+            false
+        )); // completion
+        assert!(!probe_reacted(
+            "",
+            Some((0, 0)),
+            'T',
+            Some("T"),
+            Some((1, 0)),
+            false
+        ));
+        assert!(probe_reacted(
+            "",
+            Some((0, 0)),
+            '~',
+            Some(""),
+            Some((0, 0)),
+            false
+        ));
+        assert!(probe_reacted(
+            "",
+            Some((0, 0)),
+            '~',
+            Some("~"),
+            Some((1, 0)),
+            true
+        )); // moved
     }
 }

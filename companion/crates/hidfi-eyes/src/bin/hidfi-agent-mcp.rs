@@ -598,20 +598,58 @@ mod imp {
                 )
             });
             let store = agent::reactive_path();
+            let calm = agent::calm_path();
             // a field known to act on text as it arrives: one key at a time (R12b: 10/10, fast 2/10)
-            let paced = !enter
+            let mut paced = !enter
                 && key
                     .as_ref()
                     .is_some_and(|k| agent::load_reactive(&store).contains(k));
+            let mut first_done = false;
+            // a field not met before: one key first, read back (R12d) - safe on the first encounter too
+            if let (false, false, Some(k), Some(s0), Some((_, Some(v0), sel)), Some(c0)) = (
+                enter,
+                paced,
+                &key,
+                start.as_ref(),
+                &start_state,
+                text.chars().next(),
+            ) {
+                if text.chars().count() > 1 && !agent::load_reactive(&calm).contains(k) {
+                    if let Some(stop) = self.type_wait(&c0.to_string(), false, pid)? {
+                        return Ok(stop);
+                    }
+                    std::thread::sleep(Duration::from_millis(300));
+                    let f = focus();
+                    let moved = f.as_ref().is_none_or(|f| !f.same(s0));
+                    let (after, after_sel) = f
+                        .as_ref()
+                        .map(|f| (f.string("AXValue"), f.selected_range()))
+                        .unwrap_or((None, None));
+                    if agent::probe_reacted(v0, *sel, c0, after.as_deref(), after_sel, moved) {
+                        agent::remember_reactive(&store, k);
+                        paced = true;
+                    } else {
+                        agent::remember_reactive(&calm, k);
+                    }
+                    first_done = true;
+                }
+            }
+            let rest: String = if first_done {
+                text.chars().skip(1).collect()
+            } else {
+                text.to_string()
+            };
             if paced {
-                for ch in text.chars() {
+                for ch in rest.chars() {
                     if let Some(stop) = self.type_wait(&ch.to_string(), false, pid)? {
                         return Ok(stop);
                     }
                     std::thread::sleep(Duration::from_millis(150));
                 }
-            } else if let Some(stop) = self.type_wait(text, enter, pid)? {
-                return Ok(stop);
+            } else if !rest.is_empty() {
+                if let Some(stop) = self.type_wait(&rest, enter, pid)? {
+                    return Ok(stop);
+                }
             }
             let mut check = String::new();
             // R12: read the field back from the OS; retype a single-line field the app lost keys from.
