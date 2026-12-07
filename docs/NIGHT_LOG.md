@@ -388,7 +388,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   either is typed slowly by both). Live through the binary: attempt 1 caught and remembered, attempt 2
   typed slowly and the file saved exact (`reactive_fields_are_remembered_in_the_shared_store`).
 
-**Next (no owner needed, no plan usage):** R12 on more apps (a browser
+- **R12c, how common:** Finder's Go to Folder and a terminal line were exact at full speed 15/15; pacing
+  cost 4.8 s and 11.5 s against 0.6 s and 1.4 s. One field in five (the Save panel's path) loses keys at
+  speed - which is why "fast, read back, learn the reactive fields" beats both blind speed and blind
+  pacing. Research doc R12c.
+
+**Next (no owner needed, no plan usage):** a short write-up of R12 as a finding (the claim, the prior art,
+the kill test, the numbers) for the owner; R12 on Windows (UIA gives the same field values); R12 on more
+apps (a browser
 address bar, a terminal, Finder's Go to Folder) and at other paces; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.

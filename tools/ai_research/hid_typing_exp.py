@@ -305,6 +305,62 @@ def how_closed_spotlight(text, _pid):
     return ok
 
 
+def finder_window():
+    """A Finder window of our own on the HID-Fi folder (opened by `open`, closed after)."""
+    subprocess.run(["open", os.path.expanduser("~/HID-Fi")])
+    time.sleep(1.2)
+    fpid = int(subprocess.run(["pgrep", "-x", "Finder"], capture_output=True, text=True).stdout.split()[0])
+    w = [x for x in mac_ax.windows(fpid) if (mac_ax.attr(x, "AXTitle") or "") == "HID-Fi"]
+    return fpid, (w[0] if w else None)
+
+
+def trial_finder_goto(_cp, how):
+    text = "~/HID-Fi/tools/ai_research"
+    fpid, w = finder_window()
+    if w is None:
+        return False, 0.0
+    mac_ax.activate(fpid, w)
+    time.sleep(0.3)
+    b({"cmd": "press", "keys": "SHIFT+GUI+G"})
+    f = None
+    for _ in range(40):
+        f = focused(fpid)
+        if f is not None and mac_ax.attr(f, "AXRole") in ("AXTextField", "AXComboBox"):
+            break
+        time.sleep(0.05)
+    AX.AXUIElementSetAttributeValue(f, "AXValue", "")
+    time.sleep(0.2)
+    t = time.monotonic()
+    ok_flow = how(text, fpid)
+    dt = time.monotonic() - t
+    time.sleep(0.4)
+    g = focused(fpid)
+    v = (mac_ax.attr(g, "AXValue") or "") if g is not None else ""
+    b({"cmd": "press", "keys": "ESC"})
+    time.sleep(0.5)
+    return v == text and ok_flow is not False, dt
+
+
+def trial_terminal(_cp, how):
+    """The agent's own terminal: a long line typed, not run (no Enter), read back, cleared with CTRL+U."""
+    text = "echo 'R12 line: ~/a/b c_d-e.f (1+2) * [x] {y} $HOME' # not run"
+    it = int(subprocess.run(["pgrep", "-x", "iTerm2"], capture_output=True, text=True).stdout.split()[0])
+    w = mac_ax.windows(it)[0]
+    mac_ax.activate(it, w)
+    time.sleep(0.2)
+    b({"cmd": "press", "keys": "CTRL+U"})
+    time.sleep(0.2)
+    t = time.monotonic()
+    how(text, None) if how is not how_verified else type_blind(text)
+    dt = time.monotonic() - t
+    time.sleep(0.4)
+    area = mac_ax.find_all(w, "AXTextArea", depth=12)[0]
+    last = [l for l in (mac_ax.attr(area, "AXValue") or "").replace("\x00", "").splitlines() if l.strip()][-1]
+    b({"cmd": "press", "keys": "CTRL+U"})
+    time.sleep(0.2)
+    return last.endswith(text), dt
+
+
 OUT_FILE = os.path.expanduser("~/hidfi-r12.txt")
 
 
@@ -397,7 +453,8 @@ def out_lesson(cp):
     type_blind("hidfi-r12.txt")
 
 
-SCEN = {"doc": trial_doc, "save": trial_save, "spotlight": trial_spotlight, "outcome": trial_save_outcome}
+SCEN = {"doc": trial_doc, "save": trial_save, "spotlight": trial_spotlight, "outcome": trial_save_outcome,
+        "finder": trial_finder_goto, "terminal": trial_terminal}
 
 
 def main():

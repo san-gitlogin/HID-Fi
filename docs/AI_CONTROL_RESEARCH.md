@@ -725,6 +725,21 @@ arrives (`~/.hidfi-agent/reactive_fields.json`), tells the AI the app may have a
 the result must be checked, and types that field one key at a time from then on - 9/9 after the first.
 Ordinary fields keep full speed (document and Spotlight: fast was already 15/15).
 
+**R12c - how common are such fields? (2026-12-07, 15 trials each).**
+
+| field | A blind fast | B blind paced | D verify |
+|---|---|---|---|
+| Finder, Go to Folder (`~/HID-Fi/tools/ai_research`) | 15/15, 0.58 s | 15/15, 4.81 s | 15/15, 0.94 s |
+| the agent's terminal, a 62-character line (not run) | 15/15, 1.38 s | 15/15, 11.54 s | 15/15, 1.38 s |
+
+Over the five fields measured (document, Spotlight, Finder's Go to Folder, a terminal line, the Save
+panel), blind speed lost keys in one - the Save panel's path - and lost them every time there. Pacing every
+key, as a pixel-only HID agent must, costs 5-8x on all five to protect against that one. Typing fast,
+reading the field back from the OS, and learning which fields act on text as it arrives gets the speed
+everywhere and the correctness on the one that needs it (R12b: 9/9 after the first encounter). This
+needs the keyboard and the OS's account of the field on the same machine - HID-Fi's combination; HIDAgent
+(pixels only) cannot read the field, a software agent never types.
+
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
 same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).
