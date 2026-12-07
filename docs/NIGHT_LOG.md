@@ -393,8 +393,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   speed - which is why "fast, read back, learn the reactive fields" beats both blind speed and blind
   pacing. Research doc R12c.
 
-**Next (no owner needed, no plan usage):** a short write-up of R12 as a finding (the claim, the prior art,
-the kill test, the numbers) for the owner; R12 on Windows (UIA gives the same field values); R12 on more
+- **docs/FINDING_R12.md**: R12 written up as a finding - claim, prior art, numbers, trace, kill test, limits.
+
+**Next (no owner needed, no plan usage):**
+R12 on Windows (UIA gives the same field values); R12 on more
 apps (a browser
 address bar, a terminal, Finder's Go to Folder) and at other paces; the native server
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
