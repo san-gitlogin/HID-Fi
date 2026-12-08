@@ -36,3 +36,14 @@ def test_a_report_is_kept_only_with_the_token(tmp_path):
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/report?token=no", data=body,
                                                       method="POST"), timeout=5)
     srv.server_close()
+
+
+
+def test_commands_are_handed_out_once_and_only_the_safe_three(tmp_path):
+    q = tmp_path / "q.jsonl"
+    q.write_text('{"id": 1, "do": "status", "mac": "X"}\n{"id": 2, "do": "rm -rf"}\n{"id": 3, "do": "keys"}\n',
+                 encoding="utf-8")
+    done = set()
+    assert json.loads(windows_setup.next_command(str(q), done))["id"] == 1
+    assert json.loads(windows_setup.next_command(str(q), done))["id"] == 3
+    assert windows_setup.next_command(str(q), done) == "{}"

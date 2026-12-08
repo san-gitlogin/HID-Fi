@@ -457,8 +457,15 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   panel's name field as reactive. Modest, borderline-significant AI-level effect. Plan usage after: 92%.
   Lesson: the broker now starts with 24 hours; a long run must not outlast its broker.
 
-- **Windows setup moved to the morning of 2026-12-08** (owner). Download page stopped overnight; a fresh one
-  (new token) starts then.
+- **Windows PC set up (2026-12-08, about 5 minutes of the owner's time, nothing pasted or described).**
+  v1 self-test: 4/5 - the keys check read Windows Terminal through UI Automation and saw nothing. v2 reads what
+  arrived on its own input instead (exactly what the keys produced), tells "nothing / letters right, symbols
+  wrong / exact", reports which computer the board thinks it is on, and stays open taking a short list of safe
+  commands from the Mac (status, keys, set_os). Second run: **5/5 - board on USB, paired (09F7C8), agent link,
+  screen as text, keys land and read back exactly; board thinks this is windows (auto).** The line back proved:
+  the Mac asked for status, the PC answered in about 2 s. Tests: `what_arrived_is_told_in_words`,
+  `test_commands_are_handed_out_once_and_only_the_safe_three`. To add before the remote keys check is used: type
+  only while the assistant's own window is in front.
 
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found

@@ -71,7 +71,6 @@ fn show(r: &Value) {
 #[cfg(windows)]
 fn self_test(cfg: &Value) -> bool {
     use hidfi_eyes::{link, win};
-    use std::time::{Duration, Instant};
     let mut all = true;
     let mut report = |r: Value| {
         show(&r);
@@ -154,28 +153,160 @@ fn self_test(cfg: &Value) -> bool {
             .unwrap_or_default(),
         "Unlock this PC.",
     ));
-    // 4. keys from the board land in this window, read back through UI Automation (R12)
-    let (Some((hwnd, _, _)), Ok(uia)) = (front, uia) else {
-        return false;
-    };
-    let word = format!("hfcheck{}", std::process::id() % 10000);
-    let t0 = Instant::now();
-    let _ = l.call(&json!({"cmd": "type", "text": word, "enter": false}));
-    let _ = l.wait_event("type_done", t0, Duration::from_secs(10));
-    std::thread::sleep(Duration::from_millis(400));
-    let seen = uia.text(hwnd).map(|t| t.contains(&word)).unwrap_or(false);
-    let _ = l.call(&json!({"cmd": "press", "keys": "ESC"}));
-    report(step(
-        "keys land and read back",
-        seen,
-        if seen {
-            "typed and read back exactly"
-        } else {
-            "not seen"
-        },
-        "Keep this window in front and the PC unlocked, then run me again.",
-    ));
+    // 4. keys from the board land in this very window: the board types a line, this program reads it from its
+    // own input - exactly what arrived, no screen reading (v1 read the window through UI Automation and saw
+    // nothing in Windows Terminal, 2026-12-08)
+    let _ = (front, uia);
+    let r = keys_check(
+        &mut l,
+        &format!("hfcheck{} ~/@#=", std::process::id() % 10000),
+    );
+    report(r);
     all
+}
+
+/// Board status fields that explain typing: which computer the board thinks it is on.
+#[cfg(windows)]
+fn board_os(l: &mut hidfi_eyes::link::Link) -> String {
+    let st = l.call(&json!({"cmd": "status"})).unwrap_or(json!({}));
+    format!(
+        "board thinks this is {} ({})",
+        st["host_os"].as_str().unwrap_or("?"),
+        st["host_os_source"].as_str().unwrap_or("?")
+    )
+}
+
+/// The board types `word` + Enter into this console; what this program reads back is what really arrived.
+#[cfg(windows)]
+fn keys_check(l: &mut hidfi_eyes::link::Link, word: &str) -> Value {
+    use std::time::{Duration, Instant};
+    println!("\n(the board now types a test line here - please do not touch the keyboard)");
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        let _ = tx.send(line);
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    let t0 = Instant::now();
+    let _ = l.call(&json!({"cmd": "type", "text": word, "enter": true}));
+    let _ = l.wait_event("type_done", t0, Duration::from_secs(10));
+    let got = rx.recv_timeout(Duration::from_secs(4)).unwrap_or_default();
+    let got = got.trim_end_matches(['\r', '\n']).to_string();
+    let os = board_os(l);
+    let (ok, detail, fix) = classify(word, &got);
+    step(
+        "keys land and read back",
+        ok,
+        &format!("{detail}; {os}"),
+        fix,
+    )
+}
+
+/// What arrived, in words, and the one thing to do about it.
+pub fn classify(sent: &str, got: &str) -> (bool, String, &'static str) {
+    if got == sent {
+        return (true, "typed and read back exactly".into(), "");
+    }
+    if got.is_empty() {
+        return (
+            false,
+            "nothing arrived in this window".into(),
+            "Keep this window in front (click it once) and the PC unlocked.",
+        );
+    }
+    let letters = |t: &str| {
+        t.chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+    };
+    if letters(got) == letters(sent) {
+        return (
+            false,
+            format!("letters right, symbols wrong: sent {sent:?}, got {got:?}"),
+            "The board is typing with another computer's key positions (the Mac will fix this).",
+        );
+    }
+    (
+        false,
+        format!("sent {sent:?}, got {got:?}"),
+        "The Mac will look into this.",
+    )
+}
+
+/// After the self-test: take commands from the Mac (a short list, all safe) until the window is closed.
+#[cfg(windows)]
+fn serve(cfg: &Value) {
+    use hidfi_eyes::link;
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let Some(cmd) = fetch(cfg) else { continue };
+        let id = cmd["id"].as_u64().unwrap_or(0);
+        let mac = cmd["mac"].as_str().unwrap_or("").to_string();
+        let mut l = match link::Link::open(&mac) {
+            Ok(l) => l,
+            Err(e) => {
+                send(cfg, &step(&format!("cmd {id}"), false, &e, ""));
+                continue;
+            }
+        };
+        let r = match cmd["do"].as_str().unwrap_or("") {
+            "status" => step(&format!("cmd {id} status"), true, &board_os(&mut l), ""),
+            "keys" => {
+                let w = cmd["text"]
+                    .as_str()
+                    .unwrap_or("hfcheck")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(64)
+                    .collect::<String>();
+                let mut r = keys_check(&mut l, &w);
+                r["step"] = json!(format!("cmd {id} keys"));
+                r
+            }
+            "set_os" => {
+                let os = cmd["os"].as_str().unwrap_or("auto");
+                if !["windows", "mac", "linux", "auto"].contains(&os) {
+                    continue;
+                }
+                let r = l
+                    .call(&json!({"cmd": "set_host_os", "os": os}))
+                    .unwrap_or(json!({}));
+                step(
+                    &format!("cmd {id} set_os {os}"),
+                    r["status"] == "ok",
+                    &board_os(&mut l),
+                    "",
+                )
+            }
+            _ => continue,
+        };
+        show(&r);
+        send(cfg, &r);
+    }
+}
+
+/// The next command from the Mac, if any (GET /cmd?token=...).
+fn fetch(cfg: &Value) -> Option<Value> {
+    use std::io::{Read, Write};
+    let (host, port, token) = (
+        cfg["host"].as_str()?,
+        cfg["port"].as_u64()?,
+        cfg["token"].as_str()?,
+    );
+    let mut s = std::net::TcpStream::connect((host, port as u16)).ok()?;
+    let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    write!(
+        s,
+        "GET /cmd?token={token} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+    )
+    .ok()?;
+    let mut buf = String::new();
+    s.read_to_string(&mut buf).ok()?;
+    let body = buf.split("\r\n\r\n").nth(1)?;
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .filter(|v| v.get("do").is_some())
 }
 
 fn main() {
@@ -200,12 +331,19 @@ fn main() {
         );
         show(&done);
         send(&cfg, &done);
-        println!("\nYou can close this window.");
-        std::thread::sleep(std::time::Duration::from_secs(600));
+        println!(
+            "\nDone. You can leave this window open (the Mac can re-check from here) or close it."
+        );
+        serve(&cfg);
     }
     #[cfg(not(windows))]
     {
-        let _ = (&cfg, send as fn(&Value, &Value), show as fn(&Value));
+        let _ = (
+            &cfg,
+            send as fn(&Value, &Value),
+            show as fn(&Value),
+            fetch as fn(&Value) -> Option<Value>,
+        );
         println!("This assistant runs on Windows.");
     }
 }
@@ -244,5 +382,13 @@ mod tests {
     fn a_failed_step_carries_the_one_thing_to_do() {
         assert_eq!(step("x", false, "d", "Plug it in.")["fix"], "Plug it in.");
         assert_eq!(step("x", true, "d", "Plug it in.")["fix"], "");
+    }
+
+    #[test]
+    fn what_arrived_is_told_in_words() {
+        assert!(classify("hf ~/@#", "hf ~/@#").0);
+        assert!(classify("hf ~/@#", "").1.contains("nothing arrived"));
+        let (ok, d, fix) = classify("hfcheck1 ~/@#=", "hfcheck1 `?\"#+");
+        assert!(!ok && d.contains("symbols wrong") && fix.contains("key positions"));
     }
 }

@@ -47,12 +47,46 @@ If Windows says it protected your PC, choose <b>More info</b>, then <b>Run anywa
 </body>"""
 
 
+CMD_QUEUE = os.path.expanduser("~/.hidfi-agent/windows_cmds.jsonl")
+served = set()
+
+
+def next_command(path, done):
+    """The first queued command not handed out yet, as JSON ("{}" when none). The queue holds lines like
+    {"id": 1, "do": "status"|"keys"|"set_os", "mac": "...", ...}; the assistant runs only those three."""
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return "{}"
+    for line in lines:
+        try:
+            c = json.loads(line)
+        except ValueError:
+            continue
+        if c.get("id") not in done and c.get("do") in ("status", "keys", "set_os"):
+            done.add(c.get("id"))
+            return json.dumps(c)
+    return "{}"
+
+
 def make_handler(exe_bytes, host, port, token, log):
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
         def do_GET(self):
+            if urlparse(self.path).path == "/cmd":
+                # the next command for the assistant, from the queue file this Mac writes (one line each)
+                if parse_qs(urlparse(self.path).query).get("token", [""])[0] != token:
+                    self.send_error(403)
+                    return
+                body = next_command(CMD_QUEUE, served).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path in ("/", "/index.html"):
                 body, kind = PAGE.encode(), "text/html; charset=utf-8"
             elif self.path == "/hidfi-assistant.exe":
