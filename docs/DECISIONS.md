@@ -644,3 +644,21 @@ window); a link any local program could open must be a choice, and signed.
 - `tests/unit/test_agent_link.py::test_only_input_commands_are_allowed`
 - `tests/unit/test_agent_link.py::test_the_link_is_off_by_default_and_signed`
 - `tests/unit/test_agent_link.py::test_the_host_signs_exactly_what_the_board_checks`
+
+## D-21 · 2026-12-08 · The agent link can be switched on from the dashboard, with an access PIN set
+
+**Asked:** the owner, after a board's COM cable could not be reached through a hub: "do the proper fix" - no
+COM cable should be needed to switch the agent link on.
+
+**Decision:** Settings has an "AI agent link" switch that sends `agent_link {on}`. Over WiFi, switching it
+**on** needs an access PIN set (`pin_required` otherwise) - the same rule as sharing the home internet;
+switching it off is always allowed. USB is unchanged. The dashboard says what it does before it is done (a
+paired Companion types through the USB cable, every command signed; the board restarts).
+
+**Why:** D-20 made the link a deliberate, signed choice; a PIN-gated dashboard switch keeps it a choice of the
+board's owner while freeing it from the COM cable, which the Dongle does not have at all.
+
+**Guarded by:**
+- `tests/ui/bdd/features/settings.feature: Switching the AI agent link on explains it first, and a no changes nothing`
+- `tests/ui/bdd/features/settings.feature: The AI agent link switched on from the dashboard, and the board restarts to add it`
+- `tests/ui/bdd/features/settings.feature: Without an access PIN, the AI agent link cannot be switched on over WiFi`

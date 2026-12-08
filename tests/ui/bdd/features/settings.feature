@@ -324,6 +324,34 @@ Feature: The Settings tab
     When I tap "Relative"
     Then "#ptrMode" reads "relative"
 
+  # ---- AI agent link (D-21) -------------------------------------------------------
+
+  Scenario: Switching the AI agent link on explains it first, and a no changes nothing
+    Given the dashboard is open
+    And I will answer "no" to the next question
+    When I open the "Settings" tab
+    And I tap the "#tAgentLink" control
+    Then a confirmation asking "no other program can use it" was shown
+    And the board does not receive "agent_link"
+
+  Scenario: The AI agent link switched on from the dashboard, and the board restarts to add it
+    Given the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And I will answer "yes" to the next question
+    When I open the "Settings" tab
+    And I tap the "#tAgentLink" control
+    Then the board receives {"cmd": "agent_link", "on": true}
+    And I see the message "Agent link on - the board is restarting"
+    And "Let a paired computer drive the board over USB" is switched on
+
+  Scenario: Without an access PIN, the AI agent link cannot be switched on over WiFi
+    Given the board has no access PIN
+    And the dashboard is open
+    And I will answer "yes" to the next question
+    When I open the "Settings" tab
+    And I tap the "#tAgentLink" control
+    Then I see the message "Set an access PIN first"
+
   # ---- Power --------------------------------------------------------------------
 
   Scenario Outline: Power modes

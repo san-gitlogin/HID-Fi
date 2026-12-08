@@ -467,6 +467,20 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `test_commands_are_handed_out_once_and_only_the_safe_three`. To add before the remote keys check is used: type
   only while the assistant's own window is in front.
 
+- **D-21: the agent link switched on from the dashboard** (owner: "do the proper fix"). Settings > "AI agent
+  link": explains itself, sends `agent_link`, PIN-gated over WiFi like sharing the home internet (USB
+  unchanged). Firmware, dashboard, the simulated board, COMMANDS.md, DECISIONS.md D-21, three scenarios.
+- **The Mac's board (B81F3FDA1A2C) ran firmware from before D-20** - no agent link at all, which is why its
+  serial port never appeared. Flashed over COM (four partitions, each hash verified; settings untouched), agent
+  link switched on over USB, survives the restart. Through the hub and on the Mac's own ports only one of the
+  board's two USB sides enumerated at a time - **whichever is plugged in first** (the owner's observation,
+  consistent across four re-plugs; the board itself reported `usb_mounted: false` while COM was up). With the
+  USB side first: the agent link's port appeared and the signed session works (usb_mounted, host mac). Why only
+  one side enumerates is open - possibly power or the board's own two-port handling; worth a look alongside the
+  one-port custom PCB.
+- **Lesson for me:** I told the owner twice the COM cable "was not plugged in"; it was. Say what the Mac sees,
+  never what the person did; ask the board itself (its status) before guessing about cables.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more

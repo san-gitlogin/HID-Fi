@@ -2234,6 +2234,11 @@ L.ms=Date.now()-t0;
             <button class="btn sm" data-ptr="relative">Relative</button>
             <button class="btn sm" data-ptr="absolute">Absolute</button>
           </div>
+
+          <div class="sep"></div>
+          <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>AI agent link</h2></div>
+          <div class="chips" style="margin-bottom:8px"><button class="chip" id="tAgentLink">Let a paired computer drive the board over USB</button></div>
+          <p class="hint">For an AI assistant on this computer: the HID-Fi Companion you paired can type and point through the board's own USB cable, every command signed so nothing else can. Off until you switch it on; switching restarts the board. Needs an access PIN to switch on from here.</p>
         </div>
 
         <div class="card">
@@ -5387,6 +5392,7 @@ function applyStatus(d){
   if(d.reset_request)frAsk(d.reset_request);
   if(d.unicode_mac!==undefined)paintUni(d);
   if(d.pointer_mode)$('ptrMode').textContent=d.pointer_mode;
+  if(d.agent_link!==undefined&&$('tAgentLink'))$('tAgentLink').classList.toggle('on',!!d.agent_link);
   // Screen sharing: counts only. A change means a computer came, went or asked
   // to pair - worth re-reading the list, but only where it is shown.
   if(d.comp_paired!==undefined){
@@ -5824,6 +5830,19 @@ function bindAll(){
       'Usually better: stay on your home WiFi and open the board by its address.'))return;
     send({cmd:'internet_share',on:on},r=>{
       if(r&&r.status==='ok'){paintShare(r.on,r.active,r.waiting_for);toast(on?'Sharing the home internet':'Not sharing','ok');}
+      else toast((r&&r.message)||'Could not change it','bad');
+    });
+  };
+  // D-21: the agent link from the dashboard - a choice, explained before it is made, PIN-gated on the board
+  $('tAgentLink').onclick=()=>{
+    const on=!$('tAgentLink').classList.contains('on');
+    if(on&&!confirm('Switch on the AI agent link?\n\n'+
+      '- The HID-Fi Companion paired with this board can then type and point on this computer through the USB cable.\n'+
+      '- Every command is signed with that pairing, so no other program can use it.\n'+
+      '- The board restarts now to add the link.'))return;
+    send({cmd:'agent_link',on:on},r=>{
+      if(r&&r.status==='ok'){$('tAgentLink').classList.toggle('on',!!r.on);
+        toast(r.changed?(r.on?'Agent link on - the board is restarting':'Agent link off - the board is restarting'):(r.on?'Agent link already on':'Agent link already off'),'ok');}
       else toast((r&&r.message)||'Could not change it','bad');
     });
   };

@@ -1306,6 +1306,9 @@ class BoardSim:
             return OK("presenter_done", action=a)
         if c == "agent_link":               # D-20: the native-USB agent link, off by default
             want = bool(b.get("on"))
+            if want and transport != "serial" and not self.pin:      # D-21
+                return E("Set an access PIN first: the agent link lets a paired computer type through this board.",
+                         reply="pin_required")
             changed = want != getattr(self, "agent_link", False)
             self.agent_link = want
             self._reboot_pending = changed

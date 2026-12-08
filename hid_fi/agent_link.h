@@ -112,6 +112,15 @@ static void agentEvent(const String& out) {
 
 void handleAgentLink(const JsonDocument& inDoc) {
     bool want = inDoc["on"] | false;
+    // D-21: the dashboard can switch it on too, but never by someone who could not set a PIN - the link lets a
+    // paired computer type through real hardware (the same rule as sharing the home internet)
+    if (want && cmdSource != SRC_SERIAL && authToken.length() == 0) {
+        StaticJsonDocument<256> e;
+        e["status"] = "error"; e["reply"] = "pin_required";
+        e["message"] = "Set an access PIN first: the agent link lets a paired computer type through this board.";
+        sendJson(e);
+        return;
+    }
     bool changed = (want != agentLinkOn);
     if (changed) {
         preferences.begin("hid_cfg", false);

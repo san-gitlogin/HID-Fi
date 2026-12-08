@@ -198,7 +198,7 @@ See [AGENT_CONTROL.md](AGENT_CONTROL.md) for driving the board from an AI agent.
 | `mouse_release` | `button` |
 | `mouse_scroll` | `amount` |
 | `mouse_abs` | `x`, `y` (0-32767 across the screen) — in either pointer mode |
-| `agent_link` | `on` | The agent link (D-20): a paired Companion drives the board over the native USB with signed commands. Off by default; changing it restarts the board (it adds a USB serial interface). Protocol: [AI_CONTROL_RESEARCH.md](AI_CONTROL_RESEARCH.md) section 7, `hid_fi/agent_link.h` |
+| `agent_link` | `on` | The agent link (D-20): a paired Companion drives the board over the native USB with signed commands. Off by default; changing it restarts the board (it adds a USB serial interface). Switching it **on** over WiFi needs an access PIN set (D-21): otherwise `error`, `reply: "pin_required"`; off is always allowed. Protocol: [AI_CONTROL_RESEARCH.md](AI_CONTROL_RESEARCH.md) section 7, `hid_fi/agent_link.h` |
 | `pointer_mode` | `mode` (`relative`/`absolute`); `reboot` is accepted and ignored |
 
 The board has **both pointers at once** (relative first, for BIOS and games; absolute
