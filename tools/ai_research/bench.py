@@ -80,10 +80,12 @@ BENCH_TEXT = ("HID-Fi was here", "")
 
 def _is_bench(w):
     t = mac_ax.attr(w, "AXTitle") or ""
-    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count", "hidfi-bench-dest")) or t in ("Fonts", "Colors"):
+    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count", "hidfi-bench-dest", "one", "two", "three")) \
+            or t in ("Fonts", "Colors"):
         return True
     text = "".join(mac_ax.attr(a, "AXValue") or "" for a in mac_ax.find_all(w, "AXTextArea", depth=8))
-    return t.startswith("Untitled") and (text.strip() in BENCH_TEXT or text.strip() == swift_count())
+    return t.startswith("Untitled") and (text.strip() in BENCH_TEXT or text.strip() == swift_count()
+                                         or text.strip() in ("HID-Fi one", "HID-Fi two", "HID-Fi three"))
 
 
 def close_textedit_extras():
@@ -263,6 +265,38 @@ TASKS += [
                                  "~/hidfi-bench-dest/hidfi-bench-dest.txt into the file name field and confirm. Say "
                                  "done when saved.",
      "setup": dest_setup, "check": dest_check},
+]
+
+
+# R12k: does the gain grow with the work? Three saves, each through the Save panel's typed path.
+MULTI = [("a", "one"), ("b", "two"), ("c", "three")]
+
+
+def multisave_setup():
+    import shutil
+    shutil.rmtree(DEST_DIR, ignore_errors=True)
+    for d, _ in MULTI:
+        os.makedirs(os.path.join(DEST_DIR, d))
+    to_iterm()
+
+
+def multisave_check(_res):
+    import shutil
+    ok = all(os.path.exists(os.path.join(DEST_DIR, d, f"{n}.txt")) and
+             open(os.path.join(DEST_DIR, d, f"{n}.txt"), encoding="utf-8", errors="replace").read().strip()
+             == f"HID-Fi {n}" for d, n in MULTI)
+    shutil.rmtree(DEST_DIR, ignore_errors=True)
+    close_textedit_extras()
+    return ok
+
+
+TASKS += [
+    {"id": "multisave", "prompt": "Create three TextEdit documents, each plain text, and save each by typing its full path "
+                                  "into the Save dialog's file name field: a document containing exactly HID-Fi one saved "
+                                  "as ~/hidfi-bench-dest/a/one.txt, one containing exactly HID-Fi two saved as "
+                                  "~/hidfi-bench-dest/b/two.txt, and one containing exactly HID-Fi three saved as "
+                                  "~/hidfi-bench-dest/c/three.txt. Say done when all three are saved.",
+     "setup": multisave_setup, "check": multisave_check},
 ]
 
 
