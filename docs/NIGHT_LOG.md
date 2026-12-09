@@ -540,6 +540,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **R12l: the Open dialog in a task (6 pairs):** new 10 vs old 14 median turns (p = 0.046), 8-11 vs 10-21; 12/12
   ok. Plan after: 5-hour 83%, week 18%.
 
+**Queue (2026-12-10, for the resume job):**
+1. R12l: 6 more opentask pairs (`r12open.sh` pattern; the old worktree at f23a830 in the scratchpad) to firm p.
+2. Reactive-field census (no model): probe-first detector (`hid_typing_exp.py` type_probe_first / typing_check.
+   probe_verdict) over text fields in apps the script launches itself and quits (System Settings search, Finder
+   search, Script Editor, Preview, Notes only if empty of the owner's notes - else skip; never the owner's browser):
+   which fields react to typed text? Owner idle >= 120 s; headroom; plan stop.
+3. At 95% of the week: commit, back up to the SSD (bundle + memory + scratchpad), stop the broker, sleep the Mac.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
