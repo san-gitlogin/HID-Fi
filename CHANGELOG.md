@@ -20,6 +20,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   is used. Switching it on over WiFi needs an access PIN, like sharing the home internet; no COM cable needed.
 - **Unknown key names are reported**: `press` now answers which names the board did not recognise instead of
   pressing nothing silently.
+- **Security (Companion): serde_json 1.0.157** - fixes RUSTSEC-2026-0649, -0650 (a deep untrusted JSON
+  value could overflow the stack) and -0659. The Companion parses replies from boards on the home network.
 - **HID-Fi Companion no longer shows a board with the AI agent link as "Recovery mode"** (D-22). A board's own
   USB serial is now also the agent link; the Companion only shows recovery mode when the board confirms it.
   A new Companion window test, made from the app's real recovery worker, guards it.

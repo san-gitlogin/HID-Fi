@@ -215,5 +215,11 @@
   "evidence": "xtensa-esp32s3-elf-nm hid_fi.ino.elf (v4.3 build): 0 code symbols matching bt_mesh|ble_mesh|proxy_server|ble_gatts|ble_hs|nimble|esp_bt_controller_init|esp_bt_controller_enable|esp_bluedroid; esp_bt_controller_enable absent; the 63 'ble_mesh' matches are coex_schm_ble_mesh_* WiFi/BT coexistence data tables (V); btdm_* are ROM addresses (A). grep hid_fi/ for BLE/Bluetooth/esp_bt -> none",
   "date": "2026-11-06",
   "revisit": "any Bluetooth use (BLE, btStart, NimBLE), or a core that links BLE Mesh code by default; move to ESP-IDF 5.5.6 when an Arduino core ships it"
+ },
+ "RUSTSEC-2026-0620": {
+  "reason": "curve25519-dalek AVX-512 backend bug: that backend is compiled only with a nightly compiler (cfg(all(curve25519_dalek_backend=\"simd\", nightly)) in src/backend/mod.rs); HID-Fi builds with stable Rust (CI: dtolnay/rust-toolchain@stable, locally rustc 1.99.1), so the code is not in any shipped binary; x25519 pairing uses the serial/AVX2 paths",
+  "evidence": "cargo tree -i curve25519-dalek: x25519-dalek <- hidfi-core; curve25519-dalek-4.1.3 src/backend/mod.rs line 56 and build.rs line 43",
+  "date": "2026-12-10",
+  "revisit": "a nightly toolchain, or x25519-dalek moving to curve25519-dalek 5.x"
  }
 }
