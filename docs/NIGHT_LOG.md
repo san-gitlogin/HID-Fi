@@ -519,7 +519,8 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   mode" is gone (D-22 proved on the real app: both boards' cards say what they are). But macOS dropped the app's
   **Local Network** and **Screen Recording** permissions: both builds are signed without a team, so each build is
   a new app to macOS (the boards answer from Terminal at .115/.116; the Companion showed them "Not on this
-  network"). The owner re-allows both in System Settings; rollback is one `ditto` from the SSD. Lesson: a local
+  network"). The owner re-allowed both (2026-12-10); proved after: DA1A2C "Online", 4C39EC "Tap Pair", 09F7C8 "Not
+  plugged in" (on the Windows PC), no recovery label, no Screen Recording warning. Rollback: one `ditto` from the SSD. Lesson: a local
   Companion build costs the owner two permission toggles - install one only when there is a reason (the macos.sh
   note "keeps Screen Recording across rebuilds" did not hold here).
 
