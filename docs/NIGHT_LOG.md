@@ -505,6 +505,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **R12i: Open dialogs too.** GUI+O, a typed path: blind fast 2/15, paced 15/15 (2.58 s), verify+repair 15/15
   (1.51 s). Every file dialog on the Mac, Open and Save, in every app.
 
+- **R12j: not with Haiku.** 8 pairs, all ok: new 70.5 vs old 59 median turns (p = 0.87). Haiku wanders the GUI
+  (unrelated shortcuts, Tab runs), so typing reliability is not its bottleneck. The gain is Sonnet-level (R12g).
+  Recorded as a limit in FINDING_R12. Plan after: 5-hour 87%, week 9%.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more

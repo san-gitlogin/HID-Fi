@@ -29,6 +29,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
 | R12g: an AI (Sonnet) on a task through the reactive field, 20 pairs | median **22.5 vs 46 turns (p = 0.0005), $0.088 vs $0.196 (p = 0.002)** | R12f, R12g |
+| R12j: the same A/B with Haiku, 8 pairs | **no effect** (70.5 vs 59 turns, p = 0.87) - its GUI wandering dominates | R12j |
 | R12i: the Open dialog (GUI+O) | blind fast **2/15**, verify+repair 15/15 in 1.51 s | R12i |
 | R12h: the same Save panel in another app (Script Editor) | blind fast **6/15**, verify+repair 15/15 - every app's Save dialog | R12h |
 | R12d: probe one key, remember per field | **product `type` 10/10 everywhere, first encounter included** | R12d |
@@ -823,6 +824,12 @@ the read-back fixes it there as well.
 `~/HID-Fi/tools` typed into its path field: A blind fast **2/15** (0.32 s), B blind paced 15/15 (2.58 s),
 D verify + repair **15/15 (1.51 s)**, Q probe first 15/15 (3.12 s). Every file dialog - Open and Save, in every
 Mac app - is a field that loses keys typed at speed.
+
+**R12j - not with a smaller model (2026-12-09, Haiku, 8 pairs).** The same pathsave A/B driven by Haiku: all 16
+ok; new typing median 70.5 turns, old 59 (Mann-Whitney p = 0.87; paired Wilcoxon p = 1.0); cost $1.07 vs $1.22.
+No effect. The traces say why: Haiku typed the path and then wandered - unrelated shortcuts (Cmd+Shift+J,
+Cmd+Option+L), runs of Tab, clicks - so where its keys landed was not what held it back. The R12 gain shows when
+the AI is able enough that typing reliability is the bottleneck (Sonnet, R12g), not below that.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

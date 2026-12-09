@@ -88,7 +88,8 @@ Both agent servers (Python and the Rust Companion server):
 
 ## Limits
 
-One Mac, one board, macOS 15; seven fields (the Save panel in two apps, the Open panel); 10–15 trials a cell. Windows (UIA gives the same field values)
+Model-dependent: with Haiku (8 pairs) there was no AI-level effect (70.5 vs 59 median turns, p = 0.87) - a smaller
+model loses its turns wandering the interface, not to lost keys. One Mac, one board, macOS 15; seven fields (the Save panel in two apps, the Open panel); 10–15 trials a cell. Windows (UIA gives the same field values)
 and browsers are not measured yet. A field that reacts only to some later character (not the first) is
 caught by the read-back and learned, but not before that first time. The checking costs 0.5–1.2 s per
 typing call over blind speed.
