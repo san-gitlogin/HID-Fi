@@ -546,8 +546,14 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 without restart), D-20 agent link, D-21 its dashboard switch, `press` reports unknown keys; Companion D-22. Steps:
 memory hidfi-signed-release + docs/OTA.md step 9 + RELEASING.md - bump FW_VERSION and the Companion version,
 CHANGELOG, release_history, support_date; no-board suite, both board tiers (boards DA1A2C + 4C39EC on this Mac,
-09F7C8 on the Windows PC), dep_watch, Windows + Linux checks; the e2e step is SUPERVISED (the owner clicks Start,
-~15 min) - ask for it; **ask the owner once more right before pushing, tagging or publishing.**
+09F7C8 on the Windows PC), dep_watch, Windows + Linux checks (the SSD is connected for the VMs and backups).
+**The owner (2026-12-10 00:35): "Once I wake up morning I should be seeing the latest HID-Fi released" - end-to-end
+responsibility, publish by morning; no step may depend on the owner (the e2e tier is unattended already - memory
+hidfi-unattended-e2e).** Before releasing: an automated test that would have caught the Companion's false "Recovery
+mode" (a board with the agent link on must not be shown as recovery mode - in the Companion window tests, not only
+the unit test); every test stable (a flake is fixed or A/B'd against v4.5.1, never ignored); industry-standard
+gates as in RELEASING.md and the signed-release memory. If a gate refuses, do not force it: fix, retest, or stop and
+report in the morning.
 
 **Queue (2026-12-10, for the resume job):**
 1. (done) R12l more pairs.
