@@ -199,6 +199,7 @@ TASKS += [
 # what one lesson changes, without touching the store a person's agent uses)
 AGENT_IDS = next((a.split("=", 1)[1].split(",") for a in sys.argv if a.startswith("--agents=")), ["hidfi", "screen"])
 LESSONS = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--lessons=")), None)
+MODEL = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--model=")), "sonnet")   # R12j: other models
 NO_HINT = "--no-hint" in sys.argv          # the Open-panel hint off (control arm of its A/B)
 # --agent-dir=PATH: the HID-Fi agent server from another checkout (an older commit, as a control arm)
 AGENT_DIR = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--agent-dir=")), None)
@@ -374,7 +375,7 @@ def run(task, agent):
     import signal
     import tempfile
     with tempfile.TemporaryFile(mode="w+") as out:
-        p = subprocess.Popen(["claude", "-p", prompt, "--model", "sonnet", "--mcp-config", cfg, "--strict-mcp-config",
+        p = subprocess.Popen(["claude", "-p", prompt, "--model", MODEL, "--mcp-config", cfg, "--strict-mcp-config",
                               *lean, "--allowedTools", *allowed, "--disallowedTools", "Bash", "Read", "Write", "Edit",
                               "WebFetch", "WebSearch", "--output-format", "stream-json", "--verbose"],
                              stdout=out, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -394,7 +395,7 @@ def run(task, agent):
         f.writelines(json.dumps(c) + "\n" for c in calls)
     u = d.get("usage", {})
     res = d.get("result") or ""
-    return {"task": task["id"], "agent": agent, "lean": LEAN,
+    return {"task": task["id"], "agent": agent, "lean": LEAN, "model": MODEL,
             "lessons": os.path.basename(LESSONS) if LESSONS and agent == "hidfi" else None,
             "hint": not NO_HINT if agent == "hidfi" else None,
             "agent_dir": AGENT_DIR if agent == "hidfi" else None, "ok": bool(task["check"](res)), "turns": d.get("num_turns"),
