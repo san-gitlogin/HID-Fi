@@ -493,8 +493,81 @@ def out_lesson(cp):
     type_blind("hidfi-r12.txt")
 
 
+_other = {}
+
+
+def other_app(name):
+    """Another Apple app's Save panel (R12h: is the reactive field NSSavePanel's, i.e. every app's?). Launched by
+    this script only if it was not running; its document is discarded and it is quit at the end."""
+    if name in _other:
+        return _other[name]
+    before = set(map(int, subprocess.run(["pgrep", "-x", name], capture_output=True, text=True).stdout.split()))
+    if before:
+        raise SystemExit(f"{name} is already running - not touching a person's app")
+    subprocess.run(["open", "-a", name])
+    pid = None
+    for _ in range(60):
+        got = subprocess.run(["pgrep", "-x", name], capture_output=True, text=True).stdout.split()
+        if got:
+            pid = int(got[0])
+            break
+        time.sleep(0.1)
+    time.sleep(2.5)
+    for w in mac_ax.windows(pid):
+        for btn in mac_ax.find_all(w, "AXButton", depth=8):
+            if mac_ax.attr(btn, "AXIdentifier") == "NewDocumentButton":
+                AX.AXUIElementPerformAction(btn, "AXPress")
+    time.sleep(1.2)
+    _other[name] = pid
+    return pid
+
+
+def trial_save_other(_cp, how, name="Script Editor"):
+    text = "~/hidfi-r12x.txt"
+    pid = other_app(name)
+    press_cancel_until_clean(pid)
+    w = [x for x in mac_ax.windows(pid) if mac_ax.attr(x, "AXIdentifier") != "open-panel"][0]
+    mac_ax.activate(pid, w)
+    time.sleep(0.3)
+    b({"cmd": "press", "keys": "GUI+S"})
+    f = None
+    for _ in range(40):
+        f = focused(pid)
+        if f is not None and mac_ax.attr(f, "AXIdentifier") == "saveAsNameTextField":
+            break
+        time.sleep(0.05)
+    if f is None or mac_ax.attr(f, "AXIdentifier") != "saveAsNameTextField":
+        return False, 0.0
+    AX.AXUIElementSetAttributeValue(f, "AXValue", "")
+    time.sleep(0.2)
+    t = time.monotonic()
+    ok_flow = how(text, pid)
+    dt = time.monotonic() - t
+    time.sleep(0.6)
+    w = [x for x in mac_ax.windows(pid) if mac_ax.attr(x, "AXIdentifier") != "open-panel"][0]
+    sheet = mac_ax.find_all(w, "AXSheet", depth=1)
+    path = ""
+    if sheet:
+        for tf in mac_ax.find_all(sheet[0], "AXTextField", depth=8):
+            if mac_ax.attr(tf, "AXIdentifier") == "PathTextField":
+                path = mac_ax.attr(tf, "AXValue") or ""
+    return path == text and ok_flow is not False, dt
+
+
+def close_others():
+    for name, pid in list(_other.items()):
+        close_copy(pid)
+        time.sleep(0.5)
+        if mac_ax.windows(pid):
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+
+
 SCEN = {"doc": trial_doc, "save": trial_save, "spotlight": trial_spotlight, "outcome": trial_save_outcome,
-        "finder": trial_finder_goto, "terminal": trial_terminal}
+        "finder": trial_finder_goto, "terminal": trial_terminal, "save_other": trial_save_other}
 
 
 def main():
@@ -536,6 +609,7 @@ def main():
     finally:
         if cp:
             close_copy(cp)
+        close_others()
 
 
 if __name__ == "__main__":

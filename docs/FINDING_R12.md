@@ -32,6 +32,7 @@ and learn which fields act on text as it arrives — those, and only those, are 
 | Spotlight | 15/15 · 0.34 s | 15/15 · 1.65 s | 15/15 · 0.34 s | 15/15 · 0.70 s |
 | Finder, Go to Folder | 15/15 · 0.58 s | 15/15 · 4.81 s | 15/15 · 0.59 s | 15/15 · 0.94 s |
 | a terminal line (62 chars, not run) | 15/15 · 1.38 s | 15/15 · 11.54 s | 15/15 · 1.38 s | 15/15 · 1.38 s |
+| Script Editor Save panel (another app, same system panel) | **6/15** · 0.37 s | 15/15 · 2.94 s | – | **15/15 · 1.60 s** |
 
 **What actually happened** — the file saved through the panel, checked on disk, 10 trials each:
 
@@ -86,7 +87,7 @@ Both agent servers (Python and the Rust Companion server):
 
 ## Limits
 
-One Mac, one board, macOS 15; five fields; 10–15 trials a cell. Windows (UIA gives the same field values)
+One Mac, one board, macOS 15; six fields (the Save panel in two apps); 10–15 trials a cell. Windows (UIA gives the same field values)
 and browsers are not measured yet. A field that reacts only to some later character (not the first) is
 caught by the read-back and learned, but not before that first time. The checking costs 0.5–1.2 s per
 typing call over blind speed.

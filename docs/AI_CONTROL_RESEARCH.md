@@ -29,6 +29,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
 | R12g: an AI (Sonnet) on a task through the reactive field, 20 pairs | median **22.5 vs 46 turns (p = 0.0005), $0.088 vs $0.196 (p = 0.002)** | R12f, R12g |
+| R12h: the same Save panel in another app (Script Editor) | blind fast **6/15**, verify+repair 15/15 - every app's Save dialog | R12h |
 | R12d: probe one key, remember per field | **product `type` 10/10 everywhere, first encounter included** | R12d |
 | R12b: the same, scored on the saved file | fast + repaired value **2/10** (right text, wrong folder); **learned slow typing 9/9 after the first**; home key + name 10/10 in 1.87 s | R12b |
 | One verified lesson on a GUI task (3 A/B pairs) | **-57% cost, -43% turns**, spread 18-21 turns | R8 |
@@ -801,6 +802,21 @@ same task, same arms, fresh field stores each run), pooled with R12f (one run ex
 Round 2 alone, paired: new used fewer turns in 8 of 10 pairs (Wilcoxon p = 0.02). An AI (Sonnet) driving a Mac
 through HID-Fi finishes a task that goes through a reactive field in **half the turns at less than half the
 cost** when its keyboard checks where its keys landed. The one failure in the new arm came before any typing.
+
+**R12h - every app's Save dialog, not one app (2026-12-09, 15 trials each).** TextEdit's Save panel is macOS's
+own NSSavePanel; the same test in another Apple app's Save panel (Script Editor, launched by the script, quit
+after):
+
+| Script Editor Save panel, `~/hidfi-r12x.txt` | correct | median |
+|---|---|---|
+| A blind fast | **6/15** | 0.37 s |
+| B blind paced | 15/15 | 2.94 s |
+| D verify + repair | **15/15** | **1.60 s** |
+| Q probe first key | 15/15 | 3.48 s |
+
+Blind speed fails here too, less often than in TextEdit (0/15) - the race is the same panel's, its odds depend on
+the app's timing. So the reactive field is the system Save panel's, met in every Mac app that saves a file, and
+the read-back fixes it there as well.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
