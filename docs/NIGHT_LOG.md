@@ -509,6 +509,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (unrelated shortcuts, Tab runs), so typing reliability is not its bottleneck. The gain is Sonnet-level (R12g).
   Recorded as a limit in FINDING_R12. Plan after: 5-hour 87%, week 9%.
 
+- **Wrapped up at 19:07 (2026-12-09)** with the 5-hour window near its end: all committed, backed up to
+  `~/HIDFi-backups/` (the SSD was not connected - copy that folder to the SSD when it is; Ollama's models live on
+  the SSD, so local models need it plugged in), Mac put to sleep (owner's standing instruction).
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
