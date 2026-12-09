@@ -537,6 +537,9 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (p = 0.017), 545K vs 1.03M tokens (p = 0.010); fewer turns in 11 of 12 pairs; 24/24 ok. Plan after: 5-hour 71%,
   week 17%.
 
+- **R12l: the Open dialog in a task (6 pairs):** new 10 vs old 14 median turns (p = 0.046), 8-11 vs 10-21; 12/12
+  ok. Plan after: 5-hour 83%, week 18%.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
