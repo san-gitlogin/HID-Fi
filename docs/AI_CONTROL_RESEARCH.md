@@ -29,6 +29,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
 | R12g: an AI (Sonnet) on a task through the reactive field, 20 pairs | median **22.5 vs 46 turns (p = 0.0005), $0.088 vs $0.196 (p = 0.002)** | R12f, R12g |
+| R12i: the Open dialog (GUI+O) | blind fast **2/15**, verify+repair 15/15 in 1.51 s | R12i |
 | R12h: the same Save panel in another app (Script Editor) | blind fast **6/15**, verify+repair 15/15 - every app's Save dialog | R12h |
 | R12d: probe one key, remember per field | **product `type` 10/10 everywhere, first encounter included** | R12d |
 | R12b: the same, scored on the saved file | fast + repaired value **2/10** (right text, wrong folder); **learned slow typing 9/9 after the first**; home key + name 10/10 in 1.87 s | R12b |
@@ -817,6 +818,11 @@ after):
 Blind speed fails here too, less often than in TextEdit (0/15) - the race is the same panel's, its odds depend on
 the app's timing. So the reactive field is the system Save panel's, met in every Mac app that saves a file, and
 the read-back fixes it there as well.
+
+**R12i - Open dialogs too (2026-12-09, 15 trials each).** GUI+O in TextEdit (NSOpenPanel), the path
+`~/HID-Fi/tools` typed into its path field: A blind fast **2/15** (0.32 s), B blind paced 15/15 (2.58 s),
+D verify + repair **15/15 (1.51 s)**, Q probe first 15/15 (3.12 s). Every file dialog - Open and Save, in every
+Mac app - is a field that loses keys typed at speed.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

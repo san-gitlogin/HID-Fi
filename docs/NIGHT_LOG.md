@@ -502,6 +502,9 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   fast 6/15, paced 15/15 in 2.94 s, verify+repair 15/15 in 1.60 s. The reactive field is the system panel's, so
   the finding covers every Mac app that saves a file.
 
+- **R12i: Open dialogs too.** GUI+O, a typed path: blind fast 2/15, paced 15/15 (2.58 s), verify+repair 15/15
+  (1.51 s). Every file dialog on the Mac, Open and Save, in every app.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more

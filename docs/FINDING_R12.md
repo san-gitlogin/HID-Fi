@@ -6,7 +6,7 @@
 ## The claim
 
 An AI that types through a **real keyboard** (HID-Fi, HIDAgent, a KVM) loses keys in some fields at full
-speed, and nobody had measured how often or fixed it. Pacing every key, the usual remedy, makes it 5–8×
+speed - every Open and Save dialog on a Mac among them - and nobody had measured how often or fixed it. Pacing every key, the usual remedy, makes it 5–8×
 slower everywhere. HID-Fi can do better than both, because it holds the keyboard **and** the operating
 system's own account of the focused field on the same machine: type at full speed, read the field back,
 and learn which fields act on text as it arrives — those, and only those, are typed slowly.
@@ -33,6 +33,7 @@ and learn which fields act on text as it arrives — those, and only those, are 
 | Finder, Go to Folder | 15/15 · 0.58 s | 15/15 · 4.81 s | 15/15 · 0.59 s | 15/15 · 0.94 s |
 | a terminal line (62 chars, not run) | 15/15 · 1.38 s | 15/15 · 11.54 s | 15/15 · 1.38 s | 15/15 · 1.38 s |
 | Script Editor Save panel (another app, same system panel) | **6/15** · 0.37 s | 15/15 · 2.94 s | – | **15/15 · 1.60 s** |
+| the Open dialog (GUI+O), a typed path | **2/15** · 0.32 s | 15/15 · 2.58 s | – | **15/15 · 1.51 s** |
 
 **What actually happened** — the file saved through the panel, checked on disk, 10 trials each:
 
@@ -87,7 +88,7 @@ Both agent servers (Python and the Rust Companion server):
 
 ## Limits
 
-One Mac, one board, macOS 15; six fields (the Save panel in two apps); 10–15 trials a cell. Windows (UIA gives the same field values)
+One Mac, one board, macOS 15; seven fields (the Save panel in two apps, the Open panel); 10–15 trials a cell. Windows (UIA gives the same field values)
 and browsers are not measured yet. A field that reacts only to some later character (not the first) is
 caught by the read-back and learned, but not before that first time. The checking costs 0.5–1.2 s per
 typing call over blind speed.

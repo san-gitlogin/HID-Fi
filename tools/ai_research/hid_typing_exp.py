@@ -554,6 +554,44 @@ def trial_save_other(_cp, how, name="Script Editor"):
     return path == text and ok_flow is not False, dt
 
 
+def trial_open_panel(cp, how):
+    """R12i: the Open dialog (NSOpenPanel, GUI+O) - the same path field behaviour as Save?"""
+    text = "~/HID-Fi/tools"
+    press_cancel_until_clean(cp)
+    for x in mac_ax.windows(cp):                          # an Open panel left from the last trial
+        if mac_ax.attr(x, "AXIdentifier") == "open-panel":
+            for btn in mac_ax.find_all(x, "AXButton", depth=8):
+                if mac_ax.attr(btn, "AXIdentifier") == "CancelButton":
+                    AX.AXUIElementPerformAction(btn, "AXPress")
+                    time.sleep(0.4)
+    w = doc_window(cp)
+    mac_ax.activate(cp, w)
+    time.sleep(0.3)
+    b({"cmd": "press", "keys": "GUI+O"})
+    f = None
+    for _ in range(40):
+        f = focused(cp)
+        if f is not None and any(mac_ax.attr(x, "AXIdentifier") == "open-panel" for x in mac_ax.windows(cp)):
+            break
+        time.sleep(0.05)
+    time.sleep(0.5)
+    t = time.monotonic()
+    ok_flow = how(text, cp)
+    dt = time.monotonic() - t
+    time.sleep(0.6)
+    path = ""
+    for x in mac_ax.windows(cp):
+        if mac_ax.attr(x, "AXIdentifier") == "open-panel":
+            for tf in mac_ax.find_all(x, "AXTextField", depth=10):
+                if mac_ax.attr(tf, "AXIdentifier") == "PathTextField":
+                    path = mac_ax.attr(tf, "AXValue") or ""
+            for btn in mac_ax.find_all(x, "AXButton", depth=8):
+                if mac_ax.attr(btn, "AXIdentifier") == "CancelButton":
+                    AX.AXUIElementPerformAction(btn, "AXPress")
+                    time.sleep(0.4)
+    return path == text and ok_flow is not False, dt
+
+
 def close_others():
     for name, pid in list(_other.items()):
         close_copy(pid)
@@ -567,14 +605,15 @@ def close_others():
 
 
 SCEN = {"doc": trial_doc, "save": trial_save, "spotlight": trial_spotlight, "outcome": trial_save_outcome,
-        "finder": trial_finder_goto, "terminal": trial_terminal, "save_other": trial_save_other}
+        "finder": trial_finder_goto, "terminal": trial_terminal, "save_other": trial_save_other,
+        "open": trial_open_panel}
 
 
 def main():
     if not owner_away():
         print(json.dumps({"stopped": "the owner is using the computer"}))
         return
-    cp = textedit_copy() if any(s in ONLY for s in ("doc", "save", "outcome")) else None
+    cp = textedit_copy() if any(s in ONLY for s in ("doc", "save", "outcome", "open")) else None
     out = {}
     try:
         for s in ONLY:
