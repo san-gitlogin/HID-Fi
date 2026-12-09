@@ -29,7 +29,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
 | R12g: an AI (Sonnet) on a task through the reactive field, 20 pairs | median **22.5 vs 46 turns (p = 0.0005), $0.088 vs $0.196 (p = 0.002)** | R12f, R12g |
-| R12l: the Open dialog in a task, 6 pairs | 10 vs 14 turns (p = 0.046), steadier (8-11 vs 10-21) | R12l |
+| R12l: the Open dialog in a task, 12 pairs | median 10 vs 11 (n.s.); **no run over 12 turns vs five at 17-21** - the agent often takes a calm route | R12l |
 | R12k: three saves per task, 12 pairs | **49 vs 77 turns (p = 0.007), $0.20 vs $0.35 (p = 0.017)**, 11 of 12 pairs | R12k |
 | R12j: the same A/B with Haiku, 8 pairs | **no effect** (70.5 vs 59 turns, p = 0.87) - its GUI wandering dominates | R12j |
 | R12i: the Open dialog (GUI+O) | blind fast **2/15**, verify+repair 15/15 in 1.51 s | R12i |
@@ -855,10 +855,14 @@ by typing its full path into the Save dialog; new typing against the commit befo
 The gain holds on a longer, multi-dialog task: about 28 turns saved per run against about 23 on one save (R12g).
 It grows with the work, though each further dialog adds less than the first.
 
-**R12l - the Open dialog in a task (2026-12-10, 6 pairs).** Task `opentask`: open a file in TextEdit by typing its
-full path into the Open dialog, then report its text. All 12 ok. New typing median 10 turns (8-11 every run), old
-14 (10-21): Mann-Whitney p = 0.046; cost $0.030 vs $0.043 (n.s.). The gain shows on the Open side too, and the new
-typing is steadier as well as faster.
+**R12l - the Open dialog in a task (2026-12-10, 12 pairs).** Task `opentask`: open a file in TextEdit by typing
+its full path into the Open dialog, then report its text. All 24 ok. Pooled: new typing median 10 turns, old 11
+(Mann-Whitney p = 0.16; paired Wilcoxon p = 0.05); cost no different. But the tails differ: new typing never took
+more than 12 turns (8-12), old took 17-21 in five runs. The traces say why: most runs pressed GUI+SHIFT+G first,
+which opens the Go-to-folder field - a calm field - and typed the path there; only runs that typed straight into the
+dialog met the reactive field, and those are old typing's long runs. So R12 removes the long tail; it adds nothing
+when the AI happens to take the calm route. (The first 6 pairs alone gave p = 0.046; pooled it is not significant -
+recorded as the pooled result.)
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

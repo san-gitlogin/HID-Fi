@@ -537,11 +537,12 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   (p = 0.017), 545K vs 1.03M tokens (p = 0.010); fewer turns in 11 of 12 pairs; 24/24 ok. Plan after: 5-hour 71%,
   week 17%.
 
-- **R12l: the Open dialog in a task (6 pairs):** new 10 vs old 14 median turns (p = 0.046), 8-11 vs 10-21; 12/12
-  ok. Plan after: 5-hour 83%, week 18%.
+- **R12l: the Open dialog in a task (12 pairs):** pooled median 10 vs 11 (n.s.; first 6 pairs alone p = 0.046);
+  new never over 12 turns, old 17-21 in five runs; most runs used GUI+SHIFT+G (a calm field). R12 cuts the long
+  tail here, not the median. Plan after: 5-hour 93%, week 19%.
 
 **Queue (2026-12-10, for the resume job):**
-1. R12l: 6 more opentask pairs (`r12open.sh` pattern; the old worktree at f23a830 in the scratchpad) to firm p.
+1. (done) R12l more pairs.
 2. Reactive-field census (no model): probe-first detector (`hid_typing_exp.py` type_probe_first / typing_check.
    probe_verdict) over text fields in apps the script launches itself and quits (System Settings search, Finder
    search, Script Editor, Preview, Notes only if empty of the owner's notes - else skip; never the owner's browser):
