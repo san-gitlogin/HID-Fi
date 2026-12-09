@@ -28,7 +28,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Learning from surprises, no retraining | a task went **9 -> 4 turns** after one session | R10, idea 10 |
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
-| R12f: an AI (Sonnet) on a task through the reactive field, 10 pairs | median **25.5 vs 43.5 turns** (p = 0.045), cost $0.10 vs $0.18 (n.s.) | R12f |
+| R12g: an AI (Sonnet) on a task through the reactive field, 20 pairs | median **22.5 vs 46 turns (p = 0.0005), $0.088 vs $0.196 (p = 0.002)** | R12f, R12g |
 | R12d: probe one key, remember per field | **product `type` 10/10 everywhere, first encounter included** | R12d |
 | R12b: the same, scored on the saved file | fast + repaired value **2/10** (right text, wrong folder); **learned slow typing 9/9 after the first**; home key + name 10/10 in 1.87 s | R12b |
 | One verified lesson on a GUI task (3 A/B pairs) | **-57% cost, -43% turns**, spread 18-21 turns | R8 |
@@ -786,6 +786,21 @@ significant (p = 0.12). The new arm's one failure was its first run, lost launch
 Every new run learned the panel's name field as reactive. Old typing always recovered - more slowly - so the
 gain shows as turns, not as success. A modest, borderline-significant AI-level effect, consistent with the
 typing-level results (R12-R12d); more pairs would firm it up.
+
+**R12g - 20 pairs: the AI-level effect is significant (2026-12-09).** R12f repeated (10 more alternating pairs,
+same task, same arms, fresh field stores each run), pooled with R12f (one run excluded there: the broker died).
+
+| 39 runs | new typing | old typing | p (Mann-Whitney, two-sided) |
+|---|---|---|---|
+| finished | 18 of 19 | 20 of 20 | - |
+| median turns | **22.5** | 46 | **0.0005** |
+| median cost | **$0.088** | $0.196 | **0.002** |
+| median input tokens | **198K** | 470K | **0.001** |
+| total cost (successful runs) | $2.37 | $4.26 | |
+
+Round 2 alone, paired: new used fewer turns in 8 of 10 pairs (Wilcoxon p = 0.02). An AI (Sonnet) driving a Mac
+through HID-Fi finishes a task that goes through a reactive field in **half the turns at less than half the
+cost** when its keyboard checks where its keys landed. The one failure in the new arm came before any typing.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

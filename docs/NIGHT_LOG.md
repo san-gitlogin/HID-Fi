@@ -494,6 +494,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   a Companion build from this branch is installed; harmless meanwhile (nothing is done to such a board). Also to
   check before a release: the factory-reset path chooses "erase down the recovery link" from the same listing.
 
+- **R12g: the AI-level effect is significant.** 10 more pathsave pairs (all 20 ok), pooled with R12f: new
+  typing median 22.5 turns vs 46 (p = 0.0005), $0.088 vs $0.196 (p = 0.002), 198K vs 470K tokens (p = 0.001);
+  round 2 paired: 8 of 10 pairs fewer turns (Wilcoxon p = 0.02). Plan usage after: week 6%, 5-hour 52%.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more

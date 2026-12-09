@@ -45,15 +45,16 @@ and learn which fields act on text as it arrives — those, and only those, are 
 | **HID-Fi's `type`, probing the first key** | **10/10** — and 10/10 in the document, Finder, terminal and Spotlight |
 
 **An AI doing a real task** — Sonnet saving a note through the Save panel's typed path, the new typing against
-the commit before it, 10 alternating pairs (one excluded: the board's broker stopped mid-run):
+the commit before it, 20 alternating pairs (one run excluded: the board's broker stopped mid-run):
 
-| | finished | median turns | median cost |
-|---|---|---|---|
-| new typing | 8 of 9 | **25.5** | **$0.10** |
-| old typing | 10 of 10 | 43.5 | $0.18 |
+| 39 runs | finished | median turns | median cost | median input tokens |
+|---|---|---|---|---|
+| new typing | 18 of 19 | **22.5** | **$0.088** | **198K** |
+| old typing | 20 of 20 | 46 | $0.196 | 470K |
 
-Fewer turns, Mann-Whitney p = 0.045; the cost difference is not significant (p = 0.12). Old typing always got
-there, more slowly; the new arm's one failure came before any typing.
+Turns p = 0.0005, cost p = 0.002, tokens p = 0.001 (Mann-Whitney, two-sided); in the second round's 10 pairs the
+new typing used fewer turns in 8 (Wilcoxon p = 0.02). **Half the turns, less than half the cost.** Old typing
+always got there in the end, more slowly; the new arm's one failure came before any typing.
 
 ## Why, in one trace
 
