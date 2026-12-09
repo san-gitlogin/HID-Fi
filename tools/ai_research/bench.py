@@ -80,7 +80,7 @@ BENCH_TEXT = ("HID-Fi was here", "")
 
 def _is_bench(w):
     t = mac_ax.attr(w, "AXTitle") or ""
-    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count", "hidfi-bench-dest", "one", "two", "three")) \
+    if t.startswith(("bench_doc", "hidfi-bench-note", "hidfi-bench-count", "hidfi-bench-dest", "one", "two", "three", "note-src")) \
             or t in ("Fonts", "Colors"):
         return True
     text = "".join(mac_ax.attr(a, "AXValue") or "" for a in mac_ax.find_all(w, "AXTextArea", depth=8))
@@ -297,6 +297,36 @@ TASKS += [
                                   "~/hidfi-bench-dest/b/two.txt, and one containing exactly HID-Fi three saved as "
                                   "~/hidfi-bench-dest/c/three.txt. Say done when all three are saved.",
      "setup": multisave_setup, "check": multisave_check},
+]
+
+
+# R12l: the Open dialog in a task - the file is reached by typing its path; the answer is its text.
+OPEN_SRC = os.path.join(DEST_DIR, "inbox", "note-src.txt")
+OPEN_WORD = "HID-Fi open test 7319"
+
+
+def opentask_setup():
+    import shutil
+    shutil.rmtree(DEST_DIR, ignore_errors=True)
+    os.makedirs(os.path.dirname(OPEN_SRC))
+    with open(OPEN_SRC, "w", encoding="utf-8") as f:
+        f.write(OPEN_WORD + "\n")
+    to_iterm()
+
+
+def opentask_check(res):
+    import shutil
+    ok = OPEN_WORD in (res or "")
+    shutil.rmtree(DEST_DIR, ignore_errors=True)
+    close_textedit_extras()
+    return ok
+
+
+TASKS += [
+    {"id": "opentask", "prompt": "In TextEdit, open the file ~/hidfi-bench-dest/inbox/note-src.txt using the Open dialog: "
+                                 "type its full path into the dialog. Then tell me exactly the text the file contains, "
+                                 "as it shows in TextEdit.",
+     "setup": opentask_setup, "check": opentask_check},
 ]
 
 
