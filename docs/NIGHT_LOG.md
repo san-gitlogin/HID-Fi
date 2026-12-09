@@ -542,6 +542,13 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   new never over 12 turns, old 17-21 in five runs; most runs used GUI+SHIFT+G (a calm field). R12 cuts the long
   tail here, not the median. Plan after: 5-hour 93%, week 19%.
 
+**Release v4.6.0 (owner chose "Full v4.6.0", 2026-12-10) - first in the queue:** firmware D-19 (pointer switch
+without restart), D-20 agent link, D-21 its dashboard switch, `press` reports unknown keys; Companion D-22. Steps:
+memory hidfi-signed-release + docs/OTA.md step 9 + RELEASING.md - bump FW_VERSION and the Companion version,
+CHANGELOG, release_history, support_date; no-board suite, both board tiers (boards DA1A2C + 4C39EC on this Mac,
+09F7C8 on the Windows PC), dep_watch, Windows + Linux checks; the e2e step is SUPERVISED (the owner clicks Start,
+~15 min) - ask for it; **ask the owner once more right before pushing, tagging or publishing.**
+
 **Queue (2026-12-10, for the resume job):**
 1. (done) R12l more pairs.
 2. Reactive-field census (no model): probe-first detector (`hid_typing_exp.py` type_probe_first / typing_check.
