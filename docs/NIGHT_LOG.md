@@ -491,8 +491,9 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   This board is not in recovery mode" in Companion v4.5.1 - it takes any board's own USB serial for the recovery
   link, and since D-20 that serial is also the agent link. Fixed on this branch: a link that answers "not in
   recovery" gets no recovery panel (test revised with D-22). The owner's installed v4.5.1 keeps showing it until
-  a Companion build from this branch is installed; harmless meanwhile (nothing is done to such a board). Also to
-  check before a release: the factory-reset path chooses "erase down the recovery link" from the same listing.
+  a Companion build from this branch is installed; harmless meanwhile (nothing is done to such a board). The factory-reset
+  path was checked: it takes "erase down the recovery link" only when the board has answered the recovery
+  handshake (`info`), so the agent link cannot send it that way - nothing to change.
 
 - **R12g: the AI-level effect is significant.** 10 more pathsave pairs (all 20 ok), pooled with R12f: new
   typing median 22.5 turns vs 46 (p = 0.0005), $0.088 vs $0.196 (p = 0.002), 198K vs 470K tokens (p = 0.001);
