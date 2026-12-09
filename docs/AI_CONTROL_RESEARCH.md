@@ -831,6 +831,16 @@ No effect. The traces say why: Haiku typed the path and then wandered - unrelate
 Cmd+Option+L), runs of Tab, clicks - so where its keys landed was not what held it back. The R12 gain shows when
 the AI is able enough that typing reliability is the bottleneck (Sonnet, R12g), not below that.
 
+**R13 - do hardware keys reach where software keys cannot? Not here (2026-12-09, a null result).** A pilot
+suggested synthetic key events (what software agents post, CGEventPost) did not reach a terminal with Secure
+Keyboard Entry on while HID-Fi's did. The rigorous run (`tools/ai_research/secure_input_exp.py`: macOS secure
+input proven on or off for every trial by `kCGSSessionSecureInputPID`, 5 trials a cell) overturned it: normal
+5/5 synthetic, 5/5 HID; secure input on 5/5 synthetic, 4/5 HID. Secure Keyboard Entry does not stop posted
+events; the pilot's miss was an artifact (likely the focus after the menu toggle). The one HID miss happened with
+the owner active (idle 54 s - the run should have waited for 120 s; my slip). Where hardware keys may still be the
+only way in - the login window, a locked screen, BIOS/UEFI, a remote session that ignores injected events - is not
+tested here (it would need the owner's password or another machine).
+
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
 same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).
