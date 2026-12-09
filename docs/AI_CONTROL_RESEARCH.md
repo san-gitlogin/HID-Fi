@@ -841,6 +841,12 @@ the owner active (idle 54 s - the run should have waited for 120 s; my slip). Wh
 only way in - the login window, a locked screen, BIOS/UEFI, a remote session that ignores injected events - is not
 tested here (it would need the owner's password or another machine).
 
+**R12k - does the gain grow with the work? Direction yes, not yet significant (2026-12-09, 6 pairs).** Task
+`multisave`: three documents, each saved by typing its full path into the Save dialog. New typing median 51 turns,
+old 82.5 (Mann-Whitney p = 0.078; paired Wilcoxon p = 0.16); cost $0.19 vs $0.35 (p = 0.18); all 12 ok. About 31
+turns saved per run against about 23 on the one-save task (R12g) - it grows with the number of dialogs, though not
+threefold; one 94-turn new run widens the spread. More pairs are needed before this is a claim.
+
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;
 same six tasks and checks; memory guard: load only with >= 5 GB free, unload after).

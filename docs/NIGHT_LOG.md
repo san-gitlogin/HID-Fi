@@ -528,6 +528,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   script now belongs in tools/ai_research and must be run behind the idle wait. Secure Keyboard Entry proven off
   again afterwards (ioreg shows no secure input with iTerm in front; preference 0).
 
+- **R12k: three saves per task (6 pairs):** new 51 vs old 82.5 median turns (p = 0.078), $0.19 vs $0.35 (n.s.),
+  12/12 ok. Same direction, about 31 turns saved per run (23 on one save); not significant at 6 pairs. Plan after:
+  5-hour 41%, week 15%.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
