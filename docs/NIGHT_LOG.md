@@ -513,6 +513,15 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   `~/HIDFi-backups/` (the SSD was not connected - copy that folder to the SSD when it is; Ollama's models live on
   the SSD, so local models need it plugged in), Mac put to sleep (owner's standing instruction).
 
+- **Companion from this branch installed (owner's word), 2026-12-09 22:15.** Built with `package/macos.sh`, the
+  installed v4.5.1 backed up to the SSD first (`HIDFi-backups/companion-v4.5.1-installed-*`). The false "Recovery
+  mode" is gone (D-22 proved on the real app: both boards' cards say what they are). But macOS dropped the app's
+  **Local Network** and **Screen Recording** permissions: both builds are signed without a team, so each build is
+  a new app to macOS (the boards answer from Terminal at .115/.116; the Companion showed them "Not on this
+  network"). The owner re-allows both in System Settings; rollback is one `ditto` from the SSD. Lesson: a local
+  Companion build costs the owner two permission toggles - install one only when there is a reason (the macos.sh
+  note "keeps Screen Recording across rebuilds" did not hold here).
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more
