@@ -29,6 +29,7 @@ Measured on the owner's Mac with board 09F7C8; details and caveats in the sectio
 | Commands typed by the board, output read back exactly | 0.3-0.6 s to send, exact output 0-40 ms after; zsh, bash, sh, PowerShell 5.1, cmd | idea 11, R9 |
 | **R12: hardware-typed text checked against the OS** - Save panel `~/path`, 15 trials | blind fast **0/15**; blind paced (HIDAgent-style) 15/15 in 2.75 s; **verify+repair 15/15 in 1.54 s** | R12 |
 | R12g: an AI (Sonnet) on a task through the reactive field, 20 pairs | median **22.5 vs 46 turns (p = 0.0005), $0.088 vs $0.196 (p = 0.002)** | R12f, R12g |
+| R12k: three saves per task, 12 pairs | **49 vs 77 turns (p = 0.007), $0.20 vs $0.35 (p = 0.017)**, 11 of 12 pairs | R12k |
 | R12j: the same A/B with Haiku, 8 pairs | **no effect** (70.5 vs 59 turns, p = 0.87) - its GUI wandering dominates | R12j |
 | R12i: the Open dialog (GUI+O) | blind fast **2/15**, verify+repair 15/15 in 1.51 s | R12i |
 | R12h: the same Save panel in another app (Script Editor) | blind fast **6/15**, verify+repair 15/15 - every app's Save dialog | R12h |
@@ -841,11 +842,17 @@ the owner active (idle 54 s - the run should have waited for 120 s; my slip). Wh
 only way in - the login window, a locked screen, BIOS/UEFI, a remote session that ignores injected events - is not
 tested here (it would need the owner's password or another machine).
 
-**R12k - does the gain grow with the work? Direction yes, not yet significant (2026-12-09, 6 pairs).** Task
-`multisave`: three documents, each saved by typing its full path into the Save dialog. New typing median 51 turns,
-old 82.5 (Mann-Whitney p = 0.078; paired Wilcoxon p = 0.16); cost $0.19 vs $0.35 (p = 0.18); all 12 ok. About 31
-turns saved per run against about 23 on the one-save task (R12g) - it grows with the number of dialogs, though not
-threefold; one 94-turn new run widens the spread. More pairs are needed before this is a claim.
+**R12k - a longer task: three saves (2026-12-09/10, 12 pairs).** Task `multisave`: three documents, each saved
+by typing its full path into the Save dialog; new typing against the commit before R12, alternating, all 24 ok.
+
+| 24 runs | new typing | old typing | p (Mann-Whitney / paired Wilcoxon) |
+|---|---|---|---|
+| median turns | **49** | 77 | **0.007 / 0.007** (fewer in 11 of 12 pairs) |
+| median cost | **$0.20** | $0.35 | **0.017 / 0.043** |
+| median input tokens | **545K** | 1.03M | **0.010 / 0.016** |
+
+The gain holds on a longer, multi-dialog task: about 28 turns saved per run against about 23 on one save (R12g).
+It grows with the work, though each further dialog adds less than the first.
 
 **R11 - a small LOCAL model through HID-Fi, measured 2026-12-06** (`tools/agent/local_agent.py`,
 `tools/ai_research/bench_local.py`; Ollama on the owner's 18 GB MacBook, offline, zero cloud tokens;

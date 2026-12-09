@@ -532,6 +532,10 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
   12/12 ok. Same direction, about 31 turns saved per run (23 on one save); not significant at 6 pairs. Plan after:
   5-hour 41%, week 15%.
 
+- **R12k firmed up (12 pairs):** three saves per task - new 49 vs old 77 median turns (p = 0.007), $0.20 vs $0.35
+  (p = 0.017), 545K vs 1.03M tokens (p = 0.010); fewer turns in 11 of 12 pairs; 24/24 ok. Plan after: 5-hour 71%,
+  week 17%.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more

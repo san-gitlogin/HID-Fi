@@ -54,6 +54,9 @@ the commit before it, 20 alternating pairs (one run excluded: the board's broker
 | new typing | 18 of 19 | **22.5** | **$0.088** | **198K** |
 | old typing | 20 of 20 | 46 | $0.196 | 470K |
 
+On a longer task - three documents, three Save dialogs, 12 pairs - it holds: median 49 vs 77 turns (p = 0.007),
+$0.20 vs $0.35 (p = 0.017), fewer turns in 11 of 12 pairs.
+
 Turns p = 0.0005, cost p = 0.002, tokens p = 0.001 (Mann-Whitney, two-sided); in the second round's 10 pairs the
 new typing used fewer turns in 8 (Wilcoxon p = 0.02). **Half the turns, less than half the cost.** Old typing
 always got there in the end, more slowly; the new arm's one failure came before any typing.
