@@ -7,6 +7,23 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v4.6 - 2026-12-10
+
+- **Switch the pointer between relative and absolute instantly, with no board restart** (D-19). Both
+  pointers are now always present; switching never reboots the board, and a held button is released on
+  hand-over so nothing stays pressed.
+- **AI agent link** (D-20): a computer paired through the HID-Fi Companion can drive the board over its own
+  USB cable for an AI assistant on that computer - typing, keys, the pointer and status only, every command
+  signed with the pairing so no other program can use it, and never the PIN, the vault, WiFi or settings.
+  Off until switched on.
+- **Switch the AI agent link on from the dashboard** (D-21): Settings > "AI agent link", explained before it
+  is used. Switching it on over WiFi needs an access PIN, like sharing the home internet; no COM cable needed.
+- **Unknown key names are reported**: `press` now answers which names the board did not recognise instead of
+  pressing nothing silently.
+- **HID-Fi Companion no longer shows a board with the AI agent link as "Recovery mode"** (D-22). A board's own
+  USB serial is now also the agent link; the Companion only shows recovery mode when the board confirms it.
+  A new Companion window test, made from the app's real recovery worker, guards it.
+
 ## v4.5.1 - 2026-11-26
 
 A fix release: please take it.
