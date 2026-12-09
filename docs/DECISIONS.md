@@ -662,3 +662,20 @@ board's owner while freeing it from the COM cable, which the Dongle does not hav
 - `tests/ui/bdd/features/settings.feature: Switching the AI agent link on explains it first, and a no changes nothing`
 - `tests/ui/bdd/features/settings.feature: The AI agent link switched on from the dashboard, and the board restarts to add it`
 - `tests/ui/bdd/features/settings.feature: Without an access PIN, the AI agent link cannot be switched on over WiFi`
+
+## D-22 · 2026-12-09 · A board's USB serial that is not in recovery mode gets no recovery panel
+
+**Asked:** the owner, on the Companion showing two boards as "Recovery mode ... This board is not in recovery
+mode": "Is this some bug that we didn't fix or is it expected?"
+
+**Decision:** the Companion still asks every Espressif native serial whose serial number is a board's MAC
+whether it is in recovery mode, but a link that answers "not in recovery" now gets no recovery panel - so the
+board's card is not labelled "Recovery mode" and the header does not count it. Before D-20 a board's own USB
+serial existed only in recovery mode, so such an answer meant "it just closed" and saying so was right; since
+D-20 the same serial is the AI agent link.
+
+**Revises:** the earlier behaviour (a link not in recovery showed "This board is not in recovery mode" on its
+card), held by the test `a_link_that_is_not_in_recovery_says_so`, now `a_link_that_is_not_in_recovery_gets_no_recovery_panel`.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/recovery.rs::a_link_that_is_not_in_recovery_gets_no_recovery_panel`

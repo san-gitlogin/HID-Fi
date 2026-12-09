@@ -481,6 +481,19 @@ for web pages (it changes the owner's browser); pushing the `ai-control` branch.
 - **Lesson for me:** I told the owner twice the COM cable "was not plugged in"; it was. Say what the Mac sees,
   never what the person did; ask the board itself (its status) before guessing about cables.
 
+## Day 4 · 2026-12-09 (plan reset)
+
+- **New board flashed (owner's request):** ESP32-S3 (QFN56) rev 0.2, 16 MB flash, 8 MB embedded PSRAM, MAC
+  68:EE:8F:4C:39:EC = HID-Fi 4C39EC. Four partitions written, each hash verified; agent link switched on over USB.
+  Its WiFi password was shown to the owner once and the flash log holding it deleted. Pairing (dashboard > Screen
+  > Pair > the Companion's code) is the owner's step.
+- **D-22, the Companion's false "Recovery mode":** with the agent link on, both boards showed "Recovery mode ...
+  This board is not in recovery mode" in Companion v4.5.1 - it takes any board's own USB serial for the recovery
+  link, and since D-20 that serial is also the agent link. Fixed on this branch: a link that answers "not in
+  recovery" gets no recovery panel (test revised with D-22). The owner's installed v4.5.1 keeps showing it until
+  a Companion build from this branch is installed; harmless meanwhile (nothing is done to such a board). Also to
+  check before a release: the factory-reset path chooses "erase down the recovery link" from the same listing.
+
 **Next (no owner needed, no plan usage):**
 R12 on Windows is blocked by hardware: QEMU passthrough delivers no board input to the guest (found
 2026-12-06) and the owner's Windows PC disk is corrupted - it needs a working Windows machine; R12 on more

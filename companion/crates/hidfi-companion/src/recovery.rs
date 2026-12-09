@@ -447,8 +447,10 @@ fn run(
                                 Err(e) => rv.note = Some((false, e.text())),
                             }
                         }
-                        // A factory-reset link is not recovery mode: no panel for it.
-                        if matches!(r, Err(RecError::ResetLink)) {
+                        // A factory-reset link is not recovery mode: no panel for it. Nor is a link that
+                        // answers "not in recovery" - since D-20 a board's own USB serial is also the AI agent
+                        // link, which showed as "Recovery mode ... This board is not in recovery mode" (D-22).
+                        if matches!(r, Err(RecError::ResetLink) | Err(RecError::NotInRecovery)) {
                             v.retain(|rv| rv.mac != m.hex());
                         }
                     });
@@ -976,17 +978,25 @@ mod tests {
         );
     }
 
+    /// D-22 (revises the earlier "says so"): a board's USB serial that answers "not in recovery" is the AI agent
+    /// link (D-20), not recovery mode - it gets no recovery panel, so its card is not labelled "Recovery mode".
     #[test]
-    fn a_link_that_is_not_in_recovery_says_so() {
+    fn a_link_that_is_not_in_recovery_gets_no_recovery_panel() {
         let mut b = FakeBoard::new();
         b.recovery = false;
-        let (w, state, _b, _h, rx) = worker(b);
+        let (w, state, board, _h, rx) = worker(b);
         w.present(vec![mac()]);
-        settle(&state, &rx, |v| v.first().is_some_and(|r| r.note.is_some()));
-        assert_eq!(
-            state.lock().unwrap()[0].note,
-            Some((false, RecError::NotInRecovery.text()))
+        // asked first (it had a panel while asking), then no panel
+        let end = Instant::now() + Duration::from_secs(5);
+        while board.lock().unwrap().seen.is_empty() && Instant::now() < end {
+            let _ = rx.recv_timeout(Duration::from_millis(50));
+        }
+        assert!(
+            !board.lock().unwrap().seen.is_empty(),
+            "the board was never asked"
         );
+        settle(&state, &rx, |v| v.is_empty());
+        assert!(state.lock().unwrap().is_empty());
     }
 
     #[test]
