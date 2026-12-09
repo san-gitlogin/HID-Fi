@@ -41,7 +41,7 @@ Feature: The Companion's window - a card per board
       | recovery-open    | 1280  |
       | recovery-erases  | 380   |
       | recovery-asking  | 600   |
-      | recovery-failed  | 380   |
+      | agent-link-on    | 380   |
       | recovery-two-boards | 380 |
       | recovery-two-boards | 1280 |
       | factory-running  | 380   |
@@ -443,12 +443,16 @@ Feature: The Companion's window - a card per board
     And the card "HID-Fi 09F7C8" shows "access PIN set"
     And the card "HID-Fi 09F7C8" does not show "k7m2"
 
-  Scenario: Asking the board, and a link that is not in recovery
+  Scenario: Asking the board whether it is in recovery mode
     When the app shows "recovery-asking"
     Then the card "HID-Fi 09F7C8" shows "Asking the board"
     And the card "HID-Fi 09F7C8" has no button "Show WiFi password"
-    When the app shows "recovery-failed"
-    Then the card "HID-Fi 09F7C8" shows "This board is not in recovery mode."
+
+  # D-22: the state comes from the app's real recovery worker asking a board whose USB serial is the agent link
+  Scenario: A board with the AI agent link on is not shown as recovery mode
+    When the app shows "agent-link-on"
+    Then the card "HID-Fi 09F7C8" does not show "Recovery mode"
+    And the card "HID-Fi 09F7C8" does not show "This board is not in recovery mode."
 
   Scenario: The WiFi password is shown only when asked, and hidden again
     When the app shows "recovery-open"

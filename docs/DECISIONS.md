@@ -679,3 +679,4 @@ card), held by the test `a_link_that_is_not_in_recovery_says_so`, now `a_link_th
 
 **Guarded by:**
 - `companion/crates/hidfi-companion/src/recovery.rs::a_link_that_is_not_in_recovery_gets_no_recovery_panel`
+- `tests/ui/companion/features/window.feature: A board with the AI agent link on is not shown as recovery mode`

@@ -386,14 +386,14 @@ pub fn all() -> Vec<(&'static str, View)> {
     states.push(("recovery-open", rec(Some(info(0, true)), false, None)));
     states.push(("recovery-erases", rec(Some(info(2, false)), false, None)));
     states.push(("recovery-asking", rec(None, true, None)));
-    states.push((
-        "recovery-failed",
-        rec(
-            None,
-            false,
-            Some((false, crate::recovery::RecError::NotInRecovery.text())),
-        ),
-    ));
+    // D-22: a board with the AI agent link on (D-20). Its own USB serial is there, as recovery mode's is; the app's
+    // real recovery worker asks it, the link answers no_session - and the card must not say "Recovery mode".
+    // Made by running the worker, not by hand: a hand-made recovery state is how the bug got past the window tests.
+    states.push(("agent-link-on", {
+        let mut v = rec(None, false, None);
+        v.recovery = agent_link_views(bb);
+        v
+    }));
 
     // Two boards, one in recovery mode: which one must be clear at a glance.
     let mut v = rec(Some(info(0, true)), false, None);
@@ -515,4 +515,85 @@ pub fn golden() -> String {
             format!("{name}\t{j}\n")
         })
         .collect()
+}
+
+/// What the app's recovery worker leaves in the window's view for a board whose own USB serial is the AI agent
+/// link: it asks, the link answers as the firmware does without a session (agent_link.h), and the worker decides.
+fn agent_link_views(mac: &str) -> Vec<crate::recovery::RecView> {
+    use crate::recovery::{DynPort, Link, Ports, RecError, Worker};
+    use hidfi_flash::port::Port;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct AgentLinkPort {
+        out: Vec<u8>,
+        asked: Arc<Mutex<bool>>,
+    }
+    impl Port for AgentLinkPort {
+        fn write_all(&mut self, data: &[u8]) -> std::io::Result<()> {
+            if data.contains(&b'\n') {
+                *self.asked.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                self.out.extend_from_slice(
+                    b"{\"status\":\"error\",\"reply\":\"no_session\",\"message\":\"Send {\\\"op\\\":\\\"hello\\\"} first\"}\n",
+                );
+            }
+            Ok(())
+        }
+        fn read(&mut self, buf: &mut [u8], timeout_ms: u32) -> std::io::Result<usize> {
+            if self.out.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(timeout_ms.min(5) as u64));
+                return Ok(0);
+            }
+            let n = buf.len().min(self.out.len());
+            buf[..n].copy_from_slice(&self.out[..n]);
+            self.out.drain(..n);
+            Ok(n)
+        }
+        fn set_dtr(&mut self, _on: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_rts(&mut self, _on: bool) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_baud(&mut self, _baud: u32) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn sleep_ms(&mut self, _ms: u32) {}
+    }
+    struct AgentLinkPorts(Arc<Mutex<bool>>);
+    impl Ports for AgentLinkPorts {
+        fn find(&self, _m: &hidfi_core::discovery::Mac) -> Option<String> {
+            Some("/dev/agent-link".into())
+        }
+        fn open(&self, _p: &str) -> Result<Link<DynPort>, RecError> {
+            Link::new(DynPort(Box::new(AgentLinkPort {
+                out: Vec::new(),
+                asked: self.0.clone(),
+            })))
+        }
+    }
+
+    let asked = Arc::new(Mutex::new(false));
+    let state = Arc::new(Mutex::new(Vec::new()));
+    let w = Worker::start(
+        Box::new(AgentLinkPorts(asked.clone())),
+        state.clone(),
+        || {},
+    );
+    w.present(vec![hidfi_core::discovery::Mac::parse(mac).expect("a MAC")]);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::time::Instant::now() < end {
+        let done = *asked.lock().unwrap_or_else(|e| e.into_inner())
+            && state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .iter()
+                .all(|r| !r.busy);
+        if done {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let v = state.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    v
 }
