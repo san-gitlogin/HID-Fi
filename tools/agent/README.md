@@ -13,7 +13,7 @@ open -a iTerm                                             # the agent's own term
 claude mcp add hidfi-agent -- python3 "$PWD/tools/agent/mcp_server.py"
 ```
 
-Or headless: `claude -p "..." --mcp-config tools/agent/mcp.example.json`.
+Or headless, from the HID-Fi folder: `claude -p "..." --mcp-config tools/agent/mcp.example.json` (the server path in it is relative to that folder).
 
 Needs: macOS with the Accessibility permission for the terminal that runs it; pyobjc,
 pyserial; iTerm2 for `sh` (a separate app from the Terminal that may run the AI, so the

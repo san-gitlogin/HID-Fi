@@ -1,1 +1,1 @@
-{"mcpServers": {"hidfi-agent": {"command": "python3", "args": ["/Users/santhu/HID-Fi/tools/agent/mcp_server.py"]}}}
+{"mcpServers": {"hidfi-agent": {"command": "python3", "args": ["tools/agent/mcp_server.py"]}}}
