@@ -1,5 +1,7 @@
 # Build output
 hid_fi/build/
+# build output may be a link to an external build drive (tools/ssd_builds.sh): ignore the link too
+hid_fi/build
 *.bin
 *.elf
 *.map
@@ -34,5 +36,6 @@ desktop.ini
 
 # Test runner output and host build cache
 tests/.build/
+tests/.build
 tests/.reports/
 dist/
