@@ -95,7 +95,7 @@ enum OtaOutcome {
 };
 
 struct OtaRecord {
-    const char* step;        // "", "switched", "pending", "valid", "rolled_back"
+    const char* step;        // "", "switched", "pending", "valid", "rolling_back", "rolled_back"
     const char* to;          // the version being installed
     const char* slot;        // the slot it was installed into ("app0"/"app1"; "" if unknown)
 };
@@ -121,6 +121,11 @@ inline OtaOutcome otaOutcome(const OtaRecord& rec, const char* running, const ch
         if (r.ok && t.ok && otaCompare(r, t) == 0) return OTA_OUT_UPDATED;
         return OTA_OUT_ROLLED_BACK;   // the record says an update was on its way, and it is not running
     }
+    // Written by the version that failed its self-test, just before the bootloader took the board back: this is
+    // the first start since, so it is news whatever the versions are. Then it is filed as "rolled_back". Before
+    // this step a failed reinstall of the running version - and every rollback test image ("4.6-test" on 4.6) -
+    // was "no news" at once (found by the v4.6 release's board run, 2026-12-10).
+    if (rec.step && !strcmp(rec.step, "rolling_back")) return OTA_OUT_ROLLED_BACK;
     if (rec.step && !strcmp(rec.step, "rolled_back")) {
         // The version that was not kept is the one running now (installed again later,
         // by cable or by another update): the old rollback is no news. Seen 2026-11-26:

@@ -122,6 +122,8 @@ OUTCOMES = [
     ("rolled_back hid_fi_v4.1.0 app1 hid_fi_v4.0.4 app0 0 0", "rolled_back"),
     # The version that was not kept runs now (installed again by cable or a later update):
     # no news - not "4.5 was not kept, went back to 4.5" (seen on a board, 2026-11-26).
+    ("rolling_back hid_fi_v4.6-test app1 hid_fi_v4.6 app0 0 0", "rolled_back"),  # first start after it: news
+    ("rolling_back hid_fi_v4.6 app1 hid_fi_v4.6 app0 0 1", "rolled_back"),       # a failed reinstall of the same
     ("rolled_back hid_fi_v4.5 app1 hid_fi_v4.5 app0 0 0", "none"),
     ("rolled_back hid_fi_v4.5 app1 hid_fi_v4.5 app0 0 1", "none"),
     ("valid hid_fi_v4.1.0 app1 hid_fi_v4.1.0 app1 0 0", "updated"),

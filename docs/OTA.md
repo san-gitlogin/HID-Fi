@@ -256,6 +256,8 @@ or reverts from a known point:
 | switched (boot slot set, not restarted) | `otadata` points at the new slot | sets the boot slot back to the running one | the new version starts in *pending verify*; the self-test decides |
 | pending verify | running the new version, not yet trusted | rolls back (`esp_ota_mark_app_invalid_rollback_and_reboot`) | the bootloader rolls back by itself |
 | valid | done | a downgrade is a new, explicit update | nothing to undo |
+| rolling_back (self-test failed, written by the new version) | the bootloader takes the board back | - | the previous version starts and reports "rolled back" as news, once |
+| rolled_back (filed by the previous version) | back on the previous version | - | nothing to undo; later starts say nothing new if that version runs again (v4.6) |
 
 Cancel is refused only inside the single `otadata` write (8 KB, about 0.1 s),
 and the button says so for that moment. Resuming a download re-hashes what is

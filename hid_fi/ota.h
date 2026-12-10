@@ -87,7 +87,7 @@ void otaBoot() {
 
     // An update that was on its way ended with this restart (kept or rolled back): news
     // now. A later restart is not news again - another phone would announce an old update.
-    ota.fresh = otaStepOpen(step.c_str()) && !ota.pending;
+    ota.fresh = (otaStepOpen(step.c_str()) || step == "rolling_back") && !ota.pending;
     if (ota.pending && !otaStepOpen(step.c_str())) {
         // Installed without a record (over the cable): note it, so a crash before
         // the self-test is reported as this version not starting.
@@ -151,7 +151,7 @@ void otaTick() {
     }
     // Failed: write down why, then let the bootloader take the board back.
     ota.why = ota.last.why;
-    otaRecord("rolled_back", FW_VERSION, ota.why, ota.slot);
+    otaRecord("rolling_back", FW_VERSION, ota.why, ota.slot);   // the previous version files it as rolled_back
     COM_SERIAL.printf("[OTA] self-test failed (%s) - going back to the previous version\n", ota.why.c_str());
     ev["result"] = "rolling_back";
     ev["why"] = ota.why;

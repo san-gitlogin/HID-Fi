@@ -22,6 +22,9 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   is used. Switching it on over WiFi needs an access PIN, like sharing the home internet; no COM cable needed.
 - **Unknown key names are reported**: `press` now answers which names the board did not recognise instead of
   pressing nothing silently.
+- **A failed update is always reported**: an update whose self-test fails says "rolled back" on the next start,
+  even when the version that failed is the one already running (a deliberate reinstall). Since v4.5.1 that case
+  said nothing.
 - **Security (Companion): serde_json 1.0.157** - fixes RUSTSEC-2026-0649, -0650 (a deep untrusted JSON
   value could overflow the stack) and -0659. The Companion parses replies from boards on the home network.
 - **HID-Fi Companion no longer shows a board with the AI agent link as "Recovery mode"** (D-22). A board's own
