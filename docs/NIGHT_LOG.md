@@ -572,6 +572,19 @@ report in the morning.
   - `run.sh` hid the image build's output: a full VM disk (21 GB of old build cache) showed as "exit code 1".
     Now the end of the log is printed and a full disk names `docker builder prune -af`. Cache pruned.
   - `companion/tests/windows/vm.sh up` swallowed its own memory refusal into qemu.log and exited silently.
+- Windows multi_view A/B (VM at 4 GB - only 7.2 GB free, the gate refuses 6 GB): v4.5.1 failed "four screens"
+  and "poor link" in both runs (fps 21/14/24/23 and 22/12/12/22; poor link 2.8, 0.9 fps), v4.6 failed once and
+  passed once (26/25/26/24, poor link 8.6 fps). The same checks fail for both versions and move between runs:
+  the GPU-less VM, not v4.6. e2e_view passed on Windows.
+- Board tiers on 4C39EC (v4.6, agent link on), first run: board 149 passed/1 failed/13 errors, e2e 76/4 failed.
+  - 13 recovery errors: the tests predated D-20 (a normal boot with the link on has its serial port). Fixed: the
+    file switches the link off and back; new test_agent_link_hw.py (6/7 pass, signed path proven on hardware).
+  - The 7th found macOS "Allow accessory to connect?" holding the board after the link was switched off (each
+    USB layout is a new accessory; v4.5.1 is held the same). Waiting for the owner's Allow (never clicked for
+    them); harness and dashboard now name it.
+  - e2e: mouse buttons after relative moves did not reach the page (moves did) - suspect D-19 (two pointer
+    collections in one interface on macOS); to A/B against v4.5.1 once the board is allowed.
+  - test_ota_rollback: ota_result "none" after a rollback - to rerun alone.
 - **Not done: the board tiers.** They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
   list shows the two boards' native USB sides and the SSD, and no COM chip. So the board tiers, the e2e tier and
   flashing the release build cannot run until a board's COM side is on the Mac too. Nothing is pushed, tagged or
