@@ -833,6 +833,26 @@ No effect. The traces say why: Haiku typed the path and then wandered - unrelate
 Cmd+Option+L), runs of Tab, clicks - so where its keys landed was not what held it back. The R12 gain shows when
 the AI is able enough that typing reliability is the bottleneck (Sonnet, R12g), not below that.
 
+**R15 - how good are the commands "Ask in your own words" gets? (2026-12-10; partly measured.)**
+`tools/ai_research/ask_quality.py` asks 12 everyday requests per OS with the dashboard's own prompt (read from
+`web_ui.h`: `ASK_BASE` + `ASK_RULES`), model Claude Haiku 4.5 (the Fast default); `ask_quality_run.py` runs
+each command on its OS and judges it (works / env / silent / broken).
+
+- **macOS, measured: 11/12 work** (df, top, find+du in ~/Documents, uptime, login items, photo count, sw_vers,
+  zip - parsed only, sysctl, scutil). The 12th, `lsof -i :8080`, was right but silent (nothing listening: exit 1,
+  no output) - the person would read "failed, printed nothing". Every OS's rules now say: when nothing is found,
+  say so in plain words.
+- **Windows and Linux: not measurable through `claude -p`.** Even with its own system prompt replaced, no tools
+  and its per-session sections excluded, Claude Code still tells the model the machine is macOS: for "Windows" it
+  answered `df -h`, or asked "the system shows macOS (darwin) - which do you mean?"; for "Linux" it used
+  `sw_vers` and `~/Library`. The dashboard's real call carries no such hint. A clean measurement needs a raw API
+  key. What could be read: whenever it did not stop over the conflict, its Windows answers were proper
+  PowerShell (`Get-Process | Sort-Object WorkingSet`, `Get-NetTCPConnection -LocalPort 8080`, `Compress-Archive`).
+- **Changes from it:** per-OS rules in the prompt (Windows: PowerShell cmdlets only, never df/grep/head -
+  Select-Object -First N; Mac: mdfind, never walk the whole home folder; Linux: ss/ip); "nothing found" said in
+  words. The first attempt was also invalid - `claude -p` with tools ran the commands on this Mac and answered
+  from its own findings - and is not counted.
+
 **R14 - a census of reactive fields: does the one-key probe predict corruption? Yes, 56/56 (2026-12-10).**
 `tools/ai_research/field_census.py` (no model; board 4C39EC on v4.6 over its COM port; owner idle >= 120 s).
 For each field, two independent measurements per trial, each on the field freshly opened and cleared: the

@@ -4811,15 +4811,17 @@ function askShow(why,cmd,run,next){
   $('askOut').hidden=false;$('askWhy').textContent=why||'';$('askCmd').textContent=cmd||'';
   $('btnAskRun').hidden=!run;$('btnAskNext').hidden=!next;
 }
+// The instructions the AI gets, as data (tools/ai_research/ask_quality.py reads these very strings). Per-OS rules
+// matter: a model nudged toward one system answered "df -h" for Windows PowerShell (R15, 2026-12-10).
+const ASK_BASE="You turn a person's request into ONE command for {shell}. HID-Fi types it into a fresh terminal on their computer and shows them its output and exit code. Rules: one line; never interactive (no prompts, no editors, no pagers); no sudo or admin elevation unless they ask; prefer read-only commands; keep output short and readable; use their home folder for their files; when nothing is found, the command must say so in plain words (for example || echo 'Nothing is using port 8080') - never end silently or with an error just because there was nothing. {rules} Answer ONLY with JSON, no code fences and no other words: {\"command\":\"...\",\"explain\":\"one plain sentence for a non-expert\",\"danger\":true|false,\"done\":false} - danger true when it deletes, overwrites, kills, shuts down or changes system settings. If you need to know something first, answer {\"question\":\"...\"}. When earlier steps already did the job, answer {\"done\":true,\"summary\":\"...\"}.";
+const ASK_RULES={
+ "windows":"This is a Windows PC: use only PowerShell 5.1 cmdlets and Windows programs - never Unix tools (df, du, ls -l, grep, head, tail, find -name, lsof, ps aux, uname, cat /etc). For the first N lines use Select-Object -First N; filter with Where-Object or Select-String; the home folder is $env:USERPROFILE; format tables with Format-Table -AutoSize.",
+ "mac":"This is a Mac (zsh, BSD tools): use macOS commands and flags (du -d not --max-depth, sed -E, stat -f, system_profiler, sysctl, scutil, osascript); no GNU-only flags; the home folder is ~. To find files use mdfind (Spotlight's index: instant) - never walk the whole home folder with find ~ or du ~: it is slow and macOS asks the person for permission to read protected folders. Limit find and du to one named folder (find ~/Documents ...).",
+ "linux":"This is Linux (bash, GNU tools): ss or lsof may be missing - prefer ss -ltnp, then lsof; ip a not ifconfig; the home folder is ~."
+};
 function askSystem(){
   const os=taskOsName(), shell=os==='windows'?'Windows PowerShell 5.1':os==='mac'?'zsh on macOS':'bash on Linux';
-  return 'You turn a person\'s request into ONE command for '+shell+'. HID-Fi types it into a fresh terminal on '+
-    'their computer and shows them its output and exit code. Rules: one line; never interactive (no prompts, no editors, '+
-    'no pagers - pipe to head instead); no sudo or admin elevation unless they ask; prefer read-only commands; keep '+
-    'output short and readable; use their home folder for their files. Answer ONLY with JSON: '+
-    '{"command":"...","explain":"one plain sentence for a non-expert","danger":true|false,"done":false} - danger true '+
-    'when it deletes, overwrites, kills, shuts down or changes system settings. If you need to know something first, '+
-    'answer {"question":"..."}. When earlier steps already did the job, answer {"done":true,"summary":"..."}.';
+  return ASK_BASE.replace('{shell}',shell).replace('{rules}',ASK_RULES[os]||'');
 }
 function askMessages(){
   const m=[{role:'user',content:'Request: '+ASK.request}];
