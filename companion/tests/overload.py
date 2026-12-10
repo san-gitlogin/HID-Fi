@@ -75,7 +75,7 @@ class Squeeze:
         # WiFi: the radio waits for the air ~10 times a second, 5-40 ms each
         # time, then sends what queued up in a burst - delay that comes and goes
         # without the link being full.
-        self.stalls, self.next_stall = stalls, time.time()
+        self.stalls, self.next_stall = stalls, time.monotonic()
         self.sel = selectors.DefaultSelector()
         for port in range(47820, 47880):
             r = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -94,12 +94,12 @@ class Squeeze:
         for key in list(self.sel.get_map().values()):
             self.sel.unregister(key.fileobj); key.fileobj.close()
     def run(self):
-        q, busy_until, n = [], time.time(), 0
+        q, busy_until, n = [], time.monotonic(), 0
         while not getattr(self, "closed", False):
-            now = time.time()
+            now = time.monotonic()
             while q and q[0][0] <= now:
                 _, _, r, data, to = heapq.heappop(q); r.sendto(data, to)
-            timeout = max(0.0, q[0][0] - time.time()) if q else 0.5
+            timeout = max(0.0, q[0][0] - time.monotonic()) if q else 0.5
             for key, _ in self.sel.select(timeout):
                 r, st = key.fileobj, key.data
                 try:
@@ -109,7 +109,7 @@ class Squeeze:
                 if frm == (IP, st["port"]):
                     if not st["viewer"]:
                         continue
-                    now = time.time()
+                    now = time.monotonic()
                     if self.stalls and now >= self.next_stall:
                         import random
                         if self.stalls == "mild":
@@ -139,8 +139,8 @@ BROWSER_ARGS = ["--autoplay-policy=no-user-gesture-required"] + ([] if os.enviro
 def stats_ready(v, within=20):
     """Until the browser has decoded a frame (wait_for_function would take a
     Promise as true at once)."""
-    end = time.time() + within
-    while time.time() < end:
+    end = time.monotonic() + within
+    while time.monotonic() < end:
         s = v.evaluate("ST()")
         if s and s[0] > 0:
             return
@@ -170,16 +170,16 @@ def wifi(b):
         v.wait_for_function("S.includes('live')", timeout=20000)
         stats_ready(v)
     moving_fps, widths, k0 = [], [], [v.evaluate("ST()")[1] for v in vs]
-    t0 = time.time()
+    t0 = time.monotonic()
     for cycle in range(6):
-        say("still"); print(f"MARK {time.time()-t0:.1f} still", flush=True); time.sleep(4)
-        say("move"); print(f"MARK {time.time()-t0:.1f} move", flush=True); time.sleep(0.5)          # the first half second: the burst starts
-        a = [v.evaluate("ST()") for v in vs]; ta = time.time()
+        say("still"); print(f"MARK {time.monotonic()-t0:.1f} still", flush=True); time.sleep(4)
+        say("move"); print(f"MARK {time.monotonic()-t0:.1f} move", flush=True); time.sleep(0.5)          # the first half second: the burst starts
+        a = [v.evaluate("ST()") for v in vs]; ta = time.monotonic()
         time.sleep(2.5)
-        z = [v.evaluate("ST()") for v in vs]; tz = time.time()
+        z = [v.evaluate("ST()") for v in vs]; tz = time.monotonic()
         moving_fps.append([(y[0] - x[0]) / (tz - ta) for x, y in zip(a, z)])
         widths.append([y[2] for y in z])
-    secs = time.time() - t0
+    secs = time.monotonic() - t0
     keys = [v.evaluate("ST()")[1] - k for v, k in zip(vs, k0)]
     later = moving_fps[2:]                     # once the estimate has had time to settle
     flat = [f for c in later for f in c]
@@ -233,25 +233,25 @@ try:
             rejoin = []
             for x in pg.values():
                 x.evaluate("LAG = []")
-            t0 = time.time(); sec = 0
-            while time.time() - t0 < 30:
+            t0 = time.monotonic(); sec = 0
+            while time.monotonic() - t0 < 30:
                 sec += 1
                 sq.set(400_000 if (sec // 1.5) % 2 else 12_000_000) if False else sq.set(400_000 if int(sec / 1.5) % 2 else 12_000_000)
                 cdp.send("Emulation.setCPUThrottlingRate", {"rate": 20 if (sec // 3) % 2 else 1})
                 if sec % 5 == 0:
                     pg["B3"].evaluate("H.stop()")
                     time.sleep(0.3)
-                    t_join = time.time()
+                    t_join = time.monotonic()
                     pg["B3"].evaluate("([t, d]) => go(t, d)", [ticket(), 2])
                     try:
                         pg["B3"].wait_for_function("document.getElementById('v').videoWidth === 1280 && S.includes('live')", timeout=5000)
                         stats_ready(pg["B3"], 5)
-                        rejoin.append(time.time() - t_join)
+                        rejoin.append(time.monotonic() - t_join)
                     except Exception:
                         rejoin.append(99)
                 for n in names:
-                    hist[n].append((time.time(), pg[n].evaluate("ST()")))
-                time.sleep(max(0, t0 + sec - time.time()))
+                    hist[n].append((time.monotonic(), pg[n].evaluate("ST()")))
+                time.sleep(max(0, t0 + sec - time.monotonic()))
             cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
 
             def per_sec(n, a=0, z=None):
@@ -289,10 +289,10 @@ try:
         sq.set(12_000_000); time.sleep(8)
         before = pg["A1"].evaluate("document.getElementById('v').videoWidth")
         sq.set(1_500_000)
-        t_drop = time.time(); last = pg["A1"].evaluate("ST()"); lt = time.time(); run = 0; recovered = None; trace = []
-        while time.time() - t_drop < float(os.environ.get("DROP_SECS", 15)):
+        t_drop = time.monotonic(); last = pg["A1"].evaluate("ST()"); lt = time.monotonic(); run = 0; recovered = None; trace = []
+        while time.monotonic() - t_drop < float(os.environ.get("DROP_SECS", 15)):
             time.sleep(0.5)
-            cur = pg["A1"].evaluate("ST()"); ct = time.time()
+            cur = pg["A1"].evaluate("ST()"); ct = time.monotonic()
             f = (cur[0] - last[0]) / (ct - lt); trace.append(round(f)); last, lt = cur, ct
             run = run + 1 if f >= 10 else 0
             if run >= 4 and recovered is None:

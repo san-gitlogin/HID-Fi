@@ -594,7 +594,16 @@ report in the morning.
   - Board tests wait out the Companion's one look at a new port. Recovery + agent link 20/20.
   - Second full hardware run (before the OTA fix): board 170/2, e2e 133/0 (Unicode included), perf 7/1.
   - wifi_ping_p95: v4.6 41/42/22 ms, v4.5.1 28/31/25 ms against a 13.6 ms baseline - interleaved A/B running.
-- **Not done: the board tiers.** They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
+  - wifi_ping_p95 A/B, 12 interleaved runs each: v4.5.1 median 31.3 ms, v4.6 28.2 ms, Mann-Whitney p=0.58;
+    both miss the 13.6 ms baseline today (home WiFi). Not a v4.6 regression; the baseline was not edited.
+  - **Final firmware, final run:** board 160 + test_ota_download rerun 13/13 (the 13 failures were a WiFi
+    outage: "No route to host" at 13:01, addresses unchanged) = 173 passed; e2e 133/0 (Unicode included);
+    perf 8/0. No-board suite: static 202, unit 792, ui 991, build 4. Linux hostsim 312/312.
+  - Windows overload A/B in the 4 GB GPU-less VM: v4.5.1 failed 5 checks (A2 16 fps, 6.3 s frozen), v4.6 failed
+    4 with better numbers (A2 21 fps, 1.6 s frozen) - the VM, not v4.6. Its "keyframes in -28757 s" was Windows
+    moving its clock back ~8 h mid-test: overload.py and multi_view.py now time with time.monotonic(), guarded by
+    tests/static/test_companion_timing_clock.py.
+- (Earlier note, now resolved: "Not done: the board tiers.") They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
   list shows the two boards' native USB sides and the SSD, and no COM chip. So the board tiers, the e2e tier and
   flashing the release build cannot run until a board's COM side is on the Mac too. Nothing is pushed, tagged or
   published: a release without its board tiers is not industry standard, and the gate is not forced.

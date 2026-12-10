@@ -78,13 +78,13 @@ class Squeeze:
         threading.Thread(target=self.run, daemon=True).start()
     def run(self):
         import heapq
-        q, busy_until, n = [], time.time(), 0
+        q, busy_until, n = [], time.monotonic(), 0
         while True:
-            now = time.time()
+            now = time.monotonic()
             while q and q[0][0] <= now:
                 _, _, r, data, to = heapq.heappop(q)
                 r.sendto(data, to)
-            timeout = max(0.0, q[0][0] - time.time()) if q else 0.5
+            timeout = max(0.0, q[0][0] - time.monotonic()) if q else 0.5
             for key, _ in self.sel.select(timeout):
                 r, st = key.fileobj, key.data
                 try:
@@ -94,7 +94,7 @@ class Squeeze:
                 if frm == (IP, st["port"]):                # computer -> viewer: squeezed
                     if not st["viewer"]:
                         continue
-                    now = time.time()
+                    now = time.monotonic()
                     done = max(busy_until, now) + len(data) / self.rate
                     if done - now <= self.buffer_s:
                         busy_until = done; n += 1
