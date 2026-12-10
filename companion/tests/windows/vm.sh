@@ -40,7 +40,10 @@ ISO="$H/iso"
 S="${HIDFI_WIN_VM_STATE:-$HOME/.hidfi-win-vm}"
 SSH_PORT="${HIDFI_WIN_VM_SSH:-2222}"
 FW=/opt/homebrew/share/qemu/edk2-aarch64-code.fd
-die() { echo "vm.sh: $*" >&2; exit 1; }
+# fd 3 is the person's terminal even where a caller sends stderr to a log (`qemu 2>qemu.log`): the memory gate's
+# refusal once vanished into qemu.log and `up` ended with nothing said (2026-12-10).
+exec 3>&2
+die() { echo "vm.sh: $*" >&3; exit 1; }
 
 monitor() { # a QEMU monitor command
   python3 - "$S/monitor.sock" "$*" <<'EOF'

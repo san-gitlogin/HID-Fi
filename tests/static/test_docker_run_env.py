@@ -49,3 +49,20 @@ def test_a_failed_image_build_says_why(tmp_path):
     out = r.stdout + r.stderr
     assert r.returncode == 1, out
     assert "no space left on device" in out and "docker builder prune" in out, out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+def test_windows_vm_says_why_it_will_not_start(tmp_path):
+    """vm.sh up sends qemu's errors to qemu.log; its memory refusal must still reach the person (2026-12-10 it
+    ended silently with exit 1)."""
+    home = tmp_path / "win"
+    (home / "vm").mkdir(parents=True)
+    (home / "vm" / "disk.qcow2").write_text("", encoding="utf-8")
+    stub = tmp_path / "qemu-system-aarch64"
+    stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    stub.chmod(0o755)
+    env = dict(os.environ, HIDFI_WIN_VM_HOME=str(home), HIDFI_WIN_VM_RAM="99999999", HIDFI_WIN_VM_STATE=str(tmp_path / "s"),
+               PATH=f"{tmp_path}:{os.environ.get('PATH', '')}")
+    r = subprocess.run(["bash", "companion/tests/windows/vm.sh", "up"], cwd=ROOT, env=env, capture_output=True,
+                       text=True, timeout=60)
+    assert r.returncode == 1 and "memory free" in r.stderr, (r.returncode, r.stdout, r.stderr)
