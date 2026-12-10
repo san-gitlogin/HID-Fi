@@ -1254,6 +1254,11 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
+ "1400|v-short|btnAskNext||Continue": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "1400|v-short|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -3136,6 +3141,11 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
+ "390|v-short|btnAskNext||Continue": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "390|v-short|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -5016,6 +5026,11 @@
  "820|v-setup||uni=mac|macOS is set up": [
   [
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
+  ]
+ ],
+ "820|v-short|btnAskNext||Continue": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
   ]
  ],
  "820|v-short|btnTaskStop||Stop": [
