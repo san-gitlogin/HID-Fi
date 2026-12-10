@@ -3,7 +3,7 @@
 //
 // Nothing is installed on the computer. The command is typed inside a wrapper that sends what it prints to the
 // board's own USB serial port - the agent link's (D-20), which the board knows by its serial number:
-//   macOS/Linux:  { printf 'HIDFI-OUT <tok>\n'; ( <line> ) 2>&1; printf 'HIDFI-END <tok> %d\n' $?; } | tee <port>
+//   macOS/Linux:  { printf 'HIDFI-OUT <tok>\n'; ( zshexit_functions=(); <line> ) 2>&1; printf 'HIDFI-END <tok> %d\n' $?; } | tee <port>
 //   Windows:      PowerShell opens the COM port whose device is this board, writes the same three parts.
 // The person sees every keystroke and every line of output in the terminal too (tee) - nothing is hidden.
 //
@@ -63,7 +63,10 @@ static String termWrapped(const char* line, HostOS os) {
                "$hp.WriteLine(\"HIDFI-END " + t + " $hc\"); $hp.Close()";
     }
     String port = os == OS_MAC ? String("/dev/cu.usbmodem") + sn + "*" : String("/dev/serial/by-id/*") + sn + "*";
-    return String("{ printf 'HIDFI-OUT ") + t + "\\n'; ( " + line + " ) 2>&1; printf 'HIDFI-END " + t +
+    // zshexit_functions=(): macOS Terminal's zsh saves the session and rewrites the history files on every shell
+    // exit - the task's subshell too, printing "Saving session..." into the output (the v4.6 e2e run). bash takes
+    // the assignment as an unused array.
+    return String("{ printf 'HIDFI-OUT ") + t + "\\n'; ( zshexit_functions=(); " + line + " ) 2>&1; printf 'HIDFI-END " + t +
            " %d\\n' $?; } | tee $(ls " + port + " 2>/dev/null | head -1)";
 }
 

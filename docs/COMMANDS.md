@@ -186,6 +186,44 @@ name: use the name the OS shows. The whole request must fit in about 900 bytes.
 These commands need the access PIN like any other over WiFi.
 See [AGENT_CONTROL.md](AGENT_CONTROL.md) for driving the board from an AI agent.
 
+### Terminal tasks (D-24)
+
+The board opens a terminal on the computer, types one command and brings its output and exit code back down
+its own USB cable - nothing installed on the computer. Needs the agent link on (Settings > AI agent link): the
+output comes back over that USB serial port. Design and security: [TERMINAL_TASKS.md](TERMINAL_TASKS.md).
+
+| Command | Parameters | Reply |
+|---|---|---|
+| `term_run` | `line` (one line, up to 480 characters); `title` (shown on phones; default: the start of `line`); `os` (`mac`/`windows`/`linux`; default: the detected computer); `timeout_s` (5-600, default 120); `here` (true: type into the terminal already in front instead of opening one) | `term_run` with `os`, `title`; then events |
+| `term_stop` | - | `term_stop` with `stopped` (false when nothing ran); types Ctrl+C into the terminal |
+
+Errors (`reply: term_run`, `status: error`, with `error` and `message`): `bad_line` (empty, too long or more
+than one line), `busy` (a task runs - with its `title`), `no_link` (the agent link is off), `os_unknown` (the
+board does not know the computer's OS and none was given).
+
+Events, to every connected page (`{"event":"term","phase":...,"title":...}`):
+
+| phase | means | extra |
+|---|---|---|
+| `typing` | opening the terminal and typing | |
+| `typed` | typed and Enter pressed; waiting for the computer | |
+| `running` | the computer started it (its start line arrived) | |
+| `out` | one line of output | `line` |
+| `done` | it ended | `code` (its exit code), `lines`, `truncated`, `ms` |
+| `no_result` | nothing came back in time - no terminal, a locked screen, keys elsewhere | `lines`, `truncated`, `ms` |
+| `timeout` | it started but did not end in time (waiting for input?) | as above |
+| `stopped` | `term_stop` | as above |
+
+`status` carries `term` (`title`, `phase`, `s`) while one runs. Output is capped at 400 lines / 16 kB per task
+(more is counted: `truncated`).
+
+```json
+{"cmd":"term_run","line":"df -h /","title":"Disk space"}
+{"status":"ok","reply":"term_run","os":"mac","title":"Disk space"}
+{"event":"term","phase":"out","title":"Disk space","line":"/dev/disk3s1s1  460Gi  ..."}
+{"event":"term","phase":"done","title":"Disk space","code":0,"lines":2,"truncated":false,"ms":8120}
+```
+
 ---
 
 ## Mouse

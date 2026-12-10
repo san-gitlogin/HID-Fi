@@ -706,3 +706,28 @@ screen centre. v4.5.1 (core mice) passed the same e2e button tests, v4.6 before 
 - `tests/e2e/test_host_input.py::test_press_hold_release`
 - `tests/board/test_pointer_buttons_hw.py::test_a_press_reaches_the_mac_from_either_pointer` (macOS's button state, both pointers)
 
+## D-24 · 2026-12-10 · Terminal tasks from the phone: the board types a command and brings its output back
+
+**Asked:** the owner: "I wanted the user to be able to perform tasks directly from mobile using HID-Fi
+Dashboard ... not just positive cases ... what if user doesn't have any AI ... HID-Fi shouldn't be just an
+automation solver ... I am more keen on how using terminal in MAC or powershell in windows any sort of
+operations can be performed ... The key things are the commands!" - and "Go ahead!" to the design below.
+
+**Decision:** `term_run` opens a terminal on the computer, types one command inside a wrapper, and the command's
+output and exit code come back down the board's own USB cable - the agent link's serial port (D-20), found by
+the board's USB serial number - with nothing installed on the computer. The dashboard's Computer tasks card
+holds everyday tasks as one exact command per OS (no AI needed), shows each command before it runs, streams
+the output, and says what to do in every failure (link off, OS unknown, busy, failed with code, nothing back,
+never ended, stopped). A banner shows every phone that a task is running, with Stop. Security: only lines
+between the running task's random-token start and end lines count; nothing that comes back is executed;
+arguments are checked against a strict pattern; dangerous tasks ask twice; one task at a time; the agent link
+cannot start tasks. Full design: docs/TERMINAL_TASKS.md.
+
+**Measured** (4C39EC, macOS 15.8.1, 2026-12-10): three output lines and exit code 1 back on the board in 9.3 s.
+
+**Guarded by:**
+- `tests/ui/bdd/features/computer_tasks.feature: Disk space on a Mac: the command is shown first, the output and the result come back`
+- `tests/ui/bdd/features/computer_tasks.feature: A name that could become a second command is refused on the phone`
+- `tests/ui/bdd/features/computer_tasks.feature: Nothing comes back at all`
+- `tests/ui/bdd/features/computer_tasks.feature: Every phone sees a task running, and any of them can stop it`
+

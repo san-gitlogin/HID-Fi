@@ -192,6 +192,8 @@ class BoardSim:
                     "available": "", "error": "", "release": None, "apply_asked": False}
         self.refused = 0                   # ...and how many have been
         self.fail_next = {}                # cmd -> error message, used once
+        self.term = None                   # D-24: the terminal task running, if any
+        self.term_log = []                 # every term_run accepted, for scenarios
         self.actions_done = []             # (action, keys) the agent commands pressed, in order
         self.refuse_after_ap = False       # ...from the moment the AP restarts
         self.refuse_after_reboot = False   # ...from the moment it reboots          # the dashboard reached over the home network, not the AP   # host suspended the bus and did not arm USB wake
@@ -307,6 +309,8 @@ class BoardSim:
             **({"recovery_left_s": max(0, int(self.recovery_until - self.now() + 0.999)),
                 "recovery_kind": "reset" if self.reset_boot else "button"} if self.recovery else {}),
             "fresh": self.fresh(),
+            **({"term": {"title": self.term["title"], "phase": "running" if self.term["started"] else "typed",
+                         "s": int(self.now() - self.term["at"])}} if self.term else {}),
             **({"reset_request": {"name": self.reset_req["name"], "request": self.reset_req["id"],
                                   "left_s": max(0, int(self.reset_req["at"] + 120 - self.now() + 0.999))}}
                if self._reset_waiting() else {}),
@@ -913,6 +917,41 @@ class BoardSim:
             job, self.typing = self.typing, None
             self._push({"event": "type_done", "typed": job["total"], "skipped": job["skipped"]})
 
+    # ---- D-24 terminal tasks: what the computer sends back, as a scenario says ------------------------------------
+    def _term_event(self, phase, **kw):
+        if self.term:
+            self._push(dict({"event": "term", "phase": phase, "title": self.term["title"]}, **kw))
+
+    def _term_end(self, phase, **kw):
+        if self.term:
+            t = self.term
+            self._push(dict({"event": "term", "phase": phase, "title": t["title"], "lines": t["lines"],
+                             "truncated": False, "ms": int((self.now() - t["at"]) * 1000)}, **kw))
+            self.term = None
+
+    def term_output(self, lines, code=None):
+        """The computer ran it: HIDFI-OUT, each line, and (with a code) HIDFI-END."""
+        with self.lock:
+            if not self.term:
+                return
+            if not self.term["started"]:
+                self.term["started"] = True
+                self._term_event("running")
+            for ln in lines:
+                self.term["lines"] += 1
+                self._term_event("out", line=ln)
+            if code is not None:
+                self._term_end("done", code=code)
+
+    def term_silence(self):
+        """Nothing came back before the time ran out (no terminal, a locked screen, keys elsewhere)."""
+        with self.lock:
+            if self.term:
+                self._term_end("timeout" if self.term["started"] else "no_result")
+
+    def _after_reply(self, fn):
+        self.later(0.05, fn)                # after the reply, as the firmware sends it before typing
+
     def _push(self, ev):
         for k in list(self.sockets):
             if k["open"]:
@@ -1304,6 +1343,31 @@ class BoardSim:
             if a not in ("next", "prev", "start", "end", "black", "white"):
                 return E("Invalid action (next|prev|start|end|black|white)")
             return OK("presenter_done", action=a)
+        if c == "term_run":                 # D-24: term_task.h - a command typed into a terminal, output brought back
+            line = b.get("line") or ""
+            os_ = self._os_of(b)
+            if not line or len(line) > 480:
+                return E("Give the command in line (up to 480 characters)", reply="term_run", error="bad_line")
+            if "\n" in line or "\r" in line:
+                return E("One line only", reply="term_run", error="bad_line")
+            if self.term:
+                return E("A task is already running on the computer", reply="term_run", error="busy",
+                         title=self.term["title"])
+            if not getattr(self, "agent_link", False):
+                return E("Results come back over the board's USB link: switch on Settings > AI agent link "
+                         "(the board restarts)", reply="term_run", error="no_link")
+            if os_ not in ACTION_COL:
+                return E("Which computer is this? Choose it in Settings > Computer", reply="term_run", error="os_unknown")
+            title = b.get("title") or line[:60]
+            self.term = {"title": title, "line": line, "os": os_, "started": False, "lines": 0, "at": self.now()}
+            self.term_log.append(dict(self.term))
+            self._after_reply(lambda: (self._term_event("typing"), self._term_event("typed")))
+            return OK("term_run", os=os_, title=title)
+        if c == "term_stop":
+            if not self.term:
+                return OK("term_stop", stopped=False)
+            self._after_reply(lambda: self._term_end("stopped"))
+            return OK("term_stop", stopped=True)
         if c == "agent_link":               # D-20: the native-USB agent link, off by default
             want = bool(b.get("on"))
             if want and transport != "serial" and not self.pin:      # D-21

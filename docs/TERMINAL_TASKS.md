@@ -1,0 +1,61 @@
+# Terminal tasks: the computer's terminal, from the phone (D-24)
+
+The person picks a task on the dashboard - "Disk space", "Find a file", "Quit an app" - or types a command. The
+board opens a terminal on the computer, types the command, and the output and exit code come back to the phone.
+Nothing is installed on the computer and no AI is needed: the everyday tasks are a library of exact commands,
+one per operating system, in the dashboard.
+
+## How the output comes back
+
+The board is a USB keyboard; it cannot see the screen. But with the agent link on (D-20) its own USB cable also
+carries a serial port, and the board knows that port's name from its own USB serial number. So it types the
+command inside a wrapper that sends what the command prints to that port:
+
+```sh
+# macOS (Terminal) and Linux (any terminal, bash or zsh)
+{ printf 'HIDFI-OUT <tok>\n'; ( zshexit_functions=(); <command> ) 2>&1; printf 'HIDFI-END <tok> %d\n' $?; } | tee $(ls <port> 2>/dev/null | head -1)
+```
+
+```powershell
+# Windows (PowerShell): the COM port whose USB device is this board, by its serial number
+$hf = <the COM port of the device whose parent instance id ends in this board's serial>
+$hp = New-Object IO.Ports.SerialPort $hf,115200; $hp.Open(); $hp.WriteLine('HIDFI-OUT <tok>')
+<command>, each output line printed AND written to $hp; then $hp.WriteLine("HIDFI-END <tok> <exit code>")
+```
+
+`zshexit_functions=()` stops macOS Terminal's zsh from saving the session - and rewriting the person's history
+files - when the task's subshell exits (it also printed "Saving session..." into the output). `tee` keeps every
+line on the screen too: the person sees exactly what ran and what it said, in the terminal
+and on the phone.
+
+## Security
+
+- **Nothing that comes back is executed.** Lines on the link are shown to phones, never parsed as commands.
+- **Only the running task's lines count.** `<tok>` is 16 random hex digits made for one task; lines count only
+  between that task's `HIDFI-OUT <tok>` and `HIDFI-END <tok> <code>`. A program on the computer cannot put text
+  on the phone outside a task the phone asked for. Output is capped (400 lines, 16 kB).
+- **Starting a task is a command like any other:** over WiFi it needs the access PIN; the dashboard shows the
+  exact command and asks before sending it, and asks again for a task marked dangerous (emptying the trash).
+- **What the person types into a task** (a file name, an app name) is checked against a strict pattern (letters,
+  numbers, spaces, dots, dashes, underscores) before it goes into the command, so it can never become a
+  second command.
+- **One task at a time;** Stop types Ctrl+C into the terminal and releases every key.
+- An AI on the computer driving the board through the agent link (D-20) cannot start terminal tasks - it has
+  its own terminal; `term_run` is not on the link's list.
+
+## What the person sees when it does not work
+
+| Situation | The board says | The dashboard says |
+|---|---|---|
+| Agent link off | `no_link` | Results come back over the board's USB link - switch on Settings > AI agent link |
+| Computer's OS unknown | `os_unknown` | Choose it in Settings > Computer |
+| A task already running | `busy` | Another task is still running - wait, or Stop |
+| Nothing came back | `no_result` | Is it locked or asleep? Did the terminal open in front? |
+| Started, never ended | `timeout` | It may be waiting for a password or a question in the terminal |
+| The command failed | `done`, code != 0 | Failed (code N) - and the last line the computer printed |
+| Stopped | `stopped` | Ctrl+C was typed into the terminal |
+
+## Measured
+
+- macOS 15.8.1, board 4C39EC, 2026-12-10: `echo ...; sw_vers -productVersion; ls /nonexistent` - three lines and
+  exit code 1 back on the board in 9.3 s, Terminal opened by Spotlight and a new window.

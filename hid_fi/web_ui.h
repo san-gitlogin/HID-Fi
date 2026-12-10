@@ -884,6 +884,19 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .netaway{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 14px 0;padding:12px 14px;border-radius:var(--r);
   background:rgba(255,176,46,.10);border:1px solid rgba(255,176,46,.32)}
 .netaway[hidden]{display:none}
+/* D-24: a terminal task running on the computer - every phone sees it, with Stop */
+.taskbanner{display:flex;gap:10px;align-items:center;margin:10px 14px 0;padding:10px 14px;border-radius:var(--r);
+  background:rgba(74,163,255,.12);border:1px solid rgba(74,163,255,.35)}
+.taskbanner[hidden]{display:none}
+.taskbanner .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.taskout{margin-top:12px}
+.taskout[hidden]{display:none}
+.taskhead{display:flex;gap:10px;align-items:center}
+.taskhead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.taskstate.ok{color:var(--ok)}.taskstate.bad{color:var(--bad)}
+.tasklines{margin:8px 0 0;max-height:46vh;overflow:auto;padding:10px;border-radius:10px;background:rgba(0,0,0,.35);
+  font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;user-select:text}
+.tasklines:empty{display:none}
 /* Typing at a chosen pace (keyboard view): the progress row shows only while it types */
 .typeprog{align-items:center;margin-top:10px}
 .typeprog[hidden]{display:none}
@@ -1711,6 +1724,11 @@ L.ms=Date.now()-t0;
     </header>
 
     <main id="main">
+    <div class="taskbanner" id="taskBanner" hidden role="status">
+      <svg class="ic"><use href="#i-term"/></svg>
+      <div class="tx"><b>Running on the computer:</b> <span id="taskBannerText"></span></div>
+      <button class="btn sm bad" id="btnTaskBannerStop">Stop</button>
+    </div>
     <div class="netaway" id="netAway" hidden role="status">
       <div class="tx"><b>This device is on a different network from the board</b>
         <span>so <b id="netAwayName">its name</b> won't open from here. Bring the board to this device's Wi-Fi, or join the board's own Wi-Fi - the same address works there.</span></div>
@@ -1947,6 +1965,26 @@ L.ms=Date.now()-t0;
           </div>
           <div class="chips" id="appChips" style="margin-top:12px"></div>
           <p class="hint" id="appHint" style="margin-top:10px"></p>
+        </div>
+
+        <div class="card span" id="taskCard">
+          <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>Computer tasks</h2></div>
+          <p class="hint">The board opens a terminal on the computer, types the command and brings back what it printed. You see each command before it runs, and in the terminal as it types.</p>
+          <div class="chips" id="taskChips" style="margin-top:10px"></div>
+          <div class="pwrow" id="taskArgRow" hidden style="margin-top:10px">
+            <input id="taskArg" autocomplete="off" spellcheck="false" enterkeyhint="go">
+            <button class="btn ok" id="btnTaskArg">Run</button>
+          </div>
+          <div class="pwrow" style="margin-top:10px">
+            <input id="taskLine" placeholder="Or type your own command" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">
+            <button class="btn" id="btnTaskLine">Run</button>
+          </div>
+          <div class="taskout" id="taskOut" hidden>
+            <div class="taskhead"><b id="taskTitle"></b><span class="taskstate" id="taskState"></span>
+              <button class="btn sm bad" id="btnTaskStop">Stop</button></div>
+            <pre class="tasklines" id="taskLines"></pre>
+            <p class="hint" id="taskWhy"></p>
+          </div>
         </div>
 
         <div class="card span">
@@ -2477,6 +2515,7 @@ function connect(){
       else if(m.event==='companion_pending'){toast((m.name||'A computer')+' wants to share its screen','ok');scrList();}
       else if(m.event==='companion_online')scrList();
       else if(m.event==='ota_progress'||m.event==='ota')otaEvent(m);
+      else if(m.event==='term')termEvent(m);
       return;}
     if(m.reply==='status'||m.reply==='pong')applyStatus(m);
     // With a PIN set the board greets every new socket with a bare auth_required
@@ -4576,6 +4615,130 @@ function openApp(name){
     else toast((r&&r.message)||'Could not open it','bad');
   });
 }
+// ==================== COMPUTER TASKS (D-24) ====================
+// Everyday jobs as one exact command per OS. {a} is what the person types for the task, checked by TASK_ARG
+// first so it can never become a second command. Nothing here needs an AI.
+const TASK_ARG=/^[A-Za-z0-9 ._-]{1,60}$/;
+const TASKS=[
+  {id:'ip',t:'My IP address',
+   mac:"ipconfig getifaddr en0 || ipconfig getifaddr en1",
+   windows:"Get-NetIPAddress -AddressFamily IPv4 | ?{$_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*'} | ft InterfaceAlias,IPAddress -AutoSize",
+   linux:"hostname -I"},
+  {id:'disk',t:'Disk space',
+   mac:"df -h /",
+   windows:"Get-PSDrive -PSProvider FileSystem | ft Name,@{n='Free GB';e={[math]::Round($_.Free/1GB,1)}},@{n='Used GB';e={[math]::Round($_.Used/1GB,1)}} -AutoSize",
+   linux:"df -h /"},
+  {id:'batt',t:'Battery',
+   mac:"pmset -g batt",
+   windows:"$b=Get-CimInstance Win32_Battery; if($b){$b | ft EstimatedChargeRemaining,BatteryStatus -AutoSize}else{'No battery: a desktop, or one Windows cannot see'}",
+   linux:"cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo 'No battery found'"},
+  {id:'busy',t:'What is slowing it down',
+   mac:"ps -Aceo pid,pcpu,pmem,comm -r | head -12",
+   windows:"Get-Process | sort CPU -Descending | select -First 12 Id,ProcessName,@{n='CPU s';e={[math]::Round($_.CPU,1)}},@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
+   linux:"ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12"},
+  {id:'downloads',t:'Biggest downloads',
+   mac:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12",
+   windows:"gci $env:USERPROFILE\\Downloads -File | sort Length -Descending | select -First 12 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}} | ft -AutoSize",
+   linux:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12"},
+  {id:'find',t:'Find a file',arg:'Part of the file name',
+   mac:"mdfind -name '{a}' | head -20",
+   windows:"gci $env:USERPROFILE -Recurse -File -Filter '*{a}*' -ErrorAction SilentlyContinue | select -First 20 -Expand FullName",
+   linux:"find ~ -iname '*{a}*' 2>/dev/null | head -20"},
+  {id:'quit',t:'Quit an app',arg:'App name, as the computer shows it',
+   mac:"osascript -e 'quit app \"{a}\"'",
+   windows:"$p=Get-Process -Name '{a}' -ErrorAction Stop; $p | %{ [void]$_.CloseMainWindow() }; 'Asked {a} to close'",
+   linux:"pkill -TERM -x '{a}' && echo 'Asked {a} to close'"},
+  {id:'uptime',t:'Time since restart',
+   mac:"uptime",
+   windows:"(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | ft Days,Hours,Minutes -AutoSize",
+   linux:"uptime -p"},
+  {id:'lock',t:'Lock the computer',
+   mac:"pmset displaysleepnow",
+   windows:"rundll32.exe user32.dll,LockWorkStation",
+   linux:"loginctl lock-session"},
+  {id:'trash',t:'Empty the trash',danger:'Everything in the trash is deleted for good.',
+   mac:"osascript -e 'tell application \"Finder\" to empty trash' && echo 'Trash emptied'",
+   windows:"Clear-RecycleBin -Force -ErrorAction Stop; 'Recycle Bin emptied'",
+   linux:"rm -rf ~/.local/share/Trash/files/* ~/.local/share/Trash/info/* && echo 'Trash emptied'"},
+];
+let TASK=null, TASK_PICK=null;                 // the running task on this page; the task waiting for its argument
+function taskOsName(){return OS==='win'?'windows':OS;}
+function taskOsKnown(){return OS_SRC==='manual'||!!OS_DET;}
+function renderTasks(){
+  const c=$('taskChips');if(!c)return;
+  c.innerHTML='';
+  TASKS.forEach(t=>{const b=document.createElement('button');b.className='chip';b.textContent=t.t;b.dataset.task=t.id;
+    b.onclick=()=>pickTask(t);c.appendChild(b);});
+}
+function pickTask(t){
+  if(!t.arg){TASK_PICK=null;$('taskArgRow').hidden=true;return runTask(t.t,t[taskOsName()],t.danger);}
+  TASK_PICK=t;$('taskArgRow').hidden=false;const i=$('taskArg');i.value='';i.placeholder=t.arg;i.focus();
+}
+function runPicked(){
+  const t=TASK_PICK;if(!t)return;
+  const a=($('taskArg').value||'').trim();
+  if(!TASK_ARG.test(a))return toast('Letters, numbers, spaces, dots, dashes and underscores only','bad');
+  $('taskArgRow').hidden=true;TASK_PICK=null;
+  runTask(t.t+': '+a,t[taskOsName()].split('{a}').join(a),t.danger);
+}
+function runTask(title,line,danger){
+  line=(line||'').trim();
+  if(!line)return toast('Type a command','bad');
+  const where=taskOsKnown()?({mac:'Mac',windows:'Windows PC',linux:'Linux computer'})[taskOsName()]:'computer';
+  if(!confirm('Run this on the '+where+'?\n\n'+line))return;
+  if(danger&&!confirm(danger+'\n\nRun it?'))return;
+  const o={cmd:'term_run',line:line,title:title};
+  if(taskOsKnown())o.os=taskOsName();
+  send(o,r=>{
+    if(r&&r.status==='ok'){TASK={title:r.title||title};taskShow(r.title||title,'Starting...','');$('taskLines').textContent='';buzz(8);}
+    else taskRefused(r||{});
+  });
+}
+// Every way a task can be refused, said so the person knows what to do next.
+function taskRefused(r){
+  const e=r.error;
+  if(e==='no_link'){
+    taskShow('Not started','', 'Results come back over the board\'s USB link, which is off. Switch on Settings > AI agent link (the board restarts), then try again.');
+  }else if(e==='os_unknown'){
+    taskShow('Not started','', 'The board does not know which computer this is yet. Choose it in Settings > Computer, then try again.');
+  }else if(e==='busy'){
+    taskShow(r.title||'A task','Running','Another task is still running on the computer. Wait for it, or press Stop.');
+  }else toast(r.message||'The board did not start it','bad');
+}
+function taskShow(title,state,why,kind){
+  $('taskOut').hidden=false;$('taskTitle').textContent=title;
+  const st=$('taskState');st.textContent=state;st.className='taskstate'+(kind?' '+kind:'');
+  $('taskWhy').textContent=why||'';
+  $('btnTaskStop').hidden=!TASK;
+}
+function taskBanner(title){const b=$('taskBanner');if(!b)return;b.hidden=!title;if(title)$('taskBannerText').textContent=title;}
+function termEvent(m){
+  const mine=TASK&&TASK.title===m.title;
+  if(m.phase==='typing'||m.phase==='typed'||m.phase==='running'){
+    taskBanner(m.title);
+    if(mine)taskShow(m.title,m.phase==='running'?'Running...':m.phase==='typed'?'Waiting for the computer...':'Opening a terminal and typing...','');
+    return;
+  }
+  if(m.phase==='out'){
+    if(mine){const pre=$('taskLines');if(pre.childNodes.length<400){pre.appendChild(document.createTextNode(m.line+'\n'));pre.scrollTop=pre.scrollHeight;}}
+    return;
+  }
+  taskBanner(null);
+  if(!mine)return;
+  TASK=null;
+  const lines=$('taskLines').textContent.trim().split('\n').filter(Boolean);
+  if(m.phase==='done'){
+    if(m.code===0)taskShow(m.title,'Done','The computer finished it'+(lines.length?'':' and printed nothing')+'.','ok');
+    else taskShow(m.title,'Failed (code '+m.code+')',lines.length?'The computer said: '+lines[lines.length-1]:'It stopped with an error and printed nothing.','bad');
+  }else if(m.phase==='no_result'){
+    taskShow(m.title,'No result','Nothing came back from the computer. Is it locked or asleep? Did the terminal open in front? The keys may have gone to another window.','bad');
+  }else if(m.phase==='timeout'){
+    taskShow(m.title,'Still running','It started but did not finish in time. It may be waiting for something - a password or a question in the terminal.','bad');
+  }else if(m.phase==='stopped'){
+    taskShow(m.title,'Stopped','Ctrl+C was typed into the terminal.','bad');
+  }
+}
+function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
 function paintOsUi(){
   renderApps();
   const sel=document.getElementById('osSel');
@@ -5393,6 +5556,7 @@ function applyStatus(d){
   if(d.unicode_mac!==undefined)paintUni(d);
   if(d.pointer_mode)$('ptrMode').textContent=d.pointer_mode;
   if(d.agent_link!==undefined&&$('tAgentLink'))$('tAgentLink').classList.toggle('on',!!d.agent_link);
+  taskBanner(d.term?d.term.title:null);   // D-24: a task another phone started shows here too
   // Screen sharing: counts only. A change means a computer came, went or asked
   // to pair - worth re-reading the list, but only where it is shown.
   if(d.comp_paired!==undefined){
@@ -5733,6 +5897,13 @@ function bindAll(){
   $('btnQuickNew').onclick=()=>quickEditor(-1);
   $('btnPcNew').onclick=()=>pcEditor();   // not pcEditor itself: the click event is not a PC to edit
   $('btnOpenApp').onclick=()=>openApp($('appName').value);
+  renderTasks();
+  $('btnTaskArg').onclick=runPicked;
+  $('taskArg').addEventListener('keydown',e=>{if(e.key==='Enter')runPicked();});
+  $('btnTaskLine').onclick=()=>runTask($('taskLine').value.trim().slice(0,60),$('taskLine').value);
+  $('taskLine').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnTaskLine').click();});
+  $('btnTaskStop').onclick=taskStop;
+  $('btnTaskBannerStop').onclick=taskStop;
   $('appName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openApp($('appName').value);}});
   $('btnVaultNew').onclick=()=>vaultEditor();
   $('btnVaultPin').onclick=vaultPinEditor;
