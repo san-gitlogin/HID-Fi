@@ -11,10 +11,10 @@
 //   2. absolute pointer, REPORT_ID_ABS_POINTER, 0..32767 - an AI, a touch-like jump, eyes
 //      without a cursor read-back
 //
-// Each report picks its pointer. The buttons are one state shared by both: when the next
-// report comes from the other pointer while a button is held, the old pointer first reports
-// the buttons up, so the host can never be left with a button down on a pointer nobody
-// moves any more (non-negotiable 8: anything held must be releasable).
+// Each move picks its pointer. The buttons, wheel and pan belong to the relative mouse only (D-23):
+// the absolute pointer is a position. With buttons in both, macOS read one collection's buttons
+// and relative clicks were lost. One button state in one place also means nothing can be left
+// held on a pointer nobody moves any more (non-negotiable 8: anything held must be releasable).
 #pragma once
 #include "USBHID.h"
 
@@ -35,7 +35,6 @@ public:
     Which lastUsed() const  { return last; }
 
 private:
-    void handOver(Which to);
     USBHID hid;
     uint8_t btn = 0;
     Which last = NONE;

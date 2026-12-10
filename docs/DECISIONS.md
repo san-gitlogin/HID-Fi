@@ -617,7 +617,7 @@ absolute pointer moves to its own HID interface, as PiKVM does.
 
 **Guarded by:**
 - `tests/unit/test_dual_pointer.py::test_the_firmware_carries_both_pointers_in_one_device`
-- `tests/unit/test_dual_pointer.py::test_a_held_button_is_released_before_the_other_pointer_reports`
+- `tests/unit/test_dual_pointer.py::test_the_buttons_live_on_the_relative_mouse_only` (D-23 revised the hand-over)
 - `tests/unit/test_dual_pointer.py::test_switching_the_pointer_mode_never_reboots`
 - `tests/unit/test_dual_pointer.py::test_mouse_abs_works_in_relative_mode`
 - `tests/ui/bdd/features/settings.feature: Switching the pointer mode is instant and never restarts the board`
@@ -680,3 +680,29 @@ card), held by the test `a_link_that_is_not_in_recovery_says_so`, now `a_link_th
 **Guarded by:**
 - `companion/crates/hidfi-companion/src/recovery.rs::a_link_that_is_not_in_recovery_gets_no_recovery_panel`
 - `tests/ui/companion/features/window.feature: A board with the AI agent link on is not shown as recovery mode`
+
+## D-23 · 2026-12-10 · The buttons live on the relative mouse only; the absolute pointer is a position
+
+**Asked:** the owner, for v4.6: "make sure that the product released is of industry standards" - and the v4.6
+board run found that clicks after relative moves never reached a Mac.
+
+**Decision:** the absolute pointer's collection carries X and Y only. Buttons, wheel and pan are the relative
+mouse's, and every button change goes out there with no motion, whichever pointer moved last. With the five
+buttons declared in both collections (D-19 used the stock absolute-mouse descriptor), macOS took the button
+state from one collection alone: a press on the relative mouse never arrived while its moves did, and the
+dashboard's trackpad clicks are relative. One button state in one place also removes D-19's hand-over (the old
+pointer reporting "up" before the other reports): nothing can be held on a pointer nobody moves.
+
+**Revises:** D-19's descriptor (TUD_HID_REPORT_DESC_ABSMOUSE with buttons) and its hand-over, held by
+`test_a_held_button_is_released_before_the_other_pointer_reports`, now `test_the_buttons_live_on_the_relative_mouse_only`.
+
+**Measured** (4C39EC, macOS 15, 2026-12-10): macOS's own left-button state while the board holds it - before:
+relative press not seen, absolute seen; after: both seen and released, 3/3 each; absolute 16384/16384 still the
+screen centre. v4.5.1 (core mice) passed the same e2e button tests, v4.6 before D-23 failed them.
+
+**Guarded by:**
+- `tests/unit/test_dual_pointer.py::test_the_buttons_live_on_the_relative_mouse_only`
+- `tests/e2e/test_host_input.py::test_buttons` (a real Mac page)
+- `tests/e2e/test_host_input.py::test_press_hold_release`
+- `tests/board/test_pointer_buttons_hw.py::test_a_press_reaches_the_mac_from_either_pointer` (macOS's button state, both pointers)
+

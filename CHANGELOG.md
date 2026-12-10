@@ -10,8 +10,10 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 ## v4.6 - 2026-12-10
 
 - **Switch the pointer between relative and absolute instantly, with no board restart** (D-19). Both
-  pointers are now always present; switching never reboots the board, and a held button is released on
-  hand-over so nothing stays pressed.
+  pointers are now always present; switching never reboots the board, and a held button is released when the
+  mode switches so nothing stays pressed. Clicks, the wheel and pan always go out on the relative mouse (D-23):
+  with buttons in both pointers a Mac lost every click after a relative move - found by the release's own
+  hardware tests before it shipped.
 - **AI agent link** (D-20): a computer paired through the HID-Fi Companion can drive the board over its own
   USB cable for an AI assistant on that computer - typing, keys, the pointer and status only, every command
   signed with the pairing so no other program can use it, and never the PIN, the vault, WiFi or settings.

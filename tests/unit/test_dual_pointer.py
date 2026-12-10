@@ -33,16 +33,21 @@ def test_the_firmware_carries_both_pointers_in_one_device():
     assert "new DualPointer()" in ino
     assert not re.search(r"new USBHID(Relative|Absolute)Mouse", ino), "a core mouse would take the report ID again"
     assert "TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(HID_REPORT_ID_MOUSE))" in cpp
-    assert "TUD_HID_REPORT_DESC_ABSMOUSE(HID_REPORT_ID(REPORT_ID_ABS_POINTER))" in cpp
-    assert cpp.index("TUD_HID_REPORT_DESC_MOUSE") < cpp.index("TUD_HID_REPORT_DESC_ABSMOUSE"), \
+    assert "TUD_HID_REPORT_DESC_ABSPOSITION(HID_REPORT_ID(REPORT_ID_ABS_POINTER))" in cpp
+    desc = cpp[cpp.index("static const uint8_t DUAL_POINTER_DESC"):]
+    assert desc.index("TUD_HID_REPORT_DESC_MOUSE") < desc.index("TUD_HID_REPORT_DESC_ABSPOSITION"), \
         "the relative mouse must come first: BIOS/UEFI take the first mouse they find"
     assert "pendingRestartAt" not in ino[ino.index("void handlePointerMode(const JsonDocument& inDoc) {"):ino.index("void handleGamepadEnable(const JsonDocument& inDoc) {")]
 
 
-def test_a_held_button_is_released_before_the_other_pointer_reports():
+def test_the_buttons_live_on_the_relative_mouse_only():
+    """D-23: with buttons in both collections macOS lost every relative click (4C39EC, 2026-12-10)."""
     cpp = (FW / "pointer.cpp").read_text(encoding="utf-8")
-    hand = cpp[cpp.index("void DualPointer::handOver"):]
-    assert "last != to && btn" in hand and "{ 0," in hand, "the old pointer must report the buttons up"
+    absdesc = cpp[cpp.index("#define TUD_HID_REPORT_DESC_ABSPOSITION"):cpp.index("typedef struct")]
+    assert "HID_USAGE_PAGE_BUTTON" not in absdesc and "WHEEL" not in absdesc, "the absolute pointer is a position only"
+    btn = cpp[cpp.index("void DualPointer::buttons"):]
+    assert "HID_REPORT_ID_MOUSE" in btn and "REPORT_ID_ABS_POINTER" not in btn, "a press goes on the relative mouse"
+    assert "handOver" not in cpp, "one button state in one place: nothing to hand over"
     ino = (FW / "hid_fi.ino").read_text(encoding="utf-8")
     pm = ino[ino.index("void handlePointerMode(const JsonDocument& inDoc) {"):ino.index("void handleGamepadEnable(const JsonDocument& inDoc) {")]
     assert "pointer->buttons(0)" in pm, "a mode switch must not leave a button down"
