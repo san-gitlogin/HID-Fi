@@ -1982,6 +1982,16 @@ L.ms=Date.now()-t0;
             <button class="btn ok" id="btnTaskArg">Run</button>
           </div>
           <div class="pwrow" style="margin-top:10px">
+            <input id="taskAsk" placeholder="Ask in your own words" autocomplete="off" enterkeyhint="go">
+            <button class="btn ok" id="btnTaskAsk">Ask</button>
+          </div>
+          <div class="taskout" id="askOut" hidden>
+            <p class="hint" id="askWhy"></p>
+            <pre class="tasklines" id="askCmd"></pre>
+            <div class="row" style="margin-top:8px"><button class="btn ok sm" id="btnAskRun" hidden>Run it</button>
+              <button class="btn sm" id="btnAskNext" hidden>Continue</button></div>
+          </div>
+          <div class="pwrow" style="margin-top:10px">
             <input id="taskLine" placeholder="Or type your own command" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">
             <button class="btn" id="btnTaskLine">Run</button>
           </div>
@@ -2283,6 +2293,17 @@ L.ms=Date.now()-t0;
           <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>AI agent link</h2></div>
           <div class="chips" style="margin-bottom:8px"><button class="chip" id="tAgentLink">Let a paired computer drive the board over USB</button></div>
           <p class="hint">For an AI assistant on this computer: the HID-Fi Companion you paired can type and point through the board's own USB cable, every command signed so nothing else can. Off until you switch it on; switching restarts the board, and a Mac may then ask "Allow accessory to connect?" - choose Allow, or the keyboard waits for it. Needs an access PIN to switch on from here.</p>
+          <div class="sep"></div>
+          <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>AI for your requests</h2></div>
+          <div class="pwrow">
+            <input id="aiKey" type="password" placeholder="Your Anthropic API key (sk-ant-...)" autocomplete="off" spellcheck="false" autocapitalize="off">
+            <button class="btn" id="btnAiKey">Save</button>
+          </div>
+          <div class="seg" id="aiModelSeg" style="margin-top:10px">
+            <button data-model="claude-haiku-4-5-20251001"><span>Fast</span></button>
+            <button data-model="claude-sonnet-5"><span>Thorough</span></button>
+          </div>
+          <p class="hint" id="aiKeyHint">Lets "Ask in your own words" on the Keys tab turn a request into a command. The key stays on this phone - it is never sent to the board - and this phone talks to the AI directly, so it needs the internet (your home WiFi, not the board's own). Tasks work without it.</p>
         </div>
 
         <div class="card">
@@ -4734,6 +4755,7 @@ function termEvent(m){
   taskBanner(null);
   if(!mine)return;
   TASK=null;
+  setTimeout(()=>askTaskEnded(m),0);   // D-26: an AI step's output feeds Continue
   const lines=$('taskLines').textContent.trim().split('\n').filter(Boolean);
   if(m.phase==='done'){
     if(m.code===0)taskShow(m.title,'Done','The computer finished it'+(lines.length?'':' and printed nothing')+'.','ok');
@@ -4766,6 +4788,89 @@ function aiHoldToggle(){
     if(r&&r.status==='ok'){AI_HELD=!!r.on;aiPaint();toast(r.on?'The AI is paused':'The AI can continue','ok');buzz(8);}
     else toast((r&&r.message)||'The board did not change it','bad');
   });
+}
+// ==================== ASK IN YOUR OWN WORDS (D-26) ====================
+// This phone asks the person's own AI (their Anthropic key, kept on this phone only) for ONE command for the
+// computer's OS, shows it with a reason, and runs it through a terminal task (D-24) only when they say so. After
+// a result, Continue gives the AI the output and it proposes the next step or says it is finished.
+const AI_URL='https://api.anthropic.com/v1/messages';
+const DANGER=/\b(rm\s+-[a-z]*r|rm\s+-[a-z]*f|rmdir|mkfs|dd\s+if=|diskpart|format\s+[a-z]:|shutdown|reboot|halt|sudo|del\s+\/[sq]|rd\s+\/s|Remove-Item\b[^|]*-Recurse|Format-Volume|Clear-Disk|Stop-Computer|Restart-Computer|kill\s+-9|killall|chmod\s+-R|chown\s+-R|>\s*\/dev\/)/i;
+let ASK=null;                      // {request, steps:[{command, output, code}], proposal}
+function aiKeyGet(){try{return localStorage.getItem('aiKey')||'';}catch(e){return '';}}
+function aiModel(){try{return localStorage.getItem('aiModel')||'claude-haiku-4-5-20251001';}catch(e){return 'claude-haiku-4-5-20251001';}}
+function aiPaintSettings(){
+  const k=aiKeyGet();$('aiKey').value='';$('aiKey').placeholder=k?'A key is saved on this phone - type a new one to replace it':'Your Anthropic API key (sk-ant-...)';
+  $('aiModelSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.model===aiModel()));
+}
+function aiSaveKey(){
+  const v=($('aiKey').value||'').trim();
+  try{if(v)localStorage.setItem('aiKey',v);else localStorage.removeItem('aiKey');}catch(e){}
+  aiPaintSettings();toast(v?'The AI key is saved on this phone':'The AI key is removed from this phone','ok');
+}
+function askShow(why,cmd,run,next){
+  $('askOut').hidden=false;$('askWhy').textContent=why||'';$('askCmd').textContent=cmd||'';
+  $('btnAskRun').hidden=!run;$('btnAskNext').hidden=!next;
+}
+function askSystem(){
+  const os=taskOsName(), shell=os==='windows'?'Windows PowerShell 5.1':os==='mac'?'zsh on macOS':'bash on Linux';
+  return 'You turn a person\'s request into ONE command for '+shell+'. HID-Fi types it into a fresh terminal on '+
+    'their computer and shows them its output and exit code. Rules: one line; never interactive (no prompts, no editors, '+
+    'no pagers - pipe to head instead); no sudo or admin elevation unless they ask; prefer read-only commands; keep '+
+    'output short and readable; use their home folder for their files. Answer ONLY with JSON: '+
+    '{"command":"...","explain":"one plain sentence for a non-expert","danger":true|false,"done":false} - danger true '+
+    'when it deletes, overwrites, kills, shuts down or changes system settings. If you need to know something first, '+
+    'answer {"question":"..."}. When earlier steps already did the job, answer {"done":true,"summary":"..."}.';
+}
+function askMessages(){
+  const m=[{role:'user',content:'Request: '+ASK.request}];
+  ASK.steps.forEach(st=>{
+    m.push({role:'assistant',content:JSON.stringify({command:st.command,explain:st.explain||''})});
+    m.push({role:'user',content:'It ran. Exit code '+st.code+'. Output (may be cut):\n'+(st.output||'(nothing)').slice(-3000)+'\nWhat next?'});
+  });
+  return m;
+}
+function askAI(){
+  const key=aiKeyGet();
+  if(!key)return askShow('Add your AI key in Settings > AI for your requests first. The everyday tasks above work without one.','',false,false);
+  if(!taskOsKnown())return askShow('The board does not know which computer this is yet. Choose it in Settings > Computer, then ask again.','',false,false);
+  askShow('Asking the AI...','',false,false);
+  fetch(AI_URL,{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:aiModel(),max_tokens:600,system:askSystem(),messages:askMessages()})})
+  .then(r=>r.json().then(j=>({ok:r.ok,status:r.status,j})).catch(()=>({ok:r.ok,status:r.status,j:null})))
+  .then(({ok,status,j})=>{
+    if(!ok){
+      if(status===401||status===403)return askShow('The AI refused the key. Check it in Settings > AI for your requests.','',false,false);
+      if(status===429)return askShow('The AI says too many requests right now. Wait a moment and ask again.','',false,false);
+      return askShow('The AI could not answer ('+status+(j&&j.error&&j.error.message?': '+j.error.message:'')+').','',false,false);
+    }
+    let a=null;try{const t=(j.content||[]).map(c=>c.text||'').join('');a=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));}catch(e){}
+    if(!a)return askShow('The AI\'s answer was not a command. Try asking another way.','',false,false);
+    if(a.question)return askShow('The AI asks: '+a.question+' Answer by asking again with more detail.','',false,false);
+    if(a.done)return askShow('Finished. '+(a.summary||''),'',false,false);
+    const cmd=String(a.command||'').trim();
+    if(!cmd||/[\r\n]/.test(cmd))return askShow('The AI\'s answer was not a single command. Try asking another way.','',false,false);
+    ASK.proposal={command:cmd,explain:a.explain||'',danger:!!a.danger||DANGER.test(cmd)};
+    askShow((a.explain||'')+(ASK.proposal.danger?' This one changes or deletes things.':''),cmd,true,false);
+  })
+  .catch(()=>askShow('This phone cannot reach the AI. On the board\'s own WiFi there is no internet - join your home WiFi and ask again.','',false,false));
+}
+function askStart(){
+  const q=($('taskAsk').value||'').trim();
+  if(!q)return toast('Type what you want done','bad');
+  ASK={request:q,steps:[],proposal:null};askAI();
+}
+function askRun(){
+  const p=ASK&&ASK.proposal;if(!p)return;
+  runTask(ASK.request.slice(0,60),p.command,p.danger?'This command changes or deletes things on the computer.':'');
+  ASK.pending=p;
+}
+// Called when a task ends: if it was the AI's step, keep its output for Continue.
+function askTaskEnded(m){
+  if(!ASK||!ASK.pending)return;
+  const p=ASK.pending;ASK.pending=null;ASK.proposal=null;
+  ASK.steps.push({command:p.command,explain:p.explain,code:m.phase==='done'?m.code:m.phase,output:$('taskLines').textContent});
+  askShow('Step '+ASK.steps.length+' ran. Continue to let the AI read the result and take the next step.','',false,true);
 }
 function paintOsUi(){
   renderApps();
@@ -5935,6 +6040,13 @@ function bindAll(){
   $('btnTaskStop').onclick=taskStop;
   $('btnTaskBannerStop').onclick=taskStop;
   $('btnAiHold').onclick=aiHoldToggle;
+  aiPaintSettings();
+  $('btnAiKey').onclick=aiSaveKey;
+  $('aiModelSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{try{localStorage.setItem('aiModel',b.dataset.model);}catch(e){}aiPaintSettings();});
+  $('btnTaskAsk').onclick=askStart;
+  $('taskAsk').addEventListener('keydown',e=>{if(e.key==='Enter')askStart();});
+  $('btnAskRun').onclick=askRun;
+  $('btnAskNext').onclick=askAI;
   $('appName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openApp($('appName').value);}});
   $('btnVaultNew').onclick=()=>vaultEditor();
   $('btnVaultPin').onclick=vaultPinEditor;

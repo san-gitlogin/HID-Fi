@@ -673,3 +673,48 @@ def no_dialog(ctx):
 def storage_nearly_full(ctx):
     # The firmware keeps NVS_RESERVE (160) entries free for the WiFi settings, PIN and vault.
     ctx["sim"].nvs_free_entries = 160      # exactly the reserve: any growth is refused
+
+
+# ---- D-24 terminal tasks: shared by computer_tasks and ask_ai -------------------------------------------------
+@given("the board's agent link is on")
+def link_on(ctx):
+    ctx["sim"].agent_link = True
+
+
+@given("the board's agent link is off")
+def link_off(ctx):
+    ctx["sim"].agent_link = False
+
+
+def _until(ui, pred, what, tries=40):
+    for _ in range(tries):
+        if pred():
+            return
+        ui.idle(100)
+    raise AssertionError(what)
+
+
+@when(parsers.parse('the computer prints "{line}"'))
+def computer_prints(ctx, line):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    sim.term_output([line.replace('\\"', '"')])
+    ui.idle(200)
+
+
+@when(parsers.parse("the computer finishes with code {code:d}"))
+def computer_finishes(ctx, code):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    sim.term_output([], code=code)
+    ui.idle(200)
+
+
+@when("nothing comes back from the computer")
+@when("nothing more comes back from the computer")
+def nothing_back(ctx):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    sim.term_silence()
+    ui.idle(200)
+

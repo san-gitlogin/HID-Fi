@@ -59,3 +59,14 @@ and on the phone.
 
 - macOS 15.8.1, board 4C39EC, 2026-12-10: `echo ...; sw_vers -productVersion; ls /nonexistent` - three lines and
   exit code 1 back on the board in 9.3 s, Terminal opened by Spotlight and a new window.
+
+## Ask in your own words (D-26)
+
+With the person's own AI key (Settings > AI for your requests - kept on the phone, never sent to the board), a
+request in plain words becomes one command for the detected OS and shell, with a one-sentence reason. It runs
+only as a task above, after the person confirms; destructive commands ask twice (the AI's own flag, and HID-Fi's
+pattern for rm -r/-f, mkfs, dd, diskpart, format, shutdown, sudo, Remove-Item -Recurse, Format-Volume, kill -9 and
+the like). Continue gives the AI the output and exit code so it can take the next step - or say it is finished.
+No AI runs on the board or the computer; the phone needs the internet for this part (the board's own WiFi has
+none), and the everyday tasks work without it.
+

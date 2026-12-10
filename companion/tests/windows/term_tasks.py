@@ -85,6 +85,11 @@ def run(task_id, line):
 
 
 def main():
+    # The VM must answer first: a refused start (vm.sh's memory gate) once looked like a dozen copy failures.
+    r = subprocess.run(["bash", VM, "ssh", "echo ready"], capture_output=True, text=True, timeout=60)
+    if "ready" not in r.stdout:
+        sys.exit("the Windows VM does not answer over ssh - start it: companion/tests/windows/vm.sh up "
+                 "(it refuses when memory is short; see its message)")
     fails = 0
     tasks = library()
     assert tasks, "no Windows commands found in the dashboard's task library"

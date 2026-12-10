@@ -7,18 +7,16 @@ pytestmark = pytest.mark.ui
 scenarios("features/computer_tasks.feature")
 
 
+def _until(ui, pred, what, tries=40):
+    for _ in range(tries):
+        if pred():
+            return
+        ui.idle(100)
+    raise AssertionError(what)
+
+
 def _ui(ctx):
     return ctx["ui"]
-
-
-@given("the board's agent link is on")
-def link_on(ctx):
-    ctx["sim"].agent_link = True
-
-
-@given("the board's agent link is off")
-def link_off(ctx):
-    ctx["sim"].agent_link = False
 
 
 @given("the board cannot tell which computer it is plugged into")
@@ -38,39 +36,6 @@ def tap_task(ctx, title):
     ui = _ui(ctx)
     ui.page.locator("#taskChips button", has_text=title).first.click()
     ui.idle(150)
-
-
-def _until(ui, pred, what, tries=40):
-    for _ in range(tries):
-        if pred():
-            return
-        ui.idle(100)
-    raise AssertionError(what)
-
-
-@when(parsers.parse('the computer prints "{line}"'))
-def computer_prints(ctx, line):
-    ui, sim = _ui(ctx), ctx["sim"]
-    _until(ui, lambda: sim.term is not None, "no task was running")
-    sim.term_output([line.replace('\\"', '"')])
-    ui.idle(200)
-
-
-@when(parsers.parse("the computer finishes with code {code:d}"))
-def computer_finishes(ctx, code):
-    ui, sim = _ui(ctx), ctx["sim"]
-    _until(ui, lambda: sim.term is not None, "no task was running")
-    sim.term_output([], code=code)
-    ui.idle(200)
-
-
-@when("nothing comes back from the computer")
-@when("nothing more comes back from the computer")
-def nothing_back(ctx):
-    ui, sim = _ui(ctx), ctx["sim"]
-    _until(ui, lambda: sim.term is not None, "no task was running")
-    sim.term_silence()
-    ui.idle(200)
 
 
 @then(parsers.parse('the board receives a term_run whose line starts with "{start}"'))

@@ -747,3 +747,25 @@ needs no PIN beyond the page's own sign-in - stopping input is always allowed, l
 - `tests/ui/bdd/features/ai_use.feature: Pausing the AI from the phone, and letting it continue`
 - `tests/board/test_agent_link_hw.py::test_a_person_can_pause_the_ai_and_it_shows_who`
 
+## D-26 · 2026-12-10 · Ask in your own words: the person's own AI, called from the phone, never local
+
+**Asked:** the owner: "locally running AI not many can afford it ... at least I can't afford to lose my Mac due
+to memory constraints" - and "be a GOD at" Terminal and PowerShell: "the key things are the commands, arguments,
+getting the user's requirements right".
+
+**Decision:** no model runs on the board or the computer. The dashboard calls the person's own AI (an Anthropic
+key, Settings > AI for your requests; Fast = Claude Haiku 4.5, Thorough = Claude Sonnet 5) directly from the
+phone; the key lives in that phone's storage and is never sent to the board. The AI answers with ONE command for
+the detected OS and shell plus a plain reason (JSON); the dashboard shows both, and the command runs only as a
+terminal task (D-24) after the person confirms. Continue sends the output back so the AI proposes the next step
+or says it is finished. A command that deletes, kills, formats, shuts down or elevates asks twice - when the AI
+says so, and when HID-Fi's own pattern finds it. Every failure says what to do: no key, no internet on the phone
+(the board's own WiFi has none), a refused key, rate limits, an answer that is not a single command, a question
+back. Everyday tasks (D-24) need no AI at all.
+
+**Guarded by:**
+- `tests/ui/bdd/features/ask_ai.feature: A request becomes a command, shown first, and runs when asked`
+- `tests/ui/bdd/features/ask_ai.feature: Continue gives the AI the result, and it says the job is done`
+- `tests/ui/bdd/features/ask_ai.feature: A command that deletes asks twice even when the AI did not say so`
+- `tests/ui/bdd/features/ask_ai.feature: No internet on this phone`
+
