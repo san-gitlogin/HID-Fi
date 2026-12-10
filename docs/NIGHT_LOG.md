@@ -563,10 +563,19 @@ report in the morning.
   RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend) reviewed: compiled only with a nightly compiler, HID-Fi
   builds with stable Rust - acknowledged with evidence. dep_watch: nothing open.
 - No-board suite: static 195, unit 790, ui 990 (coverage contracts OK), build 4 - PASSED (2023 s).
-- **Blocked: the board tiers and flashing the release build need each board's COM port, and on this Mac only one
-  of a board's two USB sides enumerates (whichever is plugged first). Both boards are on USB only tonight, the
-  agent link takes no settings or restart (by design), and replugging needs a person. The release is not
-  published without the board tiers.**
+- Linux tier (hostsim, Ubuntu 24.04 VM on the SSD): 312/312 passed, twice - on the old image and on a freshly
+  built one.
+- Windows: the x64 build cross-compiled (every .exe a valid PE, no C runtime DLLs); VM checks e2e_view,
+  multi_view, overload - see below.
+- Defects the release run found in the test tooling, each fixed with a test that fails on the old code:
+  - `tests/docker/run.sh` stopped on an unset `HIDFI_OFFLINE_IMAGE` (set -u) before any test ran.
+  - `run.sh` hid the image build's output: a full VM disk (21 GB of old build cache) showed as "exit code 1".
+    Now the end of the log is printed and a full disk names `docker builder prune -af`. Cache pruned.
+  - `companion/tests/windows/vm.sh up` swallowed its own memory refusal into qemu.log and exited silently.
+- **Not done: the board tiers.** They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
+  list shows the two boards' native USB sides and the SSD, and no COM chip. So the board tiers, the e2e tier and
+  flashing the release build cannot run until a board's COM side is on the Mac too. Nothing is pushed, tagged or
+  published: a release without its board tiers is not industry standard, and the gate is not forced.
 
 **Queue (2026-12-10, for the resume job):**
 1. (done) R12l more pairs.
