@@ -585,6 +585,15 @@ report in the morning.
   - e2e: mouse buttons after relative moves did not reach the page (moves did) - suspect D-19 (two pointer
     collections in one interface on macOS); to A/B against v4.5.1 once the board is allowed.
   - test_ota_rollback: ota_result "none" after a rollback - to rerun alone.
+- **2026-12-10 morning (owner at office, "take ownership", Allow clicked by me on their go):**
+  - D-23 (real v4.6 bug, fixed): relative clicks were lost on macOS with D-19's two pointer collections both
+    declaring buttons. Measured with macOS's own button state; v4.5.1 fine. Absolute pointer is now X/Y only;
+    buttons/wheel on the relative mouse. Board test + e2e 74/74.
+  - OTA reporting (from v4.5.1, fixed): a failed self-test read "no news" when the failed version equals the
+    running one; new "rolling_back" step. test_ota_rollback 5/5.
+  - Board tests wait out the Companion's one look at a new port. Recovery + agent link 20/20.
+  - Second full hardware run (before the OTA fix): board 170/2, e2e 133/0 (Unicode included), perf 7/1.
+  - wifi_ping_p95: v4.6 41/42/22 ms, v4.5.1 28/31/25 ms against a 13.6 ms baseline - interleaved A/B running.
 - **Not done: the board tiers.** They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
   list shows the two boards' native USB sides and the SSD, and no COM chip. So the board tiers, the e2e tier and
   flashing the release build cannot run until a board's COM side is on the Mac too. Nothing is pushed, tagged or
