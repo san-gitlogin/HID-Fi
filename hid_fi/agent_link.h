@@ -94,7 +94,7 @@ static void agentTick() {
         if (c == '\n') {
             line.trim();
             if (overflow) agentSay("error", "too_long");
-            else if (line.length() > 0) agentLine(line);
+            else if (line.length() > 0 && !termLine(line)) agentLine(line);   // D-24: a task's output first
             line = ""; overflow = false;
             break;
         }

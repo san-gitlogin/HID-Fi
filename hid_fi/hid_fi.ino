@@ -994,6 +994,11 @@ void handleDo(const JsonDocument& inDoc);
 void handleActions(const JsonDocument& inDoc);
 void handleOpen(const JsonDocument& inDoc);
 void handleSteps(const JsonDocument& inDoc);
+void handleTermRun(const JsonDocument& inDoc);   // term_task.h (D-24)
+void handleTermStop();
+void termStatus(JsonDocument& doc);
+static void termTick();
+static bool termLine(const String& line);
 uint16_t mediaUsage(const char* key);
 void buildStatusDoc(JsonDocument& doc);
 void handleUiSave(const JsonDocument& inDoc);
@@ -1568,6 +1573,7 @@ void loop() {
     }
     if (recoverySerial) recoveryTick();
     if (agentSerial) agentTick();
+    termTick();
     resetRequestTick();     // only on a recovery boot: one pointer test otherwise
 
     SEC_END(0)
@@ -3485,6 +3491,8 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "actions") == 0) handleActions(inDoc);
     else if (strcmp(cmd, "open") == 0)    handleOpen(inDoc);
     else if (strcmp(cmd, "steps") == 0)   handleSteps(inDoc);
+    else if (strcmp(cmd, "term_run") == 0)  handleTermRun(inDoc);
+    else if (strcmp(cmd, "term_stop") == 0) handleTermStop();
     else if (strcmp(cmd, "macro_delete") == 0) {
         handleMacroDelete(inDoc);
     }
@@ -4585,6 +4593,7 @@ static uint8_t wsDevices() {
 }
 
 void buildStatusDoc(JsonDocument& doc) {
+    termStatus(doc);                         // D-24: a terminal task running for a phone
     doc["status"] = "ok";
     const bool recOpen = recoveryBoot && !recoveryClosing;
     doc["recovery"] = recOpen;
@@ -6672,6 +6681,9 @@ void handleSteps(const JsonDocument& inDoc) {
     d["status"]="ok"; d["reply"]="steps_done"; d["done"]=i; d["os"]=hostOsName(os);
     sendJson(d);
 }
+
+// Terminal tasks for the phone (D-24): after openApp/runLine/typeString, which they use.
+#include "term_task.h"
 
 void handleMacroDelete(const JsonDocument& inDoc) {
     int slot = inDoc["slot"] | -1;
