@@ -7,6 +7,7 @@ receive is read back: HIDFI-OUT <tok>, the lines, HIDFI-END <tok> <exit code>.
 
     HIDFI_VM_HOME=/Volumes/HIDFi-Linux python3 tests/docker/term_tasks.py      (tests/docker/vm.sh up first)
 """
+import base64
 import json
 import os
 import re
@@ -36,7 +37,11 @@ def run(line):
     setup = (f"useradd -m sam >/dev/null 2>&1; mkdir -p /dev/serial/by-id; : > {PORT}; chown sam {PORT}; "
              "su - sam -c 'mkdir -p ~/Documents ~/Downloads ~/Pictures; echo hi > ~/Documents/notes.txt; "
              "head -c 2000000 /dev/zero > ~/Downloads/big.bin'; ")
-    inner = setup + "su - sam -c " + json.dumps("bash -c " + json.dumps(wrapped)) + f" >/dev/null 2>&1; cat {PORT}"
+    # The wrapper goes to the user's bash as a file: quoted inline, the outer shell expanded its $? and $HOME
+    # first (the first run read every exit code as 0).
+    b64 = base64.b64encode(wrapped.encode()).decode()
+    inner = (setup + f"echo {b64} | base64 -d > /tmp/task.sh; chmod 644 /tmp/task.sh; "
+             f"su - sam -c 'bash /tmp/task.sh' >/dev/null 2>&1; cat {PORT}")
     env = dict(os.environ)
     home = os.environ.get("HIDFI_VM_HOME", "/Volumes/HIDFi-Linux")
     env.update(DOCKER_HOST=f"unix://{home}/colima/default/docker.sock", DOCKER_CONFIG=f"{home}/docker-config")

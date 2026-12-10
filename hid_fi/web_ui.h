@@ -4665,7 +4665,7 @@ const TASKS=[
   {id:'quit',t:'Quit an app',arg:'App name, as the computer shows it',
    mac:"osascript -e 'quit app \"{a}\"'",
    windows:"$p=Get-Process -Name '{a}' -ErrorAction Stop; $p | %{ [void]$_.CloseMainWindow() }; 'Asked {a} to close'",
-   linux:"pkill -TERM -x '{a}' && echo 'Asked {a} to close'"},
+   linux:"pkill -TERM -x \"$(printf %.15s '{a}')\" && echo 'Asked {a} to close' || { echo 'No app named {a} is running'; exit 1; }"},
   {id:'uptime',t:'Time since restart',
    mac:"uptime",
    windows:"(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | ft Days,Hours,Minutes -AutoSize",

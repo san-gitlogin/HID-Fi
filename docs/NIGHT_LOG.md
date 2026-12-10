@@ -637,6 +637,21 @@ server only serves tools) and loads a local model on the 18 GB Mac - a scope and
 not started unattended. Nothing else on the no-owner list is runnable here (Windows items need a Windows
 machine; a harder benchmark spends plan usage - ask first).
 
+**2026-12-10/11 - the owner's new direction ("daily use from the phone, not automation; no local AI; the
+dashboard shows AI use; negative cases; a GOD at Terminal/PowerShell"), built and proven:**
+- D-24 Computer tasks: the board types a command into a terminal and the output comes back down its own USB
+  (the agent link's serial, found by its serial number) - nothing installed. Proven: macOS hardware e2e (output,
+  exit code 7, busy refused); Windows PowerShell 5.1 in the VM 12/12; Linux 10/10. Bugs found and fixed: macOS
+  zsh rewrote history on the subshell's exit; empty results now say so; Linux pkill and 15-character names.
+- D-25 "An AI on <computer> is using the board" on every phone, with Pause (instant, keys released). Hardware 8/8.
+- D-27 Ask in your own words with the owner's Claude subscription (D-26's API key revised away): the board types
+  `claude -p --model sonnet --tools=` (proven on this Mac: Claude's command back in 24 s), or a paired Companion
+  runs it itself (option B, no terminal window; its gate admits only a board plugged into its own computer).
+  Every failure explained (not installed, not signed in, plan limit, nothing back).
+- R15: Ask's command quality - macOS 11/12; Windows/Linux not measurable via claude -p (it says "macOS").
+- Builds moved to the SSD (tools/ssd_builds.sh) after the internal disk filled; UI tier 1032/1032, contract OK.
+- Option C documented (docs/AGENT_CONTROL.md: four ways from the phone).
+
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
 any local program could use to type through real hardware (HMAC + session gate designed in the
