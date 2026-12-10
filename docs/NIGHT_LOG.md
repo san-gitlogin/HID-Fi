@@ -616,7 +616,8 @@ report in the morning.
 
 **Queue (2026-12-10, for the resume job):**
 1. (done) R12l more pairs.
-2. Reactive-field census (no model): probe-first detector (`hid_typing_exp.py` type_probe_first / typing_check.
+2. DONE 2026-12-10 (R14 in docs/AI_CONTROL_RESEARCH.md): probe flags only the Save panel name field (8/8),
+   which alone corrupts fast text (wrong 4/8); five calm fields 40/40 intact. Was: Reactive-field census (no model): probe-first detector (`hid_typing_exp.py` type_probe_first / typing_check.
    probe_verdict) over text fields in apps the script launches itself and quits (System Settings search, Finder
    search, Script Editor, Preview, Notes only if empty of the owner's notes - else skip; never the owner's browser):
    which fields react to typed text? Owner idle >= 120 s; headroom; plan stop.
