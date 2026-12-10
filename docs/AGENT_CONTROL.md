@@ -31,6 +31,22 @@ A typed-decision model (Laya, Jev) fits it exactly: the action list *is* the
 list of choices. Ask the model which one matches what the person said, then send
 it.
 
+## From your phone: four ways, from no AI to Claude doing the whole job
+
+Everything below runs on the person's own computer and their own Claude plan - no API key, no AI on the board,
+and nothing installed on the computer for the first two.
+
+| Way | Needs | What happens | Best for |
+|---|---|---|---|
+| **Everyday tasks** (Keys tab, Computer tasks) | the agent link on | the board opens a terminal, types one exact command for that OS, and the output comes back to the phone (D-24) | disk space, what is slowing it, find a file, quit an app, lock - with no AI at all |
+| **Ask, through the Companion** | the HID-Fi Companion running and paired; an access PIN | the Companion runs `claude -p` itself and returns one command; nothing is typed until you confirm (D-27) | plain-words requests, fastest, no terminal window |
+| **Ask, typed** | Claude Code signed in on the computer; the agent link on | the board types `claude -p` into a terminal and Claude's answer comes back down the USB cable (D-27) | the same, on a computer without the Companion |
+| **Claude's own app** (Remote Control of a Claude Code session) | Claude Code on the computer with the agent kit below; the Claude app on the phone | you talk to Claude in its own app; it uses HID-Fi's tools (terminal, screen, typing) for whole multi-step jobs; every phone's dashboard shows "An AI on <computer> is using the board" with Pause (D-25) | long jobs across apps, where Claude decides each step |
+
+In every way: you see a command before it runs; anything that deletes, kills, formats, shuts down or elevates
+asks twice; and every failure says what to do - no AI installed, not signed in, the plan's limit, a locked or
+sleeping computer, nothing back, a command that failed with its code and last line.
+
 ## Three ways to connect
 
 | Use | How | Good for |
