@@ -13,7 +13,7 @@
 // it is shown, and capped (TERM_MAX_LINES / TERM_MAX_BYTES). One task at a time; term_stop types Ctrl+C.
 #pragma once
 
-#define TERM_LINE_MAX    480      // the command itself
+#define TERM_LINE_MAX    1500     // the command itself (an Ask carries its instruction, D-27)
 #define TERM_MAX_LINES   400      // lines passed on to phones; more are counted, not sent
 #define TERM_MAX_BYTES   16000
 #define TERM_TIMEOUT_MS  (120UL * 1000UL)
@@ -94,7 +94,7 @@ void handleTermRun(const JsonDocument& inDoc) {
     HostOS os = osFromDoc(inDoc);
     if (!line[0] || strlen(line) > TERM_LINE_MAX) {
         d["status"] = "error"; d["error"] = "bad_line";
-        d["message"] = "Give the command in line (up to 480 characters)";
+        d["message"] = "Give the command in line (up to 1500 characters)";
     } else if (strchr(line, '\n') || strchr(line, '\r')) {
         d["status"] = "error"; d["error"] = "bad_line"; d["message"] = "One line only";
     } else if (inDoc["dry"] | false) {

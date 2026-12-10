@@ -1373,8 +1373,8 @@ class BoardSim:
         if c == "term_run":                 # D-24: term_task.h - a command typed into a terminal, output brought back
             line = b.get("line") or ""
             os_ = self._os_of(b)
-            if not line or len(line) > 480:
-                return E("Give the command in line (up to 480 characters)", reply="term_run", error="bad_line")
+            if not line or len(line) > 1500:
+                return E("Give the command in line (up to 1500 characters)", reply="term_run", error="bad_line")
             if "\n" in line or "\r" in line:
                 return E("One line only", reply="term_run", error="bad_line")
             if b.get("dry"):

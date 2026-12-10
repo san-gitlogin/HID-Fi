@@ -194,7 +194,7 @@ output comes back over that USB serial port. Design and security: [TERMINAL_TASK
 
 | Command | Parameters | Reply |
 |---|---|---|
-| `term_run` | `line` (one line, up to 480 characters); `title` (shown on phones; default: the start of `line`); `os` (`mac`/`windows`/`linux`; default: the detected computer); `timeout_s` (5-600, default 120); `here` (true: type into the terminal already in front instead of opening one) | `term_run` with `os`, `title`; then events |
+| `term_run` | `line` (one line, up to 1500 characters); `title` (shown on phones; default: the start of `line`); `os` (`mac`/`windows`/`linux`; default: the detected computer); `timeout_s` (5-600, default 120); `here` (true: type into the terminal already in front instead of opening one) | `term_run` with `os`, `title`; then events |
 | `term_stop` | - | `term_stop` with `stopped` (false when nothing ran); types Ctrl+C into the terminal |
 
 Errors (`reply: term_run`, `status: error`, with `error` and `message`): `bad_line` (empty, too long or more

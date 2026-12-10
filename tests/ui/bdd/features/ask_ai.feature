@@ -1,106 +1,150 @@
-Feature: Ask in your own words - the person's own AI turns a request into one command (D-26)
-  The phone talks to the person's AI with their key (kept on the phone, never sent to the board). The AI's
-  command is shown with a reason and runs only when the person says so; Continue lets it read the result.
+Feature: Ask in your own words - Claude on the person's own computer, with their own subscription (D-27)
+  The board types `claude -p` (Claude Code) into a terminal task with the request; Claude answers with ONE
+  command, which comes back down the USB cable. It is shown with a reason and runs only when the person says
+  so; Continue gives Claude the result. No API key, no AI on the board, no internet needed on the phone.
 
   Background:
     Given the board's agent link is on
-    And the board is plugged into a Mac computer
 
   Scenario: A request becomes a command, shown first, and runs when asked
-    Given this phone has the AI key "sk-ant-test-123"
-    And the AI will answer {"command": "du -sh ~/Downloads/* | sort -rh | head -5", "explain": "Lists the five biggest things in Downloads.", "danger": false}
+    Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I type "what is eating my downloads folder" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
+    Then the board receives a term_run titled "Asking Claude" whose line contains "| claude -p --model sonnet --tools="
+    And the board receives a term_run titled "Asking Claude" whose line contains "Request: what is eating my downloads folder"
+    When the computer prints "{\"command\":\"du -sh ~/Downloads/* | sort -rh | head -5\",\"explain\":\"Lists the five biggest things in Downloads.\",\"danger\":false}"
+    And the computer finishes with code 0
     Then "#askCmd" reads "du -sh ~/Downloads/* | sort -rh | head -5"
     And "#askWhy" contains "five biggest things"
-    And the AI was asked with the key "sk-ant-test-123" for "zsh on macOS"
     When I tap the "#btnAskRun" control
     Then the board receives {"cmd": "term_run", "line": "du -sh ~/Downloads/* | sort -rh | head -5"}
-    And the board never received the AI key
 
-  Scenario: Continue gives the AI the result, and it says the job is done
-    Given this phone has the AI key "sk-ant-test-123"
-    And the AI will answer {"command": "df -h /", "explain": "Shows free space.", "danger": false}
+  Scenario: Continue gives Claude the result, and it says the job is done
+    Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I type "how much space is left" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
+    And the computer prints "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
+    And the computer finishes with code 0
     And I tap the "#btnAskRun" control
     And the computer prints "/dev/disk3s1s1  460Gi  210Gi  250Gi  46%  /"
     And the computer finishes with code 0
     Then "#askWhy" contains "Step 1 ran"
-    Given the AI will answer {"done": true, "summary": "About 250 GB is free."}
     When I tap the "#btnAskNext" control
+    Then the board receives a term_run titled "Asking Claude" whose line contains "Step 1: df -h / -> exit 0: /dev/disk3s1s1 460Gi"
+    When the computer prints "{\"done\":true,\"summary\":\"About 250 GB is free.\"}"
+    And the computer finishes with code 0
     Then "#askWhy" contains "Finished. About 250 GB is free."
-    And the AI was last asked with the output "250Gi"
 
-  Scenario: A command that deletes asks twice even when the AI did not say so
-    Given this phone has the AI key "sk-ant-test-123"
-    And the AI will answer {"command": "rm -rf ~/Downloads/old", "explain": "Removes the old folder.", "danger": false}
+  Scenario: A command that deletes asks twice even when Claude did not say so
+    Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
     And I will answer "no" to the next question
     When I open the "Keys" tab
     And I type "clear out downloads old" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
+    And the computer prints "{\"command\":\"rm -rf ~/Downloads/old\",\"explain\":\"Removes the old folder.\",\"danger\":false}"
+    And the computer finishes with code 0
     Then "#askWhy" contains "changes or deletes things"
     When I tap the "#btnAskRun" control
-    Then the board does not receive "term_run"
+    Then the board receives no term_run but the asking one
 
-  Scenario: No key: it says where to add one, and asks nothing
-    Given the dashboard is open
+  Scenario: The request is quoted for PowerShell on Windows
+    Given the board is plugged into a Windows computer
+    And the dashboard is open
     When I open the "Keys" tab
-    And I type "free up space" into "#taskAsk"
+    And I type "what's using my memory" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
-    Then "#askWhy" contains "Add your AI key in Settings"
-    And the AI was never asked
+    Then the board receives a term_run titled "Asking Claude" whose line contains "Request: what''s using my memory' | claude -p --model sonnet --tools="
+    And the board receives a term_run titled "Asking Claude" whose line contains "PowerShell 5.1"
 
-  Scenario: No internet on this phone
-    Given this phone has the AI key "sk-ant-test-123"
-    And the AI cannot be reached
+  Scenario: The request is quoted for zsh on a Mac
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "what's using my memory" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then the board receives a term_run titled "Asking Claude" whose line contains "what'\''s using my memory"
+
+  # ---- every way it can go wrong ----------------------------------------------------------------
+
+  Scenario: Claude Code is not installed on the computer
+    Given the board is plugged into a Mac computer
     And the dashboard is open
     When I open the "Keys" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
-    Then "#askWhy" contains "cannot reach the AI"
+    And the computer prints "zsh: command not found: claude"
+    And the computer finishes with code 127
+    Then "#askWhy" contains "Claude Code is not installed on this computer"
 
-  Scenario: A refused key
-    Given this phone has the AI key "sk-ant-wrong"
-    And the AI will refuse the key
+  Scenario: Claude Code is not signed in
+    Given the board is plugged into a Linux computer
     And the dashboard is open
     When I open the "Keys" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
-    Then "#askWhy" contains "refused the key"
+    And the computer prints "Invalid API key · Please run /login"
+    And the computer finishes with code 1
+    Then "#askWhy" contains "not signed in"
+
+  Scenario: The Claude plan's limit is reached
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "free up space" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And the computer prints "Claude usage limit reached|1796926800"
+    And the computer finishes with code 1
+    Then "#askWhy" contains "limit is reached"
 
   Scenario: An answer that is not a command
-    Given this phone has the AI key "sk-ant-test-123"
-    And the AI will answer the text "Sure! I'd be happy to help with that."
+    Given the board is plugged into a Mac computer
     And the dashboard is open
     When I open the "Keys" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
+    And the computer prints "Sure! I'd be happy to help with that."
+    And the computer finishes with code 0
     Then "#askWhy" contains "was not a command"
     And "#btnAskRun" is hidden
 
-  Scenario: The AI asks a question back
-    Given this phone has the AI key "sk-ant-test-123"
-    And the AI will answer {"question": "Which folder do you mean?"}
+  Scenario: Claude asks a question back
+    Given the board is plugged into a Mac computer
     And the dashboard is open
     When I open the "Keys" tab
     And I type "tidy up that folder" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
-    Then "#askWhy" contains "The AI asks: Which folder do you mean?"
+    And the computer prints "{\"question\":\"Which folder do you mean?\"}"
+    And the computer finishes with code 0
+    Then "#askWhy" contains "Claude asks: Which folder do you mean?"
 
-  Scenario: Saving the key keeps it on this phone only
+  Scenario: Claude does not answer in time
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "free up space" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And nothing comes back from the computer
+    Then "#askWhy" contains "did not answer in time"
+
+  Scenario: With the agent link off, asking says how to switch it on
+    Given the board's agent link is off
+    And the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "free up space" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then "#askWhy" contains "AI agent link"
+
+  Scenario: Empty request
     Given the dashboard is open
-    When I open the "Settings" tab
-    And I type "sk-ant-mine" into "#aiKey"
-    And I tap the "#btnAiKey" control
-    Then I see the message "The AI key is saved on this phone"
-    And this phone keeps the AI key "sk-ant-mine"
-    And the board never received the AI key
+    When I open the "Keys" tab
+    And I tap the "#btnTaskAsk" control
+    Then I see the message "Type what you want done"

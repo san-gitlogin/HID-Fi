@@ -764,8 +764,32 @@ says so, and when HID-Fi's own pattern finds it. Every failure says what to do: 
 back. Everyday tasks (D-24) need no AI at all.
 
 **Guarded by:**
+- `tests/ui/bdd/features/ask_ai.feature: The request is quoted for zsh on a Mac`
+- `tests/ui/bdd/features/ask_ai.feature: Continue gives Claude the result, and it says the job is done`
+- `tests/ui/bdd/features/ask_ai.feature: A command that deletes asks twice even when Claude did not say so`
+
+## D-27 · 2026-12-10 · Ask uses Claude on the person's own computer, with their own subscription
+
+**Asked:** the owner, on D-26's API key: "no no. no key and stuff. I'm not rich. the point was to use claude
+subscription."
+
+**Decision:** the board types `claude -p --model sonnet --tools=` (Claude Code, signed in with the person's own
+Claude plan) into a terminal task (D-24), with a short instruction and the request quoted for that shell (zsh,
+bash, PowerShell); Claude answers with one command as JSON and the answer comes back down the USB cable. With
+no tools Claude only answers - it runs nothing. The phone shows the command and reason; it runs only when the
+person says so; Continue sends what it printed. No key anywhere, no AI on the board, and the phone needs no
+internet (the computer does). When Claude Code is missing, not signed in, or at its plan's limit, the phone says
+exactly that; the everyday tasks need no AI at all. Alternatives kept for later: the Companion asking Claude
+itself (no terminal window), and Claude's own app driving HID-Fi through the agent kit (Remote Control).
+
+**Revises:** D-26 (an Anthropic API key on the phone); the key setting and model buttons are gone, and
+`tests/ui/bdd/features/ask_ai.feature` was rewritten for this flow.
+
+**Measured** (4C39EC, macOS 15.8.1, 2026-12-10): "what is using the most memory right now" - Terminal opened,
+`claude -p` typed, Claude's command (`ps -arcx -o pid,rss,comm | head -n 15`) back on the board in 24 s.
+
+**Guarded by:**
 - `tests/ui/bdd/features/ask_ai.feature: A request becomes a command, shown first, and runs when asked`
-- `tests/ui/bdd/features/ask_ai.feature: Continue gives the AI the result, and it says the job is done`
-- `tests/ui/bdd/features/ask_ai.feature: A command that deletes asks twice even when the AI did not say so`
-- `tests/ui/bdd/features/ask_ai.feature: No internet on this phone`
+- `tests/ui/bdd/features/ask_ai.feature: Claude Code is not installed on the computer`
+- `tests/ui/bdd/features/ask_ai.feature: The request is quoted for PowerShell on Windows`
 

@@ -60,13 +60,19 @@ and on the phone.
 - macOS 15.8.1, board 4C39EC, 2026-12-10: `echo ...; sw_vers -productVersion; ls /nonexistent` - three lines and
   exit code 1 back on the board in 9.3 s, Terminal opened by Spotlight and a new window.
 
-## Ask in your own words (D-26)
+## Ask in your own words (D-27)
 
-With the person's own AI key (Settings > AI for your requests - kept on the phone, never sent to the board), a
-request in plain words becomes one command for the detected OS and shell, with a one-sentence reason. It runs
-only as a task above, after the person confirms; destructive commands ask twice (the AI's own flag, and HID-Fi's
-pattern for rm -r/-f, mkfs, dd, diskpart, format, shutdown, sudo, Remove-Item -Recurse, Format-Volume, kill -9 and
-the like). Continue gives the AI the output and exit code so it can take the next step - or say it is finished.
-No AI runs on the board or the computer; the phone needs the internet for this part (the board's own WiFi has
-none), and the everyday tasks work without it.
+Claude on the person's own computer, with their own subscription. The board types, as a task above:
 
+```sh
+printf '%s' '<instruction + request>' | claude -p --model sonnet --tools=          # macOS / Linux
+'<instruction + request>' | claude -p --model sonnet --tools=                     # Windows PowerShell
+```
+
+Claude Code (signed in with the person's Claude plan) answers with one command as JSON - `--tools=` gives it no
+tools, so it only answers. The answer comes back down the USB cable; the phone shows the command and its reason
+and runs it only when the person says so (destructive ones ask twice: Claude's own flag, and HID-Fi's pattern
+for rm -r/-f, mkfs, dd, diskpart, format, shutdown, sudo, Remove-Item -Recurse, Format-Volume, kill -9 and the
+like). Continue sends Claude what the command printed, so it can take the next step or say it is finished. No
+API key, no AI on the board, no internet on the phone. Not installed, not signed in, or the plan's limit: the
+phone says which, and the everyday tasks work without any AI.
