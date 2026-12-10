@@ -83,7 +83,9 @@ qemu() { # qemu [extra args...]: in the background
     -vnc 127.0.0.1:5 -display none -pidfile "$S/qemu.pid"
     "$@"
   )
-  if [ -z "${HIDFI_WIN_VM_USB:-}" ]; then qemu-system-aarch64 "${a[@]}" -daemonize; return; fi
+  # stdout to /dev/null: the daemonized QEMU otherwise keeps the caller's stdout open for as long as the VM
+  # runs, and `vm.sh up | tail -1` waited 78 minutes for an end that never came (2026-12-10).
+  if [ -z "${HIDFI_WIN_VM_USB:-}" ]; then qemu-system-aarch64 "${a[@]}" -daemonize >/dev/null; return; fi
   rm -f "$S/qemu.pid"
   python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' \
     qemu-system-aarch64 "${a[@]}" </dev/null >/dev/null &
