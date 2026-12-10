@@ -631,6 +631,12 @@ address bar, a terminal, Finder's Go to Folder) and at other paces; the native s
 on Windows (see/sh with the Windows eyes and PowerShell markers); a harder multi-app benchmark; the
 router in the Rust server.
 
+**2026-12-10 afternoon:** R14 extended - Finder's Go to Folder calm (56/56 in all). The "router in the Rust
+server" needs a local-model agent loop in Rust first (the router judges a local model's answer; the Rust
+server only serves tools) and loads a local model on the 18 GB Mac - a scope and memory call for the owner,
+not started unattended. Nothing else on the no-owner list is runnable here (Windows items need a Windows
+machine; a harder benchmark spends plan usage - ask first).
+
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
 any local program could use to type through real hardware (HMAC + session gate designed in the
