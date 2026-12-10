@@ -45,7 +45,17 @@ docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Deskt
 if [ -n "${HIDFI_OFFLINE_IMAGE:-}" ] && docker image inspect "$IMAGE" >/dev/null 2>&1; then
     echo "== using the existing $IMAGE image (HIDFI_OFFLINE_IMAGE): not rebuilt"
 else
-    docker build -q -t "$IMAGE" -f tests/docker/Dockerfile tests >/dev/null
+    # The build's own words are kept: -q once turned "no space left on device" (the VM disk full of old build
+    # cache, 2026-12-10) into a bare "exit code 1".
+    blog="${TMPDIR:-/tmp}/hidfi-linux-image-build.log"
+    if ! docker build --progress=plain -t "$IMAGE" -f tests/docker/Dockerfile tests >"$blog" 2>&1; then
+        echo "The Linux test image did not build. The end of its log ($blog):"
+        tail -n 15 "$blog"
+        if grep -q "no space left on device" "$blog"; then
+            echo "The VM's disk is full: free the old build cache with  docker builder prune -af  and run again."
+        fi
+        exit 1
+    fi
 fi
 rm -rf "$OUT" && mkdir -p "$OUT"
 echo "== Linux tiers: $TIERS (ubuntu 24.04, $(docker version -f '{{.Server.Arch}}'))"
