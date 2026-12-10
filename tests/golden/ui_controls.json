@@ -1254,6 +1254,11 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
+ "1400|v-short|btnTaskStop||Stop": [
+  [
+   "J{\"cmd\":\"term_stop\"}"
+  ]
+ ],
  "1400|v-short||app=Activity Monitor|Activity Monitor": [
   [
    "J{\"cmd\":\"open\",\"app\":\"Activity Monitor\"}"
@@ -3131,6 +3136,11 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
+ "390|v-short|btnTaskStop||Stop": [
+  [
+   "J{\"cmd\":\"term_stop\"}"
+  ]
+ ],
  "390|v-short||app=Activity Monitor|Activity Monitor": [
   [
    "J{\"cmd\":\"open\",\"app\":\"Activity Monitor\"}"
@@ -5006,6 +5016,11 @@
  "820|v-setup||uni=mac|macOS is set up": [
   [
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
+  ]
+ ],
+ "820|v-short|btnTaskStop||Stop": [
+  [
+   "J{\"cmd\":\"term_stop\"}"
   ]
  ],
  "820|v-short||app=Activity Monitor|Activity Monitor": [

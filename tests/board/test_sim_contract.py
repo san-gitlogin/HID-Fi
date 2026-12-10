@@ -133,3 +133,14 @@ def test_stateful_round_trips_reply_like_the_board(board, model):
         if shape(fake) != shape(real):
             diffs.append(f"{c}\n   board: {shape(real)}\n   model: {shape(fake)}")
     assert not diffs, "\n".join(diffs)
+
+
+@pytest.mark.parametrize("os_", ["mac", "windows", "linux"])
+def test_a_terminal_task_is_typed_as_the_model_types_it(board, os_):
+    """D-24: what the board would type for a task (dry: nothing is typed) is what the model says, byte for byte -
+    the Windows and Linux shells check the model's text, so it must be the firmware's."""
+    from support.board_sim import term_wrapped
+    line = "echo it's \"quoted\" & $HOME | wc -l"
+    got = board.cmd({"cmd": "term_run", "line": line, "os": os_, "dry": True}, "term_run")
+    sn = board.status()["mac"].replace(":", "").upper()
+    assert got.get("typed") == term_wrapped(line, os_, sn, "0123456789abcdef"), got

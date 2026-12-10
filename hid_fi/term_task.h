@@ -97,6 +97,16 @@ void handleTermRun(const JsonDocument& inDoc) {
         d["message"] = "Give the command in line (up to 480 characters)";
     } else if (strchr(line, '\n') || strchr(line, '\r')) {
         d["status"] = "error"; d["error"] = "bad_line"; d["message"] = "One line only";
+    } else if (inDoc["dry"] | false) {
+        // What would be typed, typed nowhere: no task, no keys (tests; showing the person the exact text).
+        if (os == OS_UNKNOWN) { d["status"] = "error"; d["error"] = "os_unknown"; d["message"] = "Which computer is this? Choose it in Settings > Computer"; sendJson(d); return; }
+        strcpy(term.tok, "0123456789abcdef");
+        JsonDocument big;
+        big["status"] = "ok"; big["reply"] = "term_run"; big["os"] = hostOsName(os); big["dry"] = true;
+        big["typed"] = termWrapped(line, os);
+        term.tok[0] = 0;
+        sendJson(big);
+        return;
     } else if (term.active) {
         d["status"] = "error"; d["error"] = "busy"; d["title"] = term.title;
         d["message"] = "A task is already running on the computer";

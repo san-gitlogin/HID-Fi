@@ -56,6 +56,21 @@ def _load_actions():
 
 ACTIONS = _load_actions()
 ACTION_COL = {"mac": 1, "windows": 2, "linux": 3}
+
+
+def term_wrapped(line, os_, sn, tok):
+    """term_task.h termWrapped(), character for character (tests/board/test_sim_contract.py compares them)."""
+    if os_ == "windows":
+        return ("$hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
+                "-KeyName DEVPKEY_Device_Parent).Data -like '*" + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
+                "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.DtrEnable=$true; $hp.Open(); "
+                "$hp.WriteLine('HIDFI-OUT " + tok + "'); $global:LASTEXITCODE=0; $hok=$true; "
+                "try { & { " + line + " } 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } catch { $_; $hp.WriteLine(\"$_\"); $hok=$false }; "
+                "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
+                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\"); $hp.Close()")
+    port = ("/dev/cu.usbmodem" + sn + "*") if os_ == "mac" else ("/dev/serial/by-id/*" + sn + "*")
+    return ("{ printf 'HIDFI-OUT " + tok + "\\n'; ( zshexit_functions=(); " + line + " ) 2>&1; printf 'HIDFI-END " + tok +
+            " %d\\n' $?; } | tee $(ls " + port + " 2>/dev/null | head -1)")
 ALSO = "open <app> | run <command or url> | type <text> | key <combo> | wait <ms> | click left|right|middle"
 
 
@@ -193,6 +208,9 @@ class BoardSim:
         self.refused = 0                   # ...and how many have been
         self.fail_next = {}                # cmd -> error message, used once
         self.term = None                   # D-24: the terminal task running, if any
+        self.agent_held = False            # D-25: paused from a phone
+        self.agent_who = ""                # D-25: the computer whose AI used the board last
+        self.agent_used_at = None
         self.term_log = []                 # every term_run accepted, for scenarios
         self.actions_done = []             # (action, keys) the agent commands pressed, in order
         self.refuse_after_ap = False       # ...from the moment the AP restarts
@@ -301,6 +319,8 @@ class BoardSim:
             "usb_str_seq": "0,0,0,0,0,0,2,2,1,1,3,3,4,4,0,0", "pointer_mode": self.pointer_mode,
             "gamepad": self.gamepad, "auth_set": bool(self.pin), "verbose": self.verbose,
             "agent_link": getattr(self, "agent_link", False), "agent_session": False, "agent_refused": 0,
+            "agent_held": self.agent_held,
+            **({"agent_active": self.agent_who} if self.agent_used_at is not None and self.now() - self.agent_used_at < 8 else {}),
             "ap_open": self.ap_open, "ap_pass_generated": self.ap_gen and not self.ap_open,
             "ap_pass_default": self.ap_pass == "hid12345",
             "wiggle_active": self.wiggle is not None, "wiggle_mode": self.wiggle["mode"] if self.wiggle else "idle",
@@ -943,6 +963,12 @@ class BoardSim:
             if code is not None:
                 self._term_end("done", code=code)
 
+    def agent_used(self, who, cmd="type"):
+        """The paired computer's AI got a command through the agent link (agent_link.h agentLine)."""
+        with self.lock:
+            self.agent_who, self.agent_used_at = who, self.now()
+            self._push({"event": "agent_use", "who": who, "cmd": cmd})
+
     def term_silence(self):
         """Nothing came back before the time ran out (no terminal, a locked screen, keys elsewhere)."""
         with self.lock:
@@ -1350,6 +1376,11 @@ class BoardSim:
                 return E("Give the command in line (up to 480 characters)", reply="term_run", error="bad_line")
             if "\n" in line or "\r" in line:
                 return E("One line only", reply="term_run", error="bad_line")
+            if b.get("dry"):
+                if os_ not in ACTION_COL:
+                    return E("Which computer is this? Choose it in Settings > Computer", reply="term_run", error="os_unknown")
+                return OK("term_run", os=os_, dry=True, typed=term_wrapped(line, os_, self.mac.replace(":", "").upper(),
+                                                                      "0123456789abcdef"))
             if self.term:
                 return E("A task is already running on the computer", reply="term_run", error="busy",
                          title=self.term["title"])
@@ -1368,6 +1399,11 @@ class BoardSim:
                 return OK("term_stop", stopped=False)
             self._after_reply(lambda: self._term_end("stopped"))
             return OK("term_stop", stopped=True)
+        if c == "agent_hold":               # D-25: a person pauses / resumes the AI from a phone
+            on = bool(b.get("on"))
+            self.agent_held = on
+            self._after_reply(lambda: self._push({"event": "agent_hold", "on": on, "who": self.agent_who}))
+            return OK("agent_hold", on=on)
         if c == "agent_link":               # D-20: the native-USB agent link, off by default
             want = bool(b.get("on"))
             if want and transport != "serial" and not self.pin:      # D-21
