@@ -438,6 +438,8 @@ mod tests {
         );
     }
 
+    // Unix only: POSIX shells (sh -c) - the Windows runner failed it (v4.6 CI, 2026-12-10).
+    #[cfg(unix)]
     #[test]
     fn posix_wrapping_through_real_shells() {
         for sh in ["bash", "zsh", "sh"] {
@@ -557,6 +559,8 @@ mod tests {
         }
     }
 
+    // Unix only: a POSIX `rm <path>`; a Windows path's backslashes are escapes there - the Windows runner failed it (v4.6 CI, 2026-12-10).
+    #[cfg(unix)]
     #[test]
     fn real_files_by_their_birth_time() {
         let dir = std::env::temp_dir().join(format!("hidfi-undo-{}", std::process::id()));
