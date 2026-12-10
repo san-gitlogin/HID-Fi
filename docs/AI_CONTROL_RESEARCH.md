@@ -833,7 +833,7 @@ No effect. The traces say why: Haiku typed the path and then wandered - unrelate
 Cmd+Option+L), runs of Tab, clicks - so where its keys landed was not what held it back. The R12 gain shows when
 the AI is able enough that typing reliability is the bottleneck (Sonnet, R12g), not below that.
 
-**R14 - a census of reactive fields: does the one-key probe predict corruption? Yes, 48/48 (2026-12-10).**
+**R14 - a census of reactive fields: does the one-key probe predict corruption? Yes, 56/56 (2026-12-10).**
 `tools/ai_research/field_census.py` (no model; board 4C39EC on v4.6 over its COM port; owner idle >= 120 s).
 For each field, two independent measurements per trial, each on the field freshly opened and cleared: the
 probe (one key typed, read back from the OS: calm or reactive, `typing_check.probe_verdict`) and blind typing
@@ -848,9 +848,10 @@ carried whole into another field, or wrong). 8 trials per field:
 | System Settings search | 0/8 | intact 8/8 |
 | Finder search | 0/8 | intact 8/8 |
 | Spotlight | 0/8 | intact 8/8 |
+| Finder's Go to Folder (added the same day) | 0/8 | intact 8/8 |
 
-The probe flags the one field that corrupts fast text every time and raises no false alarm on the five calm
-ones (40/40), so the product slows down only where it must. Reactive here means the first key ("~") moves the
+The probe flags the one field that corrupts fast text every time and raises no false alarm on the six calm
+ones (48/48; 56/56 trials in all), so the product slows down only where it must. Reactive here means the first key ("~") moves the
 keys to another field; half the time the fast keys raced that hand-over and arrived wrong. Limits: six fields,
 one Mac (macOS 15), one text. Measurement lessons from the pilot, fixed before the run: Spotlight is its own
 process (read the system-wide focus, not the front app's); the probe's own key can change the field (a fresh

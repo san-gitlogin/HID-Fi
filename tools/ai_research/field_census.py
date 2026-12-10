@@ -155,6 +155,17 @@ def finder_close():
     time.sleep(0.5)
 
 
+def finder_goto():
+    activate("Finder")
+    press("GUI+N", 1.0)
+    press("GUI+SHIFT+G", 1.0)          # Go to Folder
+
+
+def finder_goto_close():
+    press("ESCAPE", 0.5)
+    finder_close()
+
+
 def spotlight():
     press("GUI+SPACE", 0.8)
 
@@ -166,7 +177,9 @@ FIELDS = [  # name, opener, the app it lives in (quit after if this script opene
     ("system_settings_search", settings_search, "System Settings", []),
     ("finder_search", finder_search, "Finder", ["ESCAPE", finder_close]),
     ("spotlight", spotlight, None, ["ESCAPE"]),
+    ("finder_go_to_folder", finder_goto, "Finder", [finder_goto_close]),
 ]
+ONLY = [x for x in os.environ.get("CENSUS_ONLY", "").split(",") if x]
 
 
 def close(closers):
@@ -216,6 +229,8 @@ def measure(opener, closer_keys):
 def main():
     out = {}
     for name, opener, app, closer in FIELDS:
+        if ONLY and name not in ONLY:
+            continue
         if not owner_away():
             print("the owner is at the computer - stopped", flush=True)
             break
@@ -238,7 +253,8 @@ def main():
         print(f"{name:30s} probe reactive {probes.count('reactive')}/{len(probes)}  blind: " +
               ", ".join(f"{k} {v}" for k, v in counts.items() if v), flush=True)
     os.makedirs(os.path.join(HERE, "..", "..", "tests", ".reports"), exist_ok=True)
-    with open(os.path.join(HERE, "..", "..", "tests", ".reports", "field_census.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(HERE, "..", "..", "tests", ".reports",
+                           "field_census" + ("-" + "-".join(ONLY) if ONLY else "") + ".json"), "w", encoding="utf-8") as f:
         json.dump({"text_len": len(TEXT), "fields": out}, f, indent=1)
     b({"cmd": "key_release_all"})
 
