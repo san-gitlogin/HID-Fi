@@ -2238,7 +2238,7 @@ L.ms=Date.now()-t0;
           <div class="sep"></div>
           <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>AI agent link</h2></div>
           <div class="chips" style="margin-bottom:8px"><button class="chip" id="tAgentLink">Let a paired computer drive the board over USB</button></div>
-          <p class="hint">For an AI assistant on this computer: the HID-Fi Companion you paired can type and point through the board's own USB cable, every command signed so nothing else can. Off until you switch it on; switching restarts the board. Needs an access PIN to switch on from here.</p>
+          <p class="hint">For an AI assistant on this computer: the HID-Fi Companion you paired can type and point through the board's own USB cable, every command signed so nothing else can. Off until you switch it on; switching restarts the board, and a Mac may then ask "Allow accessory to connect?" - choose Allow, or the keyboard waits for it. Needs an access PIN to switch on from here.</p>
         </div>
 
         <div class="card">
@@ -5839,10 +5839,11 @@ function bindAll(){
     if(on&&!confirm('Switch on the AI agent link?\n\n'+
       '- The HID-Fi Companion paired with this board can then type and point on this computer through the USB cable.\n'+
       '- Every command is signed with that pairing, so no other program can use it.\n'+
-      '- The board restarts now to add the link.'))return;
+      '- The board restarts now to add the link. If your Mac asks "Allow accessory to connect?", choose Allow.'))return;
     send({cmd:'agent_link',on:on},r=>{
       if(r&&r.status==='ok'){$('tAgentLink').classList.toggle('on',!!r.on);
-        toast(r.changed?(r.on?'Agent link on - the board is restarting':'Agent link off - the board is restarting'):(r.on?'Agent link already on':'Agent link already off'),'ok');}
+        // each USB layout is a new accessory to a Mac: it holds the keyboard until someone allows it (2026-12-10)
+        toast(r.changed?((r.on?'Agent link on - the board is restarting':'Agent link off - the board is restarting')+'. If your Mac asks "Allow accessory to connect?", choose Allow.'):(r.on?'Agent link already on':'Agent link already off'),'ok');}
       else toast((r&&r.message)||'Could not change it','bad');
     });
   };

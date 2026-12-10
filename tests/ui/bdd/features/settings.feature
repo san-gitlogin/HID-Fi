@@ -344,6 +344,16 @@ Feature: The Settings tab
     And I see the message "Agent link on - the board is restarting"
     And "Let a paired computer drive the board over USB" is switched on
 
+  # Each USB layout is a new accessory to a Mac, which holds the keyboard until someone allows it (2026-12-10)
+  Scenario: Switching the AI agent link tells a Mac user to allow the accessory
+    Given the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And I will answer "yes" to the next question
+    When I open the "Settings" tab
+    And I tap the "#tAgentLink" control
+    Then I see the message "Allow accessory to connect?"
+    And I see the message "choose Allow"
+
   Scenario: Without an access PIN, the AI agent link cannot be switched on over WiFi
     Given the board has no access PIN
     And the dashboard is open

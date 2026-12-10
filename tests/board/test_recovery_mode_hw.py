@@ -154,6 +154,22 @@ def _usb_identity(mac, tree=None):
     return next(iter(found.values()), None)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _no_agent_link(_board_holder):
+    """D-20: with the agent link on, the native USB carries that serial port in a normal boot - and these tests
+    are about recovery's own link. Switched off for this file, and back as it was after (the session's restore
+    checks it too). Before this, a board with the link on failed all 13 tests here (v4.6 release run)."""
+    b = _board_holder.get()
+    was = bool(b.status().get("agent_link"))
+    if was:
+        b.set_agent_link(False)
+        m = _mac(b)
+        _wait(lambda: not _links(m), 20)
+    yield
+    if was:
+        _board_holder.get().set_agent_link(True)
+
+
 @pytest.fixture
 def mac(board):
     m = _mac(board)

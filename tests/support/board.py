@@ -163,6 +163,8 @@ class Board:
             "power_mode": st.get("power_mode"),
             "macro_slots": sorted(m.get("slot") for m in macros if isinstance(m, dict)),
             "auth_set": bool(st.get("auth_set")),
+            # D-20: the native-USB agent link is a setting a test may switch (the recovery tests turn it off)
+            "agent_link": bool(st.get("agent_link")),
         }
 
     def restore(self, snap):
@@ -194,8 +196,37 @@ class Board:
         if pref and now.get("preferred_network") != pref and pref in now.get("saved_networks", []):
             self.cmd({"cmd": "wifi_prefer", "ssid": pref, "force": True}, "wifi_prefer")
             drift.append("preferred_network")
+        if "agent_link" in snap and now.get("agent_link") != snap["agent_link"]:
+            self.set_agent_link(snap["agent_link"])
+            drift.append("agent_link")
         self.cmd({"cmd": "key_release_all"})
         return drift
+
+    def set_agent_link(self, on, timeout=30.0):
+        """Switch the D-20 agent link (COM only needs no PIN). A change restarts the board - its USB device itself
+        changes - and this returns once it answers again with a host on its USB side."""
+        r = self.cmd({"cmd": "agent_link", "on": bool(on)}, "agent_link")
+        if r.get("status") != "ok":
+            raise BoardError(f"agent_link refused: {r.get('reply')}")
+        if not r.get("changed"):
+            return r
+        time.sleep(1.5)                                   # the restart is 600 ms after the reply
+        end, st = time.time() + timeout, {}
+        while time.time() < end:
+            try:
+                st = self.status()
+            except BoardError:
+                continue
+            if st.get("agent_link") == bool(on) and st.get("usb_mounted"):
+                return r
+            time.sleep(0.5)
+        held = mac_holds_accessory(st.get("mac", ""))
+        raise BoardError(
+            f"the board did not come back with agent_link={on} within {timeout}s "
+            f"(agent_link={st.get('agent_link')}, usb_mounted={st.get('usb_mounted')})"
+            + (" - macOS is holding it for 'Allow accessory to connect?': the agent link changes the board's USB "
+               "layout and each layout is a new accessory to the Mac. Answer the dialog once (Allow) and it is "
+               "remembered" if held else ""))
 
     def free_macro_slot(self):
         used = set(self.macros())           # refuses rather than guess (see macros())
@@ -262,3 +293,23 @@ def ws_connect(url, timeout=5, wait=REACH_S):
             if time.time() > end:
                 raise
             time.sleep(1)
+
+
+def mac_holds_accessory(mac):
+    """True when macOS has the board attached but not set up - waiting on "Allow accessory to connect?"
+    (ioreg: the device is !registered). Each USB layout is a separate accessory to the Mac: switching the agent
+    link on or off asks again the first time (2026-12-10, v4.6 release run). False off macOS."""
+    import platform
+    import subprocess
+    if platform.system() != "Darwin" or not mac:
+        return False
+    want = mac.replace(":", "").upper()
+    out = subprocess.run(["ioreg", "-p", "IOUSB", "-l", "-w0"], capture_output=True, text=True).stdout
+    head = None
+    for line in out.splitlines():
+        if "+-o " in line:
+            head = line
+        elif head and '"USB Serial Number"' in line and want in line.replace(":", "").upper():
+            return "!registered" in head
+    return False
+
