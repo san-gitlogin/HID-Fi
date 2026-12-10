@@ -603,7 +603,13 @@ report in the morning.
     4 with better numbers (A2 21 fps, 1.6 s frozen) - the VM, not v4.6. Its "keyframes in -28757 s" was Windows
     moving its clock back ~8 h mid-test: overload.py and multi_view.py now time with time.monotonic(), guarded by
     tests/static/test_companion_timing_clock.py.
-- (Earlier note, now resolved: "Not done: the board tiers.") They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
+- (Earlier note, now resolved: "Not done: the board tiers.")
+- **v4.6 PUBLISHED 2026-12-10 ~15:50** (tag v4.6 at b98d4e7, https://github.com/san-gitlogin/HID-Fi/releases/tag/v4.6):
+  CI companion run 48518855920 green on macOS/Windows/Linux x86-64+ARM64 (the first run failed two POSIX-only
+  hidfi-eyes tests on Windows - now cfg(unix)); Mac dmg signed with HID-Fi's certificate; every shipped binary
+  carries both real release keys and no test key; 12 assets, one SHA256SUMS, all verified after download;
+  manifest signature valid (primary key); releases/latest = 4.6. Boards: DA1A2C (older firmware) is offered 4.6,
+  installable, security; 4C39EC on 4.6 is up to date. They talk to a board only through its COM chip (CH343). Tonight the Mac's USB
   list shows the two boards' native USB sides and the SSD, and no COM chip. So the board tiers, the e2e tier and
   flashing the release build cannot run until a board's COM side is on the Mac too. Nothing is pushed, tagged or
   published: a release without its board tiers is not industry standard, and the gate is not forced.
