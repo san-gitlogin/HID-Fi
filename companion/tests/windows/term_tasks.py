@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
@@ -55,9 +56,15 @@ def run(task_id, line):
     try:
         subprocess.run(["bash", VM, "ssh", "New-Item -ItemType Directory -Force C:/hidfi | Out-Null"],
                        capture_output=True, timeout=60)
-        subprocess.run(["scp", "-q", "-i", os.path.expanduser("~/.hidfi-win-vm/id_ed25519"), "-P", "2222",
-                        "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
-                        path, "hidfi@127.0.0.1:C:/hidfi/term_task.ps1"], check=True, timeout=60)
+        for attempt in range(4):           # right after boot the VM's sshd can drop a copy (seen 2026-12-10)
+            cp = subprocess.run(["scp", "-q", "-i", os.path.expanduser("~/.hidfi-win-vm/id_ed25519"), "-P", "2222",
+                                 "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+                                 "-o", "LogLevel=ERROR", path, "hidfi@127.0.0.1:C:/hidfi/term_task.ps1"], timeout=60)
+            if cp.returncode == 0:
+                break
+            time.sleep(5)
+        else:
+            return False, "could not copy the script into the VM"
         r = subprocess.run(["bash", VM, "ssh",
                             "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:/hidfi/term_task.ps1"],
                            capture_output=True, text=True, timeout=180)

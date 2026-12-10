@@ -731,3 +731,19 @@ cannot start tasks. Full design: docs/TERMINAL_TASKS.md.
 - `tests/ui/bdd/features/computer_tasks.feature: Nothing comes back at all`
 - `tests/ui/bdd/features/computer_tasks.feature: Every phone sees a task running, and any of them can stop it`
 
+## D-25 · 2026-12-10 · An AI using the board is shown on every phone, and any phone can pause it
+
+**Asked:** the owner: "I hope whichever AI uses, the HID-Fi dashboard lets the user know that AI is using."
+
+**Decision:** every command the paired computer's AI gets through the agent link (D-20) - except status - tells
+every connected page `agent_use` with that computer's name (at most every 3 s); `status` carries
+`agent_active` for 8 s after its last command. The dashboard shows "An AI on <computer> is using the board
+right now" with **Pause the AI**: `agent_hold` releases every key and button at once and the link then refuses
+everything but status (`paused_by_person`) until a phone resumes it. Not saved: a restart resumes. Pausing
+needs no PIN beyond the page's own sign-in - stopping input is always allowed, like releasing keys.
+
+**Guarded by:**
+- `tests/ui/bdd/features/ai_use.feature: An AI at work shows on the phone, by the computer's name`
+- `tests/ui/bdd/features/ai_use.feature: Pausing the AI from the phone, and letting it continue`
+- `tests/board/test_agent_link_hw.py::test_a_person_can_pause_the_ai_and_it_shows_who`
+

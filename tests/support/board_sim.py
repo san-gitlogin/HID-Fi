@@ -320,6 +320,7 @@ class BoardSim:
             "gamepad": self.gamepad, "auth_set": bool(self.pin), "verbose": self.verbose,
             "agent_link": getattr(self, "agent_link", False), "agent_session": False, "agent_refused": 0,
             "agent_held": self.agent_held,
+            **({"agent_who": self.agent_who} if self.agent_held and self.agent_who else {}),
             **({"agent_active": self.agent_who} if self.agent_used_at is not None and self.now() - self.agent_used_at < 8 else {}),
             "ap_open": self.ap_open, "ap_pass_generated": self.ap_gen and not self.ap_open,
             "ap_pass_default": self.ap_pass == "hid12345",

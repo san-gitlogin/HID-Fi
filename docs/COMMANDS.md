@@ -237,6 +237,7 @@ Events, to every connected page (`{"event":"term","phase":...,"title":...}`):
 | `mouse_scroll` | `amount` |
 | `mouse_abs` | `x`, `y` (0-32767 across the screen) — in either pointer mode |
 | `agent_link` | `on` | The agent link (D-20): a paired Companion drives the board over the native USB with signed commands. Off by default; changing it restarts the board (it adds a USB serial interface). Switching it **on** over WiFi needs an access PIN set (D-21): otherwise `error`, `reply: "pin_required"`; off is always allowed. Protocol: [AI_CONTROL_RESEARCH.md](AI_CONTROL_RESEARCH.md) section 7, `hid_fi/agent_link.h` |
+| `agent_hold` | `on` | Pause (`true`) or resume the AI on the paired computer (D-25), from any phone, with no restart. Pausing releases every key and button at once; while paused the link answers every command but `status` with `error`, `reply: "paused_by_person"`. Not saved (a restart resumes). Event to every page: `{"event":"agent_hold","on":...,"who":...}`. While an AI uses the board, pages get `{"event":"agent_use","who":"<paired computer>","cmd":"<command>"}` at most every 3 s, and `status` carries `agent_active` (the computer's name, for 8 s after its last command), `agent_held`, and while paused `agent_who` |
 | `pointer_mode` | `mode` (`relative`/`absolute`); `reboot` is accepted and ignored |
 
 The board has **both pointers at once** (relative first, for BIOS and games; absolute

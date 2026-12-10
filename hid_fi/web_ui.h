@@ -888,6 +888,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .taskbanner{display:flex;gap:10px;align-items:center;margin:10px 14px 0;padding:10px 14px;border-radius:var(--r);
   background:rgba(74,163,255,.12);border:1px solid rgba(74,163,255,.35)}
 .taskbanner[hidden]{display:none}
+.taskbanner.ai{background:rgba(180,120,255,.12);border-color:rgba(180,120,255,.38)}
 .taskbanner .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .taskout{margin-top:12px}
 .taskout[hidden]{display:none}
@@ -1729,6 +1730,11 @@ L.ms=Date.now()-t0;
       <div class="tx"><b>Running on the computer:</b> <span id="taskBannerText"></span></div>
       <button class="btn sm bad" id="btnTaskBannerStop">Stop</button>
     </div>
+    <div class="taskbanner ai" id="aiBanner" hidden role="status">
+      <svg class="ic"><use href="#i-term"/></svg>
+      <div class="tx" id="aiBannerText"></div>
+      <button class="btn sm bad" id="btnAiHold">Pause the AI</button>
+    </div>
     <div class="netaway" id="netAway" hidden role="status">
       <div class="tx"><b>This device is on a different network from the board</b>
         <span>so <b id="netAwayName">its name</b> won't open from here. Bring the board to this device's Wi-Fi, or join the board's own Wi-Fi - the same address works there.</span></div>
@@ -2516,6 +2522,8 @@ function connect(){
       else if(m.event==='companion_online')scrList();
       else if(m.event==='ota_progress'||m.event==='ota')otaEvent(m);
       else if(m.event==='term')termEvent(m);
+      else if(m.event==='agent_use')aiUse(m.who);
+      else if(m.event==='agent_hold'){AI_HELD=!!m.on;if(m.who)AI_WHO=m.who;aiPaint();}
       return;}
     if(m.reply==='status'||m.reply==='pong')applyStatus(m);
     // With a PIN set the board greets every new socket with a bare auth_required
@@ -4637,13 +4645,13 @@ const TASKS=[
    windows:"Get-Process | sort CPU -Descending | select -First 12 Id,ProcessName,@{n='CPU s';e={[math]::Round($_.CPU,1)}},@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
    linux:"ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12"},
   {id:'downloads',t:'Biggest downloads',
-   mac:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12",
-   windows:"gci $env:USERPROFILE\\Downloads -File | sort Length -Descending | select -First 12 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}} | ft -AutoSize",
-   linux:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12"},
+   mac:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'",
+   windows:"$f=gci $env:USERPROFILE\\Downloads -File | sort Length -Descending | select -First 12 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}; if($f){$f | ft -AutoSize}else{'Downloads is empty'}",
+   linux:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'"},
   {id:'find',t:'Find a file',arg:'Part of the file name',
-   mac:"mdfind -name '{a}' | head -20",
-   windows:"gci $env:USERPROFILE -Recurse -File -Filter '*{a}*' -ErrorAction SilentlyContinue | select -First 20 -Expand FullName",
-   linux:"find ~ -iname '*{a}*' 2>/dev/null | head -20"},
+   mac:"mdfind -name '{a}' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'",
+   windows:"$f=gci $env:USERPROFILE -Recurse -File -Filter '*{a}*' -ErrorAction SilentlyContinue | select -First 20 -Expand FullName; if($f){$f}else{'No file named like {a}'}",
+   linux:"find ~ -iname '*{a}*' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'"},
   {id:'quit',t:'Quit an app',arg:'App name, as the computer shows it',
    mac:"osascript -e 'quit app \"{a}\"'",
    windows:"$p=Get-Process -Name '{a}' -ErrorAction Stop; $p | %{ [void]$_.CloseMainWindow() }; 'Asked {a} to close'",
@@ -4739,6 +4747,26 @@ function termEvent(m){
   }
 }
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
+// ==================== AN AI USING THE BOARD (D-25) ====================
+// The paired computer's AI drives the board through the agent link: every phone says so, by the computer's
+// name, and any phone can pause it at once (keys released, its commands refused until resumed).
+let AI_WHO='', AI_HELD=false, AI_SEEN=0, aiTimer=0;
+function aiPaint(){
+  const b=$('aiBanner');if(!b)return;
+  const active=AI_WHO&&(Date.now()-AI_SEEN<8000);
+  b.hidden=!(active||AI_HELD);
+  if(AI_HELD){$('aiBannerText').textContent='The AI'+(AI_WHO?' on '+AI_WHO:'')+' is paused: it cannot type or move the pointer.';$('btnAiHold').textContent='Let it continue';}
+  else if(active){$('aiBannerText').textContent='An AI on '+AI_WHO+' is using the board right now.';$('btnAiHold').textContent='Pause the AI';}
+  clearTimeout(aiTimer);if(active&&!AI_HELD)aiTimer=setTimeout(aiPaint,8100-(Date.now()-AI_SEEN));
+}
+function aiUse(who){AI_WHO=who||AI_WHO;AI_SEEN=Date.now();aiPaint();}
+function aiHoldToggle(){
+  const on=!AI_HELD;
+  send({cmd:'agent_hold',on:on},r=>{
+    if(r&&r.status==='ok'){AI_HELD=!!r.on;aiPaint();toast(r.on?'The AI is paused':'The AI can continue','ok');buzz(8);}
+    else toast((r&&r.message)||'The board did not change it','bad');
+  });
+}
 function paintOsUi(){
   renderApps();
   const sel=document.getElementById('osSel');
@@ -5557,6 +5585,8 @@ function applyStatus(d){
   if(d.pointer_mode)$('ptrMode').textContent=d.pointer_mode;
   if(d.agent_link!==undefined&&$('tAgentLink'))$('tAgentLink').classList.toggle('on',!!d.agent_link);
   taskBanner(d.term?d.term.title:null);   // D-24: a task another phone started shows here too
+  if(d.agent_held!==undefined){AI_HELD=!!d.agent_held;if(d.agent_who)AI_WHO=d.agent_who;
+    if(d.agent_active)aiUse(d.agent_active);else aiPaint();}   // D-25
   // Screen sharing: counts only. A change means a computer came, went or asked
   // to pair - worth re-reading the list, but only where it is shown.
   if(d.comp_paired!==undefined){
@@ -5904,6 +5934,7 @@ function bindAll(){
   $('taskLine').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnTaskLine').click();});
   $('btnTaskStop').onclick=taskStop;
   $('btnTaskBannerStop').onclick=taskStop;
+  $('btnAiHold').onclick=aiHoldToggle;
   $('appName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openApp($('appName').value);}});
   $('btnVaultNew').onclick=()=>vaultEditor();
   $('btnVaultPin').onclick=vaultPinEditor;

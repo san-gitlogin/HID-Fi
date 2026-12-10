@@ -45,7 +45,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
     And I tap the task "Find a file"
     And I type "tax return 2025" into "#taskArg"
     And I tap the "#btnTaskArg" control
-    Then the board receives {"cmd": "term_run", "line": "mdfind -name 'tax return 2025' | head -20", "title": "Find a file: tax return 2025"}
+    Then the board receives {"cmd": "term_run", "line": "mdfind -name 'tax return 2025' 2>/dev/null | head -20 | grep . || echo 'No file named like tax return 2025'", "title": "Find a file: tax return 2025"}
 
   Scenario: Your own command, typed
     Given the board is plugged into a Linux computer

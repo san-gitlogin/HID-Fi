@@ -27,6 +27,10 @@ uint8_t  agentNonce[16];
 uint32_t agentSeq        = 0;
 uint32_t agentLastAt     = 0;
 uint32_t agentRefused    = 0;         // bad proofs since boot, for status
+bool     agentHeld       = false;     // D-25: a person paused the AI from a phone (not saved: a restart resumes)
+uint32_t agentUsedAt     = 0;         // the last command the AI's computer got through, for phones
+uint32_t agentToldAt     = 0;
+char     agentWho[COMP_NAME_MAX + 1] = "";
 
 static const char* const AGENT_ALLOWED[] = {
     "type", "press", "do", "open", "steps", "mouse_move", "mouse_abs", "mouse_click", "mouse_press",
@@ -78,6 +82,21 @@ static void agentLine(const String& line) {
     if (deserializeJson(body, cmd)) { agentSay("error", "bad_json", "cmd is not JSON"); return; }
     const char* name = body["cmd"] | "";
     if (!agentAllowed(name)) { agentSay("error", "not_on_agent_link", "Only typing, keys, the pointer and status"); return; }
+    // D-25: a person paused it from a phone - everything but status is refused until they resume.
+    if (agentHeld && strcmp(name, "status") != 0) {
+        agentSay("error", "paused_by_person", "Paused from the HID-Fi dashboard - ask the person to resume it"); return;
+    }
+    // D-25: every phone sees that an AI is using the board, by its computer's name (at most every 3 s).
+    if (strcmp(name, "status") != 0) {
+        agentUsedAt = millis();
+        strncpy(agentWho, compPaired[i].name, COMP_NAME_MAX); agentWho[COMP_NAME_MAX] = 0;
+        if (!agentToldAt || millis() - agentToldAt >= 3000) {
+            agentToldAt = millis();
+            StaticJsonDocument<160> e; e["event"] = "agent_use"; e["who"] = agentWho; e["cmd"] = name;
+            String out; serializeJson(e, out);
+            if (wifiEnabled) webSocket.broadcastTXT(out);
+        }
+    }
     // The proof stands in for the access PIN on this physical link, for these commands only.
     replySerial = agentSerial;
     processCommand(String(cmd), SRC_SERIAL);
@@ -133,3 +152,17 @@ void handleAgentLink(const JsonDocument& inDoc) {
     doc["on"] = want; doc["changed"] = changed; doc["rebooting"] = changed;
     sendJson(doc);
 }
+
+// D-25: a person pauses or resumes the AI from a phone. Pausing releases every key and button at once.
+void handleAgentHold(const JsonDocument& inDoc) {
+    bool on = inDoc["on"] | false;
+    agentHeld = on;
+    if (on && hidReady) { Keyboard.releaseAll(); if (pointer) pointer->buttons(0); }
+    StaticJsonDocument<200> d;
+    d["status"] = "ok"; d["reply"] = "agent_hold"; d["on"] = on;
+    sendJson(d);
+    StaticJsonDocument<160> e; e["event"] = "agent_hold"; e["on"] = on; e["who"] = agentWho;
+    String out; serializeJson(e, out);
+    if (wifiEnabled) webSocket.broadcastTXT(out);
+}
+

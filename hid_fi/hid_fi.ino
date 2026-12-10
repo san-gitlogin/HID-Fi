@@ -995,6 +995,7 @@ void handleActions(const JsonDocument& inDoc);
 void handleOpen(const JsonDocument& inDoc);
 void handleSteps(const JsonDocument& inDoc);
 void handleTermRun(const JsonDocument& inDoc);   // term_task.h (D-24)
+void handleAgentHold(const JsonDocument& inDoc); // agent_link.h (D-25)
 void handleTermStop();
 void termStatus(JsonDocument& doc);
 static void termTick();
@@ -3444,6 +3445,9 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "gamepad_enable") == 0) {
         handleGamepadEnable(inDoc);
     }
+    else if (strcmp(cmd, "agent_hold") == 0) {
+        handleAgentHold(inDoc);
+    }
     else if (strcmp(cmd, "agent_link") == 0) {
         handleAgentLink(inDoc);
     }
@@ -4730,6 +4734,9 @@ void buildStatusDoc(JsonDocument& doc) {
     doc["usb_str_rereads"] = usbStrRereadCount;
     doc["usb_protocol"] = usbProtocol < 0 ? "none" : (usbProtocol == 0 ? "boot" : "report");
     doc["agent_link"] = agentLinkOn;              // D-20: the native-USB agent link is switched on
+    doc["agent_held"] = agentHeld;                // D-25: paused from a phone
+    if (agentHeld && agentWho[0]) doc["agent_who"] = agentWho;
+    if (agentUsedAt && millis() - agentUsedAt < 8000) { doc["agent_active"] = agentWho; }   // D-25: an AI is using it now
     doc["agent_session"] = agentSerial && agentSession;
     doc["agent_refused"] = agentRefused;
     doc["usb_idle_rate"] = usbIdleRate;

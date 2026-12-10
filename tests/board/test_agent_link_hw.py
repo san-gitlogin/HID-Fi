@@ -169,3 +169,22 @@ def test_switching_it_off_takes_the_port_away(board, link_on):
     finally:
         board.set_agent_link(True)
     assert _wait(lambda: _links(link_on), 20), "the agent link's port did not come back"
+
+
+def test_a_person_can_pause_the_ai_and_it_shows_who(board, port, link_on):
+    """D-25: a signed command marks the AI active by its computer's name; paused, the link refuses all but status."""
+    cid, key = _paired(link_on)
+    s = agent_link.Signer(cid, key)
+    s.start(port.ask(s.hello())["nonce"])
+    assert port.ask(s.wrap({"cmd": "key_release_all"})).get("status") == "ok"
+    assert board.status().get("agent_active"), "the AI's command did not show on the board's status"
+    board.cmd({"cmd": "agent_hold", "on": True}, "agent_hold")
+    try:
+        assert port.ask(s.wrap({"cmd": "key_release_all"})).get("reply") == "paused_by_person"
+        assert port.ask(s.wrap({"cmd": "status"})).get("reply") == "status", "status must still answer while paused"
+        st = board.status()
+        assert st.get("agent_held") is True and st.get("agent_who"), st
+    finally:
+        board.cmd({"cmd": "agent_hold", "on": False}, "agent_hold")
+    assert port.ask(s.wrap({"cmd": "key_release_all"})).get("status") == "ok"
+
