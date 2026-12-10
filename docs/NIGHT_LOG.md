@@ -555,6 +555,19 @@ the unit test); every test stable (a flake is fixed or A/B'd against v4.5.1, nev
 gates as in RELEASING.md and the signed-release memory. If a gate refuses, do not force it: fix, retest, or stop and
 report in the morning.
 
+**v4.6 release progress (2026-12-10 night):**
+- Companion window test for the agent link, made by running the real recovery worker (proved: with the D-22 fix
+  undone it fails with the owner's screenshot text).
+- Version 4.6 (firmware `hid_fi_v4.6`, Companion 4.6.0), CHANGELOG, release_history, support date.
+- Security: dep_watch found 4 open advisories - serde_json updated to 1.0.157 (RUSTSEC-2026-0649/0650/0659);
+  RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend) reviewed: compiled only with a nightly compiler, HID-Fi
+  builds with stable Rust - acknowledged with evidence. dep_watch: nothing open.
+- No-board suite: static 195, unit 790, ui 990 (coverage contracts OK), build 4 - PASSED (2023 s).
+- **Blocked: the board tiers and flashing the release build need each board's COM port, and on this Mac only one
+  of a board's two USB sides enumerates (whichever is plugged first). Both boards are on USB only tonight, the
+  agent link takes no settings or restart (by design), and replugging needs a person. The release is not
+  published without the board tiers.**
+
 **Queue (2026-12-10, for the resume job):**
 1. (done) R12l more pairs.
 2. Reactive-field census (no model): probe-first detector (`hid_typing_exp.py` type_probe_first / typing_check.
