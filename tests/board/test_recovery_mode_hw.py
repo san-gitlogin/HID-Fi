@@ -73,6 +73,21 @@ def _hold(board, secs):
     return time.time() - t0
 
 
+def _open_waiting(s, secs=10):
+    """Open a port, waiting out another tool's moment on it. The Companion, when running, opens a new recovery
+    link once to ask what it is (recovery.rs) - for a moment the port is busy. Anything longer is a real failure
+    (2026-11-24: "Resource busy" left recovery open for 7 tests; 2026-12-10 the 50-open loop below hit it too)."""
+    end = time.time() + secs
+    while True:
+        try:
+            s.open()
+            return s
+        except serial.SerialException as e:
+            if "busy" not in str(e).lower() or time.time() > end:
+                raise
+            time.sleep(0.3)
+
+
 class Link:
     """The recovery link. DTR raised: the board's USB serial only answers then."""
 
@@ -83,18 +98,7 @@ class Link:
         self.s = serial.Serial(exclusive=True)
         self.s.port, self.s.baudrate, self.s.timeout = device, baud, 0.2
         self.s.dtr, self.s.rts = dtr, False
-        # The Companion, when running, opens a new recovery link once to ask what it is
-        # (recovery.rs) - for a moment the port is busy. Wait that out; anything longer
-        # is a real failure (2026-11-24: "Resource busy" left recovery open for 7 tests).
-        end = time.time() + 10
-        while True:
-            try:
-                self.s.open()
-                break
-            except serial.SerialException as e:
-                if "busy" not in str(e).lower() or time.time() > end:
-                    raise
-                time.sleep(0.3)
+        _open_waiting(self.s)
         time.sleep(0.2)
         self.s.reset_input_buffer()
 
@@ -288,7 +292,7 @@ def test_opening_the_link_never_resets_the_board(board, recovery):
         s = serial.Serial()
         s.port, s.baudrate, s.timeout = recovery, bauds[i % 5], 0.1
         s.dtr, s.rts = bool(i % 2), bool(i % 3 == 0)
-        s.open()
+        _open_waiting(s)
         s.dtr, s.rts = False, True
         time.sleep(0.02)
         s.dtr, s.rts = True, False

@@ -65,7 +65,17 @@ class Port:
         self.s = serial.Serial()
         self.s.port, self.s.baudrate, self.s.timeout = device, 115200, 0.3
         self.s.dtr = True                       # the board's USB serial answers with DTR raised
-        self.s.open()
+        # The Companion, when running, opens a newly appeared board port once to ask whether it is in recovery
+        # (D-22): wait out that moment; anything longer is a real failure.
+        end = time.time() + 10
+        while True:
+            try:
+                self.s.open()
+                break
+            except serial.SerialException as e:
+                if "busy" not in str(e).lower() or time.time() > end:
+                    raise
+                time.sleep(0.3)
         time.sleep(0.2)
         self.s.reset_input_buffer()
 
