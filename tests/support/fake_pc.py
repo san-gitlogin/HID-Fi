@@ -8,6 +8,7 @@ app's protocol (companion/crates/hidfi-stream/src/server.rs):
 
   hello -> ready | error ;  offer -> answer ;  stats every second ;  end
   display -> display (a computer with several displays; `displays=n`)
+  ask      -> asked (D-27: Claude Code on the computer; `ask_reply`, None = no answer)
   audio    (docs/AUDIO.md) with ready and on `set_sound`; a test tone in the
            picture's stream when the viewer asks for sound (`sound=None`: an app
            from before sound - no audio state, the audio section declined)
@@ -96,6 +97,8 @@ class FakePc:
         # The app's sound switches (None: an app from before sound).
         self.sound = None if sound is None else {"system": sound, "mic": mic, "why": {"system": None, "mic": None}}
         self.offers = []         # each viewer's offer SDP
+        self.prompts = []        # D-27: what each ask carried
+        self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
         self.showing = {}        # socket -> display id it is shown
 
     def serve(self, viewer_page):
@@ -135,6 +138,11 @@ class FakePc:
                 if any(d["id"] == m.get("id") for d in self.displays):
                     self.showing[id(ws)] = m["id"]
                     ws.send(json.dumps({"t": "display", "id": m["id"], "fallback": False}))
+            elif m.get("t") == "ask":             # D-27: Claude Code on this computer, as ask_reply says
+                self.prompts.append(m.get("prompt", ""))
+                if self.ask_reply is not None:
+                    ws.send(json.dumps({"t": "asked", **self.ask_reply}))
+                    ws.close()
             elif m.get("t") == "bye":
                 ws.close()
 

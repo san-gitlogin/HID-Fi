@@ -9,6 +9,7 @@ pub fn epoch() -> std::time::Instant {
     *E.get_or_init(std::time::Instant::now)
 }
 
+pub mod ask;
 pub mod convert;
 pub mod display;
 #[cfg(windows)]

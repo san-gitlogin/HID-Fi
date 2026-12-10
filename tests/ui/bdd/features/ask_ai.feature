@@ -148,3 +148,39 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     When I open the "Keys" tab
     And I tap the "#btnTaskAsk" control
     Then I see the message "Type what you want done"
+
+  # ---- through the HID-Fi Companion: no terminal window, no typing (option B). The Companion needs an access
+  # PIN (screen tickets do); without one the request is typed, as above. ----------------------------------
+
+  Scenario: A paired Companion asks Claude itself - nothing is typed
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
+    When I open the "Keys" tab
+    And I type "how much space is left" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then "#askCmd" reads "df -h /"
+    And the Companion on "Studio" was asked "Request: how much space is left"
+    And the board receives no term_run but the asking one
+    And the board received no "Asking Claude" task
+
+  Scenario: The Companion's computer has no Claude Code
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude missing
+    When I open the "Keys" tab
+    And I type "free up space" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then "#askWhy" contains "Claude Code is not installed on this computer"
+
+  Scenario: A Companion on another computer is passed over, and the request is typed instead
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Laptop" is paired and running but the board is not plugged into it
+    When I open the "Keys" tab
+    And I type "free up space" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then the board receives a term_run titled "Asking Claude" whose line contains "Request: free up space"

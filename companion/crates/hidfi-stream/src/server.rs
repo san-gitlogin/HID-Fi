@@ -11,6 +11,8 @@
 //!            "on" | "off" | "unavailable"; with "ready" and whenever it changes
 //!   viewer → {"t":"key"}                            ask for a keyframe
 //!   viewer → {"t":"bye"}
+//!   viewer → {"t":"ask","prompt"}                   instead of an offer (D-27): Claude Code on this computer
+//!   app    → {"t":"asked","text","code"} | {"t":"asked","error":"no_claude"|"busy"|"too_long"|"timeout"}
 //!   app    → {"t":"end","reason"}                   then closes
 //!
 //! Defences (A10): private-network peers only; at most 2 viewers and 6
@@ -171,6 +173,10 @@ enum FromViewer {
     },
     Key,
     Bye,
+    /// D-27: a question for Claude Code on this computer, instead of a screen session.
+    Ask {
+        prompt: String,
+    },
 }
 
 /// What the server tells whoever runs it (the tray, the window): who is
@@ -509,6 +515,15 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
     let sdp = loop {
         match read(&mut ws, until) {
             Ok(Got::Msg(Some(FromViewer::Offer { sdp }))) => break sdp,
+            // D-27: the viewer came to ask Claude, not to watch - answer, then close.
+            Ok(Got::Msg(Some(FromViewer::Ask { prompt }))) => {
+                let _ = ws
+                    .get_mut()
+                    .set_read_timeout(Some(Duration::from_secs(200)));
+                let _ = send(&mut ws, crate::ask::reply(&crate::ask::ask(&prompt)));
+                let _ = ws.close(None);
+                return Ok(());
+            }
             Ok(Got::Msg(Some(FromViewer::Display { id }))) => early_display = Some(id),
             Ok(Got::Msg(_)) => {}
             Ok(Got::Quiet) | Err(_) => return Err("no offer".into()),

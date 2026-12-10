@@ -426,7 +426,12 @@ fn a_board_being_reset_is_claimed_then_let_go_and_a_finished_result_can_be_close
         assert!(Instant::now() < end);
     };
     assert_eq!(v.result, Some(true));
-    std::thread::sleep(Duration::from_millis(30));
+    // The claim is let go just after the result: wait for it rather than a fixed 30 ms, which a busy machine
+    // overran (failed once in a full workspace run, 2026-12-11; 5/5 alone).
+    let end = Instant::now() + Duration::from_secs(2);
+    while !r.w.claimed().is_empty() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(r.w.claimed().is_empty());
     assert_eq!(r.state.lock().unwrap().len(), 1);
     r.w.clear(MAC);

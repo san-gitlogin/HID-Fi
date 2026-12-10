@@ -779,8 +779,11 @@ bash, PowerShell); Claude answers with one command as JSON and the answer comes 
 no tools Claude only answers - it runs nothing. The phone shows the command and reason; it runs only when the
 person says so; Continue sends what it printed. No key anywhere, no AI on the board, and the phone needs no
 internet (the computer does). When Claude Code is missing, not signed in, or at its plan's limit, the phone says
-exactly that; the everyday tasks need no AI at all. Alternatives kept for later: the Companion asking Claude
-itself (no terminal window), and Claude's own app driving HID-Fi through the agent kit (Remote Control).
+exactly that; the everyday tasks need no AI at all. When a paired HID-Fi Companion is online (an access PIN set), the phone asks it instead
+(`{"t":"ask"}` on its ticket-gated socket): it runs the same `claude -p --model sonnet --tools=` itself - no
+terminal window, nothing typed - and its ticket gate admits only a board plugged into its own computer, so the
+answer is always about the computer the board types into; anything else falls back to typing. Still for later:
+Claude's own app driving HID-Fi through the agent kit (Remote Control).
 
 **Revises:** D-26 (an Anthropic API key on the phone); the key setting and model buttons are gone, and
 `tests/ui/bdd/features/ask_ai.feature` was rewritten for this flow.
@@ -792,4 +795,7 @@ itself (no terminal window), and Claude's own app driving HID-Fi through the age
 - `tests/ui/bdd/features/ask_ai.feature: A request becomes a command, shown first, and runs when asked`
 - `tests/ui/bdd/features/ask_ai.feature: Claude Code is not installed on the computer`
 - `tests/ui/bdd/features/ask_ai.feature: The request is quoted for PowerShell on Windows`
+- `tests/ui/bdd/features/ask_ai.feature: A paired Companion asks Claude itself - nothing is typed`
+- `tests/ui/bdd/features/ask_ai.feature: A Companion on another computer is passed over, and the request is typed instead`
+- `companion/crates/hidfi-stream/src/ask.rs::claude_runs_with_no_tools_reads_the_prompt_and_its_answer_and_code_come_back`
 

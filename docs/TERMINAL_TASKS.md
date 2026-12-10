@@ -76,3 +76,12 @@ for rm -r/-f, mkfs, dd, diskpart, format, shutdown, sudo, Remove-Item -Recurse, 
 like). Continue sends Claude what the command printed, so it can take the next step or say it is finished. No
 API key, no AI on the board, no internet on the phone. Not installed, not signed in, or the plan's limit: the
 phone says which, and the everyday tasks work without any AI.
+
+**Through the HID-Fi Companion (no terminal window).** When a paired Companion is online, the phone asks it
+instead: it gets a screen ticket from the board (so an access PIN is needed, as for screen sharing), opens the
+Companion's socket and sends `{"t":"ask","prompt":...}`. The Companion runs the same `claude -p --model sonnet
+--tools=` itself (it finds Claude Code on PATH or in its installers' places) and answers `{"t":"asked","text",
+"code"}` or `{"t":"asked","error":"no_claude"|"busy"|"too_long"|"timeout"}`. Its ticket gate admits only a board
+plugged into its own computer, so the answer is about the computer the board types into; a Companion elsewhere,
+an older one, or no Companion at all: the request is typed as above.
+

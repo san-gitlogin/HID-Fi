@@ -4811,8 +4811,42 @@ function askShow(why,cmd,run,next){
   $('askOut').hidden=false;$('askWhy').textContent=why||'';$('askCmd').textContent=cmd||'';
   $('btnAskRun').hidden=!run;$('btnAskNext').hidden=!next;
 }
+// Option B (D-27): a paired HID-Fi Companion online asks Claude itself - no terminal window, no typing. Its
+// ticket gate admits only a board plugged into its own computer, so the answer is about the computer the board
+// types into. Anything else (no Companion, another computer, an older app, a dropped socket): type it (askType).
 function askAI(){
   if(!taskOsKnown())return askShow('The board does not know which computer this is yet. Choose it in Settings > Computer, then ask again.','',false,false);
+  askShow('Asking Claude on the computer...','',false,false);
+  send({cmd:'companion_list'},r=>{
+    const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online);
+    askViaCompanion(pcs,()=>askType());
+  });
+}
+function askViaCompanion(pcs,fallback){
+  const pc=pcs.shift();if(!pc)return fallback();
+  send({cmd:'screen_ticket',id:pc.id},t=>{
+    if(!t||t.status!=='ok')return askViaCompanion(pcs,fallback);
+    let ws,done=false;
+    const next=()=>{if(done)return;done=true;try{ws.close();}catch(e){}askViaCompanion(pcs,fallback);};
+    const timer=setTimeout(()=>{if(!done){done=true;try{ws.close();}catch(e){}askShow('Claude did not answer in time. Is the computer awake and online? Try again.','',false,false);}},170000);
+    try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){clearTimeout(timer);return next();}
+    ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
+    ws.onerror=()=>{clearTimeout(timer);next();};
+    ws.onmessage=ev=>{
+      let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.t==='ready')return ws.send(JSON.stringify({t:'ask',prompt:askPrompt()}));
+      if(m.t==='error'){clearTimeout(timer);return next();}          // closed (not this computer), busy...
+      if(m.t!=='asked')return;
+      done=true;clearTimeout(timer);try{ws.close();}catch(e){}
+      if(m.error==='no_claude')return askAnswered({phase:'done',code:127},'command not found: claude');
+      if(m.error==='timeout')return askAnswered({phase:'timeout'},'');
+      if(m.error)return askShow(m.error==='busy'?'Claude is still answering another question on that computer. Try again in a moment.':'That request is too long - start a new one.','',false,false);
+      ASK.waiting=true;askAnswered({phase:'done',code:m.code},String(m.text||''));
+    };
+  });
+}
+// Option A: type `claude -p` into a terminal task.
+function askType(){
   const line=askLine();
   if(line.length>1500)return askShow('That is too long to type - start a new request.','',false,false);
   askShow('Asking Claude on the computer...','',false,false);
