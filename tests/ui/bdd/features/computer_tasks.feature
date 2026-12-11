@@ -220,3 +220,18 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
     Then "#taskState" reads "Not run"
     And "#taskWhy" contains "arrived changed twice"
     And the task banner is hidden
+
+  Scenario: A board key is pressed at once - no terminal, nothing to confirm
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "Volume up"
+    Then the board receives {"cmd": "media", "key": "volume_up"}
+    And I see the message "Volume up"
+    And the board does not receive "term_run"
+
+  Scenario: A board key the board refuses says so
+    Given the dashboard is open
+    And the board will refuse the next "media" with "No sound control here"
+    When I open the "Keys" tab
+    And I tap the task "Mute"
+    Then I see the message "No sound control here"

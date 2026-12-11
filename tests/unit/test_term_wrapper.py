@@ -25,6 +25,14 @@ def _run(shell, wrapped, tmp_path):
     return ("HIDFI-OUT tok" in lines), (int(end.split()[-1]) if end else None), body
 
 
+def _sigint_as_a_terminal_gives_it():
+    """A terminal starts its shell with SIGINT at its default. Test workers may run with it ignored, and a
+    non-interactive shell that starts with a signal ignored cannot trap it (POSIX) - bash then never saw the
+    Ctrl+C inside the full suite, while it passed alone."""
+    import signal
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def _wrap(line):
     return term_wrapped(line, "linux", "NOSUCHBOARD", "tok", close=False)
 
@@ -71,7 +79,8 @@ def test_stop_ends_the_command_and_the_window_still_closes(shell, tmp_path):
     import time
     script = _wrap("sleep 5; echo NOT-STOPPED") + "; echo AFTER-STOP"
     p = subprocess.Popen([shell, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         cwd=tmp_path, start_new_session=True)
+                         cwd=tmp_path, start_new_session=True,
+                         preexec_fn=_sigint_as_a_terminal_gives_it)
     end = time.time() + 10                  # the command must be running: on a busy machine 1 s was not enough
     while time.time() < end and subprocess.run(["pgrep", "-g", str(p.pid), "-x", "sleep"], capture_output=True).returncode:
         time.sleep(0.05)
@@ -94,7 +103,8 @@ def test_a_stop_before_the_command_starts_means_it_never_runs(shell, tmp_path):
     head, rest = wrapped.split("{ printf 'HIDFI-OUT", 1)
     delayed = head + "sleep 1; { printf 'HIDFI-OUT" + rest + "; echo AFTER-STOP"
     p = subprocess.Popen([shell, "-c", delayed], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                         cwd=tmp_path, start_new_session=True)
+                         cwd=tmp_path, start_new_session=True,
+                         preexec_fn=_sigint_as_a_terminal_gives_it)
     import time
     time.sleep(0.4)
     os.killpg(p.pid, signal.SIGINT)

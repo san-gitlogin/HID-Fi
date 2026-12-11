@@ -274,3 +274,24 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Then "#askWhy" contains "Stopped after 8 steps"
     When I tap the "#btnAskNext" control
     Then the board receives a 10th term_run
+
+  Scenario: Claude asking for a key the board does not have is refused
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "make it rain" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And the computer prints "{\"action\":\"media\",\"key\":\"self_destruct\"}"
+    And the computer finishes with code 0
+    Then "#askWhy" contains "a key the board does not have"
+    And "#btnAskRun" is hidden
+
+  Scenario: Claude asking for a shortcut the board cannot press is refused
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "do the thing" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And the computer prints "{\"action\":\"press\",\"keys\":\"GUI+; rm -rf ~\"}"
+    And the computer finishes with code 0
+    Then "#askWhy" contains "a shortcut the board cannot press"
