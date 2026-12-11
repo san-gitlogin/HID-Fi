@@ -696,8 +696,15 @@ confidence"):**
   short (Mac 601->474, Linux 441->338, Windows 1165->1011) and Mac keys at 1 ms. Proven: 39 task scenarios, coverage
   contract OK, responsive 543/543, legacy 73/73 (found and fixed: tabs that scrolled off screen, a fold the old-iPad
   layer missed), layout speed A/B vs v4.7 the same; wrapper bash+zsh 17/17, Linux VM 35/35, Windows VM 38/38.
-  D-30 (Companion "Recovery mode" label) also committed. Not yet on a board: no COM cable is plugged in (the owner
-  unplugged them) - flashing 4C39EC and timing "My IP address" on the real Mac waits for one cable.
+  D-30 (Companion "Recovery mode" label) also committed.
+- 2026-12-12 04:36-05:22 (owner napping, cap 07:00, then packing for the hometown): D-31 on the real board (4C39EC,
+  COM + native). "My IP address" measured at 7.1 s; the keys went out at 6.6 ms each though 1 ms was asked for (each
+  gap waited for a loop() pass). Fixed in typerTick (fast jobs hold their 1-2 ms gaps, at most 12 ms a pass);
+  "typed" now means the last key is out. Now 5.24/5.39/5.25 s, right address every time; the rest is macOS opening
+  Terminal, kept for safety. Real board: task e2e 4/4, contract 73/73, then the whole e2e 137 + perf 8 green.
+  Lesson: the Mac's idle clock counts the board's own typing - a test that checks "owner idle" between its own runs
+  must wait the 2 minutes again, never assume. DA1A2C and 09F7C8 stay on the released v4.7; 4C39EC has this build.
+  Not pushed: D-30 + D-31 are on ai-control for the owner to review (then a v4.7.1 or v4.8).
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
