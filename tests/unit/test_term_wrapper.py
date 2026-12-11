@@ -72,8 +72,32 @@ def test_stop_ends_the_command_and_the_window_still_closes(shell, tmp_path):
     script = _wrap("sleep 5; echo NOT-STOPPED") + "; echo AFTER-STOP"
     p = subprocess.Popen([shell, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          cwd=tmp_path, start_new_session=True)
-    time.sleep(1.0)
+    end = time.time() + 10                  # the command must be running: on a busy machine 1 s was not enough
+    while time.time() < end and subprocess.run(["pgrep", "-g", str(p.pid), "-x", "sleep"], capture_output=True).returncode:
+        time.sleep(0.05)
     os.killpg(p.pid, signal.SIGINT)
     out, _ = p.communicate(timeout=15)
     assert "NOT-STOPPED" not in out, out
     assert "AFTER-STOP" in out, f"the rest of the line did not run after Ctrl+C: {out!r}"
+
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_a_stop_before_the_command_starts_means_it_never_runs(shell, tmp_path):
+    """Ctrl+C landing between 'typed' and 'started' must not let the command run afterwards (it did: the trap
+    swallowed it, 2026-12-11)."""
+    import os
+    import signal
+    marker = tmp_path / "ran"
+    # the command waits a moment before it would start (a busy computer), and the Stop lands in that moment
+    wrapped = _wrap(f"touch {marker}; echo RAN")
+    head, rest = wrapped.split("{ printf 'HIDFI-OUT", 1)
+    delayed = head + "sleep 1; { printf 'HIDFI-OUT" + rest + "; echo AFTER-STOP"
+    p = subprocess.Popen([shell, "-c", delayed], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         cwd=tmp_path, start_new_session=True)
+    import time
+    time.sleep(0.4)
+    os.killpg(p.pid, signal.SIGINT)
+    out, _ = p.communicate(timeout=15)
+    assert not marker.exists() and "RAN" not in out, f"a stopped command ran: {out!r}"
+    assert "AFTER-STOP" in out, out

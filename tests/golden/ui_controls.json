@@ -1254,11 +1254,6 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
- "1400|v-short|btnAskNext||Continue": [
-  [
-   "J{\"cmd\":\"companion_list\"}"
-  ]
- ],
  "1400|v-short|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -1884,6 +1879,41 @@
  "1400|v-short||sc=SHIFT+PRINTSCREEN|Whole screenShift+PrtSc": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
+  ]
+ ],
+ "1400|v-short||task=bright_down|Dimmer screen": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
+  ]
+ ],
+ "1400|v-short||task=bright_up|Brighter screen": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
+  ]
+ ],
+ "1400|v-short||task=mute|Mute": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"mute\"}"
+  ]
+ ],
+ "1400|v-short||task=next|Next track": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"next\"}"
+  ]
+ ],
+ "1400|v-short||task=play|Play / pause": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
+  ]
+ ],
+ "1400|v-short||task=vol_down|Volume down": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
+  ]
+ ],
+ "1400|v-short||task=vol_up|Volume up": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
  ],
  "390|v-game|gpEnable||Enable controller": [
@@ -3141,11 +3171,6 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
- "390|v-short|btnAskNext||Continue": [
-  [
-   "J{\"cmd\":\"companion_list\"}"
-  ]
- ],
  "390|v-short|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -3771,6 +3796,41 @@
  "390|v-short||sc=SHIFT+PRINTSCREEN|Whole screenShift+PrtSc": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
+  ]
+ ],
+ "390|v-short||task=bright_down|Dimmer screen": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
+  ]
+ ],
+ "390|v-short||task=bright_up|Brighter screen": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
+  ]
+ ],
+ "390|v-short||task=mute|Mute": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"mute\"}"
+  ]
+ ],
+ "390|v-short||task=next|Next track": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"next\"}"
+  ]
+ ],
+ "390|v-short||task=play|Play / pause": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
+  ]
+ ],
+ "390|v-short||task=vol_down|Volume down": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
+  ]
+ ],
+ "390|v-short||task=vol_up|Volume up": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
  ],
  "820|v-game|gpEnable||Enable controller": [
@@ -5028,11 +5088,6 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
- "820|v-short|btnAskNext||Continue": [
-  [
-   "J{\"cmd\":\"companion_list\"}"
-  ]
- ],
  "820|v-short|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -5658,6 +5713,41 @@
  "820|v-short||sc=SHIFT+PRINTSCREEN|Whole screenShift+PrtSc": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
+  ]
+ ],
+ "820|v-short||task=bright_down|Dimmer screen": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
+  ]
+ ],
+ "820|v-short||task=bright_up|Brighter screen": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
+  ]
+ ],
+ "820|v-short||task=mute|Mute": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"mute\"}"
+  ]
+ ],
+ "820|v-short||task=next|Next track": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"next\"}"
+  ]
+ ],
+ "820|v-short||task=play|Play / pause": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
+  ]
+ ],
+ "820|v-short||task=vol_down|Volume down": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
+  ]
+ ],
+ "820|v-short||task=vol_up|Volume up": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
  ]
 }

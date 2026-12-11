@@ -36,7 +36,7 @@ def el_hidden(ctx, el_id):
 # ---- option B: the stand-in Companion (tests/support/fake_pc.py) answers the ask --------------------------
 import json  # noqa: E402
 
-from pytest_bdd import given  # noqa: E402
+from pytest_bdd import given, when  # noqa: E402
 
 from support import companion_sim as cs  # noqa: E402
 from support.fake_pc import FakePc  # noqa: E402
@@ -122,3 +122,32 @@ def companion_runs(ctx, name, text):
 def companion_ran(ctx, name, command):
     pc = ctx["notes"]["ask_pcs"][name]
     _until(ctx["ui"], lambda: command in pc.runs, f"the Companion ran {pc.runs}")
+
+
+
+@given(parsers.parse('the Companion on "{name}" refuses to run commands'))
+def companion_refuses(ctx, name):
+    ctx["notes"]["ask_pcs"][name].run_reply = "refuse"
+
+
+@then("this phone lets Claude run read-only steps from now on")
+def auto_kept(ctx):
+    assert ctx["ui"].page.evaluate("localStorage.getItem('askAuto')") == "1"
+
+
+@when("Claude proposes read-only steps until the limit")
+def steps_to_limit(ctx):
+    ui, sim = ctx["ui"], ctx["sim"]
+    for _ in range(8):
+        # Claude's answer (the "Asking Claude" task) ...
+        _until(ui, lambda: sim.term is not None and sim.term["title"] == "Asking Claude", "no Asking Claude task")
+        sim.term_output(['{"command":"df -h /","explain":"Free space.","danger":false}'], code=0)
+        # ... and the step it runs by itself
+        _until(ui, lambda: sim.term is not None and sim.term["line"] == "df -h /", "the step did not run")
+        sim.term_output(["/dev/disk 460Gi"], code=0)
+    ui.idle(300)
+
+
+@then(parsers.parse("the board receives a {n:d}th term_run"))
+def nth_term_run(ctx, n):
+    _until(ctx["ui"], lambda: len(ctx["sim"].received("term_run")) >= n, f"only {len(ctx['sim'].received('term_run'))} term_runs")

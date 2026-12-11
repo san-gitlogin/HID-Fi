@@ -131,9 +131,10 @@ static String termWrapped(const char* line, HostOS os, bool close = true) {
     // zshexit_functions=(): macOS Terminal's zsh saves the session and rewrites the history files on every shell
     // exit - the task's subshell too, printing "Saving session..." into the output (the v4.6 e2e run). bash takes
     // the assignment as an unused array.
-    // trap : INT - Stop types Ctrl+C: it ends the command, and the rest of the line (the window closing) still runs.
-    return String("trap : INT; c=$(printf %s '") + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + t + "\\n'; "
-           "if [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
+    // trap '__hfs=1' INT - Stop types Ctrl+C: it ends a running command, and the rest of the line (the window closing)
+    // still runs; a Stop that lands before the command starts means it never starts (the suite caught that race).
+    return String("__hfs=; trap '__hfs=1' INT; c=$(printf %s '") + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + t + "\\n'; "
+           "if [ -n \"$__hfs\" ]; then false; elif [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
            "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + t + " %d\\n' $?; } | tee $(ls " + port +
            " 2>/dev/null | head -1)" + (close ? termCloser(os) : "");
 }

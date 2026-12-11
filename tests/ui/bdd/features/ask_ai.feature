@@ -240,3 +240,37 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Then the Companion on "Studio" ran "df -h /"
     And the board receives no term_run but the asking one
     And the board received no "Asking Claude" task
+
+  Scenario: When the Companion cannot run the step, the board types it instead
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
+    And the Companion on "Studio" refuses to run commands
+    And I will answer "yes" to the next question
+    When I open the "Keys" tab
+    And I type "how much space is left" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And I tap the "#btnAskRun" control
+    Then the board receives {"cmd": "term_run", "line": "df -h /"}
+
+  Scenario: Letting Claude run read-only steps is a choice the phone remembers, and can take back
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I tap the "#tAskAuto" control
+    Then I see the message "Claude runs read-only steps without asking"
+    And this phone lets Claude run read-only steps from now on
+    When I tap the "#tAskAuto" control
+    Then I see the message "Claude asks before every step"
+
+  Scenario: After eight steps it stops and asks - Continue goes on
+    Given the board is plugged into a Mac computer
+    And this phone lets Claude run read-only steps
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "check everything" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And Claude proposes read-only steps until the limit
+    Then "#askWhy" contains "Stopped after 8 steps"
+    When I tap the "#btnAskNext" control
+    Then the board receives a 10th term_run

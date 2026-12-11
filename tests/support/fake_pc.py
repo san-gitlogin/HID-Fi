@@ -147,7 +147,10 @@ class FakePc:
                     ws.close()
             elif m.get("t") == "run":             # D-28: one allowed command, run hidden, as run_reply says
                 self.runs.append(m.get("command", ""))
-                if self.run_reply is not None:
+                if self.run_reply == "refuse":     # an older or busy app: the phone types it instead
+                    ws.send(json.dumps({"t": "error", "reason": "busy"}))
+                    ws.close()
+                elif self.run_reply is not None:
                     ws.send(json.dumps({"t": "ran", **self.run_reply}))
                     ws.close()
             elif m.get("t") == "bye":

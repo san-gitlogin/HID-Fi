@@ -86,10 +86,12 @@ def term_wrapped(line, os_, sn, tok, close=True):
                 "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
                 "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\") } finally { if ($hp) { $hp.Close() } }" + ("; exit" if close else ""))
     port = ("/dev/cu.usbmodem" + sn + "*") if os_ == "mac" else ("/dev/serial/by-id/*" + sn + "*")
-    return ("trap : INT; c=$(printf %s '" + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + tok + "\\n'; "
-            "if [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
+    return ("__hfs=; trap '__hfs=1' INT; c=$(printf %s '" + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + tok + "\\n'; "
+            "if [ -n \"$__hfs\" ]; then false; elif [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
             "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + tok + " %d\\n' $?; } | tee $(ls " + port +
             " 2>/dev/null | head -1)" + (term_closer(os_) if close else ""))
+
+ALSO = "open <app> | run <command or url> | type <text> | key <combo> | wait <ms> | click left|right|middle"
 
 
 NVS_RESERVE = 160                   # hid_fi.ino: never let a save leave fewer entries free
