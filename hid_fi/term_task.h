@@ -20,6 +20,7 @@
 #define TERM_TIMEOUT_MS  (120UL * 1000UL)
 #define TERM_CHAR_MS     2            // the task's key timing: 1 ms was 25/25 exact on macOS (docs/TERMINAL_TASKS.md);
                                       // a garbled command never runs (base64 + byte count) and is retyped at CHAR_DELAY
+#define TERM_CHAR_MS_MAC 1            // D-31: macOS takes 1 ms keys whole (25/25); other systems stay at 2 until measured
 
 struct TermTask {
     bool     active = false;
@@ -85,8 +86,8 @@ static void termEnd(const char* phase, int code = 0, bool withCode = false) {
 // it, so Terminal asks nothing). Linux terminals and PowerShell close on exit.
 static String termCloser(HostOS os) {
     if (os != OS_MAC) return "; exit";
-    return "; T=$(tty); (sleep 1; osascript -e \"tell application \\\"Terminal\\\" to close (every window whose tty "
-           "of selected tab is \\\"$T\\\")\") </dev/null >/dev/null 2>&1 & disown; exit";
+    return "; T=$(tty);(sleep 1;osascript -e \"tell app \\\"Terminal\\\" to close (windows whose tty of selected tab is \\\"$T\\\")\")"
+           "</dev/null>&/dev/null&disown;exit";
 }
 
 // The command goes in base64 with its byte count: base64 has no shell syntax, so a key the computer missed can
@@ -109,34 +110,35 @@ static String termWrapped(const char* line, HostOS os, bool close = true) {
     String t = term.tok;
     String b64 = termB64(line);
     String n = String((unsigned)strlen(line));
+    // D-31: every character here is typed, so it is written short - 22-25% less than v4.7, same checks.
     if (os == OS_WINDOWS) {
         // The COM port whose USB device is this board (its serial number is the parent's instance id).
         // try/finally: Stop (Ctrl+C) ends the command, and finally still closes the port and the window. The command
-        // runs in a child PowerShell (-EncodedCommand: no quoting to break): its "exit 4" ends only the child - in
-        // this session it ended everything, and the result never came back - and its exit code is the task's.
-        return String("try { $hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
-                      "-KeyName DEVPKEY_Device_Parent).Data -like '*") + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
-               "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.Encoding=[Text.Encoding]::UTF8; $hp.DtrEnable=$true; $hp.Open(); "
-               "$hp.WriteLine('HIDFI-OUT " + t + "'); $global:LASTEXITCODE=0; $hok=$true; "
-               "try { $hb=[Convert]::FromBase64String('" + b64 + "') } catch { $hb=@() }; "
-               "if ($hb.Length -ne " + n + ") { $hp.WriteLine('HIDFI-GARBLED'); $hok=$false } else { "
-               "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\" + [Text.Encoding]::UTF8.GetString($hb) + \"`nexit `$LASTEXITCODE\"; "
-               "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs)); "
-               "& powershell.exe -NoProfile -NonInteractive -EncodedCommand $he 2>&1 | %{ \"$_\" } | %{ $_; $hp.WriteLine($_) }; "
-               "$hok=($LASTEXITCODE -eq 0) }; "
-               "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
-               "$hp.WriteLine(\"HIDFI-END " + t + " $hc\") } finally { if ($hp) { $hp.Close() } }" + (close ? "; exit" : "");
+        // runs in a child PowerShell (-enc: no quoting to break): its "exit 4" ends only the child - in this session
+        // it ended everything, and the result never came back - and its exit code is the task's.
+        return String("try{$u=[Text.Encoding]::UTF8;$hf=(Get-PnpDevice -Class Ports -PresentOnly|?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
+                      "-KeyName DEVPKEY_Device_Parent).Data -like '*") + sn + "'}|%{[regex]::Match($_.FriendlyName,'COM\\d+').Value}"
+               "|select -First 1);$hp=[IO.Ports.SerialPort]::new($hf,115200);$hp.Encoding=$u;$hp.DtrEnable=1;$hp.Open();"
+               "$hp.WriteLine('HIDFI-OUT " + t + "');$global:LASTEXITCODE=0;$hok=1;"
+               "try{$hb=[Convert]::FromBase64String('" + b64 + "')}catch{$hb=@()};"
+               "if($hb.Length -ne " + n + "){$hp.WriteLine('HIDFI-GARBLED');$hok=0}else{"
+               "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\"+$u.GetString($hb)+\"`nexit `$LASTEXITCODE\";"
+               "[Console]::OutputEncoding=$u;$he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs));"
+               "& powershell.exe -nop -noni -enc $he 2>&1|%{\"$_\"}|%{$_;$hp.WriteLine($_)};"
+               "$hok=$LASTEXITCODE -eq 0};"
+               "$hc=if($LASTEXITCODE){$LASTEXITCODE}elseif($hok){0}else{1};"
+               "$hp.WriteLine(\"HIDFI-END " + t + " $hc\")}finally{if($hp){$hp.Close()}}" + (close ? "; exit" : "");
     }
     String port = os == OS_MAC ? String("/dev/cu.usbmodem") + sn + "*" : String("/dev/serial/by-id/*") + sn + "*";
     // zshexit_functions=(): macOS Terminal's zsh saves the session and rewrites the history files on every shell
     // exit - the task's subshell too, printing "Saving session..." into the output (the v4.6 e2e run). bash takes
     // the assignment as an unused array.
-    // trap '__hfs=1' INT - Stop types Ctrl+C: it ends a running command, and the rest of the line (the window closing)
+    // trap s=1 INT - Stop types Ctrl+C: it ends a running command, and the rest of the line (the window closing)
     // still runs; a Stop that lands before the command starts means it never starts (the suite caught that race).
-    return String("__hfs=; trap '__hfs=1' INT; c=$(printf %s '") + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + t + "\\n'; "
-           "if [ -n \"$__hfs\" ]; then false; elif [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
-           "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + t + " %d\\n' $?; } | tee $(ls " + port +
-           " 2>/dev/null | head -1)" + (close ? termCloser(os) : "");
+    // $(ls port): no match leaves tee writing to the terminal only (a bare glob would stop zsh outright).
+    return String("s=;trap s=1 INT;c=$(echo ") + b64 + "|base64 -d);{ echo HIDFI-OUT " + t + ";"
+           "if [ -n \"$s\" ];then false;elif [ $(printf %s \"$c\"|wc -c) -eq " + n + " ];then (zshexit_functions=();eval \"$c\") 2>&1;"
+           "else echo HIDFI-GARBLED;false;fi;echo HIDFI-END " + t + " $?;}|tee $(ls " + port + ")" + (close ? termCloser(os) : String(""));
 }
 
 // A new terminal window on the computer, so the command never lands in something already running there.
@@ -233,7 +235,7 @@ void handleTermRun(const JsonDocument& inDoc) {
         termEvent("typing");
         term.line = line; term.os = os; term.here = inDoc["here"] | false;
         term.garbled = false; term.retried = false;
-        uint8_t ms = inDoc["char_ms"] | (uint8_t)TERM_CHAR_MS;
+        uint8_t ms = inDoc["char_ms"] | (uint8_t)(os == OS_MAC ? TERM_CHAR_MS_MAC : TERM_CHAR_MS);
         termType(termSlow ? CHAR_DELAY : ms);
         return;
     }

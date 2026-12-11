@@ -890,16 +890,110 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .taskbanner[hidden]{display:none}
 .taskbanner.ai{background:rgba(180,120,255,.12);border-color:rgba(180,120,255,.38)}
 .taskbanner .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.taskout{margin-top:12px}
-.taskcat{flex-basis:100%;margin:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3)}
-.taskcat:first-child{margin-top:0}
+/* D-31: Computer tasks - one short card: a search that also asks, a tab per kind, rows that say what each does.
+   Touch targets 44px and more, text never cut (a description wraps), nothing runs from the card. */
+.taskfind{display:flex;align-items:center;gap:10px;margin-top:12px;padding:0 14px;min-height:50px;border-radius:12px;
+  background:var(--surface2);border:1px solid var(--line)}
+.taskfind:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,210,255,.18)}
+.taskfind .ic{flex:0 0 auto;width:20px;height:20px;color:var(--fg3)}
+.taskfind input{flex:1;min-width:0;height:48px;padding:0;background:none;border:0;outline:none;box-shadow:none;
+  font-size:16px;color:var(--fg)}
+.taskaskbtn{min-height:50px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.askout{margin-top:12px;padding:14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.taskaskrow{margin-top:10px}
+.taskaskrow[hidden]{display:none}
+.taskaskrow #tAskAuto{margin-top:8px;min-height:44px;font-size:13px;white-space:normal;text-align:left;line-height:1.3;padding:8px 14px}
+/* Every kind of task in view at once - a row that scrolls sideways hides the ones off screen (the responsive matrix
+   found them "never fully on screen"), so the tabs wrap: two lines on a phone, one on a wide screen. */
+.tasktabs{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.tasktabs[hidden]{display:none}
+.tasktab{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;
+  border-radius:999px;background:var(--surface2);border:1px solid var(--line);color:var(--fg2);font-size:13.5px;transition:.16s}
+.tasktab .ic{width:16px;height:16px}
+.tasktab[aria-selected=true]{background:rgba(0,210,255,.16);border-color:var(--acc);color:var(--fg)}
+.tasklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px;margin-top:10px}
+.taskrow{display:flex;align-items:center;gap:13px;width:100%;min-height:68px;padding:12px 14px;border-radius:13px;
+  background:var(--surface2);border:1px solid var(--line);color:var(--fg);text-align:left;transition:transform .12s,border-color .16s}
+.taskrow:hover{border-color:var(--line2)}
+.taskrow:active,.taskrow.pressed{transform:scale(.985);border-color:var(--acc)}
+.taskrow .tico{flex:0 0 42px;height:42px;border-radius:12px;display:grid;place-items:center;
+  background:rgba(0,210,255,.10);color:var(--acc)}
+.taskrow .tico .ic{width:21px;height:21px}
+.taskrow.danger .tico{background:rgba(255,90,90,.12);color:var(--bad)}
+.taskrow .tx{flex:1;min-width:0}
+.taskrow .tx b{display:block;font-size:15px;font-weight:600;line-height:1.3}
+.taskrow .tx span{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:var(--fg2)}
+.taskrow .tx em{font-style:normal;font-weight:600;color:var(--fg2)}
+.taskrow .go{flex:0 0 auto;color:var(--fg2);display:grid}
+.taskrow .go .ic{width:18px;height:18px}
+.tbadge{flex:0 0 auto;font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;color:var(--bad);
+  background:rgba(255,90,90,.12);border:1px solid rgba(255,90,90,.32)}
+.tasknone{margin-top:12px}
+.tasknone[hidden]{display:none}
+.taskown{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.taskownbtn{display:flex;align-items:center;width:100%;min-height:44px;padding:0;background:none;border:0;font-size:14px;color:var(--fg2);text-align:left;white-space:nowrap;cursor:pointer}
+.taskownbtn::after{content:'';width:7px;height:7px;margin-left:10px;border:solid var(--fg2);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px);transition:.16s}
+.taskownbtn[aria-expanded=true]::after{transform:rotate(-135deg) translateY(-2px)}
+.taskown .pwrow{margin-top:6px}
+.taskown .pwrow[hidden]{display:none}
+/* the run sheet, and the live panel (it moves between the sheet and the card) */
+.tsd{margin:0 0 14px;font-size:15px;line-height:1.5;color:var(--fg2)}
+.tswarn{margin-bottom:14px}
+.tswarn .tx b{white-space:normal;font-size:14px;line-height:1.4}
+.tswarn .tx span{white-space:normal}
+.tsinput{display:block;width:100%;height:50px;margin:6px 0 4px;padding:0 14px;font-size:16px;color:var(--fg);
+  background:var(--surface2);border:1px solid var(--line);border-radius:12px;outline:none}
+.tsinput:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,210,255,.16)}
+.tsmeta{display:flex;gap:10px;align-items:flex-start;margin:14px 0 10px;font-size:13.5px;line-height:1.45;color:var(--fg2)}
+.tsmeta .ic{flex:0 0 auto;width:18px;height:18px;margin-top:1px;color:var(--fg3)}
+.tscmd summary{display:flex;align-items:center;min-height:44px;font-size:13.5px;color:var(--fg2);cursor:pointer}
+.tscmd .tasklines{margin-top:2px}
+.tsgo{min-height:56px;margin-top:12px;font-size:16px}
+.tsgo[hidden]{display:none}
+.taskout{margin-top:14px}
 .taskout[hidden]{display:none}
-.taskhead{display:flex;gap:10px;align-items:center}
-.taskhead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.taskhome .taskout{padding:14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+.tsteps{display:flex;gap:6px;margin:0 0 14px;padding:0;list-style:none}
+.tsteps li{flex:1;position:relative;padding-top:11px;font-size:12.5px;text-align:center;color:var(--fg2)}
+.tsteps li::before{content:'';position:absolute;top:0;left:0;right:0;height:4px;border-radius:2px;background:var(--line)}
+.tsteps li.done::before{background:var(--ok)}
+.tsteps li.now{color:var(--fg)}
+.tsteps li.now::before{background:var(--acc);animation:tspulse 1.1s ease-in-out infinite}
+.tsteps li.bad{color:var(--bad)}
+.tsteps li.bad::before{background:var(--bad)}
+@keyframes tspulse{50%{opacity:.35}}
+.tprog{height:4px;margin:-6px 0 14px;border-radius:2px;background:var(--line);overflow:hidden}
+.tprog[hidden]{display:none}
+.tprog i{display:block;width:0;height:100%;background:var(--acc)}
+.taskhead{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.taskhead b{flex:1 1 160px;min-width:0;font-size:15px;line-height:1.35}
+.taskstate{font-size:14px;font-weight:600;color:var(--fg2)}
 .taskstate.ok{color:var(--ok)}.taskstate.bad{color:var(--bad)}
-.tasklines{margin:8px 0 0;max-height:46vh;overflow:auto;padding:10px;border-radius:10px;background:rgba(0,0,0,.35);
-  font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;user-select:text}
+.tasktime{font-size:13px;color:var(--fg2);font-variant-numeric:tabular-nums}
+.tasklines{margin:10px 0 0;max-height:40vh;overflow:auto;padding:12px;border-radius:10px;background:rgba(0,0,0,.38);
+  font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;user-select:text}
+.taskhome .tasklines{max-height:200px}
 .tasklines:empty{display:none}
+.taskout #taskWhy{margin-top:10px;font-size:13.5px;line-height:1.45}
+.taskout #taskWhy:empty{display:none}
+.taskbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.taskbtns .btn{flex:1 1 110px;min-height:48px}
+.taskbtns .btn[hidden]{display:none}
+/* keyboard users see where they are: a clear ring on every task control (the browser's default is faint on dark) */
+.taskrow:focus-visible,.tasktab:focus-visible,.tsgo:focus-visible,.taskbtns .btn:focus-visible,.taskaskbtn:focus-visible,
+.taskownbtn:focus-visible,.tscmd summary:focus-visible,.taskclear:focus-visible,#tAskAuto:focus-visible,.tasklines:focus-visible{
+  outline:3px solid var(--acc);outline-offset:2px}
+.tscmd summary{list-style:none}
+.tscmd summary::-webkit-details-marker{display:none}
+.tscmd summary::after{content:'';width:7px;height:7px;margin-left:12px;border:solid var(--fg3);border-width:0 2px 2px 0;transform:rotate(45deg) translateY(-2px);transition:.16s}
+.tscmd[open] summary::after{transform:rotate(-135deg) translateY(-2px)}
+.sheetin.tsrun .tsmeta,.sheetin.tsrun .tscmd,.sheetin.tsrun .tswarn,.sheetin.tsrun label.lbl,.sheetin.tsrun .tsinput{display:none}
+#taskSlot .taskhead b{display:none}
+#taskSlot .taskout{margin-top:4px}
+.tasklines.big{font-size:22px;line-height:1.35;padding:14px 16px;font-weight:600;letter-spacing:.01em}
+.taskclear{margin-left:auto;width:36px;height:36px}
+.taskclear[hidden]{display:none}
+.taskhome .taskhead b{flex:1 1 120px}
 /* Typing at a chosen pace (keyboard view): the progress row shows only while it types */
 .typeprog{align-items:center;margin-top:10px}
 .typeprog[hidden]{display:none}
@@ -1565,14 +1659,14 @@ if(useGap||arSel){
   D.addEventListener('DOMContentLoaded',function(){
     all=true;run();
     // Only what can change a layout: elements arriving or leaving, a class,
-    // hidden flag or inline style changing. Text changing (the pad's badge,
+    // hidden flag, inline style or a <details> opening ("Run your own command", D-31) changing. Text changing (the pad's badge,
     // every frame of a drag) is not watched, and neither are this code's writes.
     mo=new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var x=ms[i];
       if(x.type==='attributes'){if(x.attributeName!=='style'||!same(x.oldValue,x.target.getAttribute('style'))){x.target.__lgb=null;if(x.attributeName==='class')x.target.__lgk=undefined;later(x.target);}continue;}
       var el=false,j;for(j=0;j<x.addedNodes.length;j++)if(x.addedNodes[j].nodeType===1){el=true;later(x.addedNodes[j]);}
       for(j=0;j<x.removedNodes.length;j++)if(x.removedNodes[j].nodeType===1)el=true;
       if(el)later(x.target);}});
-    mo.observe(D.body,{childList:true,subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['class','hidden','style']});
+    mo.observe(D.body,{childList:true,subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['class','hidden','style','open']});
   });
 }
 
@@ -1977,33 +2071,48 @@ L.ms=Date.now()-t0;
 
         <div class="card span" id="taskCard">
           <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>Computer tasks</h2></div>
-          <p class="hint">The board opens a terminal on the computer, types the command and brings back what it printed. You see each command before it runs, and in the terminal as it types.</p>
-          <div class="chips" id="taskChips" style="margin-top:10px"></div>
-          <div class="pwrow" id="taskArgRow" hidden style="margin-top:10px">
-            <input id="taskArg" autocomplete="off" spellcheck="false" enterkeyhint="go">
-            <button class="btn ok" id="btnTaskArg">Run</button>
+          <p class="hint">Everyday jobs on the computer this board is plugged into. Tap one to see what it does - nothing runs until you press Run.</p>
+          <div class="taskfind">
+            <svg class="ic"><use href="#i-search"/></svg>
+            <input id="taskAsk" type="search" placeholder="Find a task, or ask Claude" aria-label="Find a task, or ask Claude in your own words" autocomplete="off" enterkeyhint="search">
           </div>
-          <div class="pwrow" style="margin-top:10px">
-            <input id="taskAsk" placeholder="Ask in your own words" autocomplete="off" enterkeyhint="go">
-            <button class="btn ok" id="btnTaskAsk">Ask</button>
-          </div>
-          <div class="chips" style="margin-top:8px"><button class="chip" id="tAskAuto">Let Claude run read-only steps without asking</button></div>
-          <div class="taskout" id="askOut" hidden>
-            <p class="hint" id="askWhy"></p>
+          <div class="taskout askout" id="askOut" hidden role="region" aria-label="Claude's answer">
+            <p class="hint" id="askWhy" role="status" aria-live="polite"></p>
             <pre class="tasklines" id="askCmd"></pre>
-            <div class="row" style="margin-top:8px"><button class="btn ok sm" id="btnAskRun" hidden>Run it</button>
-              <button class="btn sm" id="btnAskNext" hidden>Continue</button>
-              <button class="btn sm bad" id="btnAskStop">Stop</button></div>
+            <div class="taskbtns"><button class="btn ok" id="btnAskRun" hidden>Run it</button>
+              <button class="btn" id="btnAskNext" hidden>Continue</button>
+              <button class="btn bad" id="btnAskStop">Stop</button></div>
           </div>
-          <div class="pwrow" style="margin-top:10px">
-            <input id="taskLine" placeholder="Or type your own command" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">
-            <button class="btn" id="btnTaskLine">Run</button>
+          <div class="tasktabs" id="taskTabs" role="tablist" aria-label="Kinds of task"></div>
+          <div class="tasklist" id="taskChips" role="tabpanel" aria-label="Tasks"></div>
+          <p class="hint tasknone" id="taskNone" hidden>No task matches that. Claude on the computer can do it for you:</p>
+          <div class="taskaskrow" id="taskAskRow" hidden>
+            <button class="btn ok blk taskaskbtn" id="btnTaskAsk">Ask Claude</button>
+            <button class="chip" id="tAskAuto" aria-pressed="false">Let Claude run read-only steps without asking</button>
           </div>
-          <div class="taskout" id="taskOut" hidden>
-            <div class="taskhead"><b id="taskTitle"></b><span class="taskstate" id="taskState"></span>
-              <button class="btn sm bad" id="btnTaskStop">Stop</button></div>
-            <pre class="tasklines" id="taskLines"></pre>
-            <p class="hint" id="taskWhy"></p>
+          <div class="taskown" id="taskOwn">
+            <button class="taskownbtn" id="btnTaskOwn" aria-expanded="false" aria-controls="taskOwnBox">Run your own command</button>
+            <div class="pwrow" id="taskOwnBox" hidden>
+              <input id="taskLine" placeholder="A command for this computer" aria-label="Your own command" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">
+              <button class="btn" id="btnTaskLine">Run</button>
+            </div>
+          </div>
+          <div class="taskhome" id="taskHome">
+            <div class="taskout" id="taskOut" hidden role="region" aria-label="The task">
+              <ol class="tsteps" id="taskSteps" aria-hidden="true">
+                <li data-st="open">Terminal</li><li data-st="type">Typing</li><li data-st="run">Running</li><li data-st="end">Result</li>
+              </ol>
+              <div class="tprog" id="taskProgRow" hidden><i id="taskProg"></i></div>
+              <div class="taskhead"><b id="taskTitle"></b><span class="taskstate" id="taskState" role="status" aria-live="polite"></span><span class="tasktime" id="taskTime"></span>
+                <button class="iconbtn taskclear" id="btnTaskClear" aria-label="Clear this result" hidden><svg class="ic"><use href="#i-x"/></svg></button></div>
+              <pre class="tasklines" id="taskLines" tabindex="0" aria-label="What the computer printed"></pre>
+              <p class="hint" id="taskWhy" role="status" aria-live="polite"></p>
+              <div class="taskbtns">
+                <button class="btn bad" id="btnTaskStop">Stop</button>
+                <button class="btn" id="btnTaskCopy" hidden>Copy</button>
+                <button class="btn" id="btnTaskAgain" hidden>Run again</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2404,7 +2513,7 @@ L.ms=Date.now()-t0;
   <div class="fsize" id="scrFSize" aria-hidden="true"></div>
 </div>
 <nav class="tabbar" id="tabbar"></nav>
-<div class="sheet" id="sheet"><div class="sheetin" id="sheetin"></div></div>
+<div class="sheet" id="sheet"><div class="sheetin" id="sheetin" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 <div class="boot" id="boot">
   <div class="sp"></div>
   <b id="bootTitle">Rebooting the board</b>
@@ -3021,17 +3130,21 @@ function netBring(ssid,force){
 }
 
 function sheet(title,html,onOpen){
-  $('sheetin').innerHTML='<div class="sheeth"><h3>'+esc(title)+'</h3>'+
-    '<button class="iconbtn" onclick="closeSheet()">'+ico('x')+'</button></div>'+html;
+  if(typeof taskPanelHome==='function')taskPanelHome();       // a task panel in the old sheet goes home first
+  $('sheetin').classList.remove('tsrun');
+  $('sheetin').innerHTML='<div class="sheeth"><h3 id="sheetTitle">'+esc(title)+'</h3>'+
+    '<button class="iconbtn" onclick="closeSheet()" aria-label="Close">'+ico('x')+'</button></div>'+html;
   $('sheet').classList.add('on');
   if(onOpen)onOpen();
 }
 function closeSheet(){
+  if(typeof taskSheetClosed==='function')taskSheetClosed();   // D-31: the task's panel goes back to its card
   if(typeof frStop==='function'&&frStop())toast('Cancelled - nothing was changed');
   $('sheet').classList.remove('on');
   if(typeof frWaiting!=='undefined'&&frWaiting){const r=frWaiting;frWaiting=null;setTimeout(()=>frAsk(r),250);}
 }
 $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))closeSheet();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('sheet').classList.contains('on'))closeSheet();});
 
 // =====================================================================
 //  settings (local feel) + layout config (on the board)
@@ -4642,229 +4755,397 @@ function openApp(name){
 // first so it can never become a second command. Nothing here needs an AI.
 const TASK_ARG=/^[A-Za-z0-9 ._-]{1,60}$/;
 const TASKS=[
-  {id:"ip",c:"Network",t:"My IP address",
+  {id:"ip",c:"Network",t:"My IP address",d:"This computer's address on your network",i:"wifi",
    mac:"ipconfig getifaddr en0 || ipconfig getifaddr en1",
    windows:"Get-NetIPAddress -AddressFamily IPv4 | ?{$_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*'} | ft InterfaceAlias,IPAddress -AutoSize",
    linux:"hostname -I"},
-  {id:"pubip",c:"Network",t:"My public IP",
+  {id:"pubip",c:"Network",t:"My public IP",d:"Your address as the internet sees it",i:"wifi",
    mac:"curl -s --max-time 8 https://api.ipify.org && echo || echo 'No internet'",
    windows:"try { Invoke-RestMethod -TimeoutSec 8 https://api.ipify.org } catch { 'No internet' }",
    linux:"curl -s --max-time 8 https://api.ipify.org && echo || echo 'No internet'"},
-  {id:"ping",c:"Network",t:"Is the internet working",
+  {id:"ping",c:"Network",t:"Is the internet working",d:"Checks that the internet answers, and how fast",i:"bolt",
    mac:"ping -c 3 -t 6 1.1.1.1 | tail -2 || echo 'No reply from the internet'",
    windows:"$r=Test-Connection 1.1.1.1 -Count 3 -ErrorAction SilentlyContinue; if($r){'Average {0:N0} ms' -f ($r | Measure-Object ResponseTime -Average).Average}else{'No reply from the internet'}",
    linux:"ping -c 3 -W 2 1.1.1.1 | tail -2 || echo 'No reply from the internet'"},
-  {id:"wifi",c:"Network",t:"Wi-Fi",
+  {id:"wifi",c:"Network",t:"Wi-Fi",d:"Network name and signal strength",i:"wifi",
    mac:"networksetup -getairportpower en0; ipconfig getsummary en0 | awk -F' : ' '/ SSID|RSSI/{print}' | head -3",
    windows:"$w=netsh wlan show interfaces 2>&1 | Select-String 'State|SSID|Signal|Receive rate'; if($w){$w}else{'No Wi-Fi on this computer'}; $global:LASTEXITCODE=0",
    linux:"nmcli -t -f active,ssid,signal dev wifi 2>/dev/null | grep '^yes' || echo 'No Wi-Fi information (nmcli)'"},
-  {id:"dns",c:"Network",t:"DNS servers",
+  {id:"dns",c:"Network",t:"DNS servers",d:"Which servers turn names into addresses",i:"search",
    mac:"scutil --dns | awk '/nameserver\\[/{print $3}' | sort -u",
    windows:"Get-DnsClientServerAddress -AddressFamily IPv4 | ?{$_.ServerAddresses} | ft InterfaceAlias,ServerAddresses -AutoSize",
    linux:"resolvectl dns 2>/dev/null || grep nameserver /etc/resolv.conf"},
-  {id:"ports",c:"Network",t:"Programs listening on the network",
+  {id:"ports",c:"Network",t:"Programs listening on the network",d:"Apps waiting for connections",i:"devices",
    mac:"lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR==1||!s[$1$9]++' | head -20 | grep . || echo 'Nothing is listening'",
    windows:"Get-NetTCPConnection -State Listen | sort LocalPort -Unique | select -First 20 LocalPort,@{n='Program';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}} | ft -AutoSize",
    linux:"ss -ltnp 2>/dev/null | tail -n +2 | head -20 | grep . || echo 'Nothing is listening (or ss is not installed)'"},
-  {id:"whoport",c:"Network",t:"Who is using a port",arg:"Port number, e.g. 8080",
+  {id:"whoport",c:"Network",t:"Who is using a port",d:"Which app holds a port, such as 8080",i:"devices",arg:"Port number, e.g. 8080",
    mac:"lsof -nP -i :{a} 2>/dev/null | head -10 | grep . || echo 'Nothing is using port {a}'",
    windows:"$c=Get-NetTCPConnection -LocalPort {a} -ErrorAction SilentlyContinue; if($c){$c | %{Get-Process -Id $_.OwningProcess} | select -Unique Id,ProcessName | ft -AutoSize}else{'Nothing is using port {a}'}",
    linux:"ss -ltnp 'sport = :{a}' 2>/dev/null | tail -n +2 | grep . || echo 'Nothing is using port {a}'"},
-  {id:"osinfo",c:"System",t:"Which system is this",
+  {id:"osinfo",c:"System",t:"Which system is this",d:"Name and version of the system",i:"info",
    mac:"sw_vers; uname -m",
    windows:"Get-CimInstance Win32_OperatingSystem | ft Caption,Version,OSArchitecture -AutoSize",
    linux:"grep -E '^(NAME|VERSION)=' /etc/os-release; uname -r"},
-  {id:"cpu",c:"System",t:"Processor",
+  {id:"cpu",c:"System",t:"Processor",d:"Processor model and cores",i:"cpu",
    mac:"sysctl -n machdep.cpu.brand_string; echo \"$(sysctl -n hw.ncpu) cores\"",
    windows:"Get-CimInstance Win32_Processor | ft Name,NumberOfCores,NumberOfLogicalProcessors -AutoSize",
    linux:"lscpu | grep -E 'Model name|^CPU\\(s\\)'"},
-  {id:"memory",c:"System",t:"Memory in use",
+  {id:"memory",c:"System",t:"Memory in use",d:"How much memory is used, and how much is free",i:"layers",
    mac:"top -l 1 -n 0 | grep PhysMem",
    windows:"$o=Get-CimInstance Win32_OperatingSystem; 'Free {0:N1} GB of {1:N1} GB' -f ($o.FreePhysicalMemory/1MB),($o.TotalVisibleMemorySize/1MB)",
    linux:"free -h"},
-  {id:"busy",c:"System",t:"What is slowing it down",
+  {id:"busy",c:"System",t:"What is slowing it down",d:"The apps using the most processor right now",i:"cpu",
    mac:"ps -Aceo pid,pcpu,pmem,comm -r | head -12",
    windows:"Get-Process | sort CPU -Descending | select -First 12 Id,ProcessName,@{n='CPU s';e={[math]::Round($_.CPU,1)}},@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
    linux:"ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12"},
-  {id:"memhogs",c:"System",t:"What uses the most memory",
+  {id:"memhogs",c:"System",t:"What uses the most memory",d:"The apps using the most memory",i:"layers",
    mac:"ps -Aceo pid,pmem,comm -m | head -12",
    windows:"Get-Process | sort WS -Descending | select -First 12 Id,ProcessName,@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
    linux:"ps -eo pid,pmem,comm --sort=-rss | head -12"},
-  {id:"uptime",c:"System",t:"Time since restart",
+  {id:"uptime",c:"System",t:"Time since restart",d:"How long since it was last started",i:"clock",
    mac:"uptime",
    windows:"(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | ft Days,Hours,Minutes -AutoSize",
    linux:"uptime -p"},
-  {id:"users",c:"System",t:"Who is signed in",
+  {id:"users",c:"System",t:"Who is signed in",d:"Who is signed in right now",i:"devices",
    mac:"who | grep . || echo \"$(whoami) (no login sessions)\"",
    windows:"query user 2>$null; if (-not $?) { whoami }",
    linux:"who | grep . || echo \"$(whoami) (no login sessions)\""},
-  {id:"time",c:"System",t:"Date and time",
+  {id:"time",c:"System",t:"Date and time",d:"The computer's date, time and time zone",i:"clock",
    mac:"date",
    windows:"Get-Date",
    linux:"date"},
-  {id:"disk",c:"Storage",t:"Disk space",
+  {id:"disk",c:"Storage",t:"Disk space",d:"Free space on the main disk",i:"save",
    mac:"df -h /",
    windows:"Get-PSDrive -PSProvider FileSystem | ft Name,@{n='Free GB';e={[math]::Round($_.Free/1GB,1)}},@{n='Used GB';e={[math]::Round($_.Used/1GB,1)}} -AutoSize",
    linux:"df -h /"},
-  {id:"drives",c:"Storage",t:"All drives",
+  {id:"drives",c:"Storage",t:"All drives",d:"Every disk, and how full each one is",i:"save",
    mac:"df -h | grep -E '^/dev/'",
    windows:"Get-CimInstance Win32_LogicalDisk | ft DeviceID,VolumeName,@{n='Size GB';e={[math]::Round($_.Size/1GB)}},@{n='Free GB';e={[math]::Round($_.FreeSpace/1GB)}} -AutoSize",
    linux:"lsblk -o NAME,SIZE,TYPE,MOUNTPOINT"},
-  {id:"downloads",c:"Storage",t:"Biggest downloads",
+  {id:"downloads",c:"Storage",t:"Biggest downloads",d:"The largest files in Downloads",i:"down",
    mac:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'",
    windows:"$f=gci $env:USERPROFILE\\Downloads -File | sort Length -Descending | select -First 12 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}; if($f){$f | ft -AutoSize}else{'Downloads is empty'}",
    linux:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'"},
-  {id:"desktop",c:"Storage",t:"Biggest things on the Desktop",
+  {id:"desktop",c:"Storage",t:"Biggest things on the Desktop",d:"The largest things on the Desktop",i:"grid",
    mac:"du -sh ~/Desktop/* 2>/dev/null | sort -rh | head -10 | grep . || echo 'The Desktop is empty'",
    windows:"$f=gci $env:USERPROFILE\\Desktop | sort Length -Descending | select -First 10 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}; if($f){$f | ft -AutoSize}else{'The Desktop is empty'}",
    linux:"du -sh ~/Desktop/* 2>/dev/null | sort -rh | head -10 | grep . || echo 'The Desktop is empty'"},
-  {id:"find",c:"Storage",t:"Find a file",arg:"Part of the file name",
+  {id:"find",c:"Storage",t:"Find a file",d:"Search for a file by part of its name",i:"search",arg:"Part of the file name",
    mac:"mdfind -name '{a}' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'",
    windows:"$f=gci $env:USERPROFILE -Recurse -File -Filter '*{a}*' -ErrorAction SilentlyContinue | select -First 20 -Expand FullName; if($f){$f}else{'No file named like {a}'}",
    linux:"find ~ -iname '*{a}*' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'"},
-  {id:"recent",c:"Storage",t:"Newest downloads",
+  {id:"recent",c:"Storage",t:"Newest downloads",d:"The latest files in Downloads",i:"down",
    mac:"ls -t ~/Downloads 2>/dev/null | head -10 | grep . || echo 'Downloads is empty'",
    windows:"$f=gci $env:USERPROFILE\\Downloads | sort LastWriteTime -Descending | select -First 10 Name,LastWriteTime; if($f){$f | ft -AutoSize}else{'Downloads is empty'}",
    linux:"ls -t ~/Downloads 2>/dev/null | head -10 | grep . || echo 'Downloads is empty'"},
-  {id:"trash",c:"Storage",t:"Empty the trash",danger:"Everything in the trash is deleted for good.",
+  {id:"trash",c:"Storage",t:"Empty the trash",d:"Deletes everything in the trash, for good",i:"trash",danger:"Everything in the trash is deleted for good.",
    mac:"osascript -e 'tell application \"Finder\" to empty trash' && echo 'Trash emptied'",
    windows:"Clear-RecycleBin -Force -ErrorAction Stop; 'Recycle Bin emptied'",
    linux:"rm -rf ~/.local/share/Trash/files/* ~/.local/share/Trash/info/* && echo 'Trash emptied'"},
-  {id:"quit",c:"Apps and services",t:"Quit an app",arg:"App name, as the computer shows it",
+  {id:"quit",c:"Apps",t:"Quit an app",d:"Closes an app by its name",i:"x",arg:"App name, as the computer shows it",
    mac:"[ \"$(osascript -e 'application \"{a}\" is running' 2>/dev/null)\" = true ] && osascript -e 'quit app \"{a}\"' && echo 'Asked {a} to quit' || { echo 'No app named {a} is running'; exit 1; }",
    windows:"$p=Get-Process -Name '{a}' -ErrorAction Stop; $p | %{ [void]$_.CloseMainWindow() }; 'Asked {a} to close'",
    linux:"pkill -TERM -x \"$(printf %.15s '{a}')\" && echo 'Asked {a} to close' || { echo 'No app named {a} is running'; exit 1; }"},
-  {id:"forcequit",c:"Apps and services",t:"Force an app to close",arg:"App name, as the computer shows it",danger:"Unsaved work in that app is lost.",
+  {id:"forcequit",c:"Apps",t:"Force an app to close",d:"Closes an app that stopped answering - unsaved work is lost",i:"x",arg:"App name, as the computer shows it",danger:"Unsaved work in that app is lost.",
    mac:"pkill -9 -x '{a}' && echo 'Closed {a}' || { echo 'No app named {a} is running'; exit 1; }",
    windows:"$p=Get-Process -Name '{a}' -ErrorAction SilentlyContinue; if($p){$p | Stop-Process -Force; 'Closed {a}'}else{'No app named {a} is running'; exit 1}",
    linux:"pkill -9 -x \"$(printf %.15s '{a}')\" && echo 'Closed {a}' || { echo 'No app named {a} is running'; exit 1; }"},
-  {id:"startup",c:"Apps and services",t:"Apps that start with the computer",
+  {id:"startup",c:"Apps",t:"Apps that start with the computer",d:"Apps that open when the computer starts",i:"power",
    mac:"osascript -e 'tell application \"System Events\" to get the name of every login item' 2>&1",
    windows:"Get-CimInstance Win32_StartupCommand | ft Name,Location -AutoSize",
    linux:"ls ~/.config/autostart 2>/dev/null | grep . || echo 'No apps start with the computer'"},
-  {id:"services",c:"Apps and services",t:"Services running",
+  {id:"services",c:"Apps",t:"Services running",d:"Background services that are running",i:"layers",
    mac:"launchctl list | awk 'NR>1 && $1!=\"-\"{print $3}' | head -25",
    windows:"Get-Service | ?{$_.Status -eq 'Running'} | select -First 25 Name,DisplayName | ft -AutoSize",
    linux:"systemctl list-units --type=service --state=running --no-pager 2>/dev/null | head -25 | grep . || echo 'No service list here (no systemd)'"},
-  {id:"svc",c:"Apps and services",t:"Is a service running",arg:"Service name",
+  {id:"svc",c:"Apps",t:"Is a service running",d:"Checks whether one service is running",i:"check",arg:"Service name",
    mac:"launchctl list | grep -i '{a}' | grep . || echo 'No service named like {a}'",
    windows:"$s=Get-Service -Name '*{a}*' -ErrorAction SilentlyContinue; if($s){$s | ft Name,Status,StartType -AutoSize}else{'No service named like {a}'}",
    linux:"systemctl status '{a}' --no-pager 2>&1 | head -8"},
-  {id:"display",c:"Screen, sound and power",t:"Screen and resolution",
+  {id:"display",c:"Screen & power",t:"Screen and resolution",d:"Screens connected, and their resolution",i:"monitor",
    mac:"system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Resolution|Display Type|Main Display' | sed 's/^ *//'",
    windows:"try { Add-Type -AssemblyName System.Windows.Forms; $s=[System.Windows.Forms.Screen]::AllScreens } catch { $s=$null }; if($s){$s | ft DeviceName,@{n='Size';e={'{0}x{1}' -f $_.Bounds.Width,$_.Bounds.Height}},Primary -AutoSize}else{$v=Get-CimInstance Win32_VideoController | ?{$_.CurrentHorizontalResolution}; if($v){$v | ft Name,CurrentHorizontalResolution,CurrentVerticalResolution -AutoSize}else{'No screen information here'}}",
    linux:"xrandr --current 2>/dev/null | grep '\\*' || echo 'No display information here'"},
-  {id:"volume",c:"Screen, sound and power",t:"Volume level",
+  {id:"volume",c:"Screen & power",t:"Volume level",d:"The current sound level",i:"vol",
    mac:"echo \"Volume $(osascript -e 'output volume of (get volume settings)')%\"",
    windows:"'Windows has no command for the level - use Volume up and down below'",
    linux:"v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | head -1); [ -n \"$v\" ] || v=$(amixer get Master 2>/dev/null | tail -1); echo \"${v:-No sound system found (pactl, amixer)}\""},
-  {id:"batt",c:"Screen, sound and power",t:"Battery",
+  {id:"batt",c:"Screen & power",t:"Battery",d:"Charge level, and whether it is charging",i:"bolt",
    mac:"pmset -g batt",
    windows:"$b=Get-CimInstance Win32_Battery; if($b){$b | ft EstimatedChargeRemaining,BatteryStatus -AutoSize}else{'No battery: a desktop, or one Windows cannot see'}",
    linux:"cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo 'No battery found'"},
-  {id:"lock",c:"Screen, sound and power",t:"Lock the computer",
+  {id:"lock",c:"Screen & power",t:"Lock the computer",d:"Locks the screen at once",i:"lock",
    mac:"pmset displaysleepnow",
    windows:"rundll32.exe user32.dll,LockWorkStation",
    linux:"loginctl lock-session"},
-  {id:"sleep",c:"Screen, sound and power",t:"Put it to sleep",danger:"The computer sleeps now.",
+  {id:"sleep",c:"Screen & power",t:"Put it to sleep",d:"Puts the computer to sleep",i:"sundim",danger:"The computer sleeps now.",
    mac:"pmset sleepnow",
    windows:"rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
    linux:"systemctl suspend"},
-  {id:"restart",c:"Screen, sound and power",t:"Restart",danger:"Everything open closes; unsaved work may be lost.",
+  {id:"restart",c:"Screen & power",t:"Restart",d:"Restarts the computer",i:"refresh",danger:"Everything open closes; unsaved work may be lost.",
    mac:"osascript -e 'tell application \"System Events\" to restart'",
    windows:"Restart-Computer -Force",
    linux:"systemctl reboot"},
-  {id:"shutdown",c:"Screen, sound and power",t:"Shut down",danger:"Everything open closes; unsaved work may be lost.",
+  {id:"shutdown",c:"Screen & power",t:"Shut down",d:"Turns the computer off",i:"power",danger:"Everything open closes; unsaved work may be lost.",
    mac:"osascript -e 'tell application \"System Events\" to shut down'",
    windows:"Stop-Computer -Force",
    linux:"systemctl poweroff"},
-  {id:"updates",c:"Updates and clipboard",t:"Updates",
+  {id:"updates",c:"Updates",t:"Updates",d:"Updates waiting to be installed",i:"refresh",
    mac:"softwareupdate -l 2>&1 | tail -8",
    windows:"Get-HotFix | sort InstalledOn -Descending | select -First 6 HotFixID,Description,InstalledOn | ft -AutoSize",
    linux:"apt list --upgradable 2>/dev/null | head -15 || dnf -q check-update 2>/dev/null | head -15"},
-  {id:"clip",c:"Updates and clipboard",t:"What is on the clipboard",
+  {id:"clip",c:"Updates",t:"What is on the clipboard",d:"What is copied right now",i:"copy",
    mac:"pbpaste | head -20 | grep . || echo 'The clipboard is empty'",
    windows:"$c=Get-Clipboard; if($c){$c | select -First 20}else{'The clipboard is empty'}",
    linux:"(xclip -o -selection clipboard 2>/dev/null || wl-paste 2>/dev/null) | head -20 | grep . || echo 'The clipboard is empty, or no clipboard tool (xclip, wl-paste)'"},
-  {id:"vol_up",c:"Board keys",t:"Volume up",key:"volume_up"},
-  {id:"vol_down",c:"Board keys",t:"Volume down",key:"volume_down"},
-  {id:"mute",c:"Board keys",t:"Mute",key:"mute"},
-  {id:"play",c:"Board keys",t:"Play / pause",key:"play_pause"},
-  {id:"next",c:"Board keys",t:"Next track",key:"next"},
-  {id:"bright_up",c:"Board keys",t:"Brighter screen",key:"brightness_up"},
-  {id:"bright_down",c:"Board keys",t:"Dimmer screen",key:"brightness_down"},
+  {id:"vol_up",c:"Board keys",t:"Volume up",d:"The board presses the key - no terminal",i:"vol",key:"volume_up"},
+  {id:"vol_down",c:"Board keys",t:"Volume down",d:"The board presses the key - no terminal",i:"vol",key:"volume_down"},
+  {id:"mute",c:"Board keys",t:"Mute",d:"The board presses the key - no terminal",i:"volx",key:"mute"},
+  {id:"play",c:"Board keys",t:"Play / pause",d:"The board presses the key - no terminal",i:"play",key:"play_pause"},
+  {id:"next",c:"Board keys",t:"Next track",d:"The board presses the key - no terminal",i:"next",key:"next"},
+  {id:"bright_up",c:"Board keys",t:"Brighter screen",d:"The board presses the key - no terminal",i:"sun",key:"brightness_up"},
+  {id:"bright_down",c:"Board keys",t:"Dimmer screen",d:"The board presses the key - no terminal",i:"sundim",key:"brightness_down"},
 ];
-let TASK=null, TASK_PICK=null;                 // the running task on this page; the task waiting for its argument
+let TASK=null;                        // the running task on this page: {title, line, danger, hidden, t0}
+let TASK_LAST=null;                   // the last one run, for Run again
+let TASK_TAB='Network';try{TASK_TAB=localStorage.getItem('taskTab')||TASK_TAB;}catch(e){}
+const TASK_GROUPS=[['Network','wifi'],['System','cpu'],['Storage','save'],['Apps','grid'],['Screen & power','monitor'],
+  ['Updates','refresh'],['Board keys','keycap']];
 function taskOsName(){return OS==='win'?'windows':OS;}
 function taskOsKnown(){return OS_SRC==='manual'||!!OS_DET;}
+function taskWhere(){return taskOsKnown()?({mac:'Mac',windows:'Windows PC',linux:'Linux computer'})[taskOsName()]:'computer';}
+// D-31: one short card - a search that also asks Claude, a tab per kind of task, rows that say what each does.
+// Nothing runs from the card: a row opens a sheet that shows what will happen and has the Run button.
+function taskQuery(){return ($('taskAsk').value||'').trim().toLowerCase();}
 function renderTasks(){
-  const c=$('taskChips');if(!c)return;
-  c.innerHTML='';
-  let cat='';
-  TASKS.forEach(t=>{
-    if(t.c!==cat){cat=t.c;const h=document.createElement('div');h.className='taskcat';h.textContent=cat;c.appendChild(h);}
-    const b=document.createElement('button');b.className='chip';b.textContent=t.t;b.dataset.task=t.id;
-    b.onclick=()=>pickTask(t);c.appendChild(b);});
+  const list=$('taskChips'),tabs=$('taskTabs');if(!list)return;
+  const q=taskQuery(),words=q.split(/\s+/).filter(Boolean);
+  if(!TASK_GROUPS.some(g=>g[0]===TASK_TAB))TASK_TAB='Network';
+  tabs.hidden=!!q;
+  if(!tabs.childNodes.length)TASK_GROUPS.forEach(([g,i])=>{
+    const b=document.createElement('button');b.className='tasktab';b.setAttribute('role','tab');b.setAttribute('aria-controls','taskChips');b.dataset.taskgroup=g;
+    b.innerHTML=ico(i)+'<span>'+esc(g)+'</span>';b.onclick=()=>{TASK_TAB=g;try{localStorage.setItem('taskTab',g);}catch(e){}renderTasks();};
+    tabs.appendChild(b);});
+  tabs.querySelectorAll('.tasktab').forEach(b=>{const on=b.dataset.taskgroup===TASK_TAB;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;});
+  const shown=q?TASKS.filter(t=>{const h=(t.t+' '+(t.d||'')+' '+t.c).toLowerCase();return words.every(w=>h.includes(w));})
+              :TASKS.filter(t=>t.c===TASK_TAB);
+  list.innerHTML='';
+  list.setAttribute('role',q?'group':'tabpanel');list.setAttribute('aria-label',q?'Tasks that match':TASK_TAB+' tasks');
+  shown.forEach(t=>{
+    const b=document.createElement('button');
+    b.className='taskrow'+(t.danger?' danger':'');b.dataset.task=t.id;
+    b.innerHTML='<span class="tico">'+ico(t.i||'term')+'</span><span class="tx"><b>'+esc(t.t)+'</b><span>'+
+      (q?'<em>'+esc(t.c)+'</em> - ':'')+esc(t.d||'')+'</span></span>'+
+      (t.danger?'<span class="tbadge">Asks twice</span>':t.key?'':'<span class="go">'+ico('right')+'</span>');
+    b.onclick=()=>pickTask(t,b);list.appendChild(b);});
+  $('taskNone').hidden=!(q&&!shown.length);
+  const ask=$('btnTaskAsk');$('taskAskRow').hidden=!q&&$('askOut').hidden;
+  if(q){ask.textContent=(shown.length?'Or ask Claude: "':'Ask Claude: "')+$('taskAsk').value.trim().slice(0,40)+'"';
+    ask.className='btn blk taskaskbtn'+(shown.length?'':' ok');}
 }
-function pickTask(t){
-  if(t.key){                                // the board's own key: no terminal, nothing to confirm
-    $('taskArgRow').hidden=true;TASK_PICK=null;
+function pickTask(t,row){
+  if(t.key){                                // the board's own key: pressed at once, no terminal, nothing to confirm
+    if(row){row.classList.add('pressed');setTimeout(()=>row.classList.remove('pressed'),350);}
     return send({cmd:'media',key:t.key},r=>{if(r&&r.status==='ok'){toast(t.t,'ok');buzz(8);}else toast((r&&r.message)||'The board did not press it','bad');});
   }
-  if(!t.arg){TASK_PICK=null;$('taskArgRow').hidden=true;return runTask(t.t,t[taskOsName()],t.danger);}
-  TASK_PICK=t;$('taskArgRow').hidden=false;const i=$('taskArg');i.value='';i.placeholder=t.arg;i.focus();
+  taskSheet({t:t.t,d:t.d,danger:t.danger,arg:t.arg,line:t[taskOsName()]});
 }
-function runPicked(){
-  const t=TASK_PICK;if(!t)return;
-  const a=($('taskArg').value||'').trim();
-  if(!TASK_ARG.test(a))return toast('Letters, numbers, spaces, dots, dashes and underscores only','bad');
-  $('taskArgRow').hidden=true;TASK_PICK=null;
-  runTask(t.t+': '+a,t[taskOsName()].split('{a}').join(a),t.danger);
+// The sheet: what it does, what it will type (or run hidden), and Run. The live panel then moves into it, so the
+// result is where the person is looking - before, it landed 1500 px down a long card.
+let TASK_OPENER=null;                  // the row (or button) a task sheet came from: focus goes back to it
+function taskSheet(t){
+  TASK_OPENER=document.activeElement;
+  const danger=t.danger||(t.custom&&DANGER.test(t.line)?'This command changes or deletes things on the computer.':'');
+  sheet(t.t,
+    '<p class="tsd">'+esc(t.d||'')+'</p>'+
+    (danger?'<div class="item warnbox tswarn" role="alert">'+ico('shield')+'<div class="tx"><b>'+esc(danger)+'</b><span>You will be asked twice.</span></div></div>':'')+
+    (t.arg?'<label class="lbl" for="taskArg">'+esc(t.arg)+'</label><input id="taskArg" class="tsinput" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">':'')+
+    '<div class="tsmeta">'+ico('info')+'<span id="taskHow">Runs on the '+esc(taskWhere())+'.</span></div>'+
+    '<details class="tscmd"><summary>Show the exact command</summary><pre class="tasklines" id="taskCmdPre"></pre></details>'+
+    '<button class="btn '+(danger?'bad':'ok')+' blk tsgo" id="btnTaskGo">Run on the '+esc(taskWhere())+'</button>'+
+    '<div id="taskSlot"></div>',
+    ()=>{
+      const line=()=>t.arg?t.line.split('{a}').join(($('taskArg').value||'').trim()||'...'):t.line;
+      const pre=()=>{$('taskCmdPre').textContent=line();};pre();
+      if(t.arg){$('taskArg').placeholder=t.arg;$('taskArg').addEventListener('input',pre);
+        $('taskArg').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnTaskGo').click();});}
+      let armed=0;
+      $('btnTaskGo').onclick=()=>{
+        let l=t.line,title=t.t;
+        if(t.arg){const a=($('taskArg').value||'').trim();
+          if(!TASK_ARG.test(a)){$('taskArg').focus();return toast('Letters, numbers, spaces, dots, dashes and underscores only','bad');}
+          l=t.line.split('{a}').join(a);title=t.t+': '+a;}
+        if(danger&&Date.now()-armed>5000){            // asks twice, on the button itself - no pop-up
+          armed=Date.now();const g=$('btnTaskGo');g.textContent='Tap again to run it';buzz(20);
+          setTimeout(()=>{if(g.isConnected&&Date.now()-armed>=5000)g.textContent='Run on the '+taskWhere();},5100);return;
+        }
+        $('btnTaskGo').hidden=true;$('sheetin').classList.add('tsrun');
+        runTask(title,l,danger,true);
+      };
+      taskHow(t.line);
+      setTimeout(()=>{const f=t.arg?$('taskArg'):$('btnTaskGo');if(f)f.focus();},60);
+    });
 }
-function runTask(title,line,danger,confirmed){
+// How it will run, said before Run: hidden through the Companion, or typed - with how long typing takes.
+function taskHow(line){
+  const how=$('taskHow');if(!how)return;
+  how.textContent='Runs on the '+taskWhere()+'. '+taskTypeNote(line);
+  send({cmd:'companion_list'},r=>{
+    const pc=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.online);
+    if(pc&&how.isConnected)how.textContent='Runs on the '+taskWhere()+', through HID-Fi Companion on '+(pc.name||'it')+
+      ' - hidden, no window, usually under a second. If that is not this computer, the board types it instead.';
+  });
+}
+function taskTypeSecs(line){
+  const os=taskOsName(),over={mac:430,windows:940,linux:300}[os]||430,open={mac:3.5,windows:2.5,linux:2}[os]||3.5;
+  const ms=os==='mac'?1:2;                           // term_task.h TERM_CHAR_MS(_MAC)
+  return open+((line||'').length*4/3+over)*2*ms/1000;   // base64 and the wrapper, each key pressed and released
+}
+function taskTypeNote(line){return 'The board opens a terminal and types it - about '+Math.max(2,Math.round(taskTypeSecs(line)))+' s - then the window closes by itself.';}
+function runTask(title,line,danger,confirmed,typedOnly){
   line=(line||'').trim();
   if(!line)return toast('Type a command','bad');
-  const where=taskOsKnown()?({mac:'Mac',windows:'Windows PC',linux:'Linux computer'})[taskOsName()]:'computer';
-  if(!confirmed){
-    if(!confirm('Run this on the '+where+'?\n\n'+line))return;
-    if(danger&&!confirm(danger+'\n\nRun it?'))return;
-  }
-  const o={cmd:'term_run',line:line,title:title};
-  if(taskOsKnown())o.os=taskOsName();
-  send(o,r=>{
-    if(r&&r.status==='ok'){TASK={title:r.title||title};taskShow(r.title||title,'Starting...','');$('taskLines').textContent='';buzz(8);}
-    else taskRefused(r||{});
+  if(!confirmed)return taskSheet({t:title||'Your command',d:'Runs exactly what you typed.',line:line,custom:true});
+  TASK_LAST={title:title,line:line,danger:danger};
+  taskPanelTo($('taskSlot')||$('taskHome'));
+  $('taskLines').textContent='';$('taskLines').classList.remove('big');
+  TASK={title:title,line:line,t0:Date.now()};taskTick();
+  taskSteps(['Companion','Running','Result'],0);
+  taskShow(title,'Starting...','');
+  // D-31: a paired HID-Fi Companion on this computer runs it hidden - no terminal, no typing. Else the board types.
+  (typedOnly?(l,d)=>d(null):compRun)(line,res=>{
+    if(!TASK||TASK.title!==title)return;
+    if(res)return taskHiddenDone(title,res);
+    taskSteps(['Typing','Running','Result'],0);
+    const o={cmd:'term_run',line:line,title:title};
+    if(taskOsKnown())o.os=taskOsName();
+    send(o,r=>{
+      if(r&&r.status==='ok'){TASK.title=r.title||title;taskShow(TASK.title,'Opening a terminal...','');buzz(8);}
+      else{TASK=null;taskRefused(r||{});}
+    });
+  },()=>{if(TASK){TASK.hidden=true;taskShow(title,'Running hidden...','');taskSteps(['Companion','Running','Result'],1);}});
+}
+// A Companion online for this board's computer runs the command (D-28 {"t":"run"}); done(null) when none could.
+function compRun(command,done,started){
+  send({cmd:'companion_list'},r=>{
+    compRunOn((r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online),command,done,started);
   });
+}
+function compRunOn(pcs,command,done,started){
+  const pc=pcs.shift();if(!pc)return done(null);
+  send({cmd:'screen_ticket',id:pc.id},t=>{
+    if(!t||t.status!=='ok')return compRunOn(pcs,command,done,started);
+    let ws,over=false,ran=false;
+    const next=()=>{if(over)return;over=true;clearTimeout(tm);try{ws.close();}catch(e){}
+      if(ran)done({code:-1,error:'lost'});else compRunOn(pcs,command,done,started);};
+    let tm=setTimeout(next,5000);                  // no answer to hello: try the next one, or type it
+    try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return next();}
+    ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
+    ws.onerror=next;ws.onclose=()=>{if(!over)next();};
+    ws.onmessage=ev=>{
+      let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.t==='ready'){ran=true;clearTimeout(tm);tm=setTimeout(next,130000);if(started)started(pc);
+        return ws.send(JSON.stringify({t:'run',command:command}));}
+      if(m.t==='error'){ran=false;return next();}   // busy, or an app too old to run: the board types it
+      if(m.t!=='ran')return;
+      over=true;clearTimeout(tm);try{ws.close();}catch(e){}
+      done({code:m.code,text:String(m.text||''),error:m.error,pc:pc});
+    };
+  });
+}
+function taskHiddenDone(title,res){
+  TASK=null;taskTick();
+  const pre=$('taskLines');pre.textContent=res.text||'';
+  const lines=(res.text||'').trim().split('\n').filter(Boolean);
+  if(res.error==='lost')return taskEnd(title,'No result','The connection to the HID-Fi Companion dropped while it ran. Try again.','bad');
+  if(res.error)return taskEnd(title,'Still running','It did not finish in 2 minutes. It may be waiting for something - a password or a question.','bad');
+  if(res.code===0)taskEnd(title,'Done','Ran hidden on the computer'+(lines.length?'':' and printed nothing')+'.','ok');
+  else taskEnd(title,'Failed (code '+res.code+')',lines.length?'The computer said: '+lines[lines.length-1]:'It stopped with an error and printed nothing.','bad');
 }
 // Every way a task can be refused, said so the person knows what to do next.
 function taskRefused(r){
   const e=r.error;
   if(e==='no_link'){
-    taskShow('Not started','', 'Results come back over the board\'s USB link, which is off. Switch on Settings > AI agent link (the board restarts), then try again.');
+    taskEnd('Not started','Not started', 'Results come back over the board\'s USB link, which is off. Switch on Settings > AI agent link (the board restarts), then try again.','bad');
   }else if(e==='os_unknown'){
-    taskShow('Not started','', 'The board does not know which computer this is yet. Choose it in Settings > Computer, then try again.');
+    taskEnd('Not started','Not started', 'The board does not know which computer this is yet. Choose it in Settings > Computer, then try again.','bad');
   }else if(e==='busy'){
-    taskShow(r.title||'A task','Running','Another task is still running on the computer. Wait for it, or press Stop.');
-  }else toast(r.message||'The board did not start it','bad');
+    taskEnd(r.title||'A task','Running','Another task is still running on the computer. Wait for it, or press Stop.','bad');
+  }else{taskEnd('Not started','Not started',r.message||'The board did not start it.','bad');toast(r.message||'The board did not start it','bad');}
+}
+// The live panel lives in the card, and moves into the sheet while the sheet is open.
+function taskPanelTo(el){const o=$('taskOut');if(el&&o.parentNode!==el)el.appendChild(o);taskClearable();}
+function taskPanelHome(){if($('taskOut').parentNode!==$('taskHome')){$('taskHome').appendChild($('taskOut'));taskClearable();}}
+function taskSheetClosed(){
+  taskPanelHome();
+  const o=TASK_OPENER;TASK_OPENER=null;if(o&&o.isConnected&&o.focus)setTimeout(()=>o.focus(),0);
+}
+function taskClearable(){$('btnTaskClear').hidden=!!TASK||$('taskOut').parentNode!==$('taskHome');}
+function taskClear(){$('taskOut').hidden=true;$('taskLines').textContent='';}
+function taskSteps(names,at,bad){
+  const ol=$('taskSteps');
+  if(ol.dataset.names!==names.join('|')){ol.dataset.names=names.join('|');ol.innerHTML=names.map(n=>'<li>'+esc(n)+'</li>').join('');}
+  ol.querySelectorAll('li').forEach((li,i)=>{li.className=i<at?'done':i===at?(bad?'bad':'now'):'';});
+}
+function taskProg(secs){                     // the typing, as a bar: an estimate, so it never looks frozen
+  const row=$('taskProgRow'),bar=$('taskProg');
+  if(secs===null){row.hidden=true;bar.style.transition='none';bar.style.width='0';return;}
+  row.hidden=false;bar.style.transition='none';bar.style.width='0';void bar.offsetWidth;
+  bar.style.transition='width '+secs+'s linear';bar.style.width='96%';
+}
+let taskTimer=0;
+function taskTick(){
+  clearInterval(taskTimer);
+  const paint=()=>{const t=$('taskTime');if(t)t.textContent=TASK?Math.round((Date.now()-TASK.t0)/1000)+' s':'';};
+  paint();if(TASK)taskTimer=setInterval(paint,1000);
 }
 function taskShow(title,state,why,kind){
   $('taskOut').hidden=false;$('taskTitle').textContent=title;
   const st=$('taskState');st.textContent=state;st.className='taskstate'+(kind?' '+kind:'');
   $('taskWhy').textContent=why||'';
-  $('btnTaskStop').hidden=!TASK;
+  $('btnTaskStop').hidden=!TASK||!!TASK.hidden;
+  const fin=!TASK;
+  $('btnTaskCopy').hidden=!(fin&&$('taskLines').textContent.trim());
+  taskClearable();
+  $('btnTaskAgain').hidden=!(fin&&TASK_LAST&&TASK_LAST.line);
 }
+function taskEnd(title,state,why,kind){
+  taskProg(null);taskTick();
+  const pre=$('taskLines'),ls=pre.textContent.trim().split('\n');
+  pre.classList.toggle('big',kind==='ok'&&ls.length<=3&&ls.every(l=>l.length<=40)&&!!ls[0]);   // an address reads at a glance
+  const ol=$('taskSteps'),n=ol.querySelectorAll('li').length;taskSteps((ol.dataset.names||'Result').split('|'),n-1,kind==='bad');
+  if(kind==='ok')taskSteps(ol.dataset.names.split('|'),n);
+  taskShow(title,state,why,kind);
+  const g=$('btnTaskGo');if(g)g.hidden=true;
+}
+function taskCopy(){
+  const text=$('taskLines').textContent;
+  const done=()=>toast('Copied','ok');
+  if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text).then(done,()=>toast('Could not copy','bad'));
+  const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';
+  document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy');}catch(e){}ta.remove();
+  ok?done():toast('Could not copy - select the text instead','bad');
+}
+function taskAgain(){const l=TASK_LAST;if(!l)return;if(l.danger)return taskSheet({t:l.title,d:'',danger:l.danger,line:l.line});runTask(l.title,l.line,'',true);}
 function taskBanner(title){const b=$('taskBanner');if(!b)return;b.hidden=!title;if(title)$('taskBannerText').textContent=title;}
 function termEvent(m){
   const mine=TASK&&TASK.title===m.title;
   if(m.phase==='typing'||m.phase==='typed'||m.phase==='running'||m.phase==='retrying'){
     taskBanner(m.title);
-    if(mine)taskShow(m.title,m.phase==='running'?'Running...':m.phase==='typed'?'Waiting for the computer...':
+    if(mine){
+      if(m.phase==='typing'){taskSteps(['Typing','Running','Result'],0);taskProg(taskTypeSecs(TASK.line));}
+      if(m.phase==='retrying'){taskSteps(['Typing','Running','Result'],0);taskProg(taskTypeSecs(TASK.line)*4);}
+      if(m.phase==='typed'||m.phase==='running'){taskProg(null);taskSteps(['Typing','Running','Result'],1);}
+      taskShow(m.title,m.phase==='running'?'Running...':m.phase==='typed'?'Waiting for the computer...':
       m.phase==='retrying'?'Typing it again, more slowly...':'Opening a terminal and typing...',
       m.phase==='retrying'?'The fast typing did not arrive whole on this computer, so nothing ran. Trying once more at a safe pace.':'');
+    }
     return;
   }
   if(m.phase==='out'){                    // a batch of lines (the board sends them together)
-    if(mine){const pre=$('taskLines');(m.lines||[m.line]).forEach(l=>{if(pre.childNodes.length<400)pre.appendChild(document.createTextNode(l+'\n'));});pre.scrollTop=pre.scrollHeight;}
+    if(mine){const pre=$('taskLines');(m.lines||[m.line]).forEach(l=>{if(pre.childNodes.length<400)pre.appendChild(document.createTextNode(l+'\n'));});pre.scrollTop=pre.scrollHeight;
+      taskSteps(['Typing','Running','Result'],1);}
     return;
   }
   taskBanner(null);
@@ -4873,16 +5154,16 @@ function termEvent(m){
   setTimeout(()=>askTaskEnded(m),0);   // D-26: an AI step's output feeds Continue
   const lines=$('taskLines').textContent.trim().split('\n').filter(Boolean);
   if(m.phase==='done'){
-    if(m.code===0)taskShow(m.title,'Done','The computer finished it'+(lines.length?'':' and printed nothing')+'.','ok');
-    else taskShow(m.title,'Failed (code '+m.code+')',lines.length?'The computer said: '+lines[lines.length-1]:'It stopped with an error and printed nothing.','bad');
+    if(m.code===0)taskEnd(m.title,'Done','The computer finished it'+(lines.length?'':' and printed nothing')+'.','ok');
+    else taskEnd(m.title,'Failed (code '+m.code+')',lines.length?'The computer said: '+lines[lines.length-1]:'It stopped with an error and printed nothing.','bad');
   }else if(m.phase==='no_result'){
-    taskShow(m.title,'No result','Nothing came back from the computer. Is it locked or asleep? Did the terminal open in front? The keys may have gone to another window.','bad');
+    taskEnd(m.title,'No result','Nothing came back from the computer. Is it locked or asleep? Did the terminal open in front? The keys may have gone to another window.','bad');
   }else if(m.phase==='timeout'){
-    taskShow(m.title,'Still running','It started but did not finish in time. It may be waiting for something - a password or a question in the terminal.','bad');
+    taskEnd(m.title,'Still running','It started but did not finish in time. It may be waiting for something - a password or a question in the terminal.','bad');
   }else if(m.phase==='garbled'){
-    taskShow(m.title,'Not run','The command arrived changed twice, so it was not run. Is another app catching keys, or a remote desktop in between? Try again.','bad');
+    taskEnd(m.title,'Not run','The command arrived changed twice, so it was not run. Is another app catching keys, or a remote desktop in between? Try again.','bad');
   }else if(m.phase==='stopped'){
-    taskShow(m.title,'Stopped','Ctrl+C was typed into the terminal.','bad');
+    taskEnd(m.title,'Stopped','Ctrl+C was typed into the terminal.','bad');
   }
 }
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
@@ -4943,6 +5224,7 @@ function askLine(){
 function askShow(why,cmd,run,next){
   $('askOut').hidden=false;$('askWhy').textContent=why||'';$('askCmd').textContent=cmd||'';
   $('btnAskRun').hidden=!run;$('btnAskNext').hidden=!next;
+  $('taskAskRow').hidden=false;
 }
 // Option B (D-27): a paired HID-Fi Companion online asks Claude itself - no terminal window, no typing. Its
 // ticket gate admits only a board plugged into its own computer, so the answer is about the computer the board
@@ -5050,7 +5332,7 @@ function askRun(auto){
 function askRunHidden(p){
   askShow('Running: '+p.command,'',false,false);
   send({cmd:'screen_ticket',id:ASK.pc.id},t=>{
-    const typed=()=>{ASK.pc=null;runTask(ASK.request.slice(0,60),p.command,'',true);ASK.pending=p;};
+    const typed=()=>{ASK.pc=null;runTask(ASK.request.slice(0,60),p.command,'',true,true);ASK.pending=p;};
     if(!t||t.status!=='ok')return typed();
     let ws,done=false;
     try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return typed();}
@@ -6247,21 +6529,32 @@ function bindAll(){
   $('btnPcNew').onclick=()=>pcEditor();   // not pcEditor itself: the click event is not a PC to edit
   $('btnOpenApp').onclick=()=>openApp($('appName').value);
   renderTasks();
-  $('btnTaskArg').onclick=runPicked;
-  $('taskArg').addEventListener('keydown',e=>{if(e.key==='Enter')runPicked();});
-  $('btnTaskLine').onclick=()=>runTask($('taskLine').value.trim().slice(0,60),$('taskLine').value);
+  $('taskAsk').addEventListener('input',renderTasks);
+  $('taskTabs').addEventListener('keydown',e=>{                 // arrow keys move between the tabs (ARIA tabs)
+    const g=TASK_GROUPS.map(x=>x[0]),i=g.indexOf(TASK_TAB);
+    const j=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:e.key==='Home'?0:e.key==='End'?g.length-1:-9;
+    if(j===-9)return;e.preventDefault();TASK_TAB=g[(j+g.length)%g.length];try{localStorage.setItem('taskTab',TASK_TAB);}catch(e2){}
+    renderTasks();const b=$('taskTabs').querySelector('[aria-selected=true]');if(b)b.focus();});
+  $('btnTaskCopy').onclick=taskCopy;
+  $('btnTaskAgain').onclick=taskAgain;
+  $('btnTaskClear').onclick=taskClear;
+  $('btnTaskLine').onclick=()=>runTask('Your command',$('taskLine').value);
+  $('btnTaskOwn').onclick=()=>{const b=$('btnTaskOwn'),open=b.getAttribute('aria-expanded')!=='true';
+    b.setAttribute('aria-expanded',open);$('taskOwnBox').hidden=!open;if(open)$('taskLine').focus();};
   $('taskLine').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnTaskLine').click();});
   $('btnTaskStop').onclick=taskStop;
   $('btnTaskBannerStop').onclick=taskStop;
   $('btnAiHold').onclick=aiHoldToggle;
   $('btnTaskAsk').onclick=askStart;
-  $('taskAsk').addEventListener('keydown',e=>{if(e.key==='Enter')askStart();});
+  $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer
+    if(e.key!=='Enter')return;e.preventDefault();
+    const first=$('taskChips').querySelector('.taskrow');if(first&&taskQuery())first.focus();else askStart();});
   $('btnAskRun').onclick=()=>askRun(false);
   $('btnAskNext').onclick=()=>{if(ASK){ASK.stopped=false;askAI();}};
   $('btnAskStop').onclick=askStop;
-  $('tAskAuto').classList.toggle('on',askAutoOn());
+  $('tAskAuto').classList.toggle('on',askAutoOn());$('tAskAuto').setAttribute('aria-pressed',askAutoOn());
   $('tAskAuto').onclick=()=>{const on=!askAutoOn();try{localStorage.setItem('askAuto',on?'1':'0');}catch(e){}
-    $('tAskAuto').classList.toggle('on',on);toast(on?'Claude runs read-only steps without asking - changes still ask':'Claude asks before every step','ok');};
+    $('tAskAuto').classList.toggle('on',on);$('tAskAuto').setAttribute('aria-pressed',on);toast(on?'Claude runs read-only steps without asking - changes still ask':'Claude asks before every step','ok');};
   $('appName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openApp($('appName').value);}});
   $('btnVaultNew').onclick=()=>vaultEditor();
   $('btnVaultPin').onclick=vaultPinEditor;

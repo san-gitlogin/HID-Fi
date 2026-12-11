@@ -216,7 +216,7 @@ Events, to every connected page (`{"event":"term","phase":...,"title":...}`):
 | `timeout` | it started but did not end in time (waiting for input?) | as above |
 | `stopped` | `term_stop` | as above |
 
-`status` carries `term` (`title`, `phase`, `s`) while one runs. The command is typed fast (2 ms a key) in base64
+`status` carries `term` (`title`, `phase`, `s`) while one runs. The command is typed fast (1 ms a key on a Mac, 2 ms elsewhere - D-31) in base64
 with its byte count; the computer runs it only if it decoded exactly that long, so a missed key can never become
 another command - and any text (`echo café`) works, since only ASCII is typed. `char_ms` (1-10) sets the key
 timing for one task. Output is capped at 400 lines / 16 kB per task

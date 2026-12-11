@@ -1,6 +1,8 @@
-Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TERMINAL_TASKS.md)
-  The board opens a terminal on the computer, types one command and brings back what it printed.
-  Everyday tasks are exact commands per OS; nothing needs an AI. Every way it can go wrong says what to do.
+Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, docs/TERMINAL_TASKS.md)
+  The board opens a terminal on the computer, types one command and brings back what it printed - or a paired
+  HID-Fi Companion runs it hidden. Everyday tasks are exact commands per OS; nothing needs an AI. A task is a row
+  that says what it does; tapping it opens a sheet with Run, and the result shows there. Every way it can go wrong
+  says what to do.
 
   Background:
     Given the board's agent link is on
@@ -10,9 +12,9 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: Disk space on a Mac: the command is shown first, the output and the result come back
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     Then the board receives {"cmd": "term_run", "line": "df -h /", "title": "Disk space", "os": "mac"}
     And the task banner reads "Disk space"
     When the computer prints "/dev/disk3s1s1  460Gi  210Gi  250Gi  46%  /"
@@ -24,9 +26,9 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario Outline: Each computer gets its own command for the same task
     Given the board is plugged into a <os> computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "<task>"
+    And I run it
     Then the board receives a term_run whose line starts with "<start>"
 
     Examples:
@@ -40,30 +42,32 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: A task that needs a name asks for it, and the name goes into the command
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Find a file"
     And I type "tax return 2025" into "#taskArg"
-    And I tap the "#btnTaskArg" control
+    And I run it
     Then the board receives {"cmd": "term_run", "line": "mdfind -name 'tax return 2025' 2>/dev/null | head -20 | grep . || echo 'No file named like tax return 2025'", "title": "Find a file: tax return 2025"}
 
   Scenario: Your own command, typed
     Given the board is plugged into a Linux computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
+    And I open "Run your own command"
     And I type "uname -a" into "#taskLine"
     And I tap the "#btnTaskLine" control
+    And I run it
     Then the board receives {"cmd": "term_run", "line": "uname -a", "os": "linux"}
 
   # ---- what is refused before anything is typed -----------------------------------------------------
 
-  Scenario: Answering no to the command sends nothing
+  Scenario: Tapping a task only shows it - closing the sheet sends nothing
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "no" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    Then the sheet says "Free space on the main disk"
+    And the sheet says "Runs on the Mac"
+    When I close the sheet
     Then the board does not receive "term_run"
 
   Scenario: A name that could become a second command is refused on the phone
@@ -72,22 +76,26 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
     When I open the "Keys" tab
     And I tap the task "Quit an app"
     And I type "Safari'; rm -rf ~" into "#taskArg"
-    And I tap the "#btnTaskArg" control
+    And I run it
     Then I see the message "Letters, numbers, spaces, dots, dashes and underscores only"
     And the board does not receive "term_run"
 
-  Scenario: Emptying the trash asks twice, and a no the second time sends nothing
+  Scenario: Emptying the trash asks twice: the first Run only arms it
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
-    And I will answer "no" to the next question
     When I open the "Keys" tab
     And I tap the task "Empty the trash"
-    Then the board does not receive "term_run"
+    Then the sheet says "Deletes everything in the trash"
+    When I tap the "#btnTaskGo" control
+    Then "#btnTaskGo" reads "Tap again to run it"
+    And the board does not receive "term_run"
+    When I tap the "#btnTaskGo" control
+    Then the board receives a term_run whose line starts with "osascript"
 
   Scenario: Empty command
     Given the dashboard is open
     When I open the "Keys" tab
+    And I open "Run your own command"
     And I tap the "#btnTaskLine" control
     Then I see the message "Type a command"
     And the board does not receive "term_run"
@@ -98,28 +106,28 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
     Given the board's agent link is off
     And the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     Then "#taskWhy" contains "Switch on Settings > AI agent link"
     And the task banner is hidden
 
   Scenario: When the board does not know the computer, it says where to choose it
     Given the board cannot tell which computer it is plugged into
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     Then "#taskWhy" contains "Choose it in Settings > Computer"
 
   Scenario: One task at a time
     Given the board is plugged into a Mac computer
     And another phone is running the task "Backup check"
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     Then the task banner reads "Backup check"
     When I tap the task "Disk space"
+    And I run it
     Then "#taskWhy" contains "Another task is still running"
 
   # ---- what comes back when it goes wrong -----------------------------------------------------------
@@ -127,11 +135,10 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: A failing command shows its code and the last thing the computer said
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Quit an app"
     And I type "Photoshop" into "#taskArg"
-    And I tap the "#btnTaskArg" control
+    And I run it
     And the computer prints "29:41: execution error: Can't get application \"Photoshop\". (-1728)"
     And the computer finishes with code 1
     Then "#taskState" reads "Failed (code 1)"
@@ -140,9 +147,9 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: Nothing comes back at all
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     And nothing comes back from the computer
     Then "#taskState" reads "No result"
     And "#taskWhy" contains "locked or asleep"
@@ -151,10 +158,13 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: It starts but never ends - waiting for a password, say
     Given the board is plugged into a Linux computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
+    And I open "Run your own command"
     And I type "sudo apt update" into "#taskLine"
     And I tap the "#btnTaskLine" control
+    Then the sheet says "This command changes or deletes things"
+    When I run it
+    And I run it
     And the computer prints "[sudo] password for sam:"
     And nothing more comes back from the computer
     Then "#taskState" reads "Still running"
@@ -163,9 +173,9 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: Stop types Ctrl+C and says so
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     And I tap the "#btnTaskStop" control
     Then the board receives {"cmd": "term_stop"}
     And "#taskState" reads "Stopped"
@@ -182,9 +192,9 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: A command that printed nothing and succeeded says so
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Lock the computer"
+    And I run it
     And the computer finishes with code 0
     Then "#taskState" reads "Done"
     And "#taskWhy" contains "printed nothing"
@@ -192,18 +202,19 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: Any letters can be in a command - the board types it safely encoded
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
+    And I open "Run your own command"
     And I type "echo café" into "#taskLine"
     And I tap the "#btnTaskLine" control
+    And I run it
     Then the board receives {"cmd": "term_run", "line": "echo café"}
 
   Scenario: Typing that arrived changed never runs - the board retypes it slowly
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     And the computer says the typing arrived changed
     Then "#taskState" reads "Typing it again, more slowly..."
     And "#taskWhy" contains "nothing ran"
@@ -212,9 +223,9 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
   Scenario: Changed twice: it is not run, and says why
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    And I will answer "yes" to the next question
     When I open the "Keys" tab
     And I tap the task "Disk space"
+    And I run it
     And the computer says the typing arrived changed
     And the computer says the typing arrived changed again
     Then "#taskState" reads "Not run"
@@ -235,3 +246,202 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
     When I open the "Keys" tab
     And I tap the task "Mute"
     Then I see the message "No sound control here"
+
+
+  # ---- D-31: the card, the sheet and the live panel -----------------------------------------------------
+
+  Scenario: One kind of task at a time, chosen with tabs, and the choice is remembered
+    Given the dashboard is open
+    When I open the "Keys" tab
+    Then the task list shows "My IP address"
+    And the task list does not show "Disk space"
+    When I tap the task tab "Storage"
+    Then the task list shows "Disk space"
+    And the task tab "Storage" is selected
+    When I reload the dashboard
+    And I open the "Keys" tab
+    Then the task tab "Storage" is selected
+
+  Scenario: The arrow keys move between the task tabs
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I focus the task tab "Network"
+    And I press the "ArrowRight" key
+    Then the task tab "System" is selected
+    And the task list shows "Memory in use"
+
+  Scenario: Searching finds tasks in every group, and offers Claude as well
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I type "memory" into "#taskAsk"
+    Then the task list shows "Memory in use"
+    And the task list shows "What uses the most memory"
+    And the task list does not show "My IP address"
+    And "#btnTaskAsk" contains "Or ask Claude"
+
+  Scenario: Nothing matches: asking Claude is the way, and says so
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I type "rename my photos by date" into "#taskAsk"
+    Then "#taskNone" is shown
+    And "#btnTaskAsk" contains "Ask Claude: "
+    And "#btnTaskAsk" contains "rename my photos by date"
+
+  Scenario: The sheet says how it will run and how long typing takes, and shows the exact command
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    Then the sheet says "The board opens a terminal and types it - about"
+    When I open "Show the exact command"
+    Then the sheet says "ipconfig getifaddr en0"
+
+  Scenario: With the Companion on the computer, the sheet says it runs hidden
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    Then the sheet says "through HID-Fi Companion on Studio - hidden, no window"
+
+  Scenario: With the Companion on the computer, a task runs hidden - nothing typed, the result comes back
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And the Companion on "Studio" runs commands and prints "192.168.0.103"
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    And I run it
+    Then the Companion on "Studio" ran "ipconfig getifaddr en0 || ipconfig getifaddr en1"
+    And "#taskLines" contains "192.168.0.103"
+    And "#taskState" reads "Done"
+    And "#taskWhy" contains "Ran hidden on the computer"
+    And the board does not receive "term_run"
+
+  Scenario: When the Companion cannot run it, the board types it instead
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And the Companion on "Studio" refuses to run commands
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    And I run it
+    Then the board receives {"cmd": "term_run", "line": "ipconfig getifaddr en0 || ipconfig getifaddr en1"}
+
+  Scenario: While it runs the sheet shows the steps; a short answer shows large; Copy and Run again
+    Given the board is plugged into a Mac computer
+    And the computer takes the typing slowly
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    And I run it
+    Then the task step "Typing" is current
+    And the typing progress shows
+    When the typing has arrived
+    Then the task step "Running" is current
+    When the computer prints "192.168.0.103"
+    And the computer finishes with code 0
+    Then "#taskState" reads "Done"
+    And the answer shows large
+    When I tap the "#btnTaskCopy" control
+    Then I see the message "Copied"
+    When I tap the "#btnTaskAgain" control
+    Then the board receives a 2nd term_run
+
+  Scenario: Closing the sheet while it runs: the result keeps coming in the card, and can be cleared
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "Disk space"
+    And I run it
+    And I close the sheet
+    And the computer prints "/dev/disk3s1s1  460Gi  210Gi  250Gi  46%  /"
+    And the computer finishes with code 0
+    Then the task's result shows in the card
+    And "#taskLines" contains "460Gi"
+    When I tap the "#btnTaskClear" control
+    Then "#taskOut" is hidden
+
+  Scenario: Escape closes a task's sheet, and nothing runs
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "Restart"
+    And I press the "Escape" key
+    Then the sheet is closed
+    And the board does not receive "term_run"
+
+  Scenario: Every task is a big target with a name a screen reader can say
+    Given the dashboard is open
+    When I open the "Keys" tab
+    Then every task row is at least 44 px tall and says its name and what it does
+
+  Scenario: Closing a task's sheet puts the keyboard focus back on its row
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "My public IP"
+    And I press the "Escape" key
+    Then the keyboard focus is on the task "My public IP"
+
+  Scenario: A hidden run that fails says what the computer said
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And the Companion on "Studio" runs commands and fails with code 1 saying "no such service"
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    And I run it
+    Then "#taskState" reads "Failed (code 1)"
+    And "#taskWhy" contains "no such service"
+
+  Scenario: The Companion's connection drops while it runs: no result, and it says so
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And the Companion on "Studio" loses the connection while it runs
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    And I run it
+    Then "#taskState" reads "No result"
+    And "#taskWhy" contains "connection to the HID-Fi Companion dropped"
+    And the board does not receive "term_run"
+
+  Scenario: A hidden run that never finishes says it may be waiting for something
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And the Companion on "Studio" runs commands that never finish
+    When I open the "Keys" tab
+    And I tap the task "My IP address"
+    And I run it
+    Then "#taskState" reads "Still running"
+    And "#taskWhy" contains "password or a question"
+
+  Scenario: Run again on a task that asks twice opens its sheet again rather than running it
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I tap the task "Put it to sleep"
+    And I run it
+    And I run it
+    And the computer finishes with code 0
+    And I tap the "#btnTaskAgain" control
+    Then the sheet says "You will be asked twice"
+    And the board receives a 1st term_run only
+
+  Scenario: Home and End jump to the first and last kind of task
+    Given the dashboard is open
+    When I open the "Keys" tab
+    And I focus the task tab "System"
+    And I press the "End" key
+    Then the task tab "Board keys" is selected
+    When I press the "Home" key
+    Then the task tab "Network" is selected
+    When I press the "ArrowLeft" key
+    Then the task tab "Board keys" is selected

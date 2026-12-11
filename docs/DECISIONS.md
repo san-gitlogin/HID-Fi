@@ -895,3 +895,43 @@ window labelled a card "Recovery mode" for any link the worker held, answered or
 - `companion/crates/hidfi-companion/src/recovery.rs::a_link_that_did_not_answer_at_first_is_asked_again_and_dropped_if_not_in_recovery`
 - `companion/crates/hidfi-companion/src/recovery.rs::a_board_in_recovery_that_answers_late_is_confirmed`
 - `companion/crates/hidfi-companion/src/window/tests.rs::the_golden_states_are_current` (state `recovery-asking` now reads Online)
+
+## D-31 · 2026-12-12 · Computer tasks: a short card, a sheet that shows what happens and the result, the Companion first, and less to type
+
+**What happened.** The owner, after v4.7: "I saw the UI of the computer tasks in the dashboard. HORRIBLE. No
+responsive UI, no proper feedback. User has to scroll to know what is what ... the typing in the terminal is slow.
+To know ip addr, a human would have done it faster." Measured: the card was 1,680 px tall on a phone (1,965 on a
+small one) - 43 identical chips; a tapped task showed its result about 1,500 px further down, out of sight. To run
+the 48-character "My IP address" command a Mac had 601 characters typed (2 ms a key, pressed and released) after
+about 3 s of waiting for the terminal.
+
+**Decision.**
+- *The card* (945 px on a phone, about a screen): one search box that finds tasks across every group and offers
+  "Ask Claude" (primary when nothing matches, secondary otherwise); a tab per kind of task, remembered; rows with
+  an icon, the task's name and one line on what it does - text never cut; a dangerous task is marked "Asks twice"
+  (word, colour and icon, never colour alone). Nothing runs from the card.
+- *The sheet* replaces the browser's confirm(): what it does, how it will run (hidden through the Companion, or
+  typed - with how long), the exact command folded away, and Run; a task that deletes, restarts or shuts down
+  arms on the first tap ("Tap again to run it") and runs on the second. A name the task needs is asked in the
+  sheet.
+- *The live panel* moves into the sheet: steps (typing, running, result), a typing progress bar from the length to
+  type, elapsed time, the output (a short answer shows large), the result in plain words, Stop, Copy, Run again.
+  Closed mid-run, the panel goes back to the card and the result keeps arriving there; it can be cleared.
+- *The Companion first*: with a paired HID-Fi Companion online for this board's computer (its ticket gate admits
+  only that computer), the task runs there hidden - no window, no typing. A refusal (busy, an older app) or no
+  Companion: the board types it.
+- *Less to type*: the wrapper is written short (Mac 601 -> 474 characters, Linux 441 -> 338, Windows 1165 -> 1011)
+  with the same checks, and a Mac gets 1 ms keys (25/25 exact earlier); a unit test holds the budget. The fixed
+  waits for the terminal to open are measured on the real Mac before they change (input tests need the owner away).
+- *Everyone*: rows and buttons 44 px and more, ARIA tabs with arrow keys, live status for screen readers, a visible
+  focus ring, focus back on the row when a sheet closes, contrast 4.5:1 for small text, Escape closes, reduced
+  motion respected.
+
+**Guarded by:**
+- `tests/ui/bdd/features/computer_tasks.feature: One kind of task at a time, chosen with tabs, and the choice is remembered`
+- `tests/ui/bdd/features/computer_tasks.feature: Searching finds tasks in every group, and offers Claude as well`
+- `tests/ui/bdd/features/computer_tasks.feature: Emptying the trash asks twice: the first Run only arms it`
+- `tests/ui/bdd/features/computer_tasks.feature: With the Companion on the computer, a task runs hidden - nothing typed, the result comes back`
+- `tests/ui/bdd/features/computer_tasks.feature: While it runs the sheet shows the steps; a short answer shows large; Copy and Run again`
+- `tests/ui/bdd/features/computer_tasks.feature: Every task is a big target with a name a screen reader can say`
+- `tests/unit/test_term_wrapper.py::test_the_typed_text_stays_short`

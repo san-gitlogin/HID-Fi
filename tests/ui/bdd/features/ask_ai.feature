@@ -184,11 +184,12 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And I tap the "#btnTaskAsk" control
     Then "#askWhy" contains "AI agent link"
 
-  Scenario: Empty request
+  Scenario: Empty request: Enter in an empty box says what to do, and the Ask button waits for words
     Given the dashboard is open
     When I open the "Keys" tab
-    And I tap the "#btnTaskAsk" control
+    And I press Enter in "#taskAsk"
     Then I see the message "Type what you want done"
+    And "#taskAskRow" is hidden
 
   # ---- through the HID-Fi Companion: no terminal window, no typing (option B). The Companion needs an access
   # PIN (screen tickets do); without one the request is typed, as above. ----------------------------------
@@ -257,6 +258,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Letting Claude run read-only steps is a choice the phone remembers, and can take back
     Given the dashboard is open
     When I open the "Keys" tab
+    And I type "check the disk" into "#taskAsk"
     And I tap the "#tAskAuto" control
     Then I see the message "Claude runs read-only steps without asking"
     And this phone lets Claude run read-only steps from now on

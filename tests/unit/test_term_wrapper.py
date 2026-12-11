@@ -38,7 +38,7 @@ def _wrap(line):
 
 
 def _tamper(wrapped, how):
-    b64 = re.search(r"printf %s '([A-Za-z0-9+/=]+)'", wrapped).group(1)
+    b64 = re.search(r"c=\$\(echo ([A-Za-z0-9+/=]+)\|base64 -d\)", wrapped).group(1)
     bad = b64[:5] + b64[6:] if how == "drop" else b64[:5] + "Q" + b64[5:]
     return wrapped.replace(b64, bad, 1)
 
@@ -100,8 +100,8 @@ def test_a_stop_before_the_command_starts_means_it_never_runs(shell, tmp_path):
     marker = tmp_path / "ran"
     # the command waits a moment before it would start (a busy computer), and the Stop lands in that moment
     wrapped = _wrap(f"touch {marker}; echo RAN")
-    head, rest = wrapped.split("{ printf 'HIDFI-OUT", 1)
-    delayed = head + "sleep 1; { printf 'HIDFI-OUT" + rest + "; echo AFTER-STOP"
+    head, rest = wrapped.split("{ echo HIDFI-OUT", 1)
+    delayed = head + "sleep 1;{ echo HIDFI-OUT" + rest + "; echo AFTER-STOP"
     p = subprocess.Popen([shell, "-c", delayed], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                          cwd=tmp_path, start_new_session=True,
                          preexec_fn=_sigint_as_a_terminal_gives_it)
@@ -111,3 +111,12 @@ def test_a_stop_before_the_command_starts_means_it_never_runs(shell, tmp_path):
     out, _ = p.communicate(timeout=15)
     assert not marker.exists() and "RAN" not in out, f"a stopped command ran: {out!r}"
     assert "AFTER-STOP" in out, out
+
+
+def test_the_typed_text_stays_short():
+    """D-31: every character is typed (about 2-4 ms each with its release), so the wrapper is a speed budget. v4.7
+    typed 601 characters on a Mac to run a 48-character command; the owner timed 'ip addr' and found it slow."""
+    cmd = "ipconfig getifaddr en0 || ipconfig getifaddr en1"
+    budget = {"mac": 480, "linux": 345, "windows": 1020}   # v4.7: 601, 441, 1165
+    sizes = {o: len(term_wrapped(cmd, o, "B81F3FDA1A2C", "a1b2")) for o in budget}
+    assert all(sizes[o] <= budget[o] for o in budget), f"the typed text grew: {sizes} (budget {budget})"

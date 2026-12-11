@@ -150,6 +150,8 @@ class FakePc:
                 if self.run_reply == "refuse":     # an older or busy app: the phone types it instead
                     ws.send(json.dumps({"t": "error", "reason": "busy"}))
                     ws.close()
+                elif self.run_reply == "drop":     # the connection goes while it runs (sleep, network)
+                    ws.close()
                 elif self.run_reply is not None:
                     ws.send(json.dumps({"t": "ran", **self.run_reply}))
                     ws.close()

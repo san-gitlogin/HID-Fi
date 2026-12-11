@@ -38,8 +38,6 @@ import json  # noqa: E402
 
 from pytest_bdd import given, when  # noqa: E402
 
-from support import companion_sim as cs  # noqa: E402
-from support.fake_pc import FakePc  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -50,36 +48,6 @@ def _close_pcs(ctx):
             pc.close()
         except Exception:
             pass
-
-
-def _companion(ctx, browser, name, behaviour, reply):
-    sim = ctx["sim"]
-    app = cs.FakeApp(sim.comp, name=name, ip="192.168.1.%d" % (40 + len(ctx["notes"].get("ask_pcs", {}))))
-    pc = FakePc(browser, app, behaviour)
-    pc.ask_reply = reply
-    ctx["notes"].setdefault("ask_pcs", {})[name] = pc
-    with sim.lock:
-        app.hello()
-        sim.comp.command("companion_pair", {"id": app.id}, "serial")
-        app.advance()
-        sim.comp.command("companion_pair", {"id": app.id, "code": app.code}, "serial")
-        app.beat()
-    pc.serve(ctx["ui"].page)
-
-
-@given(parsers.parse('a computer "{name}" is paired and running with Claude answering "{text}"'))
-def companion_answering(ctx, browser, name, text):
-    _companion(ctx, browser, name, "live", {"text": text.replace('\\"', '"'), "code": 0})
-
-
-@given(parsers.parse('a computer "{name}" is paired and running with Claude missing'))
-def companion_no_claude(ctx, browser, name):
-    _companion(ctx, browser, name, "live", {"error": "no_claude"})
-
-
-@given(parsers.parse('a computer "{name}" is paired and running but the board is not plugged into it'))
-def companion_elsewhere(ctx, browser, name):
-    _companion(ctx, browser, name, "refuse:closed", None)
 
 
 @then(parsers.parse('the Companion on "{name}" was asked "{text}"'))
@@ -123,11 +91,6 @@ def companion_ran(ctx, name, command):
     pc = ctx["notes"]["ask_pcs"][name]
     _until(ctx["ui"], lambda: command in pc.runs, f"the Companion ran {pc.runs}")
 
-
-
-@given(parsers.parse('the Companion on "{name}" refuses to run commands'))
-def companion_refuses(ctx, name):
-    ctx["notes"]["ask_pcs"][name].run_reply = "refuse"
 
 
 @then("this phone lets Claude run read-only steps from now on")

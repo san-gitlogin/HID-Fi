@@ -89,6 +89,18 @@ SHEET_STATES = [
     ("sheet update", "otaSheetShow({version:'4.12.10',size:1781319,security:true,installable:true,"
                      f"risk:'{LONG} {LONG}',changelog:[{{version:'4.12.10',text:'{LONG}\\n'.repeat(12)}},"
                      "{version:'4.12.9',text:'Fixed.'},{version:'4.11.0',text:'A long section.\\n'.repeat(30)}]})"),
+    # D-31: a task before Run (with an argument; a dangerous one with a long command), and the live panel in it.
+    ("sheet task", "taskSheet({t:'Who is using a port',d:'Which app holds a port, such as 8080',"
+                   "arg:'Port number, e.g. 8080',line:'lsof -nP -i :{a} 2>/dev/null | head -10'})"),
+    ("sheet task danger", f"taskSheet({{t:'{LONG[:40]}',d:'{LONG}',danger:'Deletes everything in the trash, for good. {LONG}',"
+                          f"line:'{'rm -rf ~/.Trash/* ' * 12}'}})"),
+    ("sheet task result", "TASK_LAST={title:'Biggest things on the Desktop with a long name',line:'du -sh ~/Desktop/*'};"
+                          "taskSheet({t:TASK_LAST.title,d:'The largest things on the Desktop',line:TASK_LAST.line});"
+                          "$('btnTaskGo').hidden=true;$('sheetin').classList.add('tsrun');taskPanelTo($('taskSlot'));"
+                          "taskSteps(['Typing','Running','Result'],1);"
+                          "$('taskLines').textContent=('4.0G  /Users/someone/Desktop/'+'a-very-long-folder-name-'.repeat(4)+'\\n').repeat(30);"
+                          "taskEnd('Biggest things on the Desktop with a long name','Failed (code 1)','The computer said: "
+                          f"{LONG}','bad')"),
     ("sheet display pick", "SCR.displays=[{id:1,name:'Built-in display',width:3024,height:1964,main:true},"
                            "{id:2,name:'Display 2',width:2560,height:1440,main:false},"
                            "{id:3,name:'DELL U2723QE wide monitor on the left',width:3840,height:2160,main:false}];"

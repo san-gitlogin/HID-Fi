@@ -33,9 +33,148 @@ def other_phone_task(ctx, title):
 
 @when(parsers.parse('I tap the task "{title}"'))
 def tap_task(ctx, title):
+    """As a person does: its group's tab first (unless a search shows it), then its row."""
     ui = _ui(ctx)
-    ui.page.locator("#taskChips button", has_text=title).first.click()
+    row = ui.page.locator("#taskChips .taskrow", has_text=title)
+    if not row.count():
+        group = ui.page.evaluate("t => (TASKS.find(x => x.t === t) || {}).c", title)
+        assert group, f"no task {title!r}"
+        ui.page.locator(f'#taskTabs [data-taskgroup="{group}"]').click()
+        ui.idle(100)
+    ui.page.locator("#taskChips .taskrow", has_text=title).first.click()
+    ui.idle(200)
+
+
+@when("I run it")
+def run_it(ctx):
+    ui = _ui(ctx)
+    ui.page.locator("#btnTaskGo").click()
+    ui.idle(300)
+
+
+@when(parsers.parse('I open "{label}"'))
+def open_details(ctx, label):
+    ui = _ui(ctx)
+    ui.page.locator("details summary, button[aria-expanded]", has_text=label).first.click()
     ui.idle(150)
+
+
+@when("I close the sheet")
+def close_sheet(ctx):
+    ui = _ui(ctx)
+    ui.page.locator("#sheetin .sheeth .iconbtn").click()
+    ui.idle(250)
+
+
+@when(parsers.parse('I press the "{key}" key'))
+def press_key(ctx, key):
+    ui = _ui(ctx)
+    ui.page.keyboard.press(key)
+    ui.idle(250)
+
+
+@then("the sheet is closed")
+def sheet_closed(ctx):
+    assert not _ui(ctx).page.evaluate("document.getElementById('sheet').classList.contains('on')")
+
+
+@then(parsers.parse('the sheet says "{text}"'))
+def sheet_says(ctx, text):
+    _ui(ctx).page.wait_for_function("t => document.getElementById('sheet').classList.contains('on') && "
+                                    "document.getElementById('sheetin').innerText.includes(t)", arg=text, timeout=4000)
+
+
+@then(parsers.parse('the task list shows "{title}"'))
+def list_shows(ctx, title):
+    assert _ui(ctx).page.locator("#taskChips .taskrow", has_text=title).count(), title
+
+
+@then(parsers.parse('the task list does not show "{title}"'))
+def list_hides(ctx, title):
+    assert not _ui(ctx).page.locator("#taskChips .taskrow", has_text=title).count(), title
+
+
+@when(parsers.parse('I tap the task tab "{group}"'))
+def tap_tab(ctx, group):
+    ui = _ui(ctx)
+    ui.page.locator(f'#taskTabs [data-taskgroup="{group}"]').click()
+    ui.idle(150)
+
+
+@when(parsers.parse('I focus the task tab "{group}"'))
+def focus_tab(ctx, group):
+    _ui(ctx).page.locator(f'#taskTabs [data-taskgroup="{group}"]').focus()
+
+
+@then(parsers.parse('the task tab "{group}" is selected'))
+def tab_selected(ctx, group):
+    ui = _ui(ctx)
+    assert ui.page.locator(f'#taskTabs [data-taskgroup="{group}"]').get_attribute("aria-selected") == "true"
+
+
+@then(parsers.parse('"#{el_id}" is shown'))
+def el_shown(ctx, el_id):
+    assert _ui(ctx).page.evaluate("id => !document.getElementById(id).hidden", el_id), el_id
+
+
+@then(parsers.parse('"#{el_id}" is hidden'))
+def el_hidden(ctx, el_id):
+    _ui(ctx).page.wait_for_function("id => document.getElementById(id).hidden", arg=el_id, timeout=4000)
+
+
+@given("the computer takes the typing slowly")
+def slow_typing(ctx):
+    ctx["sim"].term_slow = True
+
+
+@when("the typing has arrived")
+def typing_arrived(ctx):
+    ctx["sim"].term_typed()
+    _ui(ctx).idle(200)
+
+
+@then(parsers.parse('the task step "{name}" is current'))
+def step_current(ctx, name):
+    _ui(ctx).page.wait_for_function("n => [...document.querySelectorAll('#taskSteps li')].some(l => "
+                                    "l.textContent === n && l.classList.contains('now'))", arg=name, timeout=4000)
+
+
+@then("the typing progress shows")
+def progress_shows(ctx):
+    ui = _ui(ctx)
+    ui.page.wait_for_function("() => !document.getElementById('taskProgRow').hidden", timeout=4000)
+    ui.idle(400)
+    assert ui.page.evaluate("document.getElementById('taskProg').getBoundingClientRect().width") > 0
+
+
+@then("the answer shows large")
+def answer_large(ctx):
+    _ui(ctx).page.wait_for_function("() => document.getElementById('taskLines').classList.contains('big')", timeout=4000)
+
+
+@then(parsers.parse("the board receives a {n:d}nd term_run"))
+def nth_run(ctx, n):
+    _until(_ui(ctx), lambda: len(ctx["sim"].received("term_run")) >= n, f"term_runs: {len(ctx['sim'].received('term_run'))}")
+
+
+@then("the task's result shows in the card")
+def result_in_card(ctx):
+    ui = _ui(ctx)
+    ui.page.wait_for_function("() => document.getElementById('taskOut').parentNode.id === 'taskHome' && "
+                              "!document.getElementById('taskOut').hidden", timeout=4000)
+
+
+@then("every task row is at least 44 px tall and says its name and what it does")
+def rows_accessible(ctx):
+    ui = _ui(ctx)
+    bad = []
+    for g in ui.page.evaluate("TASK_GROUPS.map(g => g[0])"):
+        ui.page.locator(f'#taskTabs [data-taskgroup="{g}"]').click()
+        ui.idle(80)
+        bad += ui.page.evaluate("""() => [...document.querySelectorAll('#taskChips .taskrow')].filter(b => {
+            const r = b.getBoundingClientRect(), t = (b.innerText || '').trim().split('\\n');
+            return r.height < 44 || r.width < 44 || t.length < 2 || !t[0] || !t[1]; }).map(b => b.innerText)""")
+    assert not bad, f"rows too small or without a name and description: {bad}"
 
 
 @then(parsers.parse('the board receives a term_run whose line starts with "{start}"'))
@@ -71,3 +210,17 @@ def garbled_once(ctx):
 def garbled_twice(ctx):
     ctx["sim"].term_garbled(True)
     ctx["ui"].idle(200)
+
+
+@then(parsers.parse('the keyboard focus is on the task "{title}"'))
+def focus_on_task(ctx, title):
+    _ui(ctx).page.wait_for_function("t => { const a = document.activeElement; return a && a.classList.contains('taskrow') "
+                                    "&& a.innerText.includes(t); }", arg=title, timeout=3000)
+
+
+
+@then(parsers.parse("the board receives a {n:d}st term_run only"))
+def only_n_runs(ctx, n):
+    _ui(ctx).idle(400)
+    got = len(ctx["sim"].received("term_run"))
+    assert got == n, f"{got} term_runs"

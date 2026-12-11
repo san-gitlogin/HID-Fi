@@ -18,6 +18,7 @@ WebSocket code runs unchanged and talks to this object.
     sim.received("vault_save")       # what the dashboard sent
     sim.advance(60)                  # skip a lockout without waiting
 """
+import base64
 import json
 import os
 import re
@@ -59,37 +60,35 @@ ACTION_COL = {"mac": 1, "windows": 2, "linux": 3}
 
 
 def term_closer(os_):
-    """term_task.h termCloser(): macOS closes exactly its own Terminal window, by tty; others exit."""
+    """term_task.h termCloser(): what closes the task's own terminal window after it."""
     if os_ != "mac":
         return "; exit"
-    return ('; T=$(tty); (sleep 1; osascript -e "tell application \\"Terminal\\" to close (every window whose tty '
-            'of selected tab is \\"$T\\")") </dev/null >/dev/null 2>&1 & disown; exit')
+    return ("; T=$(tty);(sleep 1;osascript -e \"tell app \\\"Terminal\\\" to close (windows whose tty of selected tab is \\\"$T\\\")\")"
+            "</dev/null>&/dev/null&disown;exit")
 
 
 def term_wrapped(line, os_, sn, tok, close=True):
-    """term_task.h termWrapped(), character for character (tests/board/test_sim_contract.py compares them): the
-    command in base64 with its byte count - it runs only if it arrived whole."""
-    import base64 as _b64
-    raw = line.encode("utf-8")
-    b64, n = _b64.b64encode(raw).decode(), str(len(raw))
+    """term_task.h termWrapped(), character for character (tests/board/test_sim_contract.py compares them)."""
+    b64 = base64.b64encode(line.encode("utf-8")).decode()
+    n = str(len(line.encode("utf-8")))
     if os_ == "windows":
-        return ("try { $hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
-                "-KeyName DEVPKEY_Device_Parent).Data -like '*" + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
-                "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.Encoding=[Text.Encoding]::UTF8; $hp.DtrEnable=$true; $hp.Open(); "
-                "$hp.WriteLine('HIDFI-OUT " + tok + "'); $global:LASTEXITCODE=0; $hok=$true; "
-                "try { $hb=[Convert]::FromBase64String('" + b64 + "') } catch { $hb=@() }; "
-                "if ($hb.Length -ne " + n + ") { $hp.WriteLine('HIDFI-GARBLED'); $hok=$false } else { "
-                "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\" + [Text.Encoding]::UTF8.GetString($hb) + \"`nexit `$LASTEXITCODE\"; "
-                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs)); "
-                "& powershell.exe -NoProfile -NonInteractive -EncodedCommand $he 2>&1 | %{ \"$_\" } | %{ $_; $hp.WriteLine($_) }; "
-                "$hok=($LASTEXITCODE -eq 0) }; "
-                "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
-                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\") } finally { if ($hp) { $hp.Close() } }" + ("; exit" if close else ""))
+        return ("try{$u=[Text.Encoding]::UTF8;$hf=(Get-PnpDevice -Class Ports -PresentOnly|?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
+                "-KeyName DEVPKEY_Device_Parent).Data -like '*" + sn + "'}|%{[regex]::Match($_.FriendlyName,'COM\\d+').Value}"
+                "|select -First 1);$hp=[IO.Ports.SerialPort]::new($hf,115200);$hp.Encoding=$u;$hp.DtrEnable=1;$hp.Open();"
+                "$hp.WriteLine('HIDFI-OUT " + tok + "');$global:LASTEXITCODE=0;$hok=1;"
+                "try{$hb=[Convert]::FromBase64String('" + b64 + "')}catch{$hb=@()};"
+                "if($hb.Length -ne " + n + "){$hp.WriteLine('HIDFI-GARBLED');$hok=0}else{"
+                "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\"+$u.GetString($hb)+\"`nexit `$LASTEXITCODE\";"
+                "[Console]::OutputEncoding=$u;$he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs));"
+                "& powershell.exe -nop -noni -enc $he 2>&1|%{\"$_\"}|%{$_;$hp.WriteLine($_)};"
+                "$hok=$LASTEXITCODE -eq 0};"
+                "$hc=if($LASTEXITCODE){$LASTEXITCODE}elseif($hok){0}else{1};"
+                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\")}finally{if($hp){$hp.Close()}}" + ("; exit" if close else ""))
     port = ("/dev/cu.usbmodem" + sn + "*") if os_ == "mac" else ("/dev/serial/by-id/*" + sn + "*")
-    return ("__hfs=; trap '__hfs=1' INT; c=$(printf %s '" + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + tok + "\\n'; "
-            "if [ -n \"$__hfs\" ]; then false; elif [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
-            "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + tok + " %d\\n' $?; } | tee $(ls " + port +
-            " 2>/dev/null | head -1)" + (term_closer(os_) if close else ""))
+    return ("s=;trap s=1 INT;c=$(echo " + b64 + "|base64 -d);{ echo HIDFI-OUT " + tok + ";"
+            "if [ -n \"$s\" ];then false;elif [ $(printf %s \"$c\"|wc -c) -eq " + n + " ];then (zshexit_functions=();eval \"$c\") 2>&1;"
+            "else echo HIDFI-GARBLED;false;fi;echo HIDFI-END " + tok + " $?;}|tee $(ls " + port + ")" + (term_closer(os_) if close else ""))
+
 
 ALSO = "open <app> | run <command or url> | type <text> | key <combo> | wait <ms> | click left|right|middle"
 
@@ -972,6 +971,11 @@ class BoardSim:
                              "truncated": False, "ms": int((self.now() - t["at"]) * 1000)}, **kw))
             self.term = None
 
+    def term_typed(self):
+        """A slow computer (term_slow) has finished taking the typing."""
+        with self.lock:
+            self._term_event("typed")
+
     def term_output(self, lines, code=None):
         """The computer ran it: HIDFI-OUT, each line, and (with a code) HIDFI-END."""
         with self.lock:
@@ -1439,7 +1443,9 @@ class BoardSim:
             title = (b.get("title") or line[:60])[:80]      # term_task.h: it rides in every event
             self.term = {"title": title, "line": line, "os": os_, "started": False, "lines": 0, "at": self.now()}
             self.term_log.append(dict(self.term))
-            self._after_reply(lambda: (self._term_event("typing"), self._term_event("typed")))
+            # term_slow (a scenario's choice): it stays "typing" until term_typed(), so the typing stage shows
+            self._after_reply(lambda: (self._term_event("typing"), None if getattr(self, "term_slow", False)
+                                       else self._term_event("typed")))
             return OK("term_run", os=os_, title=title)
         if c == "term_stop":
             if not self.term:

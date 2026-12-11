@@ -2,6 +2,17 @@
 
 The person picks a task on the dashboard - "Disk space", "Find a file", "Quit an app" - or types a command. The
 board opens a terminal on the computer, types the command, and the output and exit code come back to the phone.
+With a paired HID-Fi Companion on that computer, the Companion runs it instead - hidden, no window, no typing,
+usually under a second (D-31); the board types it only when no Companion can.
+
+**On the phone (D-31).** The Keys tab's Computer tasks card is short: one search box that finds tasks and asks
+Claude when none matches, a tab per kind of task (Network, System, Storage, Apps, Screen & power, Updates, Board
+keys), and rows that say what each task does. Nothing runs from the card: a row opens a sheet with what it does,
+how it will run and how long typing takes, the exact command (folded), and Run - a task that deletes, restarts
+or shuts down asks twice on the button itself. The sheet then shows the steps (typing, running, result) with a
+progress bar and elapsed time, the output (a short answer such as an address shows large), Copy, Run again and
+Stop. Closed while it runs, the result keeps arriving in the card. Every row is at least 44 px tall and carries
+its name and what it does; the tabs work with the arrow keys; focus returns to the row when the sheet closes.
 Nothing is installed on the computer and no AI is needed: the everyday tasks are a library of exact commands,
 one per operating system, in the dashboard.
 
@@ -12,12 +23,14 @@ carries a serial port, and the board knows that port's name from its own USB ser
 command inside a wrapper that sends what the command prints to that port:
 
 ```sh
-# macOS (Terminal) and Linux (bash or zsh) - shown with line breaks; typed as one line
-trap : INT; c=$(printf %s '<command in base64>' | base64 -d 2>/dev/null)
-{ printf 'HIDFI-OUT <tok>\n'
-  if [ "$(printf %s "$c" | wc -c | tr -d ' ')" = <its byte count> ]; then ( zshexit_functions=(); eval "$c" ) 2>&1
-  else echo HIDFI-GARBLED; false; fi
-  printf 'HIDFI-END <tok> %d\n' $?; } | tee <port>
+# macOS (Terminal) and Linux (bash or zsh) - shown with line breaks; typed as one line, written short (D-31:
+# every character is typed - 474 on a Mac for a 48-character command, 601 in v4.7)
+s=;trap s=1 INT;c=$(echo <command in base64>|base64 -d)
+{ echo HIDFI-OUT <tok>
+  if [ -n "$s" ];then false                  # a Stop that landed before it started: it never starts
+  elif [ $(printf %s "$c"|wc -c) -eq <its byte count> ];then (zshexit_functions=();eval "$c") 2>&1
+  else echo HIDFI-GARBLED;false;fi
+  echo HIDFI-END <tok> $?;}|tee $(ls <port>)
 # then: macOS closes exactly its own Terminal window (by tty) a second after the shell exits; elsewhere: exit
 ```
 
@@ -28,7 +41,7 @@ trap : INT; c=$(printf %s '<command in base64>' | base64 -d 2>/dev/null)
 # } finally { close the port }; exit
 ```
 
-**Why base64.** The board types fast (2 ms a key). If a computer misses a key, the base64 decodes to something
+**Why base64.** The board types fast (1 ms a key on a Mac, 2 ms elsewhere - D-31). If a computer misses a key, the base64 decodes to something
 of the wrong length and nothing runs - a missed key can never turn `rm -rf ~/Downloads/old` into
 `rm -rf ~/Downloads`. The board then types it again once at the safe pace (10 ms a key), and keeps that pace
 for the session. Only ASCII is typed, so any text works (`echo café`).
