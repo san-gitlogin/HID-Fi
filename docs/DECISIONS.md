@@ -875,3 +875,23 @@ ahead at the next check once they left.
 - `tests/board/test_link_check_hw.py::test_a_rejoin_that_does_not_help_restarts_the_board`
 - `tests/board/test_link_check_hw.py::test_a_rejoin_that_cannot_get_back_on_restarts_the_board`
 - `tests/board/test_link_check_hw.py::test_a_phone_connected_holds_the_restart_until_it_leaves`
+
+## D-30 · 2026-12-11 · A board is "Recovery mode" in the Companion only once it said so; a link that did not answer is asked again
+
+**What happened.** The owner, after updating three boards to v4.7: "why are two boards showing recovery mode?"
+None was: each answered `no_session` on its agent link, i.e. not in recovery. The Companion's recovery worker
+asks each new USB link once what it is; a board plugged in moments before was still starting and did not
+answer, and nothing ever asked again. D-22 already dropped a link that answers "not in recovery", but the
+window labelled a card "Recovery mode" for any link the worker held, answered or not.
+
+**Decision** (revises D-22's window rule):
+- a card reads "Recovery mode" only when the board confirmed it (its summary arrived) - the recovery panel
+  already required that;
+- a link that did not answer, or could not be opened, is asked again 3 s apart, five times in all; it then
+  shows as what it is - dropped if not in recovery, confirmed if it is.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/window/tests.rs::a_board_that_never_confirmed_recovery_mode_is_not_labelled_so`
+- `companion/crates/hidfi-companion/src/recovery.rs::a_link_that_did_not_answer_at_first_is_asked_again_and_dropped_if_not_in_recovery`
+- `companion/crates/hidfi-companion/src/recovery.rs::a_board_in_recovery_that_answers_late_is_confirmed`
+- `companion/crates/hidfi-companion/src/window/tests.rs::the_golden_states_are_current` (state `recovery-asking` now reads Online)

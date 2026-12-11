@@ -405,6 +405,36 @@ impl Worker {
     }
 }
 
+/// How far apart, and how often in all, a link that did not answer is asked again.
+const ASK_AGAIN: Duration = Duration::from_secs(3);
+const ASK_TRIES: u8 = 5;
+
+/// Runs a change on the window's view of recovery mode, then tells the window.
+type Lock<'a> = dyn Fn(&mut dyn FnMut(&mut Vec<RecView>)) + 'a;
+
+/// What one answer to "what are you?" means for the window's view.
+fn settle_answer(lock: &Lock, m: &Mac, r: &Result<Info, RecError>) {
+    lock(&mut |v| {
+        if let Some(rv) = v.iter_mut().find(|rv| rv.mac == m.hex()) {
+            rv.busy = false;
+            match r {
+                Ok(i) => {
+                    rv.closes = Some(Instant::now() + Duration::from_secs(i.left_s));
+                    rv.info = Some(i.clone());
+                    rv.note = None;
+                }
+                Err(e) => rv.note = Some((false, e.text())),
+            }
+        }
+        // A factory-reset link is not recovery mode: no panel for it. Nor is a link that
+        // answers "not in recovery" - since D-20 a board's own USB serial is also the AI agent
+        // link, which showed as "Recovery mode ... This board is not in recovery mode" (D-22).
+        if matches!(r, Err(RecError::ResetLink) | Err(RecError::NotInRecovery)) {
+            v.retain(|rv| rv.mac != m.hex());
+        }
+    });
+}
+
 fn run(
     ports: Box<dyn Ports>,
     rx: std::sync::mpsc::Receiver<Msg>,
@@ -416,7 +446,29 @@ fn run(
         changed();
     };
     let mut present: Vec<Mac> = Vec::new();
-    while let Ok(msg) = rx.recv() {
+    // Links asked but not answered yet (a board still starting when it was plugged in): asked again,
+    // ASK_AGAIN apart, at most ASK_TRIES times in all. Before, one unanswered question was final.
+    let mut unanswered: Vec<(Mac, u8)> = Vec::new();
+    loop {
+        let msg = match rx.recv_timeout(ASK_AGAIN) {
+            Ok(m) => m,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                for (m, tries) in std::mem::take(&mut unanswered) {
+                    if !present.contains(&m) {
+                        continue;
+                    }
+                    let r = with_link(ports.as_ref(), &m, info);
+                    settle_answer(&lock, &m, &r);
+                    if matches!(r, Err(RecError::NoAnswer) | Err(RecError::Open(_)))
+                        && tries + 1 < ASK_TRIES
+                    {
+                        unanswered.push((m, tries + 1));
+                    }
+                }
+                continue;
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+        };
         match msg {
             Msg::Present(now) => {
                 if now == present {
@@ -435,26 +487,12 @@ fn run(
                         })
                     });
                     let r = with_link(ports.as_ref(), m, info);
-                    lock(&mut |v| {
-                        if let Some(rv) = v.iter_mut().find(|r| r.mac == m.hex()) {
-                            rv.busy = false;
-                            match &r {
-                                Ok(i) => {
-                                    rv.closes =
-                                        Some(Instant::now() + Duration::from_secs(i.left_s));
-                                    rv.info = Some(i.clone());
-                                }
-                                Err(e) => rv.note = Some((false, e.text())),
-                            }
-                        }
-                        // A factory-reset link is not recovery mode: no panel for it. Nor is a link that
-                        // answers "not in recovery" - since D-20 a board's own USB serial is also the AI agent
-                        // link, which showed as "Recovery mode ... This board is not in recovery mode" (D-22).
-                        if matches!(r, Err(RecError::ResetLink) | Err(RecError::NotInRecovery)) {
-                            v.retain(|rv| rv.mac != m.hex());
-                        }
-                    });
+                    settle_answer(&lock, m, &r);
+                    if matches!(r, Err(RecError::NoAnswer) | Err(RecError::Open(_))) {
+                        unanswered.push((*m, 1));
+                    }
                 }
+                unanswered.retain(|(m, _)| now.contains(m));
                 present = now;
             }
             Msg::Do(m, op, done) => {
@@ -614,6 +652,8 @@ mod tests {
         ignore_ap_configure: bool,
         /// A link a paired computer opened for a factory reset.
         reset_link: bool,
+        /// Questions it lets pass unanswered first (a board still starting when plugged in).
+        mute: usize,
     }
 
     impl FakeBoard {
@@ -631,6 +671,7 @@ mod tests {
                 seen: Vec::new(),
                 reset_link: false,
                 ignore_ap_configure: false,
+                mute: 0,
             }
         }
         fn answer(&mut self, v: Value) {
@@ -643,6 +684,10 @@ mod tests {
             let b: Value = serde_json::from_str(line).unwrap();
             let c = b["cmd"].as_str().unwrap_or("").to_string();
             self.seen.push(c.clone());
+            if self.mute > 0 {
+                self.mute -= 1;
+                return;
+            }
             let r = match c.as_str() {
                 "status" => json!({"status": "ok", "reply": "status", "recovery": self.recovery,
                                    "recovery_left_s": 287, "mac": "DC:B4:D9:09:F7:C8",
@@ -997,6 +1042,55 @@ mod tests {
         );
         settle(&state, &rx, |v| v.is_empty());
         assert!(state.lock().unwrap().is_empty());
+    }
+
+    /// The owner saw two v4.7 boards labelled "Recovery mode" (2026-12-11): plugged in moments before, they
+    /// did not answer the one question the worker asked, and nothing ever asked again. Now an unanswered link
+    /// is asked again: an agent link then says "not in recovery" and is dropped ...
+    #[test]
+    fn a_link_that_did_not_answer_at_first_is_asked_again_and_dropped_if_not_in_recovery() {
+        let mut b = FakeBoard::new();
+        b.recovery = false;
+        b.mute = 2;
+        let (w, state, board, _h, rx) = worker(b);
+        w.present(vec![mac()]);
+        let end = Instant::now() + Duration::from_secs(20);
+        while board
+            .lock()
+            .unwrap()
+            .seen
+            .iter()
+            .filter(|c| *c == "status")
+            .count()
+            < 3
+            && Instant::now() < end
+        {
+            let _ = rx.recv_timeout(Duration::from_millis(100));
+        }
+        assert!(
+            board
+                .lock()
+                .unwrap()
+                .seen
+                .iter()
+                .filter(|c| *c == "status")
+                .count()
+                >= 3,
+            "never asked again"
+        );
+        settle(&state, &rx, |v| v.is_empty());
+    }
+
+    /// ... and a board really in recovery mode that was slow to answer is confirmed.
+    #[test]
+    fn a_board_in_recovery_that_answers_late_is_confirmed() {
+        let mut b = FakeBoard::new();
+        b.mute = 1;
+        let (w, state, _b, _h, rx) = worker(b);
+        w.present(vec![mac()]);
+        settle(&state, &rx, |v| {
+            v.first().is_some_and(|r| r.info.is_some() && !r.busy)
+        });
     }
 
     #[test]

@@ -613,3 +613,26 @@ fn the_golden_states_are_current() {
          cargo run -p hidfi-companion --example window_states > ../tests/golden/companion_window_states.tsv"
     );
 }
+
+/// 2026-12-11, the owner: "why are two boards showing recovery mode?" - boards on v4.7 with the AI agent link,
+/// plugged in moments before: the recovery worker's first question went unanswered (the board was still
+/// starting), and the card said "Recovery mode" on that alone. Only a board that confirmed it says so.
+#[test]
+fn a_board_that_never_confirmed_recovery_mode_is_not_labelled_so() {
+    let rec = |info| crate::recovery::RecView {
+        mac: A.into(),
+        info,
+        closes: None,
+        busy: false,
+        note: Some((false, "No answer".into())),
+    };
+    let mut v = view(vec![online(A, "192.168.0.104")]);
+    v.recovery = vec![rec(None)];
+    let w = model(&v);
+    assert_eq!(
+        card(&w, A)["state"],
+        "online",
+        "an unconfirmed link must not read as recovery mode"
+    );
+    assert_ne!(card(&w, A)["label"], "Recovery mode");
+}

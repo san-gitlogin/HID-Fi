@@ -352,7 +352,13 @@ pub fn model(v: &View) -> Window {
             .any(|r| r.mac == b.mac && r.result.is_none())
         {
             ("recovery", "Factory reset")
-        } else if v.recovery.iter().any(|r| r.mac == b.mac) {
+        } else if v
+            .recovery
+            .iter()
+            .any(|r| r.mac == b.mac && r.info.is_some())
+        {
+            // Only once the board said so: a link that has not answered yet (a board still
+            // starting) is not recovery mode - the owner saw two boards labelled so (v4.7).
             ("recovery", "Recovery mode")
         } else {
             (state, label)
