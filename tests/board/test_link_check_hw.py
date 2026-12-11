@@ -119,3 +119,66 @@ def test_a_rejoin_that_cannot_get_back_on_restarts_the_board(board, online):
     assert any("not back on the network" in x and "restarting the board" in x for x in board.net_log), list(board.net_log)
     st = until(board, "back online after the restart", lambda s: s.get("uptime_sec", 10**9) < 90 and s.get("wifi_connected"), 60)
     assert lc(board)["fast"] is False
+
+
+def test_a_phone_connected_holds_the_restart_until_it_leaves(board, online):
+    """Someone using the board (here: dashboard sockets, kept open as a phone keeps one) - the restart waits;
+    when they leave, it goes ahead. The sockets reconnect by themselves: a board with an access PIN drops a
+    socket that has not signed in (after about 8 s here), and the test never holds the PIN."""
+    import threading
+    from support.board import lan_url, ws_connect
+    url = lan_url(None, board)
+    assert url, "the board is not on a network this computer reaches"
+    stop = threading.Event()
+
+    def phone(delay):
+        time.sleep(delay)
+        while not stop.is_set():
+            try:
+                ws = ws_connect(url, timeout=3, wait=2)
+                opened = time.time()
+                while not stop.is_set() and time.time() - opened < 4:   # the board drops a socket unsigned for ~8 s
+                    time.sleep(0.2)
+                ws.close()
+            except Exception:
+                time.sleep(0.5)
+    phones = [threading.Thread(target=phone, args=(d,), daemon=True) for d in (0, 2)]   # always one open
+    until(board, "the router answered a ping (armed)", lambda s: s.get("link_armed"), 15)
+    try:
+        board.net_log.clear()
+        lc(board, deaf_s=150)
+        end = time.time() + 30
+        while time.time() < end and not any("joining it again" in x for x in board.net_log):
+            board.status()
+            time.sleep(0.3)
+        assert any("joining it again" in x for x in board.net_log), list(board.net_log)
+        lc(board, fast=False)                   # pings every 5 s again: time for the phones to come back
+        # The phones come back once the board is back: a connection tried while it rejoins makes macOS
+        # call the board "down" for 20 s (net.link.ether.inet.host_down_time), and the test's phones
+        # then missed the moment that matters (the first run of this test).
+        time.sleep(2)
+        until(board, "back online after the rejoin", lambda s: s.get("wifi_connected"), 40)
+        for t in phones:
+            t.start()
+        up = board.status()["uptime_sec"]
+        end = time.time() + 70
+        while time.time() < end and not any("waits while a phone is connected" in x for x in board.net_log):
+            board.status()
+            time.sleep(0.5)
+        assert any("waits while a phone is connected" in x for x in board.net_log), list(board.net_log)
+        assert not any("restarting the board" in x for x in board.net_log), list(board.net_log)
+        assert board.status()["uptime_sec"] >= up, "it restarted under a connected phone"
+    finally:
+        stop.set()
+        for t in phones:
+            if t.is_alive() or t.ident:
+                t.join(timeout=20)
+    end = time.time() + 90                      # nobody connected now: the restart goes ahead
+    while time.time() < end and not any("restarting the board" in x for x in board.net_log):
+        try:
+            board.status()
+        except Exception:
+            pass
+        time.sleep(0.5)
+    assert any("restarting the board" in x for x in board.net_log), list(board.net_log)
+    until(board, "back online after the restart", lambda s: s.get("uptime_sec", 10**9) < 90 and s.get("wifi_connected"), 60)

@@ -863,8 +863,9 @@ that a restart forgets.
 On the real radio a deaf link was rejoined within ~11 s and checked again, and a
 rejoin that did not help restarted the board, which came back online. Not yet proven: that the
 real driver wedge is cleared by the rejoin rather than the restart (it reproduced
-once in a full run and not on demand), and the "a phone is connected, wait" branch
-on hardware.
+once in a full run and not on demand). The "a phone is connected, wait" branch was proven
+on hardware the same night: with dashboard sockets open the restart waited, and went
+ahead at the next check once they left.
 
 **Guarded by:**
 - `tests/unit/test_link_check.py::test_scenario`
@@ -873,3 +874,4 @@ on hardware.
 - `tests/board/test_link_check_hw.py::test_a_network_that_stops_answering_is_joined_again`
 - `tests/board/test_link_check_hw.py::test_a_rejoin_that_does_not_help_restarts_the_board`
 - `tests/board/test_link_check_hw.py::test_a_rejoin_that_cannot_get_back_on_restarts_the_board`
+- `tests/board/test_link_check_hw.py::test_a_phone_connected_holds_the_restart_until_it_leaves`

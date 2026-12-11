@@ -684,6 +684,11 @@ confidence"):**
   ~2 min: the first check still said 4.6). Companion v4.7 installed on the Mac (4.6 test build backed up to the SSD).
   Also fixed on the way: the perf gate's p95-vs-baseline (A/B: radio noise, v4.6 the same) and 0-byte heap
   baseline (slack 256 B; 12 min soak 0 B lost); the D-29 ping session is now kept, not created every minute.
+- After the release (queue empty; the rest needs a Windows machine, a scope call or plan usage): D-29's "never
+  restart under a connected phone" proven on hardware - sockets open: "a restart waits"; gone: restarts at the
+  next check. The test's phones must reconnect only after the board is back (macOS host_down_time) and live
+  under the ~8 s an unsigned socket gets. The broker for DA1A2C cannot start: this Mac sees that board on WiFi
+  and COM but not its native USB port (the agent link) - a cable for the owner to check.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
