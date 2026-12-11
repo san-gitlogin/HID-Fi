@@ -563,8 +563,10 @@ v4.6 does the same at the same rate (A/B, 2026-12-11), so v4.7 carries it rather
 than adds it. The board restarts in about 3 s and the update check simply ends.
 Ruled out: power-save toggling (no `[PWR]` change near either crash), the DNS
 clear (lwIP core locking is on). The test excuses only that exact panic, from the
-board's own log; every other failure still fails. Next: report it upstream with
-the backtrace, and try a newer esp32 core when one ships.
+board's own log; every other failure still fails. The same run once left the
+driver wedged without a panic - "online" for 20 minutes, no packet in or out -
+which D-29 now heals (a rejoin, then a restart). Next: report it upstream with the
+backtrace, and try a newer esp32 core when one ships.
 
 Found and fixed in v4.4 (D-15): with the preferred network
 out of range, a board stayed on whichever network an owner ever used it landed on.

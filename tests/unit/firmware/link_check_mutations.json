@@ -1,0 +1,67 @@
+[
+ {
+  "name": "rejoin after two misses",
+  "find": "if (++s.misses >= MISSES)",
+  "replace": "if (++s.misses >= MISSES - 1)"
+ },
+ {
+  "name": "an unanswering router can rejoin",
+  "find": "    if (!s.armed) {                     // never answered since the join: maybe it ignores ping\n",
+  "replace": "    if (false) {\n"
+ },
+ {
+  "name": "an answer does not clear the misses",
+  "find": "        s.armed = true;\n        s.misses = 0;",
+  "replace": "        s.armed = true;"
+ },
+ {
+  "name": "a join keeps it armed",
+  "find": "inline void joined(State& s, uint32_t now) {\n    s.armed = false;",
+  "replace": "inline void joined(State& s, uint32_t now) {"
+ },
+ {
+  "name": "probes while offline",
+  "find": "if (!online || s.inFlight || !due(now, s.nextAt)) return NONE;",
+  "replace": "if (s.inFlight || !due(now, s.nextAt)) return NONE;"
+ },
+ {
+  "name": "two pings at once",
+  "find": "if (!online || s.inFlight || !due(now, s.nextAt)) return NONE;",
+  "replace": "if (!online || !due(now, s.nextAt)) return NONE;"
+ },
+ {
+  "name": "clock compare not wrap-safe",
+  "find": "return (int32_t)(now - at) >= 0;",
+  "replace": "return now >= at;"
+ },
+ {
+  "name": "retry waits a full minute",
+  "find": "    s.nextAt = now + s.retry;\n    return NONE;",
+  "replace": "    s.nextAt = now + s.every;\n    return NONE;"
+ },
+ {
+  "name": "heal is not counted",
+  "find": "        s.heals++;\n",
+  "replace": ""
+ },
+ {
+  "name": "restart after two unanswered",
+  "find": "if (s.suspect && ++s.after >= MISSES)",
+  "replace": "if (s.suspect && ++s.after >= MISSES - 1)"
+ },
+ {
+  "name": "restart without a rejoin first",
+  "find": "if (s.suspect && ++s.after >= MISSES)",
+  "replace": "if (++s.after >= MISSES)"
+ },
+ {
+  "name": "an answer does not clear the suspicion",
+  "find": "        s.suspect = false;\n        s.after = 0;\n",
+  "replace": ""
+ },
+ {
+  "name": "suspect retries wait a minute",
+  "find": "s.nextAt = now + (s.suspect ? s.retry : s.every);",
+  "replace": "s.nextAt = now + s.every;"
+ }
+]

@@ -316,6 +316,8 @@ class BoardSim:
             "sta_target": self.sta["ssid"], "cmd_count": self.cmd_count, "wifi_cmd_count": self.cmd_count,
             "wifi_connected": online, "wifi_ip": self.sta["ip"],
             "sta_last_ip": self.net["last_ip"], "sta_ip_changes": self.net["changes"], "sta_drops": self.net["drops"],
+            "link_armed": self.__dict__.get("link", {}).get("armed", False),
+            "link_heals": self.__dict__.get("link", {}).get("heals", 0),
             "radio_joins": self.net.get("radio_joins", 0), "radio_drops": 0,
             "sta_known": len(self.nets), "sta_away": self.away and not online, "sta_scans": self.scans,
             **({"sta_prev_ip": self.net["prev_ip"]} if self.net["prev_ip"] else {}),
@@ -1280,6 +1282,18 @@ class BoardSim:
             if kind == "vanish":
                 r["s"] = max(5, min(600, int(b.get("s", 30))))
             return r
+        if c == "link_check":
+            # D-29: the router check (its rules are proven in tests/unit/test_link_check.py, the
+            # rejoin on the real board in tests/board/test_link_check_hw.py); the model keeps the
+            # reply's shape and the USB-only rule for the test knobs.
+            lc = self.__dict__.setdefault("link", {"armed": False, "misses": 0, "heals": 0, "fast": False, "deaf": False})
+            if ("fast" in b or "deaf_s" in b) and transport != "serial":
+                return E("Network tests run over the USB cable only", reply="usb_only")
+            if "fast" in b:
+                lc["fast"] = bool(b["fast"])
+            if "deaf_s" in b:
+                lc["deaf"] = int(b.get("deaf_s") or 0) > 0
+            return OK("link_check", **lc)
         if c == "net_sim":
             # Made-up networks for the board's scans (the firmware's decisions are proven on
             # the real board, tests/board/test_networks_rehearsed.py); the model keeps the

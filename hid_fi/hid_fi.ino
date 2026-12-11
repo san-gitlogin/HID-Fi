@@ -69,6 +69,8 @@
 #include <ArduinoJson.h>
 #include <vector>
 #include "net_logic.h"      // which saved network to join (host-tested: tests/unit/test_net_logic.py)
+#include "link_check.h"     // D-29: rejoin a network that stopped carrying packets (tests/unit/test_link_check.py)
+#include "ping/ping_sock.h"
 #include "USB.h"
 #include "USBHIDKeyboard.h"
 #include "USBHIDMouse.h"
@@ -318,6 +320,7 @@ uint8_t  staBlindRound = 0;           // every few rounds, try a proven network 
 #define  STA_AWAY_GAP_SOON 30000      // no saved network in range: scan again in 30 s...
 #define  STA_AWAY_GAP_LATE 120000     // ...and every 2 minutes once away for 10, to keep the AP smooth
 uint32_t staRetryAt   = 0;
+linkchk::State linkChk;               // D-29: the router check (link_check.h)
 uint32_t staRetryGap  = STA_RETRY_FIRST;
 bool     staSupervised = false;   // the join in flight was started by the supervisor or at boot
 bool     staProven     = false;   // these credentials have been online at least once
@@ -891,6 +894,8 @@ bool netSimRides(const String& ssid);
 uint32_t netSimSubnet(const String& ssid, uint32_t real);
 uint32_t netSimRouter(const String& ssid, uint32_t real);
 void netRouterTick();
+void linkCheckTick();
+void handleLinkCheck(JsonDocument& doc);
 bool netSimOwnersAway();
 uint32_t netSimMs(uint32_t ms);
 uint32_t netSimMsHere(uint32_t ms);
@@ -1590,6 +1595,7 @@ void loop() {
         SEC_END(2)
         netMoveTick();             // a move asked for now, once its answer has left
         netRouterTick();           // D-16: which router this network is behind
+        linkCheckTick();           // D-29: a ping to the router once a minute, off this task
         updateStaJoin();           // advances a join in progress, never blocks
         checkWifiConnection();
         updatePower();
@@ -2323,6 +2329,7 @@ void staCameOnline(const String& ip) {
         uint32_t sn = netSimSubnet(netSsid[netCurrent], (uint32_t)WiFi.localIP() & (uint32_t)WiFi.subnetMask());
         if (sn && sn != netNet[netCurrent]) { netNet[netCurrent] = sn; netRouter[netCurrent] = 0; netDirty = true; }
         netRouterDone = false; netRouterTries = 0; netRouterAt = millis() + 1500;   // D-16: learn its router
+        linkchk::joined(linkChk, millis());                                       // D-29: unarmed until it answers
         uint32_t sm = (uint32_t)WiFi.subnetMask();
         if (sn && sm && sm != netSmask[netCurrent]) { netSmask[netCurrent] = sm; netDirty = true; }
     }
@@ -2982,6 +2989,99 @@ void netRouterTick() {
     }
 }
 
+// D-29: is the network really carrying packets? The WiFi driver can wedge with the link
+// "up" and nothing going in or out (2026-12-11: 20 minutes, until unplugged). One ping
+// to the router a minute, sent and timed by esp_ping on its own task - loop() only
+// starts it and reads two flags. The rules are in link_check.h. A test can shorten
+// the times and make answers count as lost ({"cmd":"link_check","fast":true,"deaf_s":30}),
+// never saved: a restart forgets both.
+esp_ping_handle_t linkPing = nullptr;
+volatile bool linkPingGot = false, linkPingEnded = false;
+uint32_t linkDeafUntil = 0;
+
+static void linkPingOk(esp_ping_handle_t, void*)  { linkPingGot = true; }
+static void linkPingEnd(esp_ping_handle_t, void*) { linkPingEnded = true; }
+
+void linkCheckTick() {
+    const uint32_t now = millis();
+    if (linkPing) {
+        if (!linkPingEnded) return;
+        esp_ping_stop(linkPing);
+        esp_ping_delete_session(linkPing);
+        linkPing = nullptr;
+        bool ok = linkPingGot && !(linkDeafUntil && (int32_t)(linkDeafUntil - now) > 0);
+        if (linkDeafUntil && (int32_t)(linkDeafUntil - now) <= 0) linkDeafUntil = 0;
+        const linkchk::Act a = linkchk::result(linkChk, ok, now);
+        if (a == linkchk::HEAL && wifiConnected) {
+            COM_SERIAL.print("[NET] The network stopped answering (3 pings to its router) - joining it again\n");
+            StaticJsonDocument<96> ev;
+            ev["event"] = "wifi_rejoin"; ev["why"] = "no_answer";
+            broadcastJson(ev);
+            staDrop();
+            staRetryAt = millis(); if (!staRetryAt) staRetryAt = 1;
+        } else if (a == linkchk::RESTART) {
+            // The rejoin did not help: the WiFi driver itself is stuck. Never under someone
+            // using the board (a phone connected, e.g. on its own access point) - asked
+            // again at the next ping instead.
+            if (webSocket.connectedClients() > 0) {
+                COM_SERIAL.print("[NET] Still no answer after joining again - a restart waits while a phone is connected\n");
+            } else {
+                COM_SERIAL.print("[NET] Still no answer after joining again - restarting the board\n");
+                Keyboard.releaseAll();
+                hidMouseButtons(0x07, 0, 1);
+                pendingRestartAt = millis() + 100;
+            }
+        }
+        return;
+    }
+    const IPAddress gw = WiFi.gatewayIP();
+    if (linkchk::tick(linkChk, now, wifiConnected && (uint32_t)gw != 0) != linkchk::PROBE) return;
+    esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+    cfg.count = 1;
+    cfg.timeout_ms = 2000;
+    cfg.task_stack_size = 3072;
+    cfg.target_addr.type = IPADDR_TYPE_V4;
+    cfg.target_addr.u_addr.ip4.addr = (uint32_t)gw;
+    esp_ping_callbacks_t cb = {};
+    cb.on_ping_success = linkPingOk;
+    cb.on_ping_end = linkPingEnd;
+    linkPingGot = false;
+    linkPingEnded = false;
+    if (esp_ping_new_session(&cfg, &cb, &linkPing) != ESP_OK || esp_ping_start(linkPing) != ESP_OK) {
+        if (linkPing) { esp_ping_delete_session(linkPing); linkPing = nullptr; }
+        linkChk.inFlight = false;                    // could not even ask: not a miss, ask later
+        linkChk.nextAt = now + linkChk.every;
+    }
+}
+
+// {"cmd":"link_check"} -> its state. Tests only, USB only: "fast":true|false, "deaf_s":<n>.
+void handleLinkCheck(JsonDocument& doc) {
+    if ((!doc["fast"].isNull() || !doc["deaf_s"].isNull()) && cmdSource != SRC_SERIAL) {
+        StaticJsonDocument<160> e;
+        e["status"]="error"; e["reply"]="usb_only"; e["message"]="Network tests run over the USB cable only";
+        sendJson(e); return;
+    }
+    if (!doc["fast"].isNull()) {
+        bool f = doc["fast"] | false;
+        linkChk.every = f ? 3000 : linkchk::EVERY_MS;
+        linkChk.retry = f ? 1000 : linkchk::RETRY_MS;
+        linkChk.first = f ? 2000 : linkchk::FIRST_MS;
+        if ((int32_t)(linkChk.nextAt - (millis() + linkChk.every)) > 0) linkChk.nextAt = millis() + linkChk.every;
+    }
+    if (!doc["deaf_s"].isNull()) {
+        uint32_t n = doc["deaf_s"] | 0;
+        if (n > 600) n = 600;
+        linkDeafUntil = n ? millis() + n * 1000 : 0;
+        if (n && !linkDeafUntil) linkDeafUntil = 1;
+    }
+    StaticJsonDocument<192> d;
+    d["status"] = "ok"; d["reply"] = "link_check";
+    d["armed"] = linkChk.armed; d["misses"] = linkChk.misses; d["heals"] = linkChk.heals;
+    d["fast"] = linkChk.every != linkchk::EVERY_MS;
+    d["deaf"] = linkDeafUntil != 0;
+    sendJson(d);
+}
+
 uint32_t netSimSubnet(const String& ssid, uint32_t real) {
     int i = netSimIndex(ssid);
     if (i < 0 || netSim.v[i].sameNet || netSim.v[i].otherRouter || ssid == netSim.carrier) return real;
@@ -3491,6 +3591,7 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "do") == 0)      handleDo(inDoc);
     else if (strcmp(cmd, "net_fault") == 0) handleNetFault(inDoc);
     else if (strcmp(cmd, "net_sim") == 0) handleNetSim(inDoc);
+    else if (strcmp(cmd, "link_check") == 0) handleLinkCheck(inDoc);
     else if (strcmp(cmd, "wifi_networks") == 0) handleWifiNetworks();
     else if (strcmp(cmd, "wifi_forget") == 0) handleWifiForget(inDoc);
     else if (strcmp(cmd, "wifi_prefer") == 0) handleWifiPrefer(inDoc);
@@ -4696,6 +4797,8 @@ void buildStatusDoc(JsonDocument& doc) {
     doc["sta_away"] = staAway && !wifiConnected;
     doc["sta_scans"] = staScans;
     doc["sta_drops"] = staDrops;
+    doc["link_armed"] = linkChk.armed;          // D-29: the router has answered a ping since the join
+    doc["link_heals"] = linkChk.heals;          // rejoins because the network stopped carrying packets
     doc["radio_joins"] = staRadioJoins;      // D-17: real joins since start (rehearsed ones are not)
     doc["radio_drops"] = staRadioDrops;      // D-17: real disconnects asked for since start
     if (staDownSince) doc["sta_down_s"] = (millis() - staDownSince) / 1000;

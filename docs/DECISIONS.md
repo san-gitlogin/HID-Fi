@@ -833,3 +833,40 @@ as `echo caf`, `exit` in PowerShell losing the result, .NET's serial port turnin
 - `tests/ui/bdd/features/ask_ai.feature: A step Claude proposes runs hidden through the Companion - nothing typed, no window`
 - `tests/ui/bdd/features/computer_tasks.feature: Typing that arrived changed never runs - the board retypes it slowly`
 
+
+## D-29 · 2026-12-11 · A network that stops carrying packets is joined again, and if that does not help the board restarts
+
+**What happened.** In the v4.7 release run a board stayed "online" at -47 dBm for
+20 minutes while not one packet went in or out: the Mac's ARP for it went
+unanswered and every connection it opened timed out. Espressif's closed WiFi driver
+had wedged after a run of dropped connections (the same path that sometimes panics,
+TESTING.md `wifi_tx_panic`, which v4.6 shares). The driver never reported a
+disconnect, so nothing rejoined; the phone could not reach the board until it was
+unplugged.
+
+**Decision.** The board checks for itself (`hid_fi/link_check.h`):
+- once a minute, while joined, one ping to its router, sent and timed by `esp_ping`
+  on its own task - nothing on the input path;
+- the check arms only once the router has answered since the join, so a router that
+  ignores ping can never cause anything;
+- armed, three misses in a row (about 15 s) and the board leaves the network and
+  joins it again (`[NET] The network stopped answering ...`, event `wifi_rejoin`);
+- if the router answered before that rejoin and three pings after it go unanswered,
+  the driver itself is stuck: the board restarts (keys and buttons released first),
+  but never while a phone is connected - it asks again at the next ping.
+
+Status carries `link_armed` and `link_heals`. `link_check` (USB only) has test knobs
+that a restart forgets.
+
+On the real radio a deaf link was rejoined within ~11 s and checked again, and a
+rejoin that did not help restarted the board, which came back online. Not yet proven: that the
+real driver wedge is cleared by the rejoin rather than the restart (it reproduced
+once in a full run and not on demand), and the "a phone is connected, wait" branch
+on hardware.
+
+**Guarded by:**
+- `tests/unit/test_link_check.py::test_scenario`
+- `tests/unit/test_link_check.py::test_every_planted_bug_is_caught`
+- `tests/board/test_link_check_hw.py::test_the_router_answers_and_it_never_rejoins`
+- `tests/board/test_link_check_hw.py::test_a_network_that_stops_answering_is_joined_again`
+- `tests/board/test_link_check_hw.py::test_a_rejoin_that_does_not_help_restarts_the_board`

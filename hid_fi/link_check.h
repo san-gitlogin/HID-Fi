@@ -1,0 +1,95 @@
+// D-29: is the home network really carrying packets? Pure logic, no Arduino: the board
+// asks its router for a ping and this decides what the answer means
+// (tests/unit/test_link_check.py compiles it on the computer).
+//
+// Why: on 2026-12-11 a board stayed "online" at -47 dBm for 20 minutes while not one
+// packet went in or out - Espressif's closed WiFi driver had wedged after a run of
+// dropped connections (the same path that panics now and then, docs/TESTING.md
+// wifi_tx_panic). The driver never said so, so nothing rejoined, and the phone could
+// not reach the board until it was unplugged.
+//
+// The rule:
+//   - once a minute, while joined, one ping to the router;
+//   - the check is ARMED only after the router has answered once since the join - a
+//     router that ignores ping can never cause a rejoin;
+//   - armed, a missed answer is asked again 5 s later; MISSES in a row (about 15 s)
+//     and the board leaves the network and joins it again;
+//   - a join starts over unarmed;
+//   - if a rejoin did not help (the router answered before it, and three pings after
+//     it go unanswered), the board restarts - the driver itself is stuck, and a 3 s
+//     restart beats a board nobody can reach until it is unplugged. The sketch only
+//     restarts while no phone is connected; otherwise it asks again later.
+#pragma once
+#include <stdint.h>
+
+namespace linkchk {
+
+constexpr uint32_t FIRST_MS = 10000;    // after a join: DHCP, the router learning us
+constexpr uint32_t EVERY_MS = 60000;
+constexpr uint32_t RETRY_MS = 5000;
+constexpr uint8_t  MISSES   = 3;
+
+enum Act : uint8_t { NONE = 0, PROBE = 1, HEAL = 2, RESTART = 3 };
+
+struct State {
+    bool armed = false;      // the router has answered since this join
+    bool inFlight = false;   // a ping is out
+    uint8_t misses = 0;      // armed misses in a row
+    uint32_t nextAt = 0;
+    uint32_t heals = 0;      // rejoins this check caused, since the board started
+    bool suspect = false;    // a rejoin happened and the router has not answered since
+    uint8_t after = 0;       // pings unanswered since that rejoin
+    uint32_t every = EVERY_MS, retry = RETRY_MS, first = FIRST_MS;   // a test may shorten them
+};
+
+inline bool due(uint32_t now, uint32_t at) { return (int32_t)(now - at) >= 0; }
+
+// A join (or a rejoin) starts over: unarmed, first ask a little later.
+inline void joined(State& s, uint32_t now) {
+    s.armed = false;
+    s.misses = 0;
+    s.inFlight = false;
+    s.nextAt = now + s.first;
+}
+
+// From loop(): PROBE when a ping should go out now. Never while one is out or offline.
+inline Act tick(State& s, uint32_t now, bool online) {
+    if (!online || s.inFlight || !due(now, s.nextAt)) return NONE;
+    s.inFlight = true;
+    return PROBE;
+}
+
+// The ping's outcome. HEAL: leave the network and join again.
+inline Act result(State& s, bool answered, uint32_t now) {
+    s.inFlight = false;
+    if (answered) {
+        s.armed = true;
+        s.misses = 0;
+        s.suspect = false;
+        s.after = 0;
+        s.nextAt = now + s.every;
+        return NONE;
+    }
+    if (!s.armed) {                     // never answered since the join: maybe it ignores ping
+        if (s.suspect && ++s.after >= MISSES) {      // ... but it did before the rejoin
+            s.after = 0;
+            s.nextAt = now + s.every;
+            return RESTART;
+        }
+        s.nextAt = now + (s.suspect ? s.retry : s.every);
+        return NONE;
+    }
+    if (++s.misses >= MISSES) {
+        s.heals++;
+        s.armed = false;
+        s.misses = 0;
+        s.suspect = true;
+        s.after = 0;
+        s.nextAt = now + s.every;       // joined() sets it again when the rejoin lands
+        return HEAL;
+    }
+    s.nextAt = now + s.retry;
+    return NONE;
+}
+
+}  // namespace linkchk

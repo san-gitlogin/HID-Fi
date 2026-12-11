@@ -629,6 +629,8 @@ drives the radio.
 | `sta_prev_ip` | the address before that, once it changed |
 | `sta_ip_changes` / `sta_drops` | since the board started |
 | `radio_joins` / `radio_drops` | real joins and disconnects since the board started: a rehearsal (`net_sim`, `net_fault`) moves the board in its logic only while the radio stays on the real network (DECISIONS.md D-17), so it adds none - the tests check that |
+| `link_armed` | D-29: the router has answered a ping since the board joined - only then can the check below rejoin |
+| `link_heals` | rejoins since the board started because the network stopped carrying packets: three pings to the router in a row went unanswered (about 15 s) while the WiFi said it was up |
 | `sta_down_s` | seconds without the home network, while it is away |
 | `sta_retry_in_s` | seconds to the next attempt |
 | `sta_reason` | why the router let the board go, e.g. `BEACON_TIMEOUT` (router gone) or `AUTH_FAIL` |
@@ -678,6 +680,16 @@ makes the board behave as if the router misbehaved, without touching the router.
 | `ap_off` | the access point switched off, as auto-off does |
 | `ip_was` with `ip` | the board believes it last held `ip`, so the next join is a change |
 | `clear` | ends a staged fault now |
+
+**Is the network carrying packets (D-29).** Once a minute, while joined, the board
+pings its router (on its own task, never the input path). After the router has
+answered once, three misses in a row make it leave the network and join it again,
+printing `[NET] The network stopped answering ...` and sending
+`{"event":"wifi_rejoin","why":"no_answer"}`. A router that never answers ping never
+causes a rejoin. `{"cmd":"link_check"}` returns `armed`, `misses`, `heals`, `fast`,
+`deaf`. Tests only, USB only (`usb_only` over WiFi), forgotten at a restart:
+`"fast":true` asks every 3 s (retries 1 s), `"deaf_s":30` counts every answer as lost
+for 30 s.
 
 **Rehearsing other networks.** `net_sim` (USB only, `usb_only` over WiFi) puts
 made-up networks into the board's scans, so the choices of DECISIONS.md D-02
