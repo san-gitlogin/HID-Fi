@@ -11,6 +11,7 @@ The legacy scripts in tests/ open the port themselves. Call release() before
 running one, and the next acquire() re-opens (and re-boots) cleanly.
 """
 import collections
+import os
 import json
 import time
 
@@ -79,9 +80,16 @@ class Board:
 
     def _readline(self):
         try:
-            return self.ser.readline().decode("utf-8", "replace").strip()
+            line = self.ser.readline().decode("utf-8", "replace").strip()
         except serial.SerialException as e:
             raise BoardError(f"serial port went away: {e}") from e
+        # HIDFI_SERIAL_LOG=<file>: every line the board prints, for a crash report (Guru Meditation, the backtrace)
+        # that the tests read past. Opt in only - lines can hold what a board was asked to type.
+        log = os.environ.get("HIDFI_SERIAL_LOG")
+        if log and line:
+            with open(log, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%H:%M:%S')} {line}\n")
+        return line
 
     # ---- protocol -----------------------------------------------------------
     def cmd(self, obj, want=None, timeout=10.0):

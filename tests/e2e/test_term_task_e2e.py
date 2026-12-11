@@ -58,7 +58,15 @@ def mac_link(board):
     st = board.wait_host()
     if not st.get("agent_link"):
         pytest.skip("the agent link is off - its USB serial carries the output back (Settings > AI agent link)")
-    return board
+    # The task brings Terminal to the front; what was in front before (the e2e tier's own test page) goes back
+    # in front after - the typing tests after these lost their page to it (2026-12-11, 8 failures).
+    front = subprocess.run(["osascript", "-e", 'tell application "System Events" to get name of first process '
+                            'whose frontmost is true'], capture_output=True, text=True, timeout=20).stdout.strip()
+    yield board
+    if front and front != "Terminal":
+        subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of process "{front}" to true'],
+                       capture_output=True, timeout=20)
+        time.sleep(0.5)
 
 
 def test_a_task_brings_its_output_and_exit_code_back(mac_link):
