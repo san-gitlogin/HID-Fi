@@ -3002,6 +3002,21 @@ uint32_t linkDeafUntil = 0;
 static void linkPingOk(esp_ping_handle_t, void*)  { linkPingGot = true; }
 static void linkPingEnd(esp_ping_handle_t, void*) { linkPingEnded = true; }
 
+// The rejoin did not help: the WiFi driver itself is stuck. Never under someone using
+// the board (a phone connected, e.g. on its own access point) - the check asks again.
+static void linkRestart(const char* why) {
+    if (webSocket.connectedClients() > 0) {
+        COM_SERIAL.printf("[NET] Still %s - a restart waits while a phone is connected\n", why);
+        linkChk.suspect = true;
+        linkChk.healAt = millis();
+        return;
+    }
+    COM_SERIAL.printf("[NET] Still %s - restarting the board\n", why);
+    Keyboard.releaseAll();
+    hidMouseButtons(0x07, 0, 1);
+    pendingRestartAt = millis() + 100;
+}
+
 void linkCheckTick() {
     const uint32_t now = millis();
     if (linkPing) {
@@ -3020,22 +3035,14 @@ void linkCheckTick() {
             staDrop();
             staRetryAt = millis(); if (!staRetryAt) staRetryAt = 1;
         } else if (a == linkchk::RESTART) {
-            // The rejoin did not help: the WiFi driver itself is stuck. Never under someone
-            // using the board (a phone connected, e.g. on its own access point) - asked
-            // again at the next ping instead.
-            if (webSocket.connectedClients() > 0) {
-                COM_SERIAL.print("[NET] Still no answer after joining again - a restart waits while a phone is connected\n");
-            } else {
-                COM_SERIAL.print("[NET] Still no answer after joining again - restarting the board\n");
-                Keyboard.releaseAll();
-                hidMouseButtons(0x07, 0, 1);
-                pendingRestartAt = millis() + 100;
-            }
+            linkRestart("no answer after joining again");
         }
         return;
     }
     const IPAddress gw = WiFi.gatewayIP();
-    if (linkchk::tick(linkChk, now, wifiConnected && (uint32_t)gw != 0) != linkchk::PROBE) return;
+    const linkchk::Act a = linkchk::tick(linkChk, now, wifiConnected && (uint32_t)gw != 0);
+    if (a == linkchk::RESTART) { linkRestart("not back on the network a minute after joining again"); return; }
+    if (a != linkchk::PROBE) return;
     esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
     cfg.count = 1;
     cfg.timeout_ms = 2000;
@@ -3066,6 +3073,7 @@ void handleLinkCheck(JsonDocument& doc) {
         linkChk.every = f ? 3000 : linkchk::EVERY_MS;
         linkChk.retry = f ? 1000 : linkchk::RETRY_MS;
         linkChk.first = f ? 2000 : linkchk::FIRST_MS;
+        linkChk.back = f ? 20000 : linkchk::BACK_MS;
         if ((int32_t)(linkChk.nextAt - (millis() + linkChk.every)) > 0) linkChk.nextAt = millis() + linkChk.every;
     }
     if (!doc["deaf_s"].isNull()) {

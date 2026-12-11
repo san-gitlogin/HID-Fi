@@ -685,10 +685,12 @@ makes the board behave as if the router misbehaved, without touching the router.
 pings its router (on its own task, never the input path). After the router has
 answered once, three misses in a row make it leave the network and join it again,
 printing `[NET] The network stopped answering ...` and sending
-`{"event":"wifi_rejoin","why":"no_answer"}`. A router that never answers ping never
-causes a rejoin. `{"cmd":"link_check"}` returns `armed`, `misses`, `heals`, `fast`,
+`{"event":"wifi_rejoin","why":"no_answer"}`. If that rejoin does not help - three
+more pings unanswered, or the board not back on the network a minute later - it
+restarts (`[NET] Still ... - restarting the board`), never while a phone is
+connected. A router that never answers ping never causes either. `{"cmd":"link_check"}` returns `armed`, `misses`, `heals`, `fast`,
 `deaf`. Tests only, USB only (`usb_only` over WiFi), forgotten at a restart:
-`"fast":true` asks every 3 s (retries 1 s), `"deaf_s":30` counts every answer as lost
+`"fast":true` asks every 3 s (retries 1 s, back within 20 s), `"deaf_s":30` counts every answer as lost
 for 30 s.
 
 **Rehearsing other networks.** `net_sim` (USB only, `usb_only` over WiFi) puts

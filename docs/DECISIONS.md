@@ -851,9 +851,11 @@ unplugged.
   ignores ping can never cause anything;
 - armed, three misses in a row (about 15 s) and the board leaves the network and
   joins it again (`[NET] The network stopped answering ...`, event `wifi_rejoin`);
-- if the router answered before that rejoin and three pings after it go unanswered,
-  the driver itself is stuck: the board restarts (keys and buttons released first),
-  but never while a phone is connected - it asks again at the next ping.
+- if that rejoin does not help - three pings after it unanswered, or the board not
+  back on the network a minute later (the second release run: after the rejoin,
+  "Could not associate" over and over) - the driver itself is stuck: the board
+  restarts (keys and buttons released first), but never while a phone is connected -
+  it asks again later.
 
 Status carries `link_armed` and `link_heals`. `link_check` (USB only) has test knobs
 that a restart forgets.
@@ -870,3 +872,4 @@ on hardware.
 - `tests/board/test_link_check_hw.py::test_the_router_answers_and_it_never_rejoins`
 - `tests/board/test_link_check_hw.py::test_a_network_that_stops_answering_is_joined_again`
 - `tests/board/test_link_check_hw.py::test_a_rejoin_that_does_not_help_restarts_the_board`
+- `tests/board/test_link_check_hw.py::test_a_rejoin_that_cannot_get_back_on_restarts_the_board`

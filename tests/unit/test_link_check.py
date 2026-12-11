@@ -3,7 +3,8 @@
 A board once stayed "online" for 20 minutes while the WiFi driver passed no packet at
 all (2026-12-11), and nothing rejoined. Once a minute it now pings its router; after the
 router has answered once, three misses in a row make it rejoin; if the router still
-does not answer after that rejoin, the board restarts. A router that never answers ping
+does not answer after that rejoin, or the board is not back on the network a minute
+later, it restarts. A router that never answers ping
 can never cause either. Every rule has a planted bug in
 firmware/link_check_mutations.json that this file must catch.
 """
@@ -89,6 +90,21 @@ SCENARIOS = {
          "tick 170000 1", "res 0 170000", "st"],
         ["ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL",
          "ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "1 0 1 175000 1 0 0"]),
+    "a_rejoin_that_never_gets_back_on_restarts_the_board": (
+        ["join 0", "tick 10000 1", "res 1 10000",
+         "tick 70000 1", "res 0 70000", "tick 75000 1", "res 0 75000", "tick 80000 1", "res 0 80000",
+         "tick 100000 0", "tick 139999 0", "tick 140000 0", "tick 141000 0"],
+        ["ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL",
+         "NONE", "NONE", "RESTART", "NONE"]),
+    "offline_without_a_rejoin_of_its_own_never_restarts": (
+        ["join 0", "tick 10000 1", "res 1 10000"] + [f"tick {20000 + i * 30000} 0" for i in range(10)],
+        ["ok", "PROBE", "NONE"] + ["NONE"] * 10),
+    "back_in_time_after_a_rejoin_never_restarts_while_offline_later": (
+        ["join 0", "tick 10000 1", "res 1 10000",
+         "tick 70000 1", "res 0 70000", "tick 75000 1", "res 0 75000", "tick 80000 1", "res 0 80000",
+         "join 90000", "tick 100000 1", "res 1 100000", "tick 200000 0", "tick 300000 0"],
+        ["ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL",
+         "ok", "PROBE", "NONE", "NONE", "NONE"]),
 }
 
 

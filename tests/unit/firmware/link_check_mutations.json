@@ -21,13 +21,13 @@
  },
  {
   "name": "probes while offline",
-  "find": "if (!online || s.inFlight || !due(now, s.nextAt)) return NONE;",
-  "replace": "if (s.inFlight || !due(now, s.nextAt)) return NONE;"
+  "find": "        return NONE;\n    }\n    if (s.inFlight || !due(now, s.nextAt)) return NONE;",
+  "replace": "    }\n    if (s.inFlight || !due(now, s.nextAt)) return NONE;"
  },
  {
   "name": "two pings at once",
-  "find": "if (!online || s.inFlight || !due(now, s.nextAt)) return NONE;",
-  "replace": "if (!online || !due(now, s.nextAt)) return NONE;"
+  "find": "    if (s.inFlight || !due(now, s.nextAt)) return NONE;",
+  "replace": "    if (!due(now, s.nextAt)) return NONE;"
  },
  {
   "name": "clock compare not wrap-safe",
@@ -63,5 +63,20 @@
   "name": "suspect retries wait a minute",
   "find": "s.nextAt = now + (s.suspect ? s.retry : s.every);",
   "replace": "s.nextAt = now + s.every;"
+ },
+ {
+  "name": "never restarts while offline",
+  "find": "        if (s.suspect && !s.inFlight && due(now, s.healAt + s.back)) {",
+  "replace": "        if (false) {"
+ },
+ {
+  "name": "restarts offline without its own rejoin",
+  "find": "        if (s.suspect && !s.inFlight && due(now, s.healAt + s.back)) {",
+  "replace": "        if (!s.inFlight && due(now, s.healAt + s.back)) {"
+ },
+ {
+  "name": "the minute starts at the wrong time",
+  "find": "        s.healAt = now;\n",
+  "replace": ""
  }
 ]

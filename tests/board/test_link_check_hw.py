@@ -95,3 +95,27 @@ def test_a_rejoin_that_does_not_help_restarts_the_board(board, online):
     assert st["uptime_sec"] < up or st["uptime_sec"] < 60
     r = lc(board)
     assert r["fast"] is False and r["deaf"] is False, "the test knobs must not survive a restart"
+
+
+def test_a_rejoin_that_cannot_get_back_on_restarts_the_board(board, online):
+    """2026-12-11: after the rejoin the board could not associate, over and over. Staged: right after the
+    rejoin starts, the network vanishes (net_fault) - with "fast", 20 s later the board restarts."""
+    until(board, "the router answered a ping (armed)", lambda s: s.get("link_armed"), 15)
+    board.net_log.clear()
+    lc(board, deaf_s=8)
+    end = time.time() + 30
+    while time.time() < end and not any("joining it again" in x for x in board.net_log):
+        board.status()
+        time.sleep(0.3)
+    assert any("joining it again" in x for x in board.net_log), list(board.net_log)
+    board.cmd({"cmd": "net_fault", "kind": "vanish", "s": 120}, "net_fault")
+    end = time.time() + 60
+    while time.time() < end and not any("restarting the board" in x for x in board.net_log):
+        try:
+            board.status()
+        except Exception:
+            pass
+        time.sleep(0.5)
+    assert any("not back on the network" in x and "restarting the board" in x for x in board.net_log), list(board.net_log)
+    st = until(board, "back online after the restart", lambda s: s.get("uptime_sec", 10**9) < 90 and s.get("wifi_connected"), 60)
+    assert lc(board)["fast"] is False
