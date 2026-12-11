@@ -12,16 +12,26 @@ carries a serial port, and the board knows that port's name from its own USB ser
 command inside a wrapper that sends what the command prints to that port:
 
 ```sh
-# macOS (Terminal) and Linux (any terminal, bash or zsh)
-{ printf 'HIDFI-OUT <tok>\n'; ( zshexit_functions=(); <command> ) 2>&1; printf 'HIDFI-END <tok> %d\n' $?; } | tee $(ls <port> 2>/dev/null | head -1)
+# macOS (Terminal) and Linux (bash or zsh) - shown with line breaks; typed as one line
+trap : INT; c=$(printf %s '<command in base64>' | base64 -d 2>/dev/null)
+{ printf 'HIDFI-OUT <tok>\n'
+  if [ "$(printf %s "$c" | wc -c | tr -d ' ')" = <its byte count> ]; then ( zshexit_functions=(); eval "$c" ) 2>&1
+  else echo HIDFI-GARBLED; false; fi
+  printf 'HIDFI-END <tok> %d\n' $?; } | tee <port>
+# then: macOS closes exactly its own Terminal window (by tty) a second after the shell exits; elsewhere: exit
 ```
 
 ```powershell
-# Windows (PowerShell): the COM port whose USB device is this board, by its serial number
-$hf = <the COM port of the device whose parent instance id ends in this board's serial>
-$hp = New-Object IO.Ports.SerialPort $hf,115200; $hp.Open(); $hp.WriteLine('HIDFI-OUT <tok>')
-<command>, each output line printed AND written to $hp; then $hp.WriteLine("HIDFI-END <tok> <exit code>")
+# Windows: try { find this board's COM port by its serial number; open it (UTF-8); HIDFI-OUT <tok>
+#   decode the base64; if its length is right, run it in a child PowerShell (-EncodedCommand) - its exit code
+#   is the task's, and its own `exit` cannot end this session - else HIDFI-GARBLED; HIDFI-END <tok> <code>
+# } finally { close the port }; exit
 ```
+
+**Why base64.** The board types fast (2 ms a key). If a computer misses a key, the base64 decodes to something
+of the wrong length and nothing runs - a missed key can never turn `rm -rf ~/Downloads/old` into
+`rm -rf ~/Downloads`. The board then types it again once at the safe pace (10 ms a key), and keeps that pace
+for the session. Only ASCII is typed, so any text works (`echo café`).
 
 `zshexit_functions=()` stops macOS Terminal's zsh from saving the session - and rewriting the person's history
 files - when the task's subshell exits (it also printed "Saving session..." into the output). `tee` keeps every

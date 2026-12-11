@@ -98,3 +98,46 @@ def test_a_second_task_is_refused_while_one_runs(mac_link):
     finally:
         board.cmd({"cmd": "term_stop"}, "term_stop")
         _close_terminal_with(marker)
+
+
+def test_stop_ends_the_task_and_closes_its_window(mac_link):
+    """Stop types Ctrl+C: the command ends and the task's window still closes (fuzzing left 13 open, 2026-12-11)."""
+    board = mac_link
+    marker = "hidfi-e2e-" + secrets.token_hex(4)
+    r = board.cmd({"cmd": "term_run", "line": f"echo {marker}; sleep 30", "title": "stop", "os": "mac"}, "term_run")
+    try:
+        assert r["status"] == "ok", r
+        ev = _events_until(board, ("running",), 40)
+        assert ev and ev[-1]["phase"] == "running", ev[-1:]
+        time.sleep(1.5)
+        board.cmd({"cmd": "term_stop"}, "term_stop")
+        end = time.time() + 12
+        while _terminal_with(marker) and time.time() < end:
+            time.sleep(0.5)
+        assert not _terminal_with(marker), "the stopped task's window is still open"
+    finally:
+        _close_terminal_with(marker)
+
+
+def test_stop_while_still_typing_never_runs_it_and_closes_the_window(mac_link):
+    """Stop before the command is typed whole: it must never run, and the window it opened must still close
+    (fuzzing left nine open, 2026-12-11)."""
+    board = mac_link
+    marker = "hidfi-e2e-" + secrets.token_hex(4)
+    long_line = f"echo {marker} " + "x" * 1200              # several seconds of typing at the fast pace
+    r = board.cmd({"cmd": "term_run", "line": long_line, "title": "stop-typing", "os": "mac"}, "term_run")
+    try:
+        assert r["status"] == "ok", r
+        ev = _events_until(board, ("typed",), 30)
+        time.sleep(1.0)                                      # typing is under way
+        board.cmd({"cmd": "term_stop"}, "term_stop")
+        later = _events_until(board, ("running", "done"), 6)
+        assert not any(e["phase"] in ("running", "done") for e in later), f"the stopped command ran: {later}"
+        end = time.time() + 15
+        while _terminal_with("HIDFI") and _terminal_with(marker[:6]) and time.time() < end:
+            time.sleep(0.5)
+        r2 = subprocess.run(["osascript", "-e", 'tell application "Terminal" to count (every window whose busy is false '
+                             'and name does not contain "claude" and id > 9402)'], capture_output=True, text=True)
+        assert (r2.stdout.strip() or "0") == "0", "the stopped task's window is still open"
+    finally:
+        _close_terminal_with(marker)

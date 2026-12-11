@@ -44,8 +44,8 @@ def _tampered(script):
 def stubbed(line):
     w = term_wrapped(line, "windows", "TESTBOARD0001", TOK, close=False)   # the harness reads the port after it
     head, rest = w.split("$hp.DtrEnable=$true; $hp.Open(); ", 1)
-    assert head.startswith("$hf=(Get-PnpDevice"), "the wrapper changed shape - update this harness"
-    return STUB + "; " + rest
+    assert head.startswith("try { $hf=(Get-PnpDevice"), "the wrapper changed shape - update this harness"
+    return "try { " + STUB + "; " + rest
 
 
 def run(task_id, line, tamper=False):
@@ -69,7 +69,7 @@ def run(task_id, line, tamper=False):
             return False, "could not copy the script into the VM"
         r = subprocess.run(["bash", VM, "ssh",
                             "powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:/hidfi/term_task.ps1"],
-                           capture_output=True, text=True, timeout=180)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     finally:
         os.unlink(path)
     lines = [ln.rstrip("\r") for ln in r.stdout.splitlines()]
@@ -88,7 +88,8 @@ def run(task_id, line, tamper=False):
 
 def main():
     # The VM must answer first: a refused start (vm.sh's memory gate) once looked like a dozen copy failures.
-    r = subprocess.run(["bash", VM, "ssh", "echo ready"], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["bash", VM, "ssh", "echo ready"], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=60)
     if "ready" not in r.stdout:
         sys.exit("the Windows VM does not answer over ssh - start it: companion/tests/windows/vm.sh up "
                  "(it refuses when memory is short; see its message)")
@@ -105,7 +106,8 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {tid:10s} {why}", flush=True)
     # The wrapper itself: a failing native command's exit code, and a thrown error, come back as codes.
     for name, line, want in (("native exit 3", "cmd /c exit 3", 3), ("throw", "throw 'boom'", 1),
-                             ("quotes", "echo \"it's \"\"quoted\"\" & fine\"", 0), ("unicode", "Write-Output 'caf\u00e9'", 0)):
+                             ("quotes", "echo \"it's \"\"quoted\"\" & fine\"", 0), ("unicode", "Write-Output 'caf\u00e9'", 0),
+                             ("ps exit", "Write-Output before; exit 4", 4)):
         ok, why = run(name, line)
         got = re.search(r"code (-?\d+)", why)
         ok = bool(got) and int(got.group(1)) == want

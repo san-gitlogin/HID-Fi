@@ -60,3 +60,20 @@ def test_a_command_that_arrived_changed_never_runs(shell, tmp_path, how):
     started, code, body = _run(shell, wrapped, tmp_path)
     assert started and code != 0 and body == ["HIDFI-GARBLED"], (started, code, body)
     assert not marker.exists(), "the changed command ran"
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_stop_ends_the_command_and_the_window_still_closes(shell, tmp_path):
+    """Stop types Ctrl+C: the terminal sends SIGINT to the whole foreground group. The command must end, and the
+    rest of the line - the part that closes the window - must still run (fuzzing left 13 windows open, 2026-12-11)."""
+    import os
+    import signal
+    import time
+    script = _wrap("sleep 5; echo NOT-STOPPED") + "; echo AFTER-STOP"
+    p = subprocess.Popen([shell, "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         cwd=tmp_path, start_new_session=True)
+    time.sleep(1.0)
+    os.killpg(p.pid, signal.SIGINT)
+    out, _ = p.communicate(timeout=15)
+    assert "NOT-STOPPED" not in out, out
+    assert "AFTER-STOP" in out, f"the rest of the line did not run after Ctrl+C: {out!r}"

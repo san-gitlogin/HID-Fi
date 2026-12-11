@@ -73,18 +73,20 @@ def term_wrapped(line, os_, sn, tok, close=True):
     raw = line.encode("utf-8")
     b64, n = _b64.b64encode(raw).decode(), str(len(raw))
     if os_ == "windows":
-        return ("$hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
+        return ("try { $hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
                 "-KeyName DEVPKEY_Device_Parent).Data -like '*" + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
-                "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.DtrEnable=$true; $hp.Open(); "
+                "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.Encoding=[Text.Encoding]::UTF8; $hp.DtrEnable=$true; $hp.Open(); "
                 "$hp.WriteLine('HIDFI-OUT " + tok + "'); $global:LASTEXITCODE=0; $hok=$true; "
                 "try { $hb=[Convert]::FromBase64String('" + b64 + "') } catch { $hb=@() }; "
                 "if ($hb.Length -ne " + n + ") { $hp.WriteLine('HIDFI-GARBLED'); $hok=$false } else { "
-                "try { & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($hb))) 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } "
-                "catch { $_; $hp.WriteLine(\"$_\"); $hok=$false } }; "
+                "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\" + [Text.Encoding]::UTF8.GetString($hb) + \"`nexit `$LASTEXITCODE\"; "
+                "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs)); "
+                "& powershell.exe -NoProfile -NonInteractive -EncodedCommand $he 2>&1 | %{ \"$_\" } | %{ $_; $hp.WriteLine($_) }; "
+                "$hok=($LASTEXITCODE -eq 0) }; "
                 "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
-                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\"); $hp.Close()" + ("; exit" if close else ""))
+                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\") } finally { if ($hp) { $hp.Close() } }" + ("; exit" if close else ""))
     port = ("/dev/cu.usbmodem" + sn + "*") if os_ == "mac" else ("/dev/serial/by-id/*" + sn + "*")
-    return ("c=$(printf %s '" + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + tok + "\\n'; "
+    return ("trap : INT; c=$(printf %s '" + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + tok + "\\n'; "
             "if [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
             "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + tok + " %d\\n' $?; } | tee $(ls " + port +
             " 2>/dev/null | head -1)" + (term_closer(os_) if close else ""))
@@ -1418,7 +1420,7 @@ class BoardSim:
                          "(the board restarts)", reply="term_run", error="no_link")
             if os_ not in ACTION_COL:
                 return E("Which computer is this? Choose it in Settings > Computer", reply="term_run", error="os_unknown")
-            title = b.get("title") or line[:60]
+            title = (b.get("title") or line[:60])[:80]      # term_task.h: it rides in every event
             self.term = {"title": title, "line": line, "os": os_, "started": False, "lines": 0, "at": self.now()}
             self.term_log.append(dict(self.term))
             self._after_reply(lambda: (self._term_event("typing"), self._term_event("typed")))

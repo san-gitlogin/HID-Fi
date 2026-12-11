@@ -111,22 +111,28 @@ static String termWrapped(const char* line, HostOS os, bool close = true) {
     String n = String((unsigned)strlen(line));
     if (os == OS_WINDOWS) {
         // The COM port whose USB device is this board (its serial number is the parent's instance id).
-        return String("$hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
+        // try/finally: Stop (Ctrl+C) ends the command, and finally still closes the port and the window. The command
+        // runs in a child PowerShell (-EncodedCommand: no quoting to break): its "exit 4" ends only the child - in
+        // this session it ended everything, and the result never came back - and its exit code is the task's.
+        return String("try { $hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
                       "-KeyName DEVPKEY_Device_Parent).Data -like '*") + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
-               "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.DtrEnable=$true; $hp.Open(); "
+               "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.Encoding=[Text.Encoding]::UTF8; $hp.DtrEnable=$true; $hp.Open(); "
                "$hp.WriteLine('HIDFI-OUT " + t + "'); $global:LASTEXITCODE=0; $hok=$true; "
                "try { $hb=[Convert]::FromBase64String('" + b64 + "') } catch { $hb=@() }; "
                "if ($hb.Length -ne " + n + ") { $hp.WriteLine('HIDFI-GARBLED'); $hok=$false } else { "
-               "try { & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($hb))) 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } "
-               "catch { $_; $hp.WriteLine(\"$_\"); $hok=$false } }; "
+               "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\" + [Text.Encoding]::UTF8.GetString($hb) + \"`nexit `$LASTEXITCODE\"; "
+               "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs)); "
+               "& powershell.exe -NoProfile -NonInteractive -EncodedCommand $he 2>&1 | %{ \"$_\" } | %{ $_; $hp.WriteLine($_) }; "
+               "$hok=($LASTEXITCODE -eq 0) }; "
                "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
-               "$hp.WriteLine(\"HIDFI-END " + t + " $hc\"); $hp.Close()" + (close ? "; exit" : "");
+               "$hp.WriteLine(\"HIDFI-END " + t + " $hc\") } finally { if ($hp) { $hp.Close() } }" + (close ? "; exit" : "");
     }
     String port = os == OS_MAC ? String("/dev/cu.usbmodem") + sn + "*" : String("/dev/serial/by-id/*") + sn + "*";
     // zshexit_functions=(): macOS Terminal's zsh saves the session and rewrites the history files on every shell
     // exit - the task's subshell too, printing "Saving session..." into the output (the v4.6 e2e run). bash takes
     // the assignment as an unused array.
-    return String("c=$(printf %s '") + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + t + "\\n'; "
+    // trap : INT - Stop types Ctrl+C: it ends the command, and the rest of the line (the window closing) still runs.
+    return String("trap : INT; c=$(printf %s '") + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + t + "\\n'; "
            "if [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
            "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + t + " %d\\n' $?; } | tee $(ls " + port +
            " 2>/dev/null | head -1)" + (close ? termCloser(os) : "");
@@ -217,6 +223,7 @@ void handleTermRun(const JsonDocument& inDoc) {
         term.active = true; term.started = false; term.lines = 0; term.bytes = 0; term.truncated = false;
         term.title = (const char*)(inDoc["title"] | "");
         if (!term.title.length()) term.title = String(line).substring(0, 60);
+        if (term.title.length() > 80) term.title = term.title.substring(0, 80);   // it rides in every event
         uint32_t to = inDoc["timeout_s"] | 0;
         term.timeoutMs = (to >= 5 && to <= 600) ? to * 1000UL : TERM_TIMEOUT_MS;
         term.at = term.lastAt = millis();
@@ -236,8 +243,18 @@ void handleTermStop() {
     StaticJsonDocument<160> d;
     d["reply"] = "term_stop";
     if (!term.active) { d["status"] = "ok"; d["stopped"] = false; sendJson(d); return; }
-    if (typer::busy(typerQ)) typerStop();    // still typing the command: never finish typing a stopped task
+    bool midTyping = typer::busy(typerQ);
+    if (midTyping) typerStop();               // still typing the command: never finish typing a stopped task
     if (hidReady) { pressKeyCombo("CTRL+C"); Keyboard.releaseAll(); }
+    // Stopped before it was typed whole: the half-typed line is cleared, so the window it opened would stay -
+    // fuzzing left nine. Type just the closing part (its own window, by tty; exit elsewhere). Never in "here"
+    // mode: that terminal may be the person's own.
+    if (midTyping && !term.here && hidReady) {
+        String c = termCloser(term.os).substring(2);   // without the leading "; "
+        typer::add(typerQ, c.c_str(), (uint16_t)c.length(), true, TYPER_COMBO);
+        typer::pace(typerQ, 0, false, esp_random());
+        kbCharMs = TERM_CHAR_MS;
+    }
     d["status"] = "ok"; d["stopped"] = true;
     sendJson(d);
     termEnd("stopped");

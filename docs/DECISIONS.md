@@ -799,3 +799,37 @@ Claude's own app driving HID-Fi through the agent kit (Remote Control).
 - `tests/ui/bdd/features/ask_ai.feature: A Companion on another computer is passed over, and the request is typed instead`
 - `companion/crates/hidfi-stream/src/ask.rs::claude_runs_with_no_tools_reads_the_prompt_and_its_answer_and_code_come_back`
 
+## D-28 · 2026-12-11 · Claude takes action, terminals stay out of sight, and fast typing never runs a changed command
+
+**Asked:** the owner: "for something that requires intelligence, I want Claude to take action ... via MCP or
+companion or whatever"; "the terminals can they be run in the background ... I don't want users to see black
+terminals popping up"; "you have to clean up the terminals after you use"; "I want the typing to be faster ...
+but that doesn't mean you have to break things up by typing fast ... It needs to be universally compatible."
+
+**Decision:**
+- *Claude takes action.* Ask is a loop: Claude answers a command or a board key (volume, brightness, media, a
+  shortcut); it runs; the result goes back to Claude until it says it is done (8 steps at most). Each command is
+  confirmed unless the person allowed read-only steps; changes always ask, twice.
+- *Out of sight.* With the Companion, steps run in a hidden shell (`{"t":"run"}`; Windows CREATE_NO_WINDOW).
+  Typed, the task closes its own window when it ends - macOS by its tty (Terminal keeps exited shells), exit
+  elsewhere - also after Stop (trap : INT / try-finally) and after Stop while still typing.
+- *Fast and never changed.* Tasks type at 2 ms a key (1 ms was 25/25 exact on macOS; a task 17 s -> 7 s). The
+  command travels in base64 with its byte count and runs only if it decoded exactly that long; otherwise
+  HIDFI-GARBLED, nothing runs, and the board retypes once at the safe pace (and stays slow that session). Any
+  text works, since only ASCII is typed. On Windows the command runs in a child PowerShell (-EncodedCommand) so
+  its own `exit` cannot end the session, and its exit code is the task's; the port and console speak UTF-8.
+- *A full library.* 36 terminal tasks per OS across network, system, storage, apps and services, screen, sound
+  and power, updates and clipboard, plus 7 board keys; each verified on macOS, Windows (VM) and Linux.
+
+**Found on the way (each with a test):** lost output under volume (an 8 KB queue now), long lines dropped,
+marker-like lines swallowed, windows left open (twice), the board frozen while typing, `echo café` typed
+as `echo caf`, `exit` in PowerShell losing the result, .NET's serial port turning accents into "?".
+
+**Guarded by:**
+- `tests/unit/test_term_wrapper.py::test_a_command_that_arrived_changed_never_runs`
+- `tests/unit/test_term_wrapper.py::test_stop_ends_the_command_and_the_window_still_closes`
+- `tests/e2e/test_term_task_e2e.py::test_stop_while_still_typing_never_runs_it_and_closes_the_window`
+- `tests/ui/bdd/features/ask_ai.feature: Claude turns the volume up with the board's own keys`
+- `tests/ui/bdd/features/ask_ai.feature: A step Claude proposes runs hidden through the Companion - nothing typed, no window`
+- `tests/ui/bdd/features/computer_tasks.feature: Typing that arrived changed never runs - the board retypes it slowly`
+
