@@ -689,6 +689,15 @@ confidence"):**
   next check. The test's phones must reconnect only after the board is back (macOS host_down_time) and live
   under the ~8 s an unsigned socket gets. The broker for DA1A2C cannot start: this Mac sees that board on WiFi
   and COM but not its native USB port (the agent link) - a cable for the owner to check.
+- 2026-12-11/12 night, owner: "the UI of the computer tasks ... HORRIBLE ... typing is slow". D-31 built: card
+  1,680 -> ~1,040 px (search that also asks Claude, wrapped tabs, rows that say what each task does), a sheet per
+  task with Run (dangerous ones arm, then run; no confirm()), the live panel in the sheet (steps, typing progress,
+  elapsed, large short answers, Copy / Run again / Stop), the Companion runs tasks hidden first, wrapper written
+  short (Mac 601->474, Linux 441->338, Windows 1165->1011) and Mac keys at 1 ms. Proven: 39 task scenarios, coverage
+  contract OK, responsive 543/543, legacy 73/73 (found and fixed: tabs that scrolled off screen, a fold the old-iPad
+  layer missed), layout speed A/B vs v4.7 the same; wrapper bash+zsh 17/17, Linux VM 35/35, Windows VM 38/38.
+  D-30 (Companion "Recovery mode" label) also committed. Not yet on a board: no COM cable is plugged in (the owner
+  unplugged them) - flashing 4C39EC and timing "My IP address" on the real Mac waits for one cable.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
