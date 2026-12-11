@@ -29,9 +29,19 @@ with Claude - and the AI you use is always visible and can be paused.
   with Pause - keys released at once, its commands refused until you let it continue.
 - **HID-Fi Companion: asks Claude and runs steps hidden** for the phone, only for a board plugged into its own
   computer, and only with a ticket from that board (an access PIN is needed, as for screen sharing).
-- **Fixes:** the agent link no longer loses output from fast commands; tasks never freeze the board while
-  typing; Linux "Quit an app" works for long app names; macOS Terminal's session saving no longer rewrites your
-  shell history when a task ends.
+- **A board that stops hearing your network fixes itself** (D-29): once a minute the board pings your router.
+  If the router stops answering while the WiFi still says "connected", the board joins the network again; if
+  that does not help within a minute, it restarts (about 3 s) - never while a phone is connected to it. Found
+  by the release's own tests: Espressif's WiFi driver can wedge after a run of dropped connections and leave a
+  board "online" but unreachable until it was unplugged (v4.6 too). A router that ignores ping never triggers
+  any of this.
+- **Fixes:** a Stop that landed just before a task's command started could let it run anyway - now it never
+  starts; the agent link no longer loses output from fast commands; tasks never freeze the board while typing;
+  Linux "Quit an app" works for long app names; macOS Terminal's session saving no longer rewrites your shell
+  history when a task ends.
+- **Known issue (not new):** under a burst of dropped connections the WiFi driver can very occasionally crash
+  the board, which restarts by itself in about 3 s (1 run in 8 of a stress test, on v4.6 as well). Tracked in
+  docs/TESTING.md (wifi_tx_panic).
 
 ## v4.6 - 2026-12-10
 
