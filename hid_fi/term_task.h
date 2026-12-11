@@ -35,6 +35,7 @@ struct TermTask {
     bool     retried = false;      // already retyped once at the safe pace
     bool     here = false;
     bool     fast = false;         // this attempt was typed faster than CHAR_DELAY
+    bool     typing = false;       // its command is still going out (termTypedHook says "typed" at the last key)
     HostOS   os = OS_UNKNOWN;
     String   line;                 // kept for that one retry
 };
@@ -74,7 +75,7 @@ static void termEvent(const char* phase, const char* key = nullptr, const String
 static void termEnd(const char* phase, int code = 0, bool withCode = false) {
     termFlush();
     termEvent(phase, nullptr, nullptr, code, withCode);
-    term.active = false; term.started = false; term.tok[0] = 0;
+    term.active = false; term.started = false; term.typing = false; term.tok[0] = 0;
 }
 
 // The wrapper the board types, for the computer's OS. The port is found by this board's USB serial number.
@@ -172,7 +173,15 @@ static void termType(uint8_t ms) {
     term.fast = kbCharMs < CHAR_DELAY;
     usbWakeHost();
     term.at = term.lastAt = millis();
-    termEvent("typed");
+    term.typing = true;                 // "typed" when the last key has gone out (termTypedHook), not when queued
+}
+
+// The typing engine finished a job: if it was this task's command, it has all reached the computer now.
+void termTypedHook() {
+    if (!term.active || !term.typing) return;
+    term.typing = false;
+    term.lastAt = millis();             // the 8 s "never started" wait counts from the last key
+    if (!term.started) termEvent("typed");
 }
 
 // The fast typing did not arrive whole (the computer said so, or nothing came back): once, slowly, in a new
@@ -269,6 +278,7 @@ static bool termLine(const String& line) {
     if (!term.active) return false;
     if (line.startsWith("HIDFI-OUT ") && line.substring(10) == term.tok) {
         term.started = true; term.lastAt = millis();
+        if (term.typing) { term.typing = false; termEvent("typed"); }   // the shell ran it as the Enter key went out
         termEvent("running");
         return true;
     }

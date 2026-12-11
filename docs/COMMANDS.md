@@ -206,7 +206,7 @@ Events, to every connected page (`{"event":"term","phase":...,"title":...}`):
 | phase | means | extra |
 |---|---|---|
 | `typing` | opening the terminal and typing | |
-| `typed` | typed and Enter pressed; waiting for the computer | |
+| `typed` | the last key (Enter) has gone out - not when the command was queued (D-31); waiting for the computer. Always before `running` | |
 | `running` | the computer started it (its start line arrived) | |
 | `out` | output lines, sent together (up to 20, or every 100 ms) | `lines` (an array) |
 | `done` | it ended | `code` (its exit code), `lines`, `truncated`, `ms` |

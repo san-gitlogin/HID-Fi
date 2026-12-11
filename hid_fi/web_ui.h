@@ -4998,9 +4998,11 @@ function taskHow(line){
   });
 }
 function taskTypeSecs(line){
-  const os=taskOsName(),over={mac:430,windows:940,linux:300}[os]||430,open={mac:3.5,windows:2.5,linux:2}[os]||3.5;
+  const os=taskOsName(),over={mac:430,windows:940,linux:300}[os]||430,open={mac:4,windows:2.5,linux:2}[os]||4;
   const ms=os==='mac'?1:2;                           // term_task.h TERM_CHAR_MS(_MAC)
-  return open+((line||'').length*4/3+over)*2*ms/1000;   // base64 and the wrapper, each key pressed and released
+  // base64 and the wrapper, each key pressed and released, plus the USB report itself (measured on a Mac,
+  // 2026-12-12: "My IP address" 5.2-5.4 s in all - about 4 s of it macOS opening Terminal)
+  return open+((line||'').length*4/3+over)*(2*ms+0.6)/1000;
 }
 function taskTypeNote(line){return 'The board opens a terminal and types it - about '+Math.max(2,Math.round(taskTypeSecs(line)))+' s - then the window closes by itself.';}
 function runTask(title,line,danger,confirmed,typedOnly){

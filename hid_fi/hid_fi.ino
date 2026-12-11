@@ -868,6 +868,8 @@ extern uint8_t typeCps;
 extern bool typeRhythm;
 extern int typerSkipped;
 void typerTick();
+void termTypedHook();                   // term_task.h: the typing engine finished a job
+#define FAST_BURST_MS 12                // the longest one loop() pass spends typing a fast job
 void typerFinishChar();
 void typerStop();
 uint16_t typePlanOne(const char* text, uint16_t pos, typer::Op* ops, uint8_t* n, int* skipped);
@@ -4156,13 +4158,25 @@ static void typerPlan() {
 }
 
 void typerTick() {
-    for (int guard = 0; guard < 8; guard++) {
+    // D-31: a fast job (a terminal task's 1-2 ms keys) holds its short gaps here instead of waiting for the next
+    // loop() pass - each pass also serves phones and WiFi, and the keys went out at 6.6 ms each instead of 2
+    // (measured on a Mac, 2026-12-12). Bounded: at most FAST_BURST_MS per pass, so the pointer is never held up.
+    const bool fast = kbCharMs < CHAR_DELAY;
+    const uint32_t t0 = millis();
+    for (int guard = 0; guard < (fast ? 400 : 8); guard++) {
         typer::Op o{};
         const typer::Act a = typer::tick(typerQ, millis(), &o);
-        if (a == typer::IDLE) return;
+        if (a == typer::IDLE) {
+            if (!fast || !typerQ.hold || millis() - t0 >= FAST_BURST_MS) return;
+            const int32_t left = (int32_t)(typerQ.nextAt - millis());
+            if (left > 2) return;                       // a real pause (a rhythm, a line end): give the loop back
+            while ((int32_t)(typerQ.nextAt - millis()) > 0) delayMicroseconds(50);
+            continue;
+        }
         if (a == typer::NEED_PLAN) { typerPlan(); continue; }
         if (a == typer::DONE) {
             kbCharMs = CHAR_DELAY;               // a fast job's pace ends with it
+            termTypedHook();                     // D-31: a terminal task says "typed" when its last key is out
             StaticJsonDocument<128> ev;
             ev["event"] = "type_done"; ev["typed"] = typerQ.typed; ev["skipped"] = typerSkipped;
             broadcastJson(ev);

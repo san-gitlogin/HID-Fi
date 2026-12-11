@@ -132,12 +132,14 @@ def test_stop_while_still_typing_never_runs_it_and_closes_the_window(mac_link):
     (fuzzing left nine open, 2026-12-11)."""
     board = mac_link
     marker = "hidfi-e2e-" + secrets.token_hex(4)
-    long_line = f"echo {marker} " + "x" * 1200              # several seconds of typing at the fast pace
+    long_line = f"echo {marker} " + "x" * 1400              # ~2,300 characters: about 6 s of typing at the fast pace
     r = board.cmd({"cmd": "term_run", "line": long_line, "title": "stop-typing", "os": "mac"}, "term_run")
     try:
         assert r["status"] == "ok", r
-        ev = _events_until(board, ("typed",), 30)
-        time.sleep(1.0)                                      # typing is under way
+        # "typed" means the last key has gone out (D-31), so Stop is timed from "typing": the Mac takes about 4 s
+        # to open Terminal, then the keys start - Stop lands about 1 s into them.
+        _events_until(board, ("typing",), 10)
+        time.sleep(5.0)
         board.cmd({"cmd": "term_stop"}, "term_stop")
         later = _events_until(board, ("running", "done"), 6)
         assert not any(e["phase"] in ("running", "done") for e in later), f"the stopped command ran: {later}"

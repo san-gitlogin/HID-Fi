@@ -920,9 +920,13 @@ about 3 s of waiting for the terminal.
 - *The Companion first*: with a paired HID-Fi Companion online for this board's computer (its ticket gate admits
   only that computer), the task runs there hidden - no window, no typing. A refusal (busy, an older app) or no
   Companion: the board types it.
-- *Less to type*: the wrapper is written short (Mac 601 -> 474 characters, Linux 441 -> 338, Windows 1165 -> 1011)
-  with the same checks, and a Mac gets 1 ms keys (25/25 exact earlier); a unit test holds the budget. The fixed
-  waits for the terminal to open are measured on the real Mac before they change (input tests need the owner away).
+- *Less to type, typed at the pace asked for*: the wrapper is written short (Mac 601 -> 474 characters, Linux 441 ->
+  338, Windows 1165 -> 1011) with the same checks, and a Mac gets 1 ms keys; a unit test holds the budget. Measured on
+  the real Mac, the keys still went out at 6.6 ms each - every gap waited for the next loop() pass - so a fast job
+  now holds its 1-2 ms gaps in typerTick (at most 12 ms a pass, so phones and the pointer are still served), and
+  "typed" is sent when the last key has gone out, not when the text was queued. "My IP address", typed: 7.1 s ->
+  5.2-5.4 s (3 runs, the right address each time). The rest is macOS opening Terminal; those waits stay - keys sent
+  before the new window exists would land in whatever app is in front.
 - *Everyone*: rows and buttons 44 px and more, ARIA tabs with arrow keys, live status for screen readers, a visible
   focus ring, focus back on the row when a sheet closes, contrast 4.5:1 for small text, Escape closes, reduced
   motion respected.
