@@ -92,3 +92,33 @@ def companion_asked(ctx, name, text):
 def no_asking_task(ctx):
     ctx["ui"].idle(300)
     assert not [g for g in ctx["sim"].received("term_run") if g.get("title") == "Asking Claude"]
+
+
+
+@given("this phone lets Claude run read-only steps")
+def auto_on(ctx):
+    ctx["init"].append("try{localStorage.setItem('askAuto','1')}catch(e){}")
+
+
+@then(parsers.parse('the board receives {payload} {n:d} times'))
+def receives_n(ctx, payload, n):
+    want = json.loads(payload)
+    _until(ctx["ui"], lambda: sum(all(g.get(k) == v for k, v in want.items()) for g in ctx["sim"].received(want["cmd"])) >= n,
+           f"wanted {n} x {want}: {ctx['sim'].received(want['cmd'])}")
+
+
+@then(parsers.parse('"#{el_id}" is shown'))
+def el_shown(ctx, el_id):
+    ctx["ui"].idle(200)
+    assert not ctx["ui"].page.evaluate("i => document.getElementById(i).hidden", el_id)
+
+
+@given(parsers.parse('the Companion on "{name}" runs commands, printing "{text}"'))
+def companion_runs(ctx, name, text):
+    ctx["notes"]["ask_pcs"][name].run_reply = {"text": text, "code": 0}
+
+
+@then(parsers.parse('the Companion on "{name}" ran "{command}"'))
+def companion_ran(ctx, name, command):
+    pc = ctx["notes"]["ask_pcs"][name]
+    _until(ctx["ui"], lambda: command in pc.runs, f"the Companion ran {pc.runs}")

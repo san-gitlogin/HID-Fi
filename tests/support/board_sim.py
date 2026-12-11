@@ -58,20 +58,36 @@ ACTIONS = _load_actions()
 ACTION_COL = {"mac": 1, "windows": 2, "linux": 3}
 
 
-def term_wrapped(line, os_, sn, tok):
-    """term_task.h termWrapped(), character for character (tests/board/test_sim_contract.py compares them)."""
+def term_closer(os_):
+    """term_task.h termCloser(): macOS closes exactly its own Terminal window, by tty; others exit."""
+    if os_ != "mac":
+        return "; exit"
+    return ('; T=$(tty); (sleep 1; osascript -e "tell application \\"Terminal\\" to close (every window whose tty '
+            'of selected tab is \\"$T\\")") </dev/null >/dev/null 2>&1 & disown; exit')
+
+
+def term_wrapped(line, os_, sn, tok, close=True):
+    """term_task.h termWrapped(), character for character (tests/board/test_sim_contract.py compares them): the
+    command in base64 with its byte count - it runs only if it arrived whole."""
+    import base64 as _b64
+    raw = line.encode("utf-8")
+    b64, n = _b64.b64encode(raw).decode(), str(len(raw))
     if os_ == "windows":
         return ("$hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
                 "-KeyName DEVPKEY_Device_Parent).Data -like '*" + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
                 "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.DtrEnable=$true; $hp.Open(); "
                 "$hp.WriteLine('HIDFI-OUT " + tok + "'); $global:LASTEXITCODE=0; $hok=$true; "
-                "try { & { " + line + " } 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } catch { $_; $hp.WriteLine(\"$_\"); $hok=$false }; "
+                "try { $hb=[Convert]::FromBase64String('" + b64 + "') } catch { $hb=@() }; "
+                "if ($hb.Length -ne " + n + ") { $hp.WriteLine('HIDFI-GARBLED'); $hok=$false } else { "
+                "try { & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($hb))) 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } "
+                "catch { $_; $hp.WriteLine(\"$_\"); $hok=$false } }; "
                 "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
-                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\"); $hp.Close()")
+                "$hp.WriteLine(\"HIDFI-END " + tok + " $hc\"); $hp.Close()" + ("; exit" if close else ""))
     port = ("/dev/cu.usbmodem" + sn + "*") if os_ == "mac" else ("/dev/serial/by-id/*" + sn + "*")
-    return ("{ printf 'HIDFI-OUT " + tok + "\\n'; ( zshexit_functions=(); " + line + " ) 2>&1; printf 'HIDFI-END " + tok +
-            " %d\\n' $?; } | tee $(ls " + port + " 2>/dev/null | head -1)")
-ALSO = "open <app> | run <command or url> | type <text> | key <combo> | wait <ms> | click left|right|middle"
+    return ("c=$(printf %s '" + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + tok + "\\n'; "
+            "if [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
+            "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + tok + " %d\\n' $?; } | tee $(ls " + port +
+            " 2>/dev/null | head -1)" + (term_closer(os_) if close else ""))
 
 
 NVS_RESERVE = 160                   # hid_fi.ino: never let a save leave fewer entries free
@@ -958,9 +974,9 @@ class BoardSim:
             if not self.term["started"]:
                 self.term["started"] = True
                 self._term_event("running")
-            for ln in lines:
-                self.term["lines"] += 1
-                self._term_event("out", line=ln)
+            if lines:                       # one batch, as term_task.h termFlush() sends them
+                self.term["lines"] += len(lines)
+                self._term_event("out", lines=list(lines))
             if code is not None:
                 self._term_end("done", code=code)
 
@@ -969,6 +985,18 @@ class BoardSim:
         with self.lock:
             self.agent_who, self.agent_used_at = who, self.now()
             self._push({"event": "agent_use", "who": who, "cmd": cmd})
+
+    def term_garbled(self, retried):
+        """The computer said the fast typing arrived changed: the board retypes once, slowly (retried=False), or
+        gives up after that (retried=True) - nothing ran either way."""
+        with self.lock:
+            if not self.term:
+                return
+            if not retried:
+                self.term["started"] = False
+                self._term_event("retrying")
+            else:
+                self._term_end("garbled")
 
     def term_silence(self):
         """Nothing came back before the time ran out (no terminal, a locked screen, keys elsewhere)."""
@@ -1381,7 +1409,7 @@ class BoardSim:
                 if os_ not in ACTION_COL:
                     return E("Which computer is this? Choose it in Settings > Computer", reply="term_run", error="os_unknown")
                 return OK("term_run", os=os_, dry=True, typed=term_wrapped(line, os_, self.mac.replace(":", "").upper(),
-                                                                      "0123456789abcdef"))
+                                                                      "0123456789abcdef", not b.get("here")))
             if self.term:
                 return E("A task is already running on the computer", reply="term_run", error="busy",
                          title=self.term["title"])

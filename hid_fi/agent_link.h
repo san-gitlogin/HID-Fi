@@ -107,18 +107,26 @@ static void agentLine(const String& line) {
 static void agentTick() {
     static String line;
     static bool overflow = false;
+    // One command per pass - but a terminal task's output (D-24) is drained up to 32 lines a pass: a command that
+    // prints fast filled the port's queue and its lines were lost (600 lines -> 79, 2026-12-11).
+    int lines = 0, most = termCapturing() ? 32 : 1;
     while (agentSerial->available() > 0) {
         int c = agentSerial->read();
         if (c < 0) break;
         if (c == '\n') {
             line.trim();
-            if (overflow) agentSay("error", "too_long");
+            if (overflow) { if (!termCapturing()) agentSay("error", "too_long"); }
             else if (line.length() > 0 && !termLine(line)) agentLine(line);   // D-24: a task's output first
             line = ""; overflow = false;
-            break;
+            if (++lines >= most) break;
+            continue;
         }
         if (overflow) continue;
-        if (line.length() >= SERIAL_LINE_MAX) { overflow = true; line = ""; continue; }
+        if (line.length() >= SERIAL_LINE_MAX) {
+            // A task's line too long to keep whole: its start goes to the phone, marked cut (it was dropped unseen).
+            if (termCapturing()) termLongLine(line);
+            overflow = true; line = ""; continue;
+        }
         line += (char)c;
     }
     if (agentSession && millis() - agentLastAt >= AGENT_IDLE_MS) agentSession = false;

@@ -99,6 +99,8 @@ class FakePc:
         self.offers = []         # each viewer's offer SDP
         self.prompts = []        # D-27: what each ask carried
         self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
+        self.runs = []           # D-28: commands run hidden
+        self.run_reply = None    # D-28: {"text": ..., "code": n} or {"error": ...}
         self.showing = {}        # socket -> display id it is shown
 
     def serve(self, viewer_page):
@@ -142,6 +144,11 @@ class FakePc:
                 self.prompts.append(m.get("prompt", ""))
                 if self.ask_reply is not None:
                     ws.send(json.dumps({"t": "asked", **self.ask_reply}))
+                    ws.close()
+            elif m.get("t") == "run":             # D-28: one allowed command, run hidden, as run_reply says
+                self.runs.append(m.get("command", ""))
+                if self.run_reply is not None:
+                    ws.send(json.dumps({"t": "ran", **self.run_reply}))
                     ws.close()
             elif m.get("t") == "bye":
                 ws.close()

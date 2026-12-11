@@ -12,11 +12,14 @@
 // put text on the phone outside a task the phone asked for, and nothing that arrives this way is ever executed -
 // it is shown, and capped (TERM_MAX_LINES / TERM_MAX_BYTES). One task at a time; term_stop types Ctrl+C.
 #pragma once
+#include "mbedtls/base64.h"
 
 #define TERM_LINE_MAX    1500     // the command itself (an Ask carries its instruction, D-27)
 #define TERM_MAX_LINES   400      // lines passed on to phones; more are counted, not sent
 #define TERM_MAX_BYTES   16000
 #define TERM_TIMEOUT_MS  (120UL * 1000UL)
+#define TERM_CHAR_MS     2            // the task's key timing: 1 ms was 25/25 exact on macOS (docs/TERMINAL_TASKS.md);
+                                      // a garbled command never runs (base64 + byte count) and is retyped at CHAR_DELAY
 
 struct TermTask {
     bool     active = false;
@@ -27,8 +30,32 @@ struct TermTask {
     uint16_t lines = 0;
     uint32_t bytes = 0;
     bool     truncated = false;
+    bool     garbled = false;      // the computer said the command arrived changed (HIDFI-GARBLED)
+    bool     retried = false;      // already retyped once at the safe pace
+    bool     here = false;
+    bool     fast = false;         // this attempt was typed faster than CHAR_DELAY
+    HostOS   os = OS_UNKNOWN;
+    String   line;                 // kept for that one retry
 };
 TermTask term;
+static bool termSlow = false;      // a computer that garbled fast typing: the safe pace for the rest of this session
+#define TERM_BATCH_LINES 20
+#define TERM_BATCH_MS    100
+static String   termBatch[TERM_BATCH_LINES];   // lines waiting to go to phones in one event
+static uint8_t  termBatched = 0;
+static uint32_t termBatchAt = 0;
+
+// Lines go out in batches: one event per line, each also echoed on the COM port, slowed the loop enough to lose
+// output (2026-12-11).
+static void termFlush() {
+    if (!termBatched) return;
+    JsonDocument d;
+    d["event"] = "term"; d["phase"] = "out"; d["title"] = term.title;
+    JsonArray a = d["lines"].to<JsonArray>();
+    for (uint8_t i = 0; i < termBatched; i++) { a.add(termBatch[i]); termBatch[i] = ""; }
+    termBatched = 0;
+    broadcastJson(d);
+}
 
 static void termEvent(const char* phase, const char* key = nullptr, const String* val = nullptr, int code = 0,
                       bool withCode = false) {
@@ -44,30 +71,65 @@ static void termEvent(const char* phase, const char* key = nullptr, const String
 }
 
 static void termEnd(const char* phase, int code = 0, bool withCode = false) {
+    termFlush();
     termEvent(phase, nullptr, nullptr, code, withCode);
     term.active = false; term.started = false; term.tok[0] = 0;
 }
 
 // The wrapper the board types, for the computer's OS. The port is found by this board's USB serial number.
-static String termWrapped(const char* line, HostOS os) {
+// close: the window was opened for this task - the shell exits after it, which closes it (the output is on the
+// phone already). Never in "here" mode: that terminal may be the person's own. Owner, 2026-12-11: "you have to
+// clean up the terminals after you use".
+// macOS Terminal keeps a window whose shell exited ("[Process completed]") unless its profile says otherwise, so
+// the task closes exactly its own window, found by its tty, a second after the shell is gone (no process left in
+// it, so Terminal asks nothing). Linux terminals and PowerShell close on exit.
+static String termCloser(HostOS os) {
+    if (os != OS_MAC) return "; exit";
+    return "; T=$(tty); (sleep 1; osascript -e \"tell application \\\"Terminal\\\" to close (every window whose tty "
+           "of selected tab is \\\"$T\\\")\") </dev/null >/dev/null 2>&1 & disown; exit";
+}
+
+// The command goes in base64 with its byte count: base64 has no shell syntax, so a key the computer missed can
+// never turn into another command - the decoded text runs only if it is exactly as long as it was, and otherwise
+// the computer says HIDFI-GARBLED and nothing runs (the board then retypes it once, slowly). It also lets any
+// text through - "echo caf\u00e9" - since only ASCII is typed.
+static String termB64(const char* line) {
+    size_t n = strlen(line), out = 0;
+    String b;
+    b.reserve(4 * ((n + 2) / 3) + 4);
+    uint8_t buf[2100];
+    if (mbedtls_base64_encode(buf, sizeof(buf), &out, (const uint8_t*)line, n) != 0) return "";
+    buf[out] = 0;
+    b = (const char*)buf;
+    return b;
+}
+
+static String termWrapped(const char* line, HostOS os, bool close = true) {
     String sn = USB.serialNumber();
     String t = term.tok;
+    String b64 = termB64(line);
+    String n = String((unsigned)strlen(line));
     if (os == OS_WINDOWS) {
         // The COM port whose USB device is this board (its serial number is the parent's instance id).
         return String("$hf=(Get-PnpDevice -Class Ports -PresentOnly | ?{(Get-PnpDeviceProperty -InstanceId $_.InstanceId "
                       "-KeyName DEVPKEY_Device_Parent).Data -like '*") + sn + "' } | %{ [regex]::Match($_.FriendlyName,'COM\\d+').Value } "
                "| select -First 1); $hp=New-Object IO.Ports.SerialPort $hf,115200; $hp.DtrEnable=$true; $hp.Open(); "
                "$hp.WriteLine('HIDFI-OUT " + t + "'); $global:LASTEXITCODE=0; $hok=$true; "
-               "try { & { " + line + " } 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } catch { $_; $hp.WriteLine(\"$_\"); $hok=$false }; "
+               "try { $hb=[Convert]::FromBase64String('" + b64 + "') } catch { $hb=@() }; "
+               "if ($hb.Length -ne " + n + ") { $hp.WriteLine('HIDFI-GARBLED'); $hok=$false } else { "
+               "try { & ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($hb))) 2>&1 | Out-String -Stream | %{ $_; $hp.WriteLine($_) }; $hok=$? } "
+               "catch { $_; $hp.WriteLine(\"$_\"); $hok=$false } }; "
                "$hc=if ($LASTEXITCODE) { $LASTEXITCODE } elseif ($hok) { 0 } else { 1 }; "
-               "$hp.WriteLine(\"HIDFI-END " + t + " $hc\"); $hp.Close()";
+               "$hp.WriteLine(\"HIDFI-END " + t + " $hc\"); $hp.Close()" + (close ? "; exit" : "");
     }
     String port = os == OS_MAC ? String("/dev/cu.usbmodem") + sn + "*" : String("/dev/serial/by-id/*") + sn + "*";
     // zshexit_functions=(): macOS Terminal's zsh saves the session and rewrites the history files on every shell
     // exit - the task's subshell too, printing "Saving session..." into the output (the v4.6 e2e run). bash takes
     // the assignment as an unused array.
-    return String("{ printf 'HIDFI-OUT ") + t + "\\n'; ( zshexit_functions=(); " + line + " ) 2>&1; printf 'HIDFI-END " + t +
-           " %d\\n' $?; } | tee $(ls " + port + " 2>/dev/null | head -1)";
+    return String("c=$(printf %s '") + b64 + "' | base64 -d 2>/dev/null); { printf 'HIDFI-OUT " + t + "\\n'; "
+           "if [ \"$(printf %s \"$c\" | wc -c | tr -d ' ')\" = " + n + " ]; then ( zshexit_functions=(); eval \"$c\" ) 2>&1; "
+           "else echo HIDFI-GARBLED; false; fi; printf 'HIDFI-END " + t + " %d\\n' $?; } | tee $(ls " + port +
+           " 2>/dev/null | head -1)" + (close ? termCloser(os) : "");
 }
 
 // A new terminal window on the computer, so the command never lands in something already running there.
@@ -84,6 +146,36 @@ static void termOpen(HostOS os) {
         pressKeyCombo("CTRL+ALT+T");            // GNOME, KDE and most desktops
         delay(1500);
     }
+}
+
+// Open a terminal (unless "here") and queue the wrapper for loop() to type (typer.h): typed at once, the board
+// answered nobody for 10+ s - phones saw it frozen. ms: the key timing for this job only (typerTick resets it).
+static void termType(uint8_t ms) {
+    if (!term.here) termOpen(term.os);
+    String w = termWrapped(term.line.c_str(), term.os, !term.here);
+    if (typer::busy(typerQ) || !typer::add(typerQ, w.c_str(), (uint16_t)w.length(), true, TYPER_COMBO)) {
+        termEnd("no_result");
+        return;
+    }
+    typerSkipped = 0;
+    typer::pace(typerQ, 0, false, esp_random());
+    kbCharMs = ms < 1 ? 1 : ms > CHAR_DELAY ? CHAR_DELAY : ms;
+    term.fast = kbCharMs < CHAR_DELAY;
+    usbWakeHost();
+    term.at = term.lastAt = millis();
+    termEvent("typed");
+}
+
+// The fast typing did not arrive whole (the computer said so, or nothing came back): once, slowly, in a new
+// window - and slowly for the rest of this session. A garbled command never ran (termWrapped).
+static bool termRetrySlow() {
+    if (term.retried || !term.fast) return false;   // a slow attempt that failed: nothing to gain by retrying
+    term.retried = true; termSlow = true; term.started = false; term.garbled = false;
+    termEvent("retrying");
+    uint8_t r[8]; esp_fill_random(r, sizeof(r));
+    for (int i = 0; i < 8; i++) sprintf(term.tok + i * 2, "%02x", r[i]);
+    termType(CHAR_DELAY);
+    return true;
 }
 
 void handleTermRun(const JsonDocument& inDoc) {
@@ -103,13 +195,16 @@ void handleTermRun(const JsonDocument& inDoc) {
         strcpy(term.tok, "0123456789abcdef");
         JsonDocument big;
         big["status"] = "ok"; big["reply"] = "term_run"; big["os"] = hostOsName(os); big["dry"] = true;
-        big["typed"] = termWrapped(line, os);
+        big["typed"] = termWrapped(line, os, !(inDoc["here"] | false));
         term.tok[0] = 0;
         sendJson(big);
         return;
     } else if (term.active) {
         d["status"] = "error"; d["error"] = "busy"; d["title"] = term.title;
         d["message"] = "A task is already running on the computer";
+    } else if (typer::busy(typerQ)) {
+        d["status"] = "error"; d["error"] = "busy";
+        d["message"] = "The board is still typing text - wait for it, or stop it";
     } else if (!agentSerial) {
         d["status"] = "error"; d["error"] = "no_link";
         d["message"] = "Results come back over the board's USB link: switch on Settings > AI agent link (the board restarts)";
@@ -128,12 +223,10 @@ void handleTermRun(const JsonDocument& inDoc) {
         d["status"] = "ok"; d["os"] = hostOsName(os); d["title"] = term.title;
         sendJson(d);                            // the phone hears "started" before the keys go
         termEvent("typing");
-        if (!(inDoc["here"] | false)) termOpen(os);   // here: type into the terminal already in front
-        typeString(termWrapped(line, os).c_str());
-        delay(120);
-        pressKeyCombo("ENTER");
-        term.lastAt = millis();
-        termEvent("typed");
+        term.line = line; term.os = os; term.here = inDoc["here"] | false;
+        term.garbled = false; term.retried = false;
+        uint8_t ms = inDoc["char_ms"] | (uint8_t)TERM_CHAR_MS;
+        termType(termSlow ? CHAR_DELAY : ms);
         return;
     }
     sendJson(d);
@@ -143,6 +236,7 @@ void handleTermStop() {
     StaticJsonDocument<160> d;
     d["reply"] = "term_stop";
     if (!term.active) { d["status"] = "ok"; d["stopped"] = false; sendJson(d); return; }
+    if (typer::busy(typerQ)) typerStop();    // still typing the command: never finish typing a stopped task
     if (hidReady) { pressKeyCombo("CTRL+C"); Keyboard.releaseAll(); }
     d["status"] = "ok"; d["stopped"] = true;
     sendJson(d);
@@ -153,30 +247,49 @@ void handleTermStop() {
 // never read as an agent command).
 static bool termLine(const String& line) {
     if (!term.active) return false;
-    if (line.startsWith("HIDFI-OUT ")) {
-        if (line.substring(10) != term.tok) return false;
+    if (line.startsWith("HIDFI-OUT ") && line.substring(10) == term.tok) {
         term.started = true; term.lastAt = millis();
         termEvent("running");
         return true;
     }
     if (line.startsWith("HIDFI-END ")) {
         int sp = line.indexOf(' ', 10);
-        if (sp < 0 || line.substring(10, sp) != term.tok) return false;
-        termEnd("done", line.substring(sp + 1).toInt(), true);
-        return true;
+        if (sp > 0 && line.substring(10, sp) == term.tok) {
+            if (term.garbled && termRetrySlow()) return true;
+            if (term.garbled) { termEnd("garbled"); return true; }
+            termEnd("done", line.substring(sp + 1).toInt(), true);
+            return true;
+        }
     }
-    if (!term.started) return false;            // nothing counts before this task's own start line
+    // Nothing counts before this task's own start line. After it, a line that only looks like a marker (another
+    // token) is output like any other - it was swallowed (2026-12-11).
+    if (!term.started) return false;
+    if (line == "HIDFI-GARBLED") { term.garbled = true; return true; }
     term.lastAt = millis();
     term.bytes += line.length() + 1;
     if (term.lines >= TERM_MAX_LINES || term.bytes > TERM_MAX_BYTES) { term.truncated = true; return true; }
     term.lines++;
-    termEvent("out", "line", &line);
+    termBatch[termBatched++] = line;
+    if (termBatched == 1) termBatchAt = millis();
+    if (termBatched >= TERM_BATCH_LINES) termFlush();
     return true;
+}
+
+static bool termCapturing() { return term.active && term.started; }
+
+// A line longer than the link's line limit: its start, marked cut.
+static void termLongLine(const String& line) {
+    term.truncated = true;
+    termLine(line.substring(0, 480) + " ...(line cut)");
 }
 
 // From loop(): a task that never reports back ends with a reason the phone can show.
 static void termTick() {
-    if (!term.active || millis() - term.at < term.timeoutMs) return;
+    if (termBatched && millis() - termBatchAt >= TERM_BATCH_MS) termFlush();
+    if (!term.active) return;
+    // Typed fast and the computer never started it within 8 s of the last key: retype it slowly, once.
+    if (!term.started && !term.retried && !typer::busy(typerQ) && millis() - term.lastAt > 8000 && termRetrySlow()) return;
+    if (millis() - term.at < term.timeoutMs) return;
     termEnd(term.started ? "timeout" : "no_result");
 }
 

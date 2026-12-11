@@ -13,6 +13,8 @@
 //!   viewer → {"t":"bye"}
 //!   viewer → {"t":"ask","prompt"}                   instead of an offer (D-27): Claude Code on this computer
 //!   app    → {"t":"asked","text","code"} | {"t":"asked","error":"no_claude"|"busy"|"too_long"|"timeout"}
+//!   viewer → {"t":"run","command"}                  instead of an offer (D-28): one allowed command, hidden
+//!   app    → {"t":"ran","text","code"} | {"t":"ran","error":"busy"|"too_long"|"timeout"}
 //!   app    → {"t":"end","reason"}                   then closes
 //!
 //! Defences (A10): private-network peers only; at most 2 viewers and 6
@@ -176,6 +178,10 @@ enum FromViewer {
     /// D-27: a question for Claude Code on this computer, instead of a screen session.
     Ask {
         prompt: String,
+    },
+    /// D-28: run one command the person allowed, hidden, and send back its output.
+    Run {
+        command: String,
     },
 }
 
@@ -521,6 +527,17 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
                     .get_mut()
                     .set_read_timeout(Some(Duration::from_secs(200)));
                 let _ = send(&mut ws, crate::ask::reply(&crate::ask::ask(&prompt)));
+                let _ = ws.close(None);
+                return Ok(());
+            }
+            Ok(Got::Msg(Some(FromViewer::Run { command }))) => {
+                let _ = ws
+                    .get_mut()
+                    .set_read_timeout(Some(Duration::from_secs(200)));
+                let _ = send(
+                    &mut ws,
+                    crate::ask::ran_reply(&crate::ask::run_command(&command)),
+                );
                 let _ = ws.close(None);
                 return Ok(());
             }

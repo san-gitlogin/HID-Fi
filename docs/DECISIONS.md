@@ -765,7 +765,7 @@ back. Everyday tasks (D-24) need no AI at all.
 
 **Guarded by:**
 - `tests/ui/bdd/features/ask_ai.feature: The request is quoted for zsh on a Mac`
-- `tests/ui/bdd/features/ask_ai.feature: Continue gives Claude the result, and it says the job is done`
+- `tests/ui/bdd/features/ask_ai.feature: Claude reads each result and takes the next step by itself, until the job is done`
 - `tests/ui/bdd/features/ask_ai.feature: A command that deletes asks twice even when Claude did not say so`
 
 ## D-27 · 2026-12-10 · Ask uses Claude on the person's own computer, with their own subscription

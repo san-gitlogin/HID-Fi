@@ -891,6 +891,8 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .taskbanner.ai{background:rgba(180,120,255,.12);border-color:rgba(180,120,255,.38)}
 .taskbanner .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .taskout{margin-top:12px}
+.taskcat{flex-basis:100%;margin:10px 0 2px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--fg3)}
+.taskcat:first-child{margin-top:0}
 .taskout[hidden]{display:none}
 .taskhead{display:flex;gap:10px;align-items:center}
 .taskhead b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1985,11 +1987,13 @@ L.ms=Date.now()-t0;
             <input id="taskAsk" placeholder="Ask in your own words" autocomplete="off" enterkeyhint="go">
             <button class="btn ok" id="btnTaskAsk">Ask</button>
           </div>
+          <div class="chips" style="margin-top:8px"><button class="chip" id="tAskAuto">Let Claude run read-only steps without asking</button></div>
           <div class="taskout" id="askOut" hidden>
             <p class="hint" id="askWhy"></p>
             <pre class="tasklines" id="askCmd"></pre>
             <div class="row" style="margin-top:8px"><button class="btn ok sm" id="btnAskRun" hidden>Run it</button>
-              <button class="btn sm" id="btnAskNext" hidden>Continue</button></div>
+              <button class="btn sm" id="btnAskNext" hidden>Continue</button>
+              <button class="btn sm bad" id="btnAskStop">Stop</button></div>
           </div>
           <div class="pwrow" style="margin-top:10px">
             <input id="taskLine" placeholder="Or type your own command" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">
@@ -4638,46 +4642,157 @@ function openApp(name){
 // first so it can never become a second command. Nothing here needs an AI.
 const TASK_ARG=/^[A-Za-z0-9 ._-]{1,60}$/;
 const TASKS=[
-  {id:'ip',t:'My IP address',
+  {id:"ip",c:"Network",t:"My IP address",
    mac:"ipconfig getifaddr en0 || ipconfig getifaddr en1",
    windows:"Get-NetIPAddress -AddressFamily IPv4 | ?{$_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*'} | ft InterfaceAlias,IPAddress -AutoSize",
    linux:"hostname -I"},
-  {id:'disk',t:'Disk space',
-   mac:"df -h /",
-   windows:"Get-PSDrive -PSProvider FileSystem | ft Name,@{n='Free GB';e={[math]::Round($_.Free/1GB,1)}},@{n='Used GB';e={[math]::Round($_.Used/1GB,1)}} -AutoSize",
-   linux:"df -h /"},
-  {id:'batt',t:'Battery',
-   mac:"pmset -g batt",
-   windows:"$b=Get-CimInstance Win32_Battery; if($b){$b | ft EstimatedChargeRemaining,BatteryStatus -AutoSize}else{'No battery: a desktop, or one Windows cannot see'}",
-   linux:"cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo 'No battery found'"},
-  {id:'busy',t:'What is slowing it down',
+  {id:"pubip",c:"Network",t:"My public IP",
+   mac:"curl -s --max-time 8 https://api.ipify.org && echo || echo 'No internet'",
+   windows:"try { Invoke-RestMethod -TimeoutSec 8 https://api.ipify.org } catch { 'No internet' }",
+   linux:"curl -s --max-time 8 https://api.ipify.org && echo || echo 'No internet'"},
+  {id:"ping",c:"Network",t:"Is the internet working",
+   mac:"ping -c 3 -t 6 1.1.1.1 | tail -2 || echo 'No reply from the internet'",
+   windows:"$r=Test-Connection 1.1.1.1 -Count 3 -ErrorAction SilentlyContinue; if($r){'Average {0:N0} ms' -f ($r | Measure-Object ResponseTime -Average).Average}else{'No reply from the internet'}",
+   linux:"ping -c 3 -W 2 1.1.1.1 | tail -2 || echo 'No reply from the internet'"},
+  {id:"wifi",c:"Network",t:"Wi-Fi",
+   mac:"networksetup -getairportpower en0; ipconfig getsummary en0 | awk -F' : ' '/ SSID|RSSI/{print}' | head -3",
+   windows:"netsh wlan show interfaces | Select-String 'State|SSID|Signal|Receive rate'",
+   linux:"nmcli -t -f active,ssid,signal dev wifi 2>/dev/null | grep '^yes' || echo 'No Wi-Fi information (nmcli)'"},
+  {id:"dns",c:"Network",t:"DNS servers",
+   mac:"scutil --dns | awk '/nameserver\\[/{print $3}' | sort -u",
+   windows:"Get-DnsClientServerAddress -AddressFamily IPv4 | ?{$_.ServerAddresses} | ft InterfaceAlias,ServerAddresses -AutoSize",
+   linux:"resolvectl dns 2>/dev/null || grep nameserver /etc/resolv.conf"},
+  {id:"ports",c:"Network",t:"Programs listening on the network",
+   mac:"lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR==1||!s[$1$9]++' | head -20 | grep . || echo 'Nothing is listening'",
+   windows:"Get-NetTCPConnection -State Listen | sort LocalPort -Unique | select -First 20 LocalPort,@{n='Program';e={(Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName}} | ft -AutoSize",
+   linux:"ss -ltnp 2>/dev/null | head -20"},
+  {id:"whoport",c:"Network",t:"Who is using a port",arg:"Port number, e.g. 8080",
+   mac:"lsof -nP -i :{a} 2>/dev/null | head -10 | grep . || echo 'Nothing is using port {a}'",
+   windows:"$c=Get-NetTCPConnection -LocalPort {a} -ErrorAction SilentlyContinue; if($c){$c | %{Get-Process -Id $_.OwningProcess} | select -Unique Id,ProcessName | ft -AutoSize}else{'Nothing is using port {a}'}",
+   linux:"ss -ltnp 'sport = :{a}' 2>/dev/null | tail -n +2 | grep . || echo 'Nothing is using port {a}'"},
+  {id:"osinfo",c:"System",t:"Which system is this",
+   mac:"sw_vers; uname -m",
+   windows:"Get-CimInstance Win32_OperatingSystem | ft Caption,Version,OSArchitecture -AutoSize",
+   linux:"grep -E '^(NAME|VERSION)=' /etc/os-release; uname -r"},
+  {id:"cpu",c:"System",t:"Processor",
+   mac:"sysctl -n machdep.cpu.brand_string; echo \"$(sysctl -n hw.ncpu) cores\"",
+   windows:"Get-CimInstance Win32_Processor | ft Name,NumberOfCores,NumberOfLogicalProcessors -AutoSize",
+   linux:"lscpu | grep -E 'Model name|^CPU\\(s\\)'"},
+  {id:"memory",c:"System",t:"Memory in use",
+   mac:"top -l 1 -n 0 | grep PhysMem",
+   windows:"$o=Get-CimInstance Win32_OperatingSystem; 'Free {0:N1} GB of {1:N1} GB' -f ($o.FreePhysicalMemory/1MB),($o.TotalVisibleMemorySize/1MB)",
+   linux:"free -h"},
+  {id:"busy",c:"System",t:"What is slowing it down",
    mac:"ps -Aceo pid,pcpu,pmem,comm -r | head -12",
    windows:"Get-Process | sort CPU -Descending | select -First 12 Id,ProcessName,@{n='CPU s';e={[math]::Round($_.CPU,1)}},@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
    linux:"ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12"},
-  {id:'downloads',t:'Biggest downloads',
-   mac:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'",
-   windows:"$f=gci $env:USERPROFILE\\Downloads -File | sort Length -Descending | select -First 12 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}; if($f){$f | ft -AutoSize}else{'Downloads is empty'}",
-   linux:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'"},
-  {id:'find',t:'Find a file',arg:'Part of the file name',
-   mac:"mdfind -name '{a}' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'",
-   windows:"$f=gci $env:USERPROFILE -Recurse -File -Filter '*{a}*' -ErrorAction SilentlyContinue | select -First 20 -Expand FullName; if($f){$f}else{'No file named like {a}'}",
-   linux:"find ~ -iname '*{a}*' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'"},
-  {id:'quit',t:'Quit an app',arg:'App name, as the computer shows it',
-   mac:"osascript -e 'quit app \"{a}\"'",
-   windows:"$p=Get-Process -Name '{a}' -ErrorAction Stop; $p | %{ [void]$_.CloseMainWindow() }; 'Asked {a} to close'",
-   linux:"pkill -TERM -x \"$(printf %.15s '{a}')\" && echo 'Asked {a} to close' || { echo 'No app named {a} is running'; exit 1; }"},
-  {id:'uptime',t:'Time since restart',
+  {id:"memhogs",c:"System",t:"What uses the most memory",
+   mac:"ps -Aceo pid,pmem,comm -m | head -12",
+   windows:"Get-Process | sort WS -Descending | select -First 12 Id,ProcessName,@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
+   linux:"ps -eo pid,pmem,comm --sort=-rss | head -12"},
+  {id:"uptime",c:"System",t:"Time since restart",
    mac:"uptime",
    windows:"(Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime | ft Days,Hours,Minutes -AutoSize",
    linux:"uptime -p"},
-  {id:'lock',t:'Lock the computer',
-   mac:"pmset displaysleepnow",
-   windows:"rundll32.exe user32.dll,LockWorkStation",
-   linux:"loginctl lock-session"},
-  {id:'trash',t:'Empty the trash',danger:'Everything in the trash is deleted for good.',
+  {id:"users",c:"System",t:"Who is signed in",
+   mac:"who",
+   windows:"query user 2>$null; if (-not $?) { whoami }",
+   linux:"who"},
+  {id:"time",c:"System",t:"Date and time",
+   mac:"date",
+   windows:"Get-Date",
+   linux:"date"},
+  {id:"disk",c:"Storage",t:"Disk space",
+   mac:"df -h /",
+   windows:"Get-PSDrive -PSProvider FileSystem | ft Name,@{n='Free GB';e={[math]::Round($_.Free/1GB,1)}},@{n='Used GB';e={[math]::Round($_.Used/1GB,1)}} -AutoSize",
+   linux:"df -h /"},
+  {id:"drives",c:"Storage",t:"All drives",
+   mac:"df -h | grep -E '^/dev/'",
+   windows:"Get-CimInstance Win32_LogicalDisk | ft DeviceID,VolumeName,@{n='Size GB';e={[math]::Round($_.Size/1GB)}},@{n='Free GB';e={[math]::Round($_.FreeSpace/1GB)}} -AutoSize",
+   linux:"lsblk -o NAME,SIZE,TYPE,MOUNTPOINT"},
+  {id:"downloads",c:"Storage",t:"Biggest downloads",
+   mac:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'",
+   windows:"$f=gci $env:USERPROFILE\\Downloads -File | sort Length -Descending | select -First 12 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}; if($f){$f | ft -AutoSize}else{'Downloads is empty'}",
+   linux:"du -sh ~/Downloads/* 2>/dev/null | sort -rh | head -12 | grep . || echo 'Downloads is empty'"},
+  {id:"desktop",c:"Storage",t:"Biggest things on the Desktop",
+   mac:"du -sh ~/Desktop/* 2>/dev/null | sort -rh | head -10 | grep . || echo 'The Desktop is empty'",
+   windows:"$f=gci $env:USERPROFILE\\Desktop | sort Length -Descending | select -First 10 Name,@{n='MB';e={[math]::Round($_.Length/1MB,1)}}; if($f){$f | ft -AutoSize}else{'The Desktop is empty'}",
+   linux:"du -sh ~/Desktop/* 2>/dev/null | sort -rh | head -10 | grep . || echo 'The Desktop is empty'"},
+  {id:"find",c:"Storage",t:"Find a file",arg:"Part of the file name",
+   mac:"mdfind -name '{a}' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'",
+   windows:"$f=gci $env:USERPROFILE -Recurse -File -Filter '*{a}*' -ErrorAction SilentlyContinue | select -First 20 -Expand FullName; if($f){$f}else{'No file named like {a}'}",
+   linux:"find ~ -iname '*{a}*' 2>/dev/null | head -20 | grep . || echo 'No file named like {a}'"},
+  {id:"recent",c:"Storage",t:"Newest downloads",
+   mac:"ls -t ~/Downloads 2>/dev/null | head -10 | grep . || echo 'Downloads is empty'",
+   windows:"$f=gci $env:USERPROFILE\\Downloads | sort LastWriteTime -Descending | select -First 10 Name,LastWriteTime; if($f){$f | ft -AutoSize}else{'Downloads is empty'}",
+   linux:"ls -t ~/Downloads 2>/dev/null | head -10 | grep . || echo 'Downloads is empty'"},
+  {id:"trash",c:"Storage",t:"Empty the trash",danger:"Everything in the trash is deleted for good.",
    mac:"osascript -e 'tell application \"Finder\" to empty trash' && echo 'Trash emptied'",
    windows:"Clear-RecycleBin -Force -ErrorAction Stop; 'Recycle Bin emptied'",
    linux:"rm -rf ~/.local/share/Trash/files/* ~/.local/share/Trash/info/* && echo 'Trash emptied'"},
+  {id:"quit",c:"Apps and services",t:"Quit an app",arg:"App name, as the computer shows it",
+   mac:"[ \"$(osascript -e 'application \"{a}\" is running' 2>/dev/null)\" = true ] && osascript -e 'quit app \"{a}\"' && echo 'Asked {a} to quit' || { echo 'No app named {a} is running'; exit 1; }",
+   windows:"$p=Get-Process -Name '{a}' -ErrorAction Stop; $p | %{ [void]$_.CloseMainWindow() }; 'Asked {a} to close'",
+   linux:"pkill -TERM -x \"$(printf %.15s '{a}')\" && echo 'Asked {a} to close' || { echo 'No app named {a} is running'; exit 1; }"},
+  {id:"forcequit",c:"Apps and services",t:"Force an app to close",arg:"App name, as the computer shows it",danger:"Unsaved work in that app is lost.",
+   mac:"pkill -9 -x '{a}' && echo 'Closed {a}' || { echo 'No app named {a} is running'; exit 1; }",
+   windows:"$p=Get-Process -Name '{a}' -ErrorAction SilentlyContinue; if($p){$p | Stop-Process -Force; 'Closed {a}'}else{'No app named {a} is running'; exit 1}",
+   linux:"pkill -9 -x \"$(printf %.15s '{a}')\" && echo 'Closed {a}' || { echo 'No app named {a} is running'; exit 1; }"},
+  {id:"startup",c:"Apps and services",t:"Apps that start with the computer",
+   mac:"osascript -e 'tell application \"System Events\" to get the name of every login item' 2>&1",
+   windows:"Get-CimInstance Win32_StartupCommand | ft Name,Location -AutoSize",
+   linux:"ls ~/.config/autostart 2>/dev/null | grep . || echo 'No apps start with the computer'"},
+  {id:"services",c:"Apps and services",t:"Services running",
+   mac:"launchctl list | awk 'NR>1 && $1!=\"-\"{print $3}' | head -25",
+   windows:"Get-Service | ?{$_.Status -eq 'Running'} | select -First 25 Name,DisplayName | ft -AutoSize",
+   linux:"systemctl list-units --type=service --state=running --no-pager 2>/dev/null | head -25 || echo 'No systemd here'"},
+  {id:"svc",c:"Apps and services",t:"Is a service running",arg:"Service name",
+   mac:"launchctl list | grep -i '{a}' | grep . || echo 'No service named like {a}'",
+   windows:"$s=Get-Service -Name '*{a}*' -ErrorAction SilentlyContinue; if($s){$s | ft Name,Status,StartType -AutoSize}else{'No service named like {a}'}",
+   linux:"systemctl status '{a}' --no-pager 2>&1 | head -8"},
+  {id:"display",c:"Screen, sound and power",t:"Screen and resolution",
+   mac:"system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Resolution|Display Type|Main Display' | sed 's/^ *//'",
+   windows:"Get-CimInstance Win32_VideoController | ft Name,CurrentHorizontalResolution,CurrentVerticalResolution -AutoSize",
+   linux:"xrandr --current 2>/dev/null | grep '\\*' || echo 'No display information here'"},
+  {id:"volume",c:"Screen, sound and power",t:"Volume level",
+   mac:"echo \"Volume $(osascript -e 'output volume of (get volume settings)')%\"",
+   windows:"'Windows has no command for the level - use Volume up and down below'",
+   linux:"pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | head -1 || amixer get Master 2>/dev/null | tail -1"},
+  {id:"batt",c:"Screen, sound and power",t:"Battery",
+   mac:"pmset -g batt",
+   windows:"$b=Get-CimInstance Win32_Battery; if($b){$b | ft EstimatedChargeRemaining,BatteryStatus -AutoSize}else{'No battery: a desktop, or one Windows cannot see'}",
+   linux:"cat /sys/class/power_supply/BAT*/capacity 2>/dev/null || echo 'No battery found'"},
+  {id:"lock",c:"Screen, sound and power",t:"Lock the computer",
+   mac:"pmset displaysleepnow",
+   windows:"rundll32.exe user32.dll,LockWorkStation",
+   linux:"loginctl lock-session"},
+  {id:"sleep",c:"Screen, sound and power",t:"Put it to sleep",danger:"The computer sleeps now.",
+   mac:"pmset sleepnow",
+   windows:"rundll32.exe powrprof.dll,SetSuspendState 0,1,0",
+   linux:"systemctl suspend"},
+  {id:"restart",c:"Screen, sound and power",t:"Restart",danger:"Everything open closes; unsaved work may be lost.",
+   mac:"osascript -e 'tell application \"System Events\" to restart'",
+   windows:"Restart-Computer -Force",
+   linux:"systemctl reboot"},
+  {id:"shutdown",c:"Screen, sound and power",t:"Shut down",danger:"Everything open closes; unsaved work may be lost.",
+   mac:"osascript -e 'tell application \"System Events\" to shut down'",
+   windows:"Stop-Computer -Force",
+   linux:"systemctl poweroff"},
+  {id:"updates",c:"Updates and clipboard",t:"Updates",
+   mac:"softwareupdate -l 2>&1 | tail -8",
+   windows:"Get-HotFix | sort InstalledOn -Descending | select -First 6 HotFixID,Description,InstalledOn | ft -AutoSize",
+   linux:"apt list --upgradable 2>/dev/null | head -15 || dnf -q check-update 2>/dev/null | head -15"},
+  {id:"clip",c:"Updates and clipboard",t:"What is on the clipboard",
+   mac:"pbpaste | head -20 | grep . || echo 'The clipboard is empty'",
+   windows:"$c=Get-Clipboard; if($c){$c | select -First 20}else{'The clipboard is empty'}",
+   linux:"(xclip -o -selection clipboard 2>/dev/null || wl-paste 2>/dev/null) | head -20 | grep . || echo 'The clipboard is empty, or no clipboard tool (xclip, wl-paste)'"},
+  {id:"vol_up",c:"Board keys",t:"Volume up",key:"volume_up"},
+  {id:"vol_down",c:"Board keys",t:"Volume down",key:"volume_down"},
+  {id:"mute",c:"Board keys",t:"Mute",key:"mute"},
+  {id:"play",c:"Board keys",t:"Play / pause",key:"play_pause"},
+  {id:"next",c:"Board keys",t:"Next track",key:"next"},
+  {id:"bright_up",c:"Board keys",t:"Brighter screen",key:"brightness_up"},
+  {id:"bright_down",c:"Board keys",t:"Dimmer screen",key:"brightness_down"},
 ];
 let TASK=null, TASK_PICK=null;                 // the running task on this page; the task waiting for its argument
 function taskOsName(){return OS==='win'?'windows':OS;}
@@ -4685,10 +4800,17 @@ function taskOsKnown(){return OS_SRC==='manual'||!!OS_DET;}
 function renderTasks(){
   const c=$('taskChips');if(!c)return;
   c.innerHTML='';
-  TASKS.forEach(t=>{const b=document.createElement('button');b.className='chip';b.textContent=t.t;b.dataset.task=t.id;
+  let cat='';
+  TASKS.forEach(t=>{
+    if(t.c!==cat){cat=t.c;const h=document.createElement('div');h.className='taskcat';h.textContent=cat;c.appendChild(h);}
+    const b=document.createElement('button');b.className='chip';b.textContent=t.t;b.dataset.task=t.id;
     b.onclick=()=>pickTask(t);c.appendChild(b);});
 }
 function pickTask(t){
+  if(t.key){                                // the board's own key: no terminal, nothing to confirm
+    $('taskArgRow').hidden=true;TASK_PICK=null;
+    return send({cmd:'media',key:t.key},r=>{if(r&&r.status==='ok'){toast(t.t,'ok');buzz(8);}else toast((r&&r.message)||'The board did not press it','bad');});
+  }
   if(!t.arg){TASK_PICK=null;$('taskArgRow').hidden=true;return runTask(t.t,t[taskOsName()],t.danger);}
   TASK_PICK=t;$('taskArgRow').hidden=false;const i=$('taskArg');i.value='';i.placeholder=t.arg;i.focus();
 }
@@ -4699,12 +4821,14 @@ function runPicked(){
   $('taskArgRow').hidden=true;TASK_PICK=null;
   runTask(t.t+': '+a,t[taskOsName()].split('{a}').join(a),t.danger);
 }
-function runTask(title,line,danger){
+function runTask(title,line,danger,confirmed){
   line=(line||'').trim();
   if(!line)return toast('Type a command','bad');
   const where=taskOsKnown()?({mac:'Mac',windows:'Windows PC',linux:'Linux computer'})[taskOsName()]:'computer';
-  if(!confirm('Run this on the '+where+'?\n\n'+line))return;
-  if(danger&&!confirm(danger+'\n\nRun it?'))return;
+  if(!confirmed){
+    if(!confirm('Run this on the '+where+'?\n\n'+line))return;
+    if(danger&&!confirm(danger+'\n\nRun it?'))return;
+  }
   const o={cmd:'term_run',line:line,title:title};
   if(taskOsKnown())o.os=taskOsName();
   send(o,r=>{
@@ -4732,13 +4856,15 @@ function taskShow(title,state,why,kind){
 function taskBanner(title){const b=$('taskBanner');if(!b)return;b.hidden=!title;if(title)$('taskBannerText').textContent=title;}
 function termEvent(m){
   const mine=TASK&&TASK.title===m.title;
-  if(m.phase==='typing'||m.phase==='typed'||m.phase==='running'){
+  if(m.phase==='typing'||m.phase==='typed'||m.phase==='running'||m.phase==='retrying'){
     taskBanner(m.title);
-    if(mine)taskShow(m.title,m.phase==='running'?'Running...':m.phase==='typed'?'Waiting for the computer...':'Opening a terminal and typing...','');
+    if(mine)taskShow(m.title,m.phase==='running'?'Running...':m.phase==='typed'?'Waiting for the computer...':
+      m.phase==='retrying'?'Typing it again, more slowly...':'Opening a terminal and typing...',
+      m.phase==='retrying'?'The fast typing did not arrive whole on this computer, so nothing ran. Trying once more at a safe pace.':'');
     return;
   }
-  if(m.phase==='out'){
-    if(mine){const pre=$('taskLines');if(pre.childNodes.length<400){pre.appendChild(document.createTextNode(m.line+'\n'));pre.scrollTop=pre.scrollHeight;}}
+  if(m.phase==='out'){                    // a batch of lines (the board sends them together)
+    if(mine){const pre=$('taskLines');(m.lines||[m.line]).forEach(l=>{if(pre.childNodes.length<400)pre.appendChild(document.createTextNode(l+'\n'));});pre.scrollTop=pre.scrollHeight;}
     return;
   }
   taskBanner(null);
@@ -4753,6 +4879,8 @@ function termEvent(m){
     taskShow(m.title,'No result','Nothing came back from the computer. Is it locked or asleep? Did the terminal open in front? The keys may have gone to another window.','bad');
   }else if(m.phase==='timeout'){
     taskShow(m.title,'Still running','It started but did not finish in time. It may be waiting for something - a password or a question in the terminal.','bad');
+  }else if(m.phase==='garbled'){
+    taskShow(m.title,'Not run','The command arrived changed twice, so it was not run. Is another app catching keys, or a remote desktop in between? Try again.','bad');
   }else if(m.phase==='stopped'){
     taskShow(m.title,'Stopped','Ctrl+C was typed into the terminal.','bad');
   }
@@ -4794,10 +4922,15 @@ const ASK_TITLE='Asking Claude';
 let ASK=null;                      // {request, steps:[{command, output, code}], proposal, waiting, pending}
 function askPrompt(){
   const os=taskOsName();
-  let p='Reply with ONLY JSON, no code fences, no other words: {"command":"ONE line, never interactive, for '+
-    (ASK_RULES[os]||'')+' Prefer read-only; when nothing is found say so in words","explain":"one plain sentence",'+
-    '"danger":true if it deletes, kills, shuts down or changes settings} - or {"question":"..."} if you must ask - '+
-    'or {"done":true,"summary":"..."} when the steps below already did it. Request: '+ASK.request;
+  // D-28: Claude does the job a step at a time - a command, or a key the board presses (volume, brightness, media,
+  // a shortcut) - and sees each result before the next.
+  let p='You do this for the person, one step at a time; each result comes back to you. Reply with ONLY JSON, no code '+
+    'fences, no other words - ONE of: {"command":"ONE line, never interactive, for '+(ASK_RULES[os]||'')+' Prefer '+
+    'read-only; when nothing is found say so in words","explain":"one plain sentence","danger":true if it deletes, '+
+    'kills, shuts down or changes settings} | {"action":"media","key":"volume_up|volume_down|mute|play_pause|next|'+
+    'prev|brightness_up|brightness_down","times":1-10,"explain":"..."} | {"action":"press","keys":"a shortcut like '+
+    (os==='mac'?'GUI+CTRL+Q':'GUI+L')+'","explain":"..."} | {"question":"..."} if you must ask | {"done":true,'+
+    '"summary":"what was done, in plain words"} when the steps below did it. Request: '+ASK.request;
   ASK.steps.forEach((st,i)=>{p+=' | Step '+(i+1)+': '+st.command+' -> exit '+st.code+': '+(st.output||'(nothing)').replace(/\s+/g,' ').slice(-240);});
   return p;
 }
@@ -4841,6 +4974,7 @@ function askViaCompanion(pcs,fallback){
       if(m.error==='no_claude')return askAnswered({phase:'done',code:127},'command not found: claude');
       if(m.error==='timeout')return askAnswered({phase:'timeout'},'');
       if(m.error)return askShow(m.error==='busy'?'Claude is still answering another question on that computer. Try again in a moment.':'That request is too long - start a new one.','',false,false);
+      ASK.pc=pc;                         // D-28: its steps run there too, hidden
       ASK.waiting=true;askAnswered({phase:'done',code:m.code},String(m.text||''));
     };
   });
@@ -4859,6 +4993,7 @@ function askType(){
 // Claude's answer arrived (the "Asking Claude" task ended): read it, or say what went wrong.
 function askAnswered(m,out){
   ASK.waiting=false;
+  if(ASK.stopped)return askShow('Stopped. Nothing more will run.','',false,false);   // an answer after Stop is dropped
   if(/command not found|not recognized as the name|No such file or directory.*claude/i.test(out))
     return askShow('Claude Code is not installed on this computer. Install it from claude.com/claude-code and sign in with your Claude account - then ask again. The everyday tasks above work without it.','',false,false);
   if(/\/login|not logged in|Invalid API key|authentication/i.test(out))
@@ -4870,30 +5005,86 @@ function askAnswered(m,out){
   if(!a)return askShow('Claude\'s answer was not a command. Try asking another way.','',false,false);
   if(a.question)return askShow('Claude asks: '+a.question+' Answer by asking again with more detail.','',false,false);
   if(a.done)return askShow('Finished. '+(a.summary||''),'',false,false);
-  const cmd=String(a.command||'').trim();
-  if(!cmd||/[\r\n]/.test(cmd))return askShow('Claude\'s answer was not a single command. Try asking another way.','',false,false);
-  ASK.proposal={command:cmd,explain:a.explain||'',danger:!!a.danger||DANGER.test(cmd)};
-  askShow((a.explain||'')+(ASK.proposal.danger?' This one changes or deletes things.':''),cmd,true,false);
+  if(a.action==='media'||a.action==='press'){
+    const key=String(a.key||''),keys=String(a.keys||'');
+    if(a.action==='media'&&!/^(volume_up|volume_down|mute|play_pause|next|prev|brightness_up|brightness_down)$/.test(key))
+      return askShow('Claude asked for a key the board does not have. Try asking another way.','',false,false);
+    if(a.action==='press'&&!/^[A-Za-z0-9_+]{1,40}$/.test(keys))
+      return askShow('Claude asked for a shortcut the board cannot press. Try asking another way.','',false,false);
+    ASK.proposal={action:a.action,key:key,keys:keys,times:Math.max(1,Math.min(10,a.times|0||1)),explain:a.explain||'',
+      command:a.action==='media'?'media '+key+(a.times>1?' x'+a.times:''):'press '+keys,danger:false};
+  }else{
+    const cmd=String(a.command||'').trim();
+    if(!cmd||/[\r\n]/.test(cmd))return askShow('Claude\'s answer was not a single command. Try asking another way.','',false,false);
+    ASK.proposal={command:cmd,explain:a.explain||'',danger:!!a.danger||DANGER.test(cmd)};
+  }
+  askShow((a.explain||'')+(ASK.proposal.danger?' This one changes or deletes things.':''),ASK.proposal.command,true,false);
+  if(askAutoOn()&&!ASK.proposal.danger)askRun(true);     // read-only steps, when the person allowed that
 }
+function askAutoOn(){try{return localStorage.getItem('askAuto')==='1';}catch(e){return false;}}
 function askStart(){
   const q=($('taskAsk').value||'').trim();
   if(!q)return toast('Type what you want done','bad');
-  ASK={request:q,steps:[],proposal:null};askAI();
+  ASK={request:q,steps:[],proposal:null,pc:null,stopped:false};askAI();
 }
-function askRun(){
-  const p=ASK&&ASK.proposal;if(!p)return;
-  runTask(ASK.request.slice(0,60),p.command,p.danger?'This command changes or deletes things on the computer.':'');
+const ASK_MAX_STEPS=8;
+function askRun(auto){
+  const p=ASK&&ASK.proposal;if(!p||ASK.stopped)return;
+  if(!auto){
+    if(!confirm((p.action?'Let the board press this?':'Run this on the computer?')+'\n\n'+p.command))return;
+    if(p.danger&&!confirm('This command changes or deletes things on the computer.\n\nRun it?'))return;
+  }
+  ASK.proposal=null;
+  $('btnAskRun').hidden=true;
+  if(p.action){                              // a key the board presses itself
+    const one=p.action==='media'?{cmd:'media',key:p.key}:{cmd:'press',keys:p.keys};
+    let n=p.action==='media'?p.times:1,code=0;
+    const go=()=>send(one,r=>{if(!r||r.status!=='ok')code=1;if(--n>0)return go();askStepDone(p,code,code?(r&&r.message)||'the board refused it':'pressed');});
+    return go();
+  }
+  if(ASK.pc)return askRunHidden(p);
+  runTask(ASK.request.slice(0,60),p.command,'',true);
   ASK.pending=p;
 }
+// D-28: through the Companion that answered - hidden, no window. Without one (or if it fails), typed.
+function askRunHidden(p){
+  askShow('Running: '+p.command,'',false,false);
+  send({cmd:'screen_ticket',id:ASK.pc.id},t=>{
+    const typed=()=>{ASK.pc=null;runTask(ASK.request.slice(0,60),p.command,'',true);ASK.pending=p;};
+    if(!t||t.status!=='ok')return typed();
+    let ws,done=false;
+    try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return typed();}
+    ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
+    ws.onerror=()=>{if(!done){done=true;typed();}};
+    ws.onmessage=ev=>{
+      let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.t==='ready')return ws.send(JSON.stringify({t:'run',command:p.command}));
+      if(m.t==='error'){if(!done){done=true;try{ws.close();}catch(e){}typed();}return;}
+      if(m.t!=='ran')return;
+      done=true;try{ws.close();}catch(e){}
+      if(m.error)return askStepDone(p,m.error,m.error==='timeout'?'it did not finish in 2 minutes':m.error);
+      $('taskLines').textContent=String(m.text||'');$('taskOut').hidden=false;$('taskTitle').textContent=ASK.request.slice(0,60);
+      askStepDone(p,m.code,String(m.text||''));
+    };
+  });
+}
+function askStepDone(p,code,output){
+  ASK.steps.push({command:p.command,explain:p.explain,code:code,output:output});
+  const log=ASK.steps.map((st,i)=>(i+1)+'. '+st.command+' -> '+(st.code===0?'ok':'code '+st.code)).join('\n');
+  if(ASK.stopped)return askShow('Stopped after step '+ASK.steps.length+'.',log,false,false);
+  if(ASK.steps.length>=ASK_MAX_STEPS)return askShow('Stopped after '+ASK_MAX_STEPS+' steps - ask again to go on.',log,false,true);
+  askShow('Step '+ASK.steps.length+' done. Claude is reading the result...',log,false,false);
+  askAI();                                   // Claude sees the result and takes the next step
+}
+function askStop(){if(ASK){ASK.stopped=true;askShow('Stopped. Nothing more will run.','',false,false);}}
 // A task ended: Claude's answer, or the output of Claude's command for Continue.
 function askTaskEnded(m){
   if(!ASK)return;
   const out=$('taskLines').textContent;
   if(ASK.waiting&&m.title===ASK_TITLE)return askAnswered(m,out);
   if(!ASK.pending)return;
-  const p=ASK.pending;ASK.pending=null;ASK.proposal=null;
-  ASK.steps.push({command:p.command,explain:p.explain,code:m.phase==='done'?m.code:m.phase,output:out});
-  askShow('Step '+ASK.steps.length+' ran. Continue to let Claude read the result and take the next step.','',false,true);
+  const p=ASK.pending;ASK.pending=null;
+  askStepDone(p,m.phase==='done'?m.code:m.phase,out);
 }
 function paintOsUi(){
   renderApps();
@@ -6065,8 +6256,12 @@ function bindAll(){
   $('btnAiHold').onclick=aiHoldToggle;
   $('btnTaskAsk').onclick=askStart;
   $('taskAsk').addEventListener('keydown',e=>{if(e.key==='Enter')askStart();});
-  $('btnAskRun').onclick=askRun;
-  $('btnAskNext').onclick=askAI;
+  $('btnAskRun').onclick=()=>askRun(false);
+  $('btnAskNext').onclick=()=>{if(ASK){ASK.stopped=false;askAI();}};
+  $('btnAskStop').onclick=askStop;
+  $('tAskAuto').classList.toggle('on',askAutoOn());
+  $('tAskAuto').onclick=()=>{const on=!askAutoOn();try{localStorage.setItem('askAuto',on?'1':'0');}catch(e){}
+    $('tAskAuto').classList.toggle('on',on);toast(on?'Claude runs read-only steps without asking - changes still ask':'Claude asks before every step','ok');};
   $('appName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openApp($('appName').value);}});
   $('btnVaultNew').onclick=()=>vaultEditor();
   $('btnVaultPin').onclick=vaultPinEditor;

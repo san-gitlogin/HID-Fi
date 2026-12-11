@@ -210,3 +210,139 @@ mod tests {
         assert_eq!(reply(&Asked::TimedOut)["error"], "timeout");
     }
 }
+
+/// D-28: one command Claude proposed and the person allowed, run here in a hidden shell - no window on any
+/// system (Windows: CREATE_NO_WINDOW) - from the person's home folder; 120 s; output capped. The board typing it
+/// is the fallback where no Companion runs.
+pub fn run_command(command: &str) -> Asked {
+    if command.len() > MAX_PROMPT {
+        return Asked::TooLong;
+    }
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Asked::Busy;
+    }
+    let mut cmd = if cfg!(windows) {
+        let mut c = Command::new("powershell.exe");
+        c.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = Command::new("/bin/zsh");
+        c.args(["-l", "-c", command]); // a login shell: the PATH the person's Terminal has
+        c
+    } else {
+        let mut c = Command::new("/bin/bash");
+        c.args(["-l", "-c", command]);
+        c
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    if let Some(h) = home() {
+        cmd.current_dir(h);
+    }
+    let r = spawn_capture(cmd, None, Duration::from_secs(120));
+    BUSY.store(false, Ordering::SeqCst);
+    r
+}
+
+fn spawn_capture(mut cmd: Command, input: Option<&str>, deadline: Duration) -> Asked {
+    let mut child = match cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(_) => return Asked::NoClaude,
+    };
+    if let Some(mut i) = child.stdin.take() {
+        if let Some(p) = input {
+            let _ = i.write_all(p.as_bytes());
+        }
+    }
+    let mut out = child.stdout.take();
+    let mut err = child.stderr.take();
+    let reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        if let Some(o) = out.as_mut() {
+            let _ = o.take(MAX_ANSWER as u64).read_to_string(&mut s);
+        }
+        let mut e = String::new();
+        if let Some(x) = err.as_mut() {
+            let _ = x.take(4000).read_to_string(&mut e);
+        }
+        if !e.is_empty() {
+            if !s.is_empty() && !s.ends_with('\n') {
+                s.push('\n');
+            }
+            s.push_str(&e);
+        }
+        s
+    });
+    let until = Instant::now() + deadline;
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                let text = reader.join().unwrap_or_default();
+                return Asked::Text {
+                    text,
+                    code: st.code().unwrap_or(-1),
+                };
+            }
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Asked::TimedOut;
+            }
+        }
+    }
+}
+
+/// The reply to a run: the same shape as an ask, named "ran".
+pub fn ran_reply(a: &Asked) -> serde_json::Value {
+    let mut v = reply(a);
+    v["t"] = "ran".into();
+    v
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+
+    #[test]
+    fn a_command_runs_hidden_and_its_output_and_code_come_back() {
+        let cmd = if cfg!(windows) {
+            "Write-Output hello; exit 5"
+        } else {
+            "echo hello; echo oops >&2; exit 5"
+        };
+        match run_command(cmd) {
+            Asked::Text { text, code } => {
+                assert_eq!(code, 5, "{text}");
+                assert!(text.contains("hello"), "{text}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_command_that_never_ends_is_stopped() {
+        let mut c = Command::new(if cfg!(windows) {
+            "powershell.exe"
+        } else {
+            "/bin/sh"
+        });
+        if cfg!(windows) {
+            c.args(["-NoProfile", "-Command", "Start-Sleep 30"]);
+        } else {
+            c.args(["-c", "sleep 30"]);
+        }
+        assert_eq!(
+            spawn_capture(c, None, Duration::from_millis(300)),
+            Asked::TimedOut
+        );
+    }
+}

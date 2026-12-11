@@ -188,3 +188,35 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, docs/TER
     And the computer finishes with code 0
     Then "#taskState" reads "Done"
     And "#taskWhy" contains "printed nothing"
+
+  Scenario: Any letters can be in a command - the board types it safely encoded
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    And I will answer "yes" to the next question
+    When I open the "Keys" tab
+    And I type "echo café" into "#taskLine"
+    And I tap the "#btnTaskLine" control
+    Then the board receives {"cmd": "term_run", "line": "echo café"}
+
+  Scenario: Typing that arrived changed never runs - the board retypes it slowly
+    Given the board is plugged into a Windows computer
+    And the dashboard is open
+    And I will answer "yes" to the next question
+    When I open the "Keys" tab
+    And I tap the task "Disk space"
+    And the computer says the typing arrived changed
+    Then "#taskState" reads "Typing it again, more slowly..."
+    And "#taskWhy" contains "nothing ran"
+    And the task banner reads "Disk space"
+
+  Scenario: Changed twice: it is not run, and says why
+    Given the board is plugged into a Windows computer
+    And the dashboard is open
+    And I will answer "yes" to the next question
+    When I open the "Keys" tab
+    And I tap the task "Disk space"
+    And the computer says the typing arrived changed
+    And the computer says the typing arrived changed again
+    Then "#taskState" reads "Not run"
+    And "#taskWhy" contains "arrived changed twice"
+    And the task banner is hidden

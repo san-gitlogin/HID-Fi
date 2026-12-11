@@ -38,6 +38,13 @@ def _events_until(board, phases_end, secs):
     return seen
 
 
+def _terminal_with(marker):
+    script = ('tell application "Terminal" to count (every window whose busy is false and name does not contain "claude" and history of selected tab '
+              'contains "' + marker + '")')
+    r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=20)
+    return int((r.stdout or "0").strip() or 0)
+
+
 def _close_terminal_with(marker):
     script = ('tell application "Terminal" to close (every window whose contents of selected tab contains "'
               + marker + '") saving no')
@@ -57,17 +64,22 @@ def mac_link(board):
 def test_a_task_brings_its_output_and_exit_code_back(mac_link):
     board = mac_link
     marker = "hidfi-e2e-" + secrets.token_hex(4)
-    line = f"echo {marker}; echo second line; ( exit 7 )"
+    line = f"echo {marker}; echo second line café; ( exit 7 )"
     r = board.cmd({"cmd": "term_run", "line": line, "title": "e2e", "os": "mac", "timeout_s": 60}, "term_run")
     try:
         assert r["status"] == "ok", r
         ev = _events_until(board, ("done", "timeout", "no_result", "stopped"), 70)
         phases = [e["phase"] for e in ev]
-        outs = [e.get("line") for e in ev if e["phase"] == "out"]
+        outs = [ln for e in ev if e["phase"] == "out" for ln in e.get("lines", [])]
         assert phases[:3] == ["typing", "typed", "running"], phases
-        assert outs == [marker, "second line"], outs
+        assert outs == [marker, "second line café"], outs     # any text: the command goes base64-encoded
         assert ev[-1]["phase"] == "done" and ev[-1]["code"] == 7, ev[-1]
         assert board.status().get("term") is None, "the task is still listed after it ended"
+        # the task closes the window it opened (owner: "you have to clean up the terminals after you use")
+        end = time.time() + 10                # Terminal closes it a moment after the shell exits
+        while _terminal_with(marker) and time.time() < end:
+            time.sleep(0.5)
+        assert not _terminal_with(marker), "the task's Terminal window is still open after it ended"
     finally:
         board.cmd({"cmd": "term_stop"}, "term_stop")
         _close_terminal_with(marker)

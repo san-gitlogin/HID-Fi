@@ -20,20 +20,21 @@ from support.board_sim import term_wrapped  # noqa: E402
 
 SN, TOK = "TESTBOARD0001", "0123456789abcdef"
 PORT = f"/dev/serial/by-id/usb-Espressif_ESP32S3_DEV_{SN}-if00"
-SKIP = {"lock": "no desktop session in a container", "trash": "would empty nothing real; covered on macOS/Windows"}
-ARGS = {"find": "notes", "quit": "hidfi-no-such-app"}
-WANT_FAIL = {"quit"}
+SKIP = {"lock": "no desktop session in a container", "trash": "would empty nothing real; covered on macOS/Windows", "sleep": "no systemd in a container", "restart": "no systemd in a container", "shutdown": "no systemd in a container"}
+ARGS = {"find": "notes", "quit": "hidfi-no-such-app", "forcequit": "hidfi-no-such-app", "whoport": "8080", "svc": "cron"}
+WANT_FAIL = {"quit", "forcequit"}
 
 
 def library():
-    js = open(os.path.join(ROOT, "hid_fi", "web_ui.h"), encoding="utf-8").read()
-    block = js[js.index("const TASKS=["):js.index("];", js.index("const TASKS=["))]
-    return [(m.group(1), json.loads('"' + m.group(2) + '"'))
-            for m in re.finditer(r"\{id:'(\w+)'.*?linux:\"((?:[^\"\\]|\\.)*)\"", block, re.S)]
+    from support.task_library import tasks
+    return [(t["id"], t["linux"]) for t in tasks() if "linux" in t]
 
 
-def run(line):
-    wrapped = term_wrapped(line, "linux", SN, TOK)
+def run(line, tamper=False):
+    wrapped = term_wrapped(line, "linux", SN, TOK, close=False)   # the harness reads the port after it
+    if tamper:                       # a key the computer missed: one base64 character gone - nothing may run
+        b64 = re.search(r"printf %s '([A-Za-z0-9+/=]+)'", wrapped).group(1)
+        wrapped = wrapped.replace(b64, b64[:5] + b64[6:], 1)
     setup = (f"useradd -m sam >/dev/null 2>&1; mkdir -p /dev/serial/by-id; : > {PORT}; chown sam {PORT}; "
              "su - sam -c 'mkdir -p ~/Documents ~/Downloads ~/Pictures; echo hi > ~/Documents/notes.txt; "
              "head -c 2000000 /dev/zero > ~/Downloads/big.bin'; ")
@@ -67,11 +68,16 @@ def main():
         ok = code is not None and ((code != 0) if tid in WANT_FAIL else (code == 0 and body))
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {tid:10s} code {code}, {len(body)} line(s): {body[:2]} {err}", flush=True)
-    for name, line, want in (("exit 3", "( exit 3 )", 3), ("quotes", "echo \"it's \\\"quoted\\\" & fine\"", 0)):
+    for name, line, want in (("exit 3", "( exit 3 )", 3), ("quotes", "echo \"it's \\\"quoted\\\" & fine\"", 0),
+                             ("unicode", "echo caf\u00e9", 0)):
         code, body, err = run(line)
         ok = code == want
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name:10s} code {code}, {body[:1]} {err}", flush=True)
+    code, body, err = run("touch /tmp/garbled-ran; echo ran", tamper=True)
+    good = code not in (None, 0) and body == ["HIDFI-GARBLED"]
+    fails += not good
+    print(f"{'ok  ' if good else 'FAIL'} garbled    code {code}, {body} {err}", flush=True)
     sys.exit(1 if fails else 0)
 
 

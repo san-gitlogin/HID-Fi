@@ -56,3 +56,18 @@ def banner_reads(ctx, title):
 def banner_hidden(ctx):
     ui = _ui(ctx)
     ui.page.wait_for_function("() => document.getElementById('taskBanner').hidden", timeout=4000)
+
+
+
+@when("the computer says the typing arrived changed")
+def garbled_once(ctx):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    sim.term_garbled(False)
+    ui.idle(200)
+
+
+@when("the computer says the typing arrived changed again")
+def garbled_twice(ctx):
+    ctx["sim"].term_garbled(True)
+    ctx["ui"].idle(200)

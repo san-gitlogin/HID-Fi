@@ -995,11 +995,14 @@ void handleActions(const JsonDocument& inDoc);
 void handleOpen(const JsonDocument& inDoc);
 void handleSteps(const JsonDocument& inDoc);
 void handleTermRun(const JsonDocument& inDoc);   // term_task.h (D-24)
+extern uint8_t kbCharMs;
 void handleAgentHold(const JsonDocument& inDoc); // agent_link.h (D-25)
 void handleTermStop();
 void termStatus(JsonDocument& doc);
 static void termTick();
 static bool termLine(const String& line);
+static bool termCapturing();
+static void termLongLine(const String& line);
 uint16_t mediaUsage(const char* key);
 void buildStatusDoc(JsonDocument& doc);
 void handleUiSave(const JsonDocument& inDoc);
@@ -1476,6 +1479,7 @@ void setup() {
     } else if (agentLinkOn) {               // D-20: the recovery link takes the place on a recovery boot
         agentSerial = new USBCDC(0);
         agentSerial->enableReboot(false);    // opening it never restarts the board
+        agentSerial->setRxBufferSize(8192);  // D-24: a task's output arrives fast; the core's 256 dropped bytes
         agentSerial->begin(115200);
     }
     USB.begin();
@@ -4035,6 +4039,7 @@ void typerTick() {
         if (a == typer::IDLE) return;
         if (a == typer::NEED_PLAN) { typerPlan(); continue; }
         if (a == typer::DONE) {
+            kbCharMs = CHAR_DELAY;               // a fast job's pace ends with it
             StaticJsonDocument<128> ev;
             ev["event"] = "type_done"; ev["typed"] = typerQ.typed; ev["skipped"] = typerSkipped;
             broadcastJson(ev);
@@ -4236,11 +4241,15 @@ static const char* asciiFold(uint32_t cp) {
     }
 }
 
+// The key timing of the text being typed: CHAR_DELAY, or shorter for one typing job that asked for it (a terminal
+// task, D-24: a shell buffers what it is typed; the task's start line proves the command arrived whole). Back to
+// CHAR_DELAY when that job ends.
+uint8_t kbCharMs = CHAR_DELAY;
 static void typeAscii(char c) {
     kbPress(c);
-    kbWait(CHAR_DELAY);
+    kbWait(kbCharMs);
     kbRelease(c);
-    kbWait(CHAR_DELAY);
+    kbWait(kbCharMs);
 }
 
 // Unicode entry through the host's own input method. Only macOS and Linux have

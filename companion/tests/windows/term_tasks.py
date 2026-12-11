@@ -22,33 +22,35 @@ from support.board_sim import term_wrapped  # noqa: E402
 
 VM = os.path.join(ROOT, "companion", "tests", "windows", "vm.sh")
 TOK = "0123456789abcdef"
-SKIP = {"lock": "would lock the VM's session"}
-ARGS = {"find": "hosts", "quit": "hidfi-no-such-app"}          # quit: no such app - the failure path, code != 0
-WANT_FAIL = {"quit"}
+SKIP = {"lock": "would lock the VM's session", "sleep": "would sleep the VM", "restart": "would restart the VM", "shutdown": "would shut down the VM"}
+ARGS = {"find": "hosts", "quit": "hidfi-no-such-app", "forcequit": "hidfi-no-such-app", "whoport": "8080", "svc": "spooler"}
+WANT_FAIL = {"quit", "forcequit"}
 STUB = ("$hp=[pscustomobject]@{DtrEnable=$false}; "
         "$hp | Add-Member ScriptMethod Open {} ; $hp | Add-Member ScriptMethod Close {} ; "
         "$hp | Add-Member ScriptMethod WriteLine { param($l) Add-Content -Path $env:HF_OUT -Value $l -Encoding UTF8 }")
 
 
 def library():
-    js = open(os.path.join(ROOT, "hid_fi", "web_ui.h"), encoding="utf-8").read()
-    block = js[js.index("const TASKS=["):js.index("];", js.index("const TASKS=["))]
-    out = []
-    for m in re.finditer(r"\{id:'(\w+)'.*?windows:\"((?:[^\"\\]|\\.)*)\"", block, re.S):
-        out.append((m.group(1), json.loads('"' + m.group(2) + '"')))
-    return out
+    from support.task_library import tasks
+    return [(t["id"], t["windows"]) for t in tasks() if "windows" in t]
+
+
+def _tampered(script):
+    """A key the computer missed: one character gone from the base64. Nothing may run."""
+    b64 = re.search(r"FromBase64String\('([A-Za-z0-9+/=]+)'\)", script).group(1)
+    return script.replace(b64, b64[:5] + b64[6:], 1)
 
 
 def stubbed(line):
-    w = term_wrapped(line, "windows", "TESTBOARD0001", TOK)
+    w = term_wrapped(line, "windows", "TESTBOARD0001", TOK, close=False)   # the harness reads the port after it
     head, rest = w.split("$hp.DtrEnable=$true; $hp.Open(); ", 1)
     assert head.startswith("$hf=(Get-PnpDevice"), "the wrapper changed shape - update this harness"
     return STUB + "; " + rest
 
 
-def run(task_id, line):
+def run(task_id, line, tamper=False):
     script = ("$ErrorActionPreference='Continue'; $env:HF_OUT='C:\\hidfi\\term_out.txt'; "
-              "Remove-Item $env:HF_OUT -ErrorAction SilentlyContinue; " + stubbed(line) +
+              "Remove-Item $env:HF_OUT -ErrorAction SilentlyContinue; " + (_tampered(stubbed(line)) if tamper else stubbed(line)) +
               "; Get-Content $env:HF_OUT -Encoding UTF8")
     with tempfile.NamedTemporaryFile("w", suffix=".ps1", delete=False, encoding="utf-8-sig") as f:
         f.write(script)
@@ -103,12 +105,18 @@ def main():
         print(f"{'ok  ' if ok else 'FAIL'} {tid:10s} {why}", flush=True)
     # The wrapper itself: a failing native command's exit code, and a thrown error, come back as codes.
     for name, line, want in (("native exit 3", "cmd /c exit 3", 3), ("throw", "throw 'boom'", 1),
-                             ("quotes", "echo \"it's \"\"quoted\"\" & fine\"", 0)):
+                             ("quotes", "echo \"it's \"\"quoted\"\" & fine\"", 0), ("unicode", "Write-Output 'caf\u00e9'", 0)):
         ok, why = run(name, line)
         got = re.search(r"code (-?\d+)", why)
         ok = bool(got) and int(got.group(1)) == want
         fails += not ok
         print(f"{'ok  ' if ok else 'FAIL'} {name:10s} {why}", flush=True)
+    # A command whose typing arrived changed never runs: the computer says HIDFI-GARBLED.
+    ok, why = run("garbled", "New-Item -ItemType File C:\\hidfi\\garbled-ran.txt -Force; 'ran'", tamper=True)
+    check = run("check", "if (Test-Path C:\\hidfi\\garbled-ran.txt) { 'RAN' } else { 'not run' }")
+    good = "HIDFI-GARBLED" in why and "not run" in check[1]
+    fails += not good
+    print(f"{'ok  ' if good else 'FAIL'} garbled    {why} / {check[1]}", flush=True)
     sys.exit(1 if fails else 0)
 
 

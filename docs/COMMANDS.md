@@ -208,19 +208,24 @@ Events, to every connected page (`{"event":"term","phase":...,"title":...}`):
 | `typing` | opening the terminal and typing | |
 | `typed` | typed and Enter pressed; waiting for the computer | |
 | `running` | the computer started it (its start line arrived) | |
-| `out` | one line of output | `line` |
+| `out` | output lines, sent together (up to 20, or every 100 ms) | `lines` (an array) |
 | `done` | it ended | `code` (its exit code), `lines`, `truncated`, `ms` |
+| `retrying` | the fast typing did not arrive whole (the computer said so, or nothing came back): nothing ran; the board types it again once, at the safe pace, in a new window - and slowly for the rest of the session | |
+| `garbled` | it arrived changed again: not run | `lines`, `truncated`, `ms` |
 | `no_result` | nothing came back in time - no terminal, a locked screen, keys elsewhere | `lines`, `truncated`, `ms` |
 | `timeout` | it started but did not end in time (waiting for input?) | as above |
 | `stopped` | `term_stop` | as above |
 
-`status` carries `term` (`title`, `phase`, `s`) while one runs. Output is capped at 400 lines / 16 kB per task
-(more is counted: `truncated`).
+`status` carries `term` (`title`, `phase`, `s`) while one runs. The command is typed fast (2 ms a key) in base64
+with its byte count; the computer runs it only if it decoded exactly that long, so a missed key can never become
+another command - and any text (`echo café`) works, since only ASCII is typed. `char_ms` (1-10) sets the key
+timing for one task. Output is capped at 400 lines / 16 kB per task
+(more is counted: `truncated`); a line longer than 4096 characters arrives cut, ending "...(line cut)".
 
 ```json
 {"cmd":"term_run","line":"df -h /","title":"Disk space"}
 {"status":"ok","reply":"term_run","os":"mac","title":"Disk space"}
-{"event":"term","phase":"out","title":"Disk space","line":"/dev/disk3s1s1  460Gi  ..."}
+{"event":"term","phase":"out","title":"Disk space","lines":["Filesystem  Size ...","/dev/disk3s1s1  460Gi  ..."]}
 {"event":"term","phase":"done","title":"Disk space","code":0,"lines":2,"truncated":false,"ms":8120}
 ```
 

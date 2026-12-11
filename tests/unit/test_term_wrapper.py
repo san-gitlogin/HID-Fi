@@ -1,0 +1,62 @@
+"""D-24: the wrapper the board types runs here, in real shells, exactly as typed (support.board_sim.term_wrapped is
+byte-checked against term_task.h by tests/board/test_sim_contract.py).
+
+The command travels in base64 with its byte count: it runs only if it arrived whole. A key the computer missed must
+never become another command - so a wrapper with a character dropped from (or added to) its base64 must say
+HIDFI-GARBLED and run nothing. No board here: the port the wrapper tees to does not exist, so its lines are on stdout.
+"""
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from support.board_sim import term_wrapped
+
+pytestmark = pytest.mark.unit
+SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
+
+
+def _run(shell, wrapped, tmp_path):
+    r = subprocess.run([shell, "-c", wrapped], capture_output=True, text=True, timeout=30, cwd=tmp_path)
+    lines = r.stdout.splitlines()
+    end = next((ln for ln in lines if ln.startswith("HIDFI-END tok ")), None)
+    body = [ln for ln in lines if not ln.startswith(("HIDFI-OUT", "HIDFI-END"))]
+    return ("HIDFI-OUT tok" in lines), (int(end.split()[-1]) if end else None), body
+
+
+def _wrap(line):
+    return term_wrapped(line, "linux", "NOSUCHBOARD", "tok", close=False)
+
+
+def _tamper(wrapped, how):
+    b64 = re.search(r"printf %s '([A-Za-z0-9+/=]+)'", wrapped).group(1)
+    bad = b64[:5] + b64[6:] if how == "drop" else b64[:5] + "Q" + b64[5:]
+    return wrapped.replace(b64, bad, 1)
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_output_and_exit_code_come_back(shell, tmp_path):
+    started, code, body = _run(shell, _wrap("echo one; echo two; ( exit 7 )"), tmp_path)
+    assert started and code == 7 and body == ["one", "two"], (started, code, body)
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+@pytest.mark.parametrize("line, want", [
+    ("echo café 🚀", ["café 🚀"]),
+    ("echo \"it's \\\"quoted\\\" & fine\"", ["it's \"quoted\" & fine"]),
+    ("printf '%s\\n' 'a  b'", ["a  b"]),
+])
+def test_any_text_arrives_as_written(shell, tmp_path, line, want):
+    started, code, body = _run(shell, _wrap(line), tmp_path)
+    assert started and code == 0 and body == want, (started, code, body)
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+@pytest.mark.parametrize("how", ["drop", "extra"])
+def test_a_command_that_arrived_changed_never_runs(shell, tmp_path, how):
+    marker = tmp_path / "ran"
+    wrapped = _tamper(_wrap(f"touch {marker}; echo ran"), how)
+    started, code, body = _run(shell, wrapped, tmp_path)
+    assert started and code != 0 and body == ["HIDFI-GARBLED"], (started, code, body)
+    assert not marker.exists(), "the changed command ran"

@@ -22,7 +22,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     When I tap the "#btnAskRun" control
     Then the board receives {"cmd": "term_run", "line": "du -sh ~/Downloads/* | sort -rh | head -5"}
 
-  Scenario: Continue gives Claude the result, and it says the job is done
+  Scenario: Claude reads each result and takes the next step by itself, until the job is done
     Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
@@ -34,12 +34,53 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And I tap the "#btnAskRun" control
     And the computer prints "/dev/disk3s1s1  460Gi  210Gi  250Gi  46%  /"
     And the computer finishes with code 0
-    Then "#askWhy" contains "Step 1 ran"
-    When I tap the "#btnAskNext" control
     Then the board receives a term_run titled "Asking Claude" whose line contains "Step 1: df -h / -> exit 0: /dev/disk3s1s1 460Gi"
     When the computer prints "{\"done\":true,\"summary\":\"About 250 GB is free.\"}"
     And the computer finishes with code 0
     Then "#askWhy" contains "Finished. About 250 GB is free."
+
+  Scenario: Claude turns the volume up with the board's own keys
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    And I will answer "yes" to the next question
+    When I open the "Keys" tab
+    And I type "make it louder" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And the computer prints "{\"action\":\"media\",\"key\":\"volume_up\",\"times\":2,\"explain\":\"Two steps louder.\"}"
+    And the computer finishes with code 0
+    And I tap the "#btnAskRun" control
+    Then the board receives {"cmd": "media", "key": "volume_up"} 2 times
+    And the board receives a term_run titled "Asking Claude" whose line contains "Step 1: media volume_up x2 -> exit 0"
+
+  Scenario: With read-only steps allowed, Claude goes ahead without asking - but a change still asks
+    Given the board is plugged into a Mac computer
+    And this phone lets Claude run read-only steps
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "how much space is left" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And the computer prints "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
+    And the computer finishes with code 0
+    Then the board receives {"cmd": "term_run", "line": "df -h /"}
+    When the computer prints "ok"
+    And the computer finishes with code 0
+    And the computer prints "{\"command\":\"rm -rf ~/Downloads/old\",\"explain\":\"Removes it.\",\"danger\":true}"
+    And the computer finishes with code 0
+    Then "#askWhy" contains "changes or deletes things"
+    And "#btnAskRun" is shown
+
+  Scenario: Stop ends it - nothing more runs
+    Given the board is plugged into a Mac computer
+    And this phone lets Claude run read-only steps
+    And the dashboard is open
+    When I open the "Keys" tab
+    And I type "check everything" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And I tap the "#btnAskStop" control
+    And the computer prints "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
+    And the computer finishes with code 0
+    Then "#askWhy" contains "Stopped"
+    And the board receives no term_run but the asking one
 
   Scenario: A command that deletes asks twice even when Claude did not say so
     Given the board is plugged into a Mac computer
@@ -184,3 +225,18 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then the board receives a term_run titled "Asking Claude" whose line contains "Request: free up space"
+
+  Scenario: A step Claude proposes runs hidden through the Companion - nothing typed, no window
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
+    And the Companion on "Studio" runs commands, printing "/dev/disk3s1s1 460Gi 250Gi"
+    And I will answer "yes" to the next question
+    When I open the "Keys" tab
+    And I type "how much space is left" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    And I tap the "#btnAskRun" control
+    Then the Companion on "Studio" ran "df -h /"
+    And the board receives no term_run but the asking one
+    And the board received no "Asking Claude" task
