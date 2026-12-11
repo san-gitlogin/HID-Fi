@@ -43,9 +43,9 @@ def _tampered(script):
 
 def stubbed(line):
     w = term_wrapped(line, "windows", "TESTBOARD0001", TOK, close=False)   # the harness reads the port after it
-    head, rest = w.split("$hp.DtrEnable=$true; $hp.Open(); ", 1)
-    assert head.startswith("try { $hf=(Get-PnpDevice"), "the wrapper changed shape - update this harness"
-    return "try { " + STUB + "; " + rest
+    head, rest = w.split("$hp.DtrEnable=1;$hp.Open();", 1)
+    assert head.startswith("try{$u=[Text.Encoding]::UTF8;$hf=(Get-PnpDevice"), "the wrapper changed shape - update this harness"
+    return "try{$u=[Text.Encoding]::UTF8;" + STUB + ";" + rest
 
 
 def run(task_id, line, tamper=False):

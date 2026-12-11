@@ -33,7 +33,7 @@ def library():
 def run(line, tamper=False):
     wrapped = term_wrapped(line, "linux", SN, TOK, close=False)   # the harness reads the port after it
     if tamper:                       # a key the computer missed: one base64 character gone - nothing may run
-        b64 = re.search(r"printf %s '([A-Za-z0-9+/=]+)'", wrapped).group(1)
+        b64 = re.search(r"c=\$\(echo ([A-Za-z0-9+/=]+)\|base64 -d\)", wrapped).group(1)
         wrapped = wrapped.replace(b64, b64[:5] + b64[6:], 1)
     setup = (f"useradd -m sam >/dev/null 2>&1; mkdir -p /dev/serial/by-id; : > {PORT}; chown sam {PORT}; "
              "su - sam -c 'mkdir -p ~/Documents ~/Downloads ~/Pictures; echo hi > ~/Documents/notes.txt; "
