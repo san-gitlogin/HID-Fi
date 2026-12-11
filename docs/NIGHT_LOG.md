@@ -675,6 +675,15 @@ confidence"):**
   and rejoins after three misses; if that does not help, it restarts (never with a phone connected). Real
   board: rejoin in ~11 s, restart when the rejoin fails, back online. Opening the COM bridge resets the board
   even with DTR/RTS low (my probe did it once - the harness opens it once per session).
+- **v4.7 PUBLISHED 2026-12-11 ~21:45** (tag v4.7 at c39c277, https://github.com/san-gitlogin/HID-Fi/releases/tag/v4.7).
+  Gates: static 233, unit 827, ui 1055 (contract OK), build 4, hostsim 312 (Linux VM), board 181 + e2e 137 + perf 8
+  (no failures, no panics), Linux tasks 35/35, Windows wrapper unchanged since its 38/38, Companion ask/run with real
+  Claude, dep_watch clean, CI four platforms (macOS re-run once: GitHub had no macOS runner). Keys: every binary
+  trusts primary+backup, never TEST; dmg signed. Post-publish: releases/latest serves v4.7, SHA256SUMS 11/11,
+  signature valid, image hash = manifest; 4C39EC ota_check "up to date 4.7" (GitHub's latest redirect lagged
+  ~2 min: the first check still said 4.6). Companion v4.7 installed on the Mac (4.6 test build backed up to the SSD).
+  Also fixed on the way: the perf gate's p95-vs-baseline (A/B: radio noise, v4.6 the same) and 0-byte heap
+  baseline (slack 256 B; 12 min soak 0 B lost); the D-29 ping session is now kept, not created every minute.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
