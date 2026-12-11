@@ -170,6 +170,11 @@ def test_pointer_to_host_latency(board, sink, perf, request):
 @pytest.fixture
 def ws(request, board):
     from support.board import lan_url
+    # Opening the COM port restarts the board: a board with a saved network is a few
+    # seconds from joining it, and these tests skipped when run on their own.
+    end = time.time() + 30
+    while time.time() < end and not board.status().get("wifi_connected") and board.status().get("sta_known"):
+        time.sleep(1)
     url = lan_url(request.config.getoption("--board-url"), board)
     if not url:
         pytest.skip("WiFi tests need --board-url ws://<board-ip>:81 and this machine on the board's network")

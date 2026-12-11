@@ -97,6 +97,15 @@ def test_model_replies_like_the_board(board, model, cmd):
         while time.time() < end and board.status().get("ota_step") not in ("idle", None):
             time.sleep(1)
     real = board.cmd(cmd, timeout=6)
+    if cmd["cmd"].startswith("ota_"):
+        # ... and a check that has finished leaves what it found (a "release" block, even
+        # when up to date): mirror the board's own state, as for its network history. Run
+        # alone the contract asks before the first check; in the full run it raced it
+        # (2026-12-11: ota_status in the same second the check said "up to date 4.6").
+        rel = board.cmd({"cmd": "ota_status"}, "ota_status", timeout=6).get("release")
+        model.ota["release"] = {"version": rel["version"], "size": rel.get("size", 0), "security": rel.get("security", False),
+                                "risk": rel.get("risk", ""), "changelog": rel.get("changelog", [])} if rel else None
+        model.ota["available"] = rel["version"] if rel and rel.get("installable") else ""
     fake = model.handle(dict(cmd), "serial")
     assert fake, f"the model sent no reply to {cmd}, the board sent {real}"
     assert shape(fake[0]) == shape(real), f"\n board: {shape(real)}\n model: {shape(fake[0])}"
