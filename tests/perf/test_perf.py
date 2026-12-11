@@ -98,7 +98,9 @@ def test_heap_under_sustained_load(board, perf, request):
     time.sleep(1)
     endst = board.status()
     lost = start["free_heap"] - endst["free_heap"]
-    perf.check("soak_heap_lost", max(0, lost), "B", 2048, detail={"commands": n, "minutes": minutes,
+    # slack: the allocator's blocks move a few bytes between snapshots (12 B in one of three
+    # identical runs, 2026-12-11); a leak is what grows - 12 minutes lost 0 B.
+    perf.check("soak_heap_lost", max(0, lost), "B", 2048, slack=256, detail={"commands": n, "minutes": minutes,
                "free_start": start["free_heap"], "free_end": endst["free_heap"], "floor": endst.get("heap_floor")})
     assert endst.get("heap_floor", 10**9) >= 40000, f"heap floor fell to {endst.get('heap_floor')}"
 
@@ -216,7 +218,11 @@ def _ping(conn, n):
 
 def test_wifi_ping_round_trip(ws, perf):
     lat = [_ping(ws, i) for i in range(100)]
-    perf.check("wifi_ping_p95", pct(lat, 95), "ms", 80, detail=summary(lat))
+    # The tail of a radio link swings 2-3x between identical runs (2026-12-11, v4.6 and
+    # v4.7 interleaved on one board: 20-48 ms p95 each), so only its budget judges it;
+    # a regression shows in the median (support/perf.py check()).
+    perf.check("wifi_ping_p95", pct(lat, 95), "ms", 80, detail=summary(lat), baseline=False)
+    perf.check("wifi_ping_p50", pct(lat, 50), "ms", 40, detail=summary(lat))
 
 
 def test_wifi_pointer_stream_keeps_up(ws, perf, request):

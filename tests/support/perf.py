@@ -38,11 +38,13 @@ class Perf:
         self.base = json.loads(self.base_file.read_text(encoding="utf-8")) if self.base_file.exists() else {}
         self.results = []
 
-    def check(self, name, value, unit, budget, lower_is_better=True, detail=None, baseline=True):
+    def check(self, name, value, unit, budget, lower_is_better=True, detail=None, baseline=True, slack=0.0):
         """Fail if value breaks the budget, or - with baseline - if it is much worse
         than this machine's own history. Pass baseline=False for a tail statistic
         of a radio link (a WiFi p95): it swings 3x between identical runs, so only
-        the budget can judge it; judge regressions on the median instead."""
+        the budget can judge it; judge regressions on the median instead.
+        slack: a difference this small is never a regression - for a metric whose
+        baseline can be 0 (heap lost), where any ratio of 0 calls one byte a regression."""
         key = f"{self.host}/{name}"
         rec = {"metric": name, "host": self.host, "value": round(value, 3), "unit": unit, "budget": budget,
                "lower_is_better": lower_is_better, "detail": detail, "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
@@ -59,6 +61,7 @@ class Perf:
             self.base[key] = round(value, 3)
         else:
             worse = (value > base * REGRESSION_FACTOR) if lower_is_better else (value < base / REGRESSION_FACTOR)
+            worse = worse and abs(value - base) > slack
             if worse:
                 problems.append(f"{name} = {value:.2f}{unit} regressed from the baseline {base}{unit} "
                                 f"(more than {REGRESSION_FACTOR}x worse) - investigate, or --update-golden with a reason")

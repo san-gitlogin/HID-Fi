@@ -2996,6 +2996,8 @@ void netRouterTick() {
 // the times and make answers count as lost ({"cmd":"link_check","fast":true,"deaf_s":30}),
 // never saved: a restart forgets both.
 esp_ping_handle_t linkPing = nullptr;
+uint32_t linkPingTo = 0;              // the router address that session pings
+bool linkPingBusy = false;            // a ping was started (it ends with linkPingEnded)
 volatile bool linkPingGot = false, linkPingEnded = false;
 uint32_t linkDeafUntil = 0;
 
@@ -3019,11 +3021,8 @@ static void linkRestart(const char* why) {
 
 void linkCheckTick() {
     const uint32_t now = millis();
-    if (linkPing) {
+    if (linkChk.inFlight && linkPing) {
         if (!linkPingEnded) return;
-        esp_ping_stop(linkPing);
-        esp_ping_delete_session(linkPing);
-        linkPing = nullptr;
         bool ok = linkPingGot && !(linkDeafUntil && (int32_t)(linkDeafUntil - now) > 0);
         if (linkDeafUntil && (int32_t)(linkDeafUntil - now) <= 0) linkDeafUntil = 0;
         const linkchk::Act a = linkchk::result(linkChk, ok, now);
@@ -3043,19 +3042,34 @@ void linkCheckTick() {
     const linkchk::Act a = linkchk::tick(linkChk, now, wifiConnected && (uint32_t)gw != 0);
     if (a == linkchk::RESTART) { linkRestart("not back on the network a minute after joining again"); return; }
     if (a != linkchk::PROBE) return;
-    esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
-    cfg.count = 1;
-    cfg.timeout_ms = 2000;
-    cfg.task_stack_size = 3072;
-    cfg.target_addr.type = IPADDR_TYPE_V4;
-    cfg.target_addr.u_addr.ip4.addr = (uint32_t)gw;
-    esp_ping_callbacks_t cb = {};
-    cb.on_ping_success = linkPingOk;
-    cb.on_ping_end = linkPingEnd;
+    if (linkPing && linkPingBusy && !linkPingEnded) {   // a ping from before a rejoin is still out
+        linkChk.inFlight = false;
+        linkChk.nextAt = now + 500;
+        return;
+    }
+    // One session, kept: its task waits between pings, so a ping allocates nothing (a
+    // session a minute showed up in the heap soak, 2026-12-11). A new router address, a new one.
+    if (linkPing && linkPingTo != (uint32_t)gw) {
+        esp_ping_delete_session(linkPing);
+        linkPing = nullptr;
+    }
+    if (!linkPing) {
+        esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+        cfg.count = 1;
+        cfg.timeout_ms = 2000;
+        cfg.task_stack_size = 3072;
+        cfg.target_addr.type = IPADDR_TYPE_V4;
+        cfg.target_addr.u_addr.ip4.addr = (uint32_t)gw;
+        esp_ping_callbacks_t cb = {};
+        cb.on_ping_success = linkPingOk;
+        cb.on_ping_end = linkPingEnd;
+        if (esp_ping_new_session(&cfg, &cb, &linkPing) != ESP_OK) linkPing = nullptr;
+        linkPingTo = (uint32_t)gw;
+    }
     linkPingGot = false;
     linkPingEnded = false;
-    if (esp_ping_new_session(&cfg, &cb, &linkPing) != ESP_OK || esp_ping_start(linkPing) != ESP_OK) {
-        if (linkPing) { esp_ping_delete_session(linkPing); linkPing = nullptr; }
+    linkPingBusy = linkPing && esp_ping_start(linkPing) == ESP_OK;
+    if (!linkPingBusy) {
         linkChk.inFlight = false;                    // could not even ask: not a miss, ask later
         linkChk.nextAt = now + linkChk.every;
     }
