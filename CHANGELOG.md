@@ -7,6 +7,32 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v4.7 - 2026-12-11
+
+HID-Fi becomes a helper you run from your phone: everyday jobs on your computer in one tap, or in your own words
+with Claude - and the AI you use is always visible and can be paused.
+
+- **Computer tasks from the phone** (Keys tab; D-24): 36 everyday jobs on macOS, Windows and Linux - network,
+  Wi-Fi, system, memory, processes, services, storage, screen, sound, power, updates, clipboard - plus your own
+  command, and 7 board keys (volume, mute, media, brightness). The board opens a terminal, types the command,
+  and the output and exit code come back to your phone down its own USB cable - nothing installed on the
+  computer. You see each command first; anything that deletes, restarts or shuts down asks twice. Every
+  failure says what to do (the computer locked or asleep, nothing back, a command that failed and why).
+- **Fast, and a mistyped command never runs** (D-28): tasks type about 2.5 times faster. The command travels
+  encoded with its length, so if a computer misses a key nothing runs and the board types it again slowly.
+  Any text works, accents and emoji included. The task's terminal window closes by itself, also after Stop.
+- **Ask in your own words, with your own Claude subscription** (D-27, D-28): no API key. Claude Code on your
+  computer turns the request into steps - commands, or the board's keys - and sees each result before the next,
+  until the job is done. With the HID-Fi Companion the steps run hidden, with no window at all; without it the
+  board types them. Read-only steps can run without asking; changes always ask.
+- **An AI using the board is never hidden** (D-25): every phone shows "An AI on <computer> is using the board",
+  with Pause - keys released at once, its commands refused until you let it continue.
+- **HID-Fi Companion: asks Claude and runs steps hidden** for the phone, only for a board plugged into its own
+  computer, and only with a ticket from that board (an access PIN is needed, as for screen sharing).
+- **Fixes:** the agent link no longer loses output from fast commands; tasks never freeze the board while
+  typing; Linux "Quit an app" works for long app names; macOS Terminal's session saving no longer rewrites your
+  shell history when a task ends.
+
 ## v4.6 - 2026-12-10
 
 - **Switch the pointer between relative and absolute instantly, with no board restart** (D-19). Both
