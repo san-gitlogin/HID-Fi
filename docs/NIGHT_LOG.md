@@ -652,6 +652,19 @@ dashboard shows AI use; negative cases; a GOD at Terminal/PowerShell"), built an
 - Builds moved to the SSD (tools/ssd_builds.sh) after the internal disk filled; UI tier 1032/1032, contract OK.
 - Option C documented (docs/AGENT_CONTROL.md: four ways from the phone).
 
+**2026-12-11 (owner away at office, "take ownership of everything ... release 4.7 once you have complete
+confidence"):**
+- Owner's corrections, all built: windows cleaned up after every task (and after Stop); tasks hidden or
+  self-closing; Claude takes action (D-28) through the Companion (hidden) or typed; a full 36-task library for
+  three OSes + board keys; fast typing (2 ms/key) that can never run a changed command (base64 + byte count,
+  slow retry).
+- Exploration: 12,000 random dashboard actions (40 seeds) clean; hostile floods at the real board x6 with
+  real tasks mixed in - no restart. Found and fixed: lost output under volume, long lines, swallowed lines,
+  windows left open (x2), the board frozen while typing, accents typed wrong, PowerShell `exit` losing the
+  result, .NET serial port ASCII, silent tasks on Linux/Windows, macOS quit of an unknown app.
+- All OS checks green: macOS 30/30 runnable, Windows 38/38, Linux 35/35, wrapper unit 14/14, contract 3/3,
+  macOS hardware e2e 4/4. v4.7 versioned (3cba7fe); release test runs under way.
+
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
 any local program could use to type through real hardware (HMAC + session gate designed in the
