@@ -664,6 +664,17 @@ confidence"):**
   result, .NET serial port ASCII, silent tasks on Linux/Windows, macOS quit of an unknown app.
 - All OS checks green: macOS 30/30 runnable, Windows 38/38, Linux 35/35, wrapper unit 14/14, contract 3/3,
   macOS hardware e2e 4/4. v4.7 versioned (3cba7fe); release test runs under way.
+- Release testing found, and fixed: a Stop landing just before a command starts let it run afterwards (the
+  trap swallowed Ctrl+C; unit test fails on the old wrapper); the Stop tests raced under a busy suite (bash
+  cannot trap a signal it started with ignored); terminal tasks left Terminal in front and 8 typing/perf
+  tests after them lost their page; dashboard coverage floor (zoom reset, board keys, Claude's bad keys).
+- Release testing found a WiFi driver panic in Espressif's closed code under repeated dropped connections:
+  1 in 5 runs on v4.7, 1 in 8 on the released v4.6 (A/B from a v4.6 worktree on the SSD) - not new, listed
+  as known issue wifi_tx_panic, the test excuses only that exact panic. And once the driver wedged without a
+  panic: "online" 20 minutes, no packet in or out. Fixed with D-29: the board pings its router once a minute
+  and rejoins after three misses; if that does not help, it restarts (never with a phone connected). Real
+  board: rejoin in ~11 s, restart when the rejoin fails, back online. Opening the COM bridge resets the board
+  even with DTR/RTS low (my probe did it once - the harness opens it once per session).
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
