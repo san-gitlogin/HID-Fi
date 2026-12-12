@@ -22,6 +22,25 @@ def find_port():
     return None
 
 
+# The reply each command answers with, where it is not the command's own name.
+# A line that is an event, or the reply to another command, is never the answer:
+# taking the first line with a "status" once read a stray line as the status
+# reply, and every status field came back None.
+REPLY = {"ping": "pong", "status": "status", "wifi_status": "wifi_status",
+         "power_mode": "power_mode"}
+
+
+def is_answer(cmd, resp):
+    if "event" in resp:
+        return False
+    if resp.get("status") == "error":
+        return True
+    want = REPLY.get(cmd.get("cmd"))
+    if want is not None:
+        return resp.get("reply") == want
+    return bool(resp.get("reply") or resp.get("status"))
+
+
 def send(ser, cmd, timeout=5.0):
     while ser.in_waiting:
         ser.readline()
@@ -37,7 +56,7 @@ def send(ser, cmd, timeout=5.0):
                 resp = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if resp.get("reply") or resp.get("status"):
+            if is_answer(cmd, resp):
                 return resp
         else:
             time.sleep(0.002)
