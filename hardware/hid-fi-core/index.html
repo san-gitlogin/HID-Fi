@@ -188,21 +188,21 @@ footer { padding-block: 40px 56px; color: var(--faint); font-size: 13px; border-
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.67 21.45A8.9 8.9 0 1 1 21.45 11.67"/><path d="M8.64 8.64 14.96 20.66 15.7 15.7 20.66 14.96Z" fill="currentColor" stroke-width="1.5"/></svg>
       LxusBrain · HID-Fi hardware
     </div>
-    <div class="eyebrow">Core build guide · rev D</div>
+    <div class="eyebrow">Core build guide · rev E</div>
   </header>
 
   <div class="hero">
     <h1>HID-Fi Core</h1>
     <p><b>The first one to build.</b> A shell around the board you already own: two printed parts, no screws, no glue. Two sizes: <b>slim</b> for a board without pins, and <b>pinned</b> for a board with header pins soldered.</p>
-    <p class="status"><b>Rev D, 12 December 2026: print this one.</b> The second print (rev C) failed: the board did not go in, and the clip printed as strings. Rev D goes back to the first print's body, which held the board perfectly, and makes the back clip into it like a TV remote's battery cover, with nothing thin or bridged. Its first print is on order; this page will say how it fitted. <a href="#revd">What failed, and what changed</a>.</p>
-    <a class="btn" href="print/rev-d/HID-Fi-Core-RevD.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Download Rev D: every kit in one file (zip)</a>
+    <p class="status"><b>Rev E, 12 December 2026: print this one.</b> The second print (rev C) failed: the board did not go in, and the clip printed as strings. Rev D went back to the first print's body, which held the board perfectly, and made the back clip in like a TV remote's battery cover, with nothing thin or bridged, but it dropped rev C's brand marks. <b>Rev E is rev D with them back</b>: the LxusBrain mark and type on the back plate, the HID-Fi mark on the side. Same fit, same clips. Rev D's first print is on order. <a href="#revd">What failed, and what changed</a>.</p>
+    <a class="btn" href="print/rev-e/HID-Fi-Core-RevE.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Download Rev E: every kit in one file (zip)</a>
     <nav class="toc" aria-label="Sections">
-      <a href="#revd">Rev D</a><a href="#download">Download</a><a href="#details">Details</a><a href="#budget">Budget</a><a href="#base">No screws</a><a href="#print">Print</a><a href="#fit">Fit check</a><a href="#assemble">Assemble</a><a href="#test">Test at home</a><a href="#later">What waits</a><a href="#review">Review</a><a href="#proof">Proof</a>
+      <a href="#revd">Rev E</a><a href="#download">Download</a><a href="#details">Details</a><a href="#budget">Budget</a><a href="#base">No screws</a><a href="#print">Print</a><a href="#fit">Fit check</a><a href="#assemble">Assemble</a><a href="#test">Test at home</a><a href="#later">What waits</a><a href="#review">Review</a><a href="#proof">Proof</a>
     </nav>
   </div>
 
   <section id="revd" style="padding-block:28px 8px">
-    <h2>Rev D: what the second print taught</h2>
+    <h2>Rev D and E: what the second print taught</h2>
     <p class="lede">The second print (rev C, ordered 2 December) was a waste of a print. Each failure traces to the design, not the print shop, and each now has a build check that fails on it.</p>
     <div class="tablewrap">
       <table>
@@ -238,6 +238,7 @@ footer { padding-block: 40px 56px; color: var(--faint); font-size: 13px; border-
         <p>The back plate sits 1.6 mm inside the shell. Its own front edge, two 3.3 mm tongues, slides into pockets inside the front wall. At the back, two springs cut from the plate end in catches that click into windows in the back wall. Close: tongues in, swing the back up, press. Open: push both catches in through the windows with a fingernail, lever with a coin in the notch between them.</p>
         <p>The springs are 9.9 mm long and bend 2.4%, under PETG's 2.5% limit for repeated use.</p>
         <figure><img class="shot" src="rev-d/revd-sections.png" alt="Cross-sections of the slim and pinned shells: at the back, the plate's catch sits in its window above a 1.3 mm strip; at the front, the plate's tongue sits in its pocket behind a 1.2 mm skin." loading="lazy"><figcaption>Cuts through a catch (left) and a tongue (right), slim above, pinned below. Front on the left of each tongue cut.</figcaption></figure>
+        <figure><img class="shot" src="rev-e/back-marks.png" alt="The rev E back plate seen from below: the LxusBrain mark, then LXUSBRAIN, HID-Fi, CORE, a short rule, MODEL HF-C1 and 5V DC 0.5A." loading="lazy"><figcaption>The back plate's marks, cut 0.4 mm into its outer face, as you read it with the Core turned over.</figcaption></figure>
       </div>
       <div class="card">
         <h3>Kept from rev C, and checked</h3>
@@ -246,23 +247,24 @@ footer { padding-block: 40px 56px; color: var(--faint); font-size: 13px; border-
           <li><b>The three LEDs</b> (PWR, TX, RX) shine through a slim bar, each in its own cell, beside the RGB window.</li>
           <li><b>USB and COM</b> named on the top.</li>
           <li><b>Thicker walls:</b> 2.4 mm sides, 2.2 mm front and back, 1.6 mm lid and plate.</li>
+          <li><b>The brand marks</b> (back in rev E): the LxusBrain mark, LXUSBRAIN, HID-Fi, CORE, MODEL HF-C1 and 5V DC 0.5A on the back plate, and the HID-Fi mark on the right side, 0.4 mm deep. The build now fails if any rev C mark is missing.</li>
           <li><b>Removed:</b> the keyring loop, the trim guide, the coupons and comb, and the Remote pieces.</li>
         </ul>
         <p><b>Sliced in PrusaSlicer 2.9.8</b> at 0.2 and 0.28 mm, PETG, no supports. The plates have no bridges and no overhangs. The shells have no bridges; the longest overhang is the 6 mm edge of each USB-C window, thick wall that printed clean on both earlier prints. One file with all four kits: about 60 g and 5 hours.</p>
-        <figure><img class="shot" src="rev-d/revd-views.png" alt="Renders of the slim and pinned shells: inside, the top with its vents and lights, the back plate with its tongues and springs, and assembled." loading="lazy"><figcaption>Slim (top row) and pinned (bottom row): inside, top, back plate, assembled.</figcaption></figure>
+        <figure><img class="shot" src="rev-e/views.png" alt="Rev E rendered, slim above and pinned below: the top with its vents, status lights and USB and COM names; the right side with the HID-Fi mark; the back plate with the LxusBrain mark and type; and the back lowered to show its tongues and catches." loading="lazy"><figcaption>Rev E, slim (top row) and pinned (bottom row): top, right side, back plate, back off.</figcaption></figure>
       </div>
     </div>
-    <a class="btn" href="print/rev-d/HID-Fi-Core-RevD.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Rev D: every kit in one file (zip)</a>
+    <a class="btn" href="print/rev-e/HID-Fi-Core-RevE.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Rev E: every kit in one file (zip)</a>
     <div class="rd-stage" id="rd">
-      <canvas id="rdc" aria-label="3D model of HID-Fi Core rev D. Drag to rotate, scroll or pinch to zoom."></canvas>
-      <div class="rd-loading" id="rdload">Loading rev D…</div>
+      <canvas id="rdc" aria-label="3D model of HID-Fi Core rev E. Drag to rotate, scroll or pinch to zoom."></canvas>
+      <div class="rd-loading" id="rdload">Loading rev E…</div>
       <div class="rd-bar">
         <div class="rd-seg" role="group" aria-label="Size"><button type="button" data-k="slim" aria-pressed="true">Slim</button><button type="button" data-k="pinned" aria-pressed="false">Pinned</button></div>
         <div class="rd-seg" role="group" aria-label="Back plate"><button type="button" data-b="on" aria-pressed="true">Back on</button><button type="button" data-b="off" aria-pressed="false">Back off</button></div>
       </div>
       <p class="rd-cap" id="rdcap" aria-live="polite"></p>
     </div>
-    <p class="note"><b>The 3D model above is rev D.</b> The larger model below, its figures and the Details are rev C (the second print), kept as the record.</p>
+    <p class="note"><b>The 3D model above is rev E.</b> The larger model below, its figures and the Details are rev C (the second print), kept as the record.</p>
   </section>
 
   <div class="stage" id="stage">
@@ -312,15 +314,16 @@ footer { padding-block: 40px 56px; color: var(--faint); font-size: 13px; border-
     <h2>Download</h2>
     <div class="dl">
       <div class="card main">
-        <h3>Rev D: one file, two slim and two pinned kits</h3>
-        <p><b>HID-Fi-Core-RevD-all.stl</b> holds two slim kits and two pinned kits: four shells and four back plates, already turned the way they sit on the bed, on a 142 × 146 mm bed, about 60 g of PETG. Nothing needs supports. Print settings are in the notes.</p>
-        <a class="btn" href="print/rev-d/HID-Fi-Core-RevD.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Rev D files (zip)</a>
+        <h3>Rev E: one file, two slim and two pinned kits</h3>
+        <p><b>HID-Fi-Core-RevE-all.stl</b> holds two slim kits and two pinned kits: four shells and four back plates, already turned the way they sit on the bed, on a 142 × 146 mm bed, about 60 g of PETG. Nothing needs supports. Print settings are in the notes.</p>
+        <a class="btn" href="print/rev-e/HID-Fi-Core-RevE.zip" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>Rev E files (zip)</a>
         <ul class="files">
-          <li><a href="print/rev-d/HID-Fi-Core-RevD-all.stl" download>HID-Fi-Core-RevD-all.stl</a> <span>all four kits on one bed</span></li>
-          <li><a href="print/rev-d/HID-Fi-Core-slim-kit.stl" download>HID-Fi-Core-slim-kit.stl</a> <span>one shell + back, board without pins</span></li>
-          <li><a href="print/rev-d/HID-Fi-Core-pinned-kit.stl" download>HID-Fi-Core-pinned-kit.stl</a> <span>one shell + back, board with pins</span></li>
-          <li><a href="print/rev-d/PRINT-NOTES.txt" download>PRINT-NOTES.txt</a> <span>settings and assembly</span></li>
+          <li><a href="print/rev-e/HID-Fi-Core-RevE-all.stl" download>HID-Fi-Core-RevE-all.stl</a> <span>all four kits on one bed</span></li>
+          <li><a href="print/rev-e/HID-Fi-Core-slim-kit.stl" download>HID-Fi-Core-slim-kit.stl</a> <span>one shell + back, board without pins</span></li>
+          <li><a href="print/rev-e/HID-Fi-Core-pinned-kit.stl" download>HID-Fi-Core-pinned-kit.stl</a> <span>one shell + back, board with pins</span></li>
+          <li><a href="print/rev-e/PRINT-NOTES.txt" download>PRINT-NOTES.txt</a> <span>settings and assembly</span></li>
         </ul>
+        <p class="note">Rev D, the same shells without the brand marks, is kept as the record: <a href="print/rev-d/HID-Fi-Core-RevD.zip" download>HID-Fi-Core-RevD.zip</a>.</p>
       </div>
     </div>
     <p class="note"><b>Below: rev C, superseded.</b> Do not print these. They are kept as the record of the second print.</p>
@@ -949,8 +952,8 @@ window.__ready = true;
 
 
 <script type="module">
-// Rev D in 3D: the shell and its back plate exactly as the build script places them
-// (rev-d/*.stl, the same geometry as the print files, in product pose). z up in the files.
+// Rev E in 3D: the shell and its back plate exactly as the build script places them
+// (rev-e/*.stl, the same geometry as the print files, in product pose). z up in the files.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -973,7 +976,7 @@ const sets = {}; let kind = 'slim', back = 'on';
 const load = u => new Promise((ok, no) => loader.load(u, ok, undefined, no));
 async function get(k) {
   if (sets[k]) return sets[k];
-  const [sg, pg] = await Promise.all([load(`rev-d/${k}-shell.stl`), load(`rev-d/${k}-plate.stl`)]);
+  const [sg, pg] = await Promise.all([load(`rev-e/${k}-shell.stl`), load(`rev-e/${k}-plate.stl`)]);
   sg.computeBoundingBox(); const c = sg.boundingBox.getCenter(new THREE.Vector3());
   const g = new THREE.Group(), shell = new THREE.Mesh(sg, shellMat), plate = new THREE.Mesh(pg, plateMat);
   for (const m of [shell, plate]) { m.geometry.computeVertexNormals(); m.position.set(-c.x, -c.y, -c.z); g.add(m); }
@@ -999,14 +1002,14 @@ async function show() {
   root.position.set(0, 0, 0);
   const sph = new THREE.Box3().setFromObject(root).getBoundingSphere(new THREE.Sphere());
   radius = sph.radius; root.position.sub(sph.center);
-  cap.textContent = `Rev D ${kind}: ${SIZE[kind]}. ` + (back === 'off' ? 'Back lowered: its two tongues slide in at the port end, its two spring catches click in at the far end.' : 'Drag to turn it over and see the back.');
+  cap.textContent = `Rev E ${kind}: ${SIZE[kind]}. ` + (back === 'off' ? 'Back lowered: its two tongues slide in at the port end, its two spring catches click in at the far end.' : 'Drag to turn it over: the LxusBrain mark and type are on the back, the HID-Fi mark on the right side.');
   fit();
   document.getElementById('rdload').hidden = true;
 }
 for (const b of stage.querySelectorAll('[data-k]')) b.onclick = () => { kind = b.dataset.k; for (const x of stage.querySelectorAll('[data-k]')) x.setAttribute('aria-pressed', x === b); show(); };
 for (const b of stage.querySelectorAll('[data-b]')) b.onclick = () => { back = b.dataset.b; for (const x of stage.querySelectorAll('[data-b]')) x.setAttribute('aria-pressed', x === b); show(); };
 new ResizeObserver(frame).observe(stage); frame();
-show().catch(() => { document.getElementById('rdload').textContent = 'The 3D model could not load. The pictures above show rev D.'; });
+show().catch(() => { document.getElementById('rdload').textContent = 'The 3D model could not load. The pictures above show rev E.'; });
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
 </script>
 </body>

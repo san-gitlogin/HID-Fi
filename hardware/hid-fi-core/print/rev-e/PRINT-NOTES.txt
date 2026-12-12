@@ -1,0 +1,26 @@
+HID-Fi Core, Rev E - print notes
+
+Rev E is rev D with the brand marks back: the LxusBrain mark, LXUSBRAIN, HID-Fi, CORE, MODEL HF-C1 and
+5V DC 0.5A debossed 0.4 mm into the back plate's outer face, and the HID-Fi mark on the right side wall.
+Everything else - the fit, the clips, the vents - is rev D's, unchanged.
+
+HID-Fi-Core-RevE-all.stl holds two slim and two pinned kits on one bed (about 60 g). Or print one kit: each
+kit file is ONE shell and ITS back plate. Every part is already turned the way it sits on the bed. Do not
+rotate them. No supports.
+
+  HID-Fi-Core-slim-kit.stl    board WITHOUT header pins     33.1 x 68.8 x 11.2 mm
+  HID-Fi-Core-pinned-kit.stl  board WITH header pins        33.1 x 68.8 x 15.9 mm
+                              (pins and all: up to 14 mm tall)
+
+Material: PETG. 0.4 mm nozzle. Layers 0.2 mm (0.28 also slices clean). 3 walls (perimeters), 5 top / 4 bottom
+layers, 20-25% infill. The shell prints top face down; the plate prints outer face down.
+
+Every opening the back clips into is at most 3.9 mm across (no long bridges), every clip and spring is at least
+1.2 mm (three nozzle lines), every mating gap is 0.3 mm. Checked in PrusaSlicer at 0.2 and 0.28 mm layers.
+
+Putting it together:
+1. Board in: tilt it, USB-C ports first into the two port windows, lower it in, slide it forward.
+2. Back on: slide the plate's two front tongues into the slots inside the front wall (under the ports), swing the
+   back of the plate up and press: the two catches click into the windows in the back wall.
+3. To open: push both catches in through the back windows with a fingernail, put a coin in the notch between
+   them and lever; the back drops, then lift the tongues out.
