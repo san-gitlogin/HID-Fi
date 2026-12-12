@@ -1881,37 +1881,37 @@
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
   ]
  ],
- "1400|v-short||task=bright_down|Dimmer screen": [
+ "1400|v-short||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
   ]
  ],
- "1400|v-short||task=bright_up|Brighter screen": [
+ "1400|v-short||task=bright_up|Brighter screenThe board": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
   ]
  ],
- "1400|v-short||task=mute|Mute": [
+ "1400|v-short||task=mute|MuteThe board presses th": [
   [
    "J{\"cmd\":\"media\",\"key\":\"mute\"}"
   ]
  ],
- "1400|v-short||task=next|Next track": [
+ "1400|v-short||task=next|Next trackThe board pres": [
   [
    "J{\"cmd\":\"media\",\"key\":\"next\"}"
   ]
  ],
- "1400|v-short||task=play|Play / pause": [
+ "1400|v-short||task=play|Play / pauseThe board pr": [
   [
    "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
   ]
  ],
- "1400|v-short||task=vol_down|Volume down": [
+ "1400|v-short||task=vol_down|Volume downThe board pre": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
   ]
  ],
- "1400|v-short||task=vol_up|Volume up": [
+ "1400|v-short||task=vol_up|Volume upThe board press": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
@@ -3798,37 +3798,37 @@
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
   ]
  ],
- "390|v-short||task=bright_down|Dimmer screen": [
+ "390|v-short||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
   ]
  ],
- "390|v-short||task=bright_up|Brighter screen": [
+ "390|v-short||task=bright_up|Brighter screenThe board": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
   ]
  ],
- "390|v-short||task=mute|Mute": [
+ "390|v-short||task=mute|MuteThe board presses th": [
   [
    "J{\"cmd\":\"media\",\"key\":\"mute\"}"
   ]
  ],
- "390|v-short||task=next|Next track": [
+ "390|v-short||task=next|Next trackThe board pres": [
   [
    "J{\"cmd\":\"media\",\"key\":\"next\"}"
   ]
  ],
- "390|v-short||task=play|Play / pause": [
+ "390|v-short||task=play|Play / pauseThe board pr": [
   [
    "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
   ]
  ],
- "390|v-short||task=vol_down|Volume down": [
+ "390|v-short||task=vol_down|Volume downThe board pre": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
   ]
  ],
- "390|v-short||task=vol_up|Volume up": [
+ "390|v-short||task=vol_up|Volume upThe board press": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
@@ -5715,37 +5715,37 @@
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
   ]
  ],
- "820|v-short||task=bright_down|Dimmer screen": [
+ "820|v-short||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
   ]
  ],
- "820|v-short||task=bright_up|Brighter screen": [
+ "820|v-short||task=bright_up|Brighter screenThe board": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
   ]
  ],
- "820|v-short||task=mute|Mute": [
+ "820|v-short||task=mute|MuteThe board presses th": [
   [
    "J{\"cmd\":\"media\",\"key\":\"mute\"}"
   ]
  ],
- "820|v-short||task=next|Next track": [
+ "820|v-short||task=next|Next trackThe board pres": [
   [
    "J{\"cmd\":\"media\",\"key\":\"next\"}"
   ]
  ],
- "820|v-short||task=play|Play / pause": [
+ "820|v-short||task=play|Play / pauseThe board pr": [
   [
    "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
   ]
  ],
- "820|v-short||task=vol_down|Volume down": [
+ "820|v-short||task=vol_down|Volume downThe board pre": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
   ]
  ],
- "820|v-short||task=vol_up|Volume up": [
+ "820|v-short||task=vol_up|Volume upThe board press": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
