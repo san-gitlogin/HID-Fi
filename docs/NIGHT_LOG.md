@@ -705,6 +705,21 @@ confidence"):**
   Lesson: the Mac's idle clock counts the board's own typing - a test that checks "owner idle" between its own runs
   must wait the 2 minutes again, never assume. DA1A2C and 09F7C8 stay on the released v4.7; 4C39EC has this build.
   Not pushed: D-30 + D-31 are on ai-control for the owner to review (then a v4.7.1 or v4.8).
+- **v4.7.1 PUBLISHED 2026-12-12 ~18:20** (owner: "continue with testing and releasing", "take ownership"; tag v4.7.1
+  at ec49361, https://github.com/san-gitlogin/HID-Fi/releases/tag/v4.7.1): D-30 + D-31. Boards joined to the
+  owner's extender over USB (its name is `ARVISANTU_EXT` with an underscore - read from the Mac's saved networks, the
+  Mac's network untouched; the password was never written anywhere). Board+e2e+perf on 4C39EC: 179/137/7 passed,
+  5 failed - 3 OTA tests in a real WiFi outage at 15:47 (the board could not associate; D-29 healed, restarted, back
+  at 15:48:46), the key latency p95 once (3/3 after), and power_health. All 5 passed alone. power_health was a test
+  flaw: its send() took any line with "status" as the answer - fixed to wait for its own reply, with a unit test that
+  plants a stray reply (the old match fails it). Six other serial scripts share the old send() - open item.
+  Software tiers 2156 passed, 0 failed. dep_watch clean. CI macOS job failed once in window_life at step 4 (AppHidden,
+  the app exited without a report); passed on re-run and 5/5 on this Mac - window code unchanged since v4.7 - open.
+  Signed dmg, key scan (primary+backup in every binary, the test key in none), make_release, 12 assets, latest =
+  4.7.1, signature valid. DA1A2C took 4.7.1 over the air from GitHub (self-test passed, kept, online); 4C39EC on
+  4.7.1, its ota_check sees nothing newer. Companion 4.7.1 installed on the Mac (4.7.0 backed up to the SSD
+  HIDFi-Backups), online with 4C39EC. 09F7C8 (not plugged in) is still on v4.7 - it can update itself from the
+  dashboard.
 
 **Needs the owner** (added to the list above): the USB channel from the Companion to the board
 (F8) adds a USB interface - it changes how the board looks to every computer and opens a path
