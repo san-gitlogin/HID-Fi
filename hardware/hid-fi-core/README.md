@@ -1,10 +1,21 @@
 # HID-Fi Core
 
-A 9 mm printed shell for the YD-ESP32-S3 board HID-Fi runs on: two parts, no
-screws, no glue, about 10.4 g of PETG. The build guide (print settings, fit check,
-assembly, home tests, design review and every measurement with how sure it is) is
-`index.html`, with an interactive 3D model of the shell and board: assembled,
-exploded, X-ray and section views.
+A printed shell for the YD-ESP32-S3 board HID-Fi runs on: two parts, no screws,
+no glue, in two sizes - **slim** for a board without pins and **pinned** for a board
+with header pins soldered. The build guide is `index.html`, with an interactive 3D
+model of rev D (slim or pinned, back on or off) and the record of rev C.
+
+> [!IMPORTANT]
+> **Rev D (12 December 2026): print this one** - `print/rev-d/HID-Fi-Core-RevD-all.stl`
+> (two slim and two pinned kits on one bed, about 60 g of PETG, no supports) or one kit:
+> `HID-Fi-Core-slim-kit.stl` / `HID-Fi-Core-pinned-kit.stl`; settings in
+> `print/rev-d/PRINT-NOTES.txt`. The second print (rev C) failed: the board did not go
+> in (a rib in its path) and the clip printed as strings (a 0.55 mm strip over an 8.7 mm
+> span). Rev D keeps the first print's room for the board and clips the back in like a
+> battery cover, with every feature at least 1.2 mm thick, no span over air longer than
+> 3.9 mm, 0.3 mm round every fit, and a check that sweeps the board along the way a hand
+> puts it in. Its first print is on order. Everything under `print/` outside `rev-d/` is
+> rev C: superseded, kept as the record - do not print it.
 
 > [!NOTE]
 > **Rev C, after the first print.** The first printed set (November 2026) fitted
