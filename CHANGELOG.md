@@ -7,6 +7,25 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v4.7.1 - 2026-12-12
+
+- **Computer tasks, redesigned** (D-31): one short card instead of a wall of buttons - a search box that finds a
+  task or asks Claude, a tab for each kind of task (all visible at once), and rows that say what each task does.
+  Tapping a task opens a sheet that shows what will happen, how it runs and how long it takes; Run is there, and a
+  task that deletes, restarts or shuts down asks twice on the button itself. The result appears right there: the
+  steps (typing, running, result) with a progress bar and elapsed time, the output - a short answer such as an
+  address shown large - and Copy, Run again and Stop. Closed while it runs, the result keeps arriving in the card.
+  Built for everyone: 44 px targets, screen-reader labels and live status, arrow keys between the tabs, a clear
+  focus ring, and readable contrast.
+- **Tasks run hidden through the HID-Fi Companion when it is running** on that computer - no window, no typing,
+  usually under a second. Without it the board types, as before.
+- **Typed tasks are faster**: about 22% less is typed for the same safety check, and on a Mac the keys now really
+  go out at 1 ms - they had been going out at 6.6 ms. "My IP address": 7.1 s -> 5.3 s on a Mac; most of what is left
+  is macOS opening Terminal.
+- **HID-Fi Companion no longer shows a board as "Recovery mode" by mistake** (D-30): a board plugged in moments
+  before was asked once, did not answer yet, and stayed labelled so. Only a board that confirms it is in recovery
+  mode is shown that way, and a board that did not answer is asked again.
+
 ## v4.7 - 2026-12-11
 
 HID-Fi becomes a helper you run from your phone: everyday jobs on your computer in one tap, or in your own words
