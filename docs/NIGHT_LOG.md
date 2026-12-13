@@ -803,7 +803,7 @@ untouched (v4.7.1, COM only in the Mac). 09F7C8 not seen (probably unpowered).
    router, board on the extender's): "Not on this computer's WiFi" though the Mac reaches it. Ideas:
    the board's address in a USB string descriptor (firmware answers string reads itself), or the agent
    link; or ask for the address. Needs a design decision.
-2. 4.3 - the opener's failure page offers the `.local` name, which never resolves across subnets.
+2. ~~4.3 - the opener offered the `.local` name across subnets~~ done (0f00688).
 3. The owner's Chrome check: open http://192.168.1.104 in Chrome (is it the Local Network switch?).
 4. The remembered-board subnet sweep (D-33) is unit-tested only for the MAC check - prove on DA1A2C.
 5. A release (v4.7.2?) is the owner's call: D-32 + D-33 need the board tier + e2e first.
