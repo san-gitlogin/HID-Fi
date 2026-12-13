@@ -178,7 +178,11 @@ window.__hidfiState = async (name, enter, leave, waitFor) => {
   if (waitFor) {
     for (let i = 0; i < 300 && !document.querySelector(waitFor); i++) await new Promise(r => setTimeout(r, 50));
     if (!document.querySelector(waitFor))
-      return {bad: [name + ': did not open within 15 s - the board model never answered (a loaded machine?)'], info: {}};
+      // Which way it failed: a reply owed on a live socket is a lost or misrouted answer,
+      // not a slow machine (the flake under full load, open since 2026-11).
+      return {bad: [name + ': did not open within 15 s - the board model never answered (socket up: ' +
+                    (typeof wsUp !== 'undefined' && wsUp) + ', replies owed: ' +
+                    (typeof waiters !== 'undefined' ? waiters.length : '?') + ')'], info: {}};
   }
   await window.__hidfiSettle();
   // A message from an earlier step (the sign-in's "Unlocked") would sit over the
