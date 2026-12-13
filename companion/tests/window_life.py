@@ -14,9 +14,11 @@ Run: python3 companion/tests/window_life.py [path/to/hidfi-companion]
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 exe = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "target" / "release" / (
@@ -30,7 +32,29 @@ def check(name, cond, detail=""):
     print(("ok  " if cond else "FAIL"), name, detail, flush=True)
 
 
+def how_it_ended(code, since):
+    """Why the app stopped without a report: its exit code, the signal that killed it,
+    and on macOS the stack from the crash report the OS wrote. CI's macOS runner once
+    lost the app at step 4 (AppHidden) with none of this, so it could not be judged."""
+    why = f"exit code {code}"
+    if code is not None and code < 0:
+        try:
+            why += f" ({signal.Signals(-code).name})"
+        except ValueError:
+            pass
+    if sys.platform == "darwin":
+        logs = pathlib.Path.home() / "Library" / "Logs" / "DiagnosticReports"
+        crashes = sorted((c for c in logs.glob("hidfi-companion*") if c.stat().st_mtime >= since),
+                         key=lambda c: c.stat().st_mtime) if logs.is_dir() else []
+        if crashes:
+            why += f"\ncrash report {crashes[-1].name}:\n" + crashes[-1].read_text(errors="replace")[:6000]
+        else:
+            why += "\nno crash report from the OS"
+    return why
+
+
 out = pathlib.Path(tempfile.mkdtemp(prefix="hidfi-window-life-")) / "life.json"
+since = time.time()
 env = dict(os.environ, HIDFI_HOME=str(out.parent / "home"), HIDFI_NO_AUTOSTART="1")
 p = subprocess.Popen([exe, "--window-life", str(out)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                      text=True)
@@ -47,7 +71,10 @@ except subprocess.TimeoutExpired:
           "\n" + "\n".join(trace[-40:] + beat[-1:]))
     sys.exit(1)
 ran = p.returncode == 0 and out.exists()
-check("the app ran the window's life and reported", ran, "" if ran else err[-400:])
+if not ran:
+    time.sleep(3)   # the OS writes its crash report a moment after the process ends
+check("the app ran the window's life and reported", ran,
+      "" if ran else err[-400:] + "\n" + how_it_ended(p.returncode, since))
 if not out.exists():
     sys.exit(1)
 rep = json.loads(out.read_text(encoding="utf-8"))
