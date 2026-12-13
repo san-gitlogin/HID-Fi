@@ -627,3 +627,41 @@ def test_two_homes_on_one_default_subnet_are_two_networks(bench):
     # a network saved before D-16 (router not learned) keeps the old meaning
     old = [net(ACT, subnet=LAN0, used=9, anchor=True, gw=R2), net(C6, subnet=LAN0, used=4)]
     assert move(bench, old, [(ACT, -60), (C6, -50)], 1, 0) == (None, None)
+
+
+def netcomp(bench, ip, current, nets, rt, on_link):
+    spec = ",".join(f"{n}/{m}/{r}" for n, m, r in nets) or "-"
+    r = subprocess.run([str(bench)], input=f"netcomp {ip} {current} {spec} {rt} {1 if on_link else 0}\n",
+                       capture_output=True, text=True, timeout=30)
+    return int(r.stdout.strip())
+
+
+M24 = "255.255.255.0"
+R_ACT, R_ARV = 2_000_000_011, 3_000_000_022
+
+
+def test_a_computer_at_home_is_never_named_after_the_other_homes_network(bench):
+    """D-33, seen 2026-12-13: at the hometown the Mac (192.168.0.248, router ARVISANTU) was called
+    "on ACT102704289533" - ACT, in Bangalore, is 192.168.0.x too - and the board offered to move there."""
+    saved = [("192.168.0.0", M24, R_ACT), ("192.168.1.0", M24, R_ARV), ("192.168.0.0", M24, R_ARV)]
+    # board on ARVISANTU_EXT (1); the Mac sends its own router: the hometown's 192.168.0.x network
+    assert netcomp(bench, "192.168.0.248", 1, saved, R_ARV, False) == 2
+    # the same subnet, a router the board never saw (a new home): no name, nowhere to move
+    assert netcomp(bench, "192.168.0.248", 1, saved, 4_444, False) == -1
+    # an older Companion that sends no router: never a guess from the subnet
+    assert netcomp(bench, "192.168.0.248", 1, saved, 0, False) == -1
+    # in Bangalore, the Mac behind ACT's router: ACT
+    assert netcomp(bench, "192.168.0.31", 2, saved, R_ACT, False) == 0
+
+
+def test_a_computer_right_on_the_boards_network_is_on_it(bench):
+    saved = [("192.168.0.0", M24, R_ACT), ("192.168.1.0", M24, 0)]
+    assert netcomp(bench, "192.168.1.50", 1, saved, 0, True) == 1, "on-link needs no router"
+    assert netcomp(bench, "192.168.1.50", 1, saved, R_ARV, False) == -1, "router not learned: not sure"
+
+
+def test_a_router_and_its_extender_share_the_router(bench):
+    # ARVISANTU and ARVISANTU_EXT on one subnet behind one router: the current one wins, then the first
+    saved = [("192.168.1.0", M24, R_ARV), ("192.168.1.0", M24, R_ARV)]
+    assert netcomp(bench, "192.168.1.9", 1, saved, R_ARV, False) == 1
+    assert netcomp(bench, "192.168.1.9", -1, saved, R_ARV, False) == 0

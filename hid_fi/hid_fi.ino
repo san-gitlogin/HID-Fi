@@ -921,6 +921,7 @@ void handleWifiPrefer(const JsonDocument& inDoc);
 void wifiPreferCore(int i, bool now, bool force, int askerWs, JsonDocument& d);
 void netMoveTick();
 int netOfAddress(uint32_t ip);
+int netOfComputer(uint32_t ip, uint32_t rt, bool onLink);   // D-33
 void handleNetHere();
 bool netHostIsName(const char* host);
 void handleNetFault(const JsonDocument& inDoc);
@@ -2858,6 +2859,10 @@ void netMoveTick() {
 }
 
 // The saved network an address is on (net_logic.h netForAddress), or -1.
+// D-33: the saved network a paired computer is on - its subnet and its router (net_logic.h).
+int netOfComputer(uint32_t ip, uint32_t rt, bool onLink) {
+    return netForComputer(netNet, netSmask, netRouter, netCount, ip, rt, (wifiConnected ? netCurrent : -1), onLink);
+}
 int netOfAddress(uint32_t ip) {
     return netForAddress(netNet, netSmask, netCount, ip, (wifiConnected ? netCurrent : -1));
 }

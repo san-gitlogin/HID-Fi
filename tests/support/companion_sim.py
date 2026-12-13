@@ -322,7 +322,7 @@ class CompanionBoard:
             self.sim.owner_here(computer=True)
         if not was:
             self.sim._push({"event": "companion_online", "name": c["name"]})
-        return 200, {"status": "ok", "net": self._net_facts(via or ip, c["on_link"])}
+        return 200, {"status": "ok", "net": self._net_facts(via or ip, c["on_link"], b.get("rt") or 0)}
 
     # ---- D-14: where the board is against where the computer is -----------------------------
     def _local(self, ip):
@@ -343,9 +343,17 @@ class CompanionBoard:
         except ValueError:
             return False
 
-    def _net_of(self, addr):
-        """compNetFacts / netForAddress: the saved network whose subnet, under its own
-        mask, holds the address - never a guessed mask; the current one wins a tie."""
+    def _net_of(self, addr, rt=0, on_link=False):
+        """compNetFacts / netForComputer (D-33): the computer right on the board's network is on
+        its current one; else the saved network whose subnet, under its own mask, holds the
+        address AND whose router ("gw") is the computer's router (rt). No router: unknown -
+        a subnet repeats from home to home. The current one wins a tie."""
+        if on_link and self.sim.sta["phase"] == "online":
+            cur = next((n for n in self.sim.nets if n["ssid"] == self.sim.sta["ssid"]), None)
+            if cur:
+                return cur
+        if not rt:
+            return None
         import ipaddress
         try:
             a = ipaddress.IPv4Address(addr)
@@ -355,14 +363,14 @@ class CompanionBoard:
         for n in self.sim.nets:
             if n.get("subnet") and n.get("mask"):
                 net = ipaddress.IPv4Network(f'{n["subnet"]}/{n["mask"]}', strict=False)
-                if str(net.network_address) == n["subnet"] and a in net:
+                if str(net.network_address) == n["subnet"] and a in net and n.get("gw") == rt:
                     hits.append(n)
         cur = next((n for n in hits if n["ssid"] == self.sim.sta["ssid"] and self.sim.sta["phase"] == "online"), None)
         return cur or (hits[0] if hits else None)
 
-    def _net_facts(self, computer_ip, on_link):
+    def _net_facts(self, computer_ip, on_link, rt=0):
         online = self.sim.sta["phase"] == "online"
-        k = self._net_of(computer_ip)
+        k = self._net_of(computer_ip, rt, on_link)
         subnets = [f'{n["subnet"]}/{n["mask"]}' for n in self.sim.nets if n.get("subnet") and n.get("mask")]
         return {"board": self.sim.sta["ssid"] if online else "", "here": on_link, "computer": k["ssid"] if k else "",
                 "subnets": subnets}
@@ -385,9 +393,9 @@ class CompanionBoard:
             return self._refuse(401, "stale_chal", "Ask for a new challenge")
         if not hmac.compare_digest(mac(c["key"], f'bring|{b["id"]}|{via}|{1 if force else 0}|{b["chal"]}'), b["mac"]):
             return self._refuse(401, "bad_mac", "The request proof is wrong")
-        k = self._net_of(via)
+        k = self._net_of(via, b.get("rt") or 0, bool(c.get("on_link")))
         if not k:
-            return self._refuse(409, "unknown_network", "The board has no saved network on this computer's address: add this computer's WiFi on the dashboard first")
+            return self._refuse(409, "unknown_network", "The board does not know this computer's network: add this computer's WiFi on the dashboard first")
         if self.sim.sta["phase"] == "online" and self.sim.sta["ssid"] == k["ssid"] and c.get("on_link"):
             return 200, {"status": "ok", "ssid": k["ssid"], "here": True}
         r = self.sim.prefer(k, True, force, None)
@@ -586,21 +594,25 @@ class FakeApp:
     def reset_request_status(self, request):
         return self._call(op="reset_request_status", request=request)[1]
 
-    def bring(self, via, force=False):
-        """D-14: ask the board to this computer's network, proven like an update."""
+    def bring(self, via, force=False, rt=None):
+        """D-14: ask the board to this computer's network, proven like an update. rt: this
+        computer's router id (D-33); None sends none, as Companions before it did."""
         _, r = self._call(op="chal", id=self.id)
         if r.get("status") != "ok":
             return r
         m = mac(self.key, f"bring|{self.id}|{via}|{1 if force else 0}|{r['chal']}")
-        return self._call(op="bring", id=self.id, via=via, force=force, chal=r["chal"], mac=m)[1]
+        extra = {} if rt is None else {"rt": rt}
+        return self._call(op="bring", id=self.id, via=via, force=force, chal=r["chal"], mac=m, **extra)[1]
 
-    def beat(self, via=None):
-        """via: this computer's own address toward the board (D-10); None sends none, as
-        Companions before it did."""
+    def beat(self, via=None, rt=None):
+        """via: this computer's own address toward the board (D-10); rt: its router id (D-33).
+        None sends none, as Companions before them did."""
         _, r = self._call(op="chal", id=self.id)
         if r.get("status") != "ok":
             return r
         self.tn = os.urandom(16).hex()
         m = mac(self.key, f"beat|{self.id}|{self.port}|{self.fp}|{self.tn}|{r['chal']}")
         extra = {} if via is None else {"via": via}
+        if rt is not None:
+            extra["rt"] = rt
         return self._call(op="beat", id=self.id, port=self.port, fp=self.fp, tn=self.tn, chal=r["chal"], mac=m, **extra)[1]

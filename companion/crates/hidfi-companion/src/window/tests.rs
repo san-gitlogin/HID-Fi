@@ -45,6 +45,7 @@ fn view(boards: Vec<BoardView>) -> View {
         remembered: vec![],
         recovery: vec![],
         factory: vec![],
+        com_only: 0,
     }
 }
 

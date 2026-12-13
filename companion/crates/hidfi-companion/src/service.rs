@@ -89,6 +89,16 @@ pub struct Remembered {
 }
 
 /// usb_mounted from a board's /api/status reply; None when it is not there to read.
+/// D-33: what a board at some address says of its own USB, only when it is the board asked
+/// about (`mac`, 12 hex): an old address can belong to something else now.
+pub fn usb_of(body: &str, mac: &str) -> Option<Option<bool>> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let said = hidfi_core::discovery::Mac::parse(v.get("mac")?.as_str()?)?;
+    said.hex()
+        .eq_ignore_ascii_case(mac)
+        .then(|| v.get("usb_mounted").and_then(serde_json::Value::as_bool))
+}
+
 pub fn usb_from_status(body: &str) -> Option<bool> {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()?
@@ -131,6 +141,9 @@ pub struct View {
     /// Factory resets this computer is running or has just finished
     /// (docs/FACTORY_RESET.md). Never a secret.
     pub factory: Vec<crate::factory::ResetView>,
+    /// D-33: COM ports (CH343) on this USB beyond the boards whose own USB port is here -
+    /// a board plugged in by its COM cable only: powered, never this computer's keyboard.
+    pub com_only: usize,
 }
 
 pub enum Cmd {
@@ -273,6 +286,7 @@ pub fn start(store: Store, env: Env) -> Handle {
             state: None,
         },
         updates: Default::default(),
+        com_only: 0,
         remembered: Vec::new(),
         recovery: Vec::new(),
         factory: Vec::new(),
@@ -518,6 +532,9 @@ fn run(
     let mut offline_since: HashMap<Mac, Instant> = HashMap::new();
     // What paired boards not on this USB said of their own USB (usb_mounted), and when asked.
     let usb_probes: UsbProbes = Arc::default();
+    // D-33: a paired board not on this USB found at a new address (it moved networks), for
+    // the loop to remember: (MAC hex, URL).
+    let moved: Arc<std::sync::Mutex<Vec<(String, String)>>> = Arc::default();
     // D-14: what the last "Bring the board here" did, per board, for its card: with when,
     // and the network the board was on then. Shown only while that still holds and for
     // BRING_SHOWN at most - a move that did not happen gives the button back.
@@ -568,7 +585,9 @@ fn run(
     loop {
         // What is on this computer's USB now. A board that left stops at once;
         // its pairing stays on disk for when it comes back.
-        let on_usb = hidfi_core::discovery::usb_macs(&env.usb.list());
+        let usb_now = env.usb.list();
+        let on_usb = hidfi_core::discovery::usb_macs(&usb_now);
+        let com_only = hidfi_core::discovery::usb_com_ports(&usb_now).saturating_sub(on_usb.len());
         let rec_links = env.usb.recovery_macs(); // from that same listing
         *links.lock().unwrap_or_else(|e| e.into_inner()) = rec_links.clone();
         if let Some(w) = &recovery {
@@ -794,6 +813,15 @@ fn run(
                 .is_some_and(|e| e.contains("Screen Recording"));
         // Paired, not plugged in here: shown as offline, with where it last was - and, asked
         // in the background, what it says of its own USB.
+        for (mac, url) in std::mem::take(&mut *moved.lock().unwrap_or_else(|e| e.into_inner())) {
+            if let Some(m) = Mac::parse(&mac) {
+                log::info!("board {}: found again at {url}", short_mac(&mac));
+                if let Err(e) = store.remember(&mut state, &m, &url) {
+                    log::warn!("could not save state: {e}");
+                }
+            }
+        }
+        let all_subnets = Store::subnets(&state);
         let remembered: Vec<Remembered> = paired
             .iter()
             .filter(|(m, _)| !on_usb.contains(m))
@@ -810,20 +838,44 @@ fn run(
                 if let (true, Some(http), Some(u)) = (due, env.usb_probe.as_ref(), url.as_ref()) {
                     let prev = probes.get(&m.hex()).and_then(|(_, v)| *v);
                     probes.insert(m.hex(), (Instant::now(), prev));
-                    let (http, u, key, store) = (
+                    let (http, u, key, store, found) = (
                         http.clone(),
-                        format!("{}/api/status", u.trim_end_matches('/')),
+                        u.trim_end_matches('/').to_string(),
                         m.hex(),
                         usb_probes.clone(),
+                        moved.clone(),
                     );
+                    let nets: Vec<_> = all_subnets
+                        .iter()
+                        .filter(|(mm, _)| mm == m)
+                        .flat_map(|(_, s)| s.iter().filter_map(|x| hidfi_agent::neighbours::parse_subnet(x)))
+                        .collect();
                     std::thread::spawn(move || {
-                        let v = http.get(&u).ok().and_then(|(code, body)| {
-                            (code == 200).then(|| usb_from_status(&body)).flatten()
-                        });
+                        let ask = |base: &str| {
+                            http.get(&format!("{base}/api/status")).ok().and_then(|(code, body)| {
+                                (code == 200).then(|| usb_of(&body, &key)).flatten()
+                            })
+                        };
+                        // Where it was; else (D-33) it may have moved to another of its saved
+                        // networks: look there, and every answer must be this board.
+                        let mut v = ask(&u);
+                        if v.is_none() && !nets.is_empty() {
+                            for ip in hidfi_agent::neighbours::tcp_sweep(&nets, Duration::from_millis(300)) {
+                                let url = format!("http://{ip}");
+                                if url == u {
+                                    continue;
+                                }
+                                if let Some(x) = ask(&url) {
+                                    v = Some(x);
+                                    found.lock().unwrap_or_else(|e| e.into_inner()).push((key.clone(), url));
+                                    break;
+                                }
+                            }
+                        }
                         store
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
-                            .insert(key, (Instant::now(), v));
+                            .insert(key, (Instant::now(), v.flatten()));
                     });
                 }
                 Remembered {
@@ -846,6 +898,7 @@ fn run(
             }
             v.boards = boards.clone();
             v.remembered = remembered.clone();
+            v.com_only = com_only;
             v.watching = watching;
             v.capture_allowed = allowed;
             v.capture_refused = refused;
@@ -1018,5 +1071,20 @@ mod usb_probe_tests {
             "never guessed from a wrong type"
         );
         assert_eq!(usb_from_status("<html>login</html>"), None);
+    }
+}
+
+#[cfg(test)]
+mod usb_of_tests {
+    use super::usb_of;
+
+    #[test]
+    fn only_the_board_asked_about_answers_for_its_usb() {
+        let da = r#"{"mac":"B8:1F:3F:DA:1A:2C","usb_mounted":false}"#;
+        assert_eq!(usb_of(da, "B81F3FDA1A2C"), Some(Some(false)));
+        // D-33: the old address now holds another board: never its answer
+        assert_eq!(usb_of(da, "DCB4D909F7C8"), None);
+        assert_eq!(usb_of(r#"{"usb_mounted":true}"#, "B81F3FDA1A2C"), None, "no MAC, not trusted");
+        assert_eq!(usb_of(r#"{"mac":"B8:1F:3F:DA:1A:2C"}"#, "b81f3fda1a2c"), Some(None), "an older board");
     }
 }

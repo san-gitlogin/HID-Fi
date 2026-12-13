@@ -65,6 +65,7 @@ fn view(boards: Vec<BoardView>) -> View {
         remembered: vec![],
         recovery: vec![],
         factory: vec![],
+        com_only: 0,
     }
 }
 
@@ -125,6 +126,11 @@ pub fn all() -> Vec<(&'static str, View)> {
     let mut v = view(vec![]);
     v.board = BoardState::NotPluggedIn { elsewhere: 2 };
     states.push(("not-plugged", v));
+    // D-33: a board plugged in here by its COM cable only (the owner's DA1A2C, 2026-12-13)
+    let mut v = view(vec![]);
+    v.board = BoardState::NotPluggedIn { elsewhere: 0 };
+    v.com_only = 1;
+    states.push(("com-port-only", v));
 
     states.push((
         "one-online",

@@ -92,6 +92,25 @@ int main() {
             std::cout.flush();
             continue;
         }
+        if (op == "netcomp") {   // netcomp <ip> <current> <net/mask/router,...|-> <rt> <onLink>
+            std::string spec, rt, on;
+            in >> spec >> rt >> on;
+            std::vector<uint32_t> nets, masks, routers;
+            if (spec != "-") {
+                std::stringstream ss(spec);
+                std::string item;
+                while (std::getline(ss, item, ',')) {
+                    size_t s1 = item.find('/'), s2 = item.find('/', s1 + 1);
+                    nets.push_back(dotted(item.substr(0, s1)));
+                    masks.push_back(dotted(item.substr(s1 + 1, s2 - s1 - 1)));
+                    routers.push_back((uint32_t)std::stoul(item.substr(s2 + 1)));
+                }
+            }
+            std::cout << netForComputer(nets.data(), masks.data(), routers.data(), (int)nets.size(), dotted(a),
+                                        (uint32_t)std::stoul(rt), std::atoi(b.c_str()), on == "1") << "\n";
+            std::cout.flush();
+            continue;
+        }
         if (op == "roam") {
             auto kv = parseKnown(a);
             auto sn = parse(b);

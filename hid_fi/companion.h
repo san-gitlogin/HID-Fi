@@ -331,7 +331,7 @@ static bool compChalTake(CompPaired& c, const uint8_t chal[16]) {
     return found;
 }
 
-static void compNetFacts(JsonDocument& d, uint32_t computerIp, bool onLink);   // D-14, below
+static void compNetFacts(JsonDocument& d, uint32_t computerIp, uint32_t computerRt, bool onLink);   // D-14, below
 
 static void compChal(const JsonDocument& in) {
     uint8_t id[16];
@@ -399,19 +399,20 @@ static void compBeat(const JsonDocument& in, uint32_t ip) {
         webSocket.broadcastTXT(out);
     }
     JsonDocument d; d["status"] = "ok";
-    compNetFacts(d, via[0] ? (uint32_t)said : ip, c.onLink);
+    compNetFacts(d, via[0] ? (uint32_t)said : ip, in["rt"] | (uint32_t)0, c.onLink);
     compReply(200, d);
 }
 
 // D-14: where the board is against where the computer is, named, for the Companion to
 // say "This Mac is on X, the board is on Y" instead of "not on this WiFi". The
 // computer's network is the saved one whose subnet holds the address the computer says
-// it used (never guessed: unknown when the board has no saved network there).
-static void compNetFacts(JsonDocument& d, uint32_t computerIp, bool onLink) {
+// it used AND whose router is the computer's router (D-33: a subnet repeats from home to
+// home); unknown otherwise - never guessed.
+static void compNetFacts(JsonDocument& d, uint32_t computerIp, uint32_t computerRt, bool onLink) {
     JsonObject n = d["net"].to<JsonObject>();
     n["board"] = (wifiConnected && netCurrent >= 0 && netCurrent < netCount) ? netSsid[netCurrent] : String("");
     n["here"] = onLink;
-    int k = netOfAddress(computerIp);
+    int k = netOfComputer(computerIp, computerRt, onLink);
     n["computer"] = k >= 0 ? netSsid[k] : String("");
     // Where to look for the board when it has moved to another of these networks and
     // its old address is stale: each saved network's subnet, with its own mask (none
@@ -450,9 +451,11 @@ static void compBring(const JsonDocument& in, uint32_t ip) {
     if (comp_hmac(c.key, msg, want) != 0 || !comp_ct_equal(want, mac, 32)) {
         compRefuse(401, "bad_mac", "The request proof is wrong"); return;
     }
-    int k = netOfAddress((uint32_t)said);
+    // D-33: only a network proven to be the computer's (its subnet and its router), never one
+    // that merely shares the subnet - at home that was the other home's network, 350 km away.
+    int k = netOfComputer((uint32_t)said, in["rt"] | (uint32_t)0, c.onLink);
     if (k < 0) {
-        compRefuse(409, "unknown_network", "The board has no saved network on this computer's address: add this computer's WiFi on the dashboard first");
+        compRefuse(409, "unknown_network", "The board does not know this computer's network: add this computer's WiFi on the dashboard first");
         return;
     }
     JsonDocument d;

@@ -246,3 +246,24 @@ inline int netForAddress(const uint32_t* nets, const uint32_t* masks, int count,
     }
     return found;
 }
+
+// D-33: which saved network the paired computer is on, to name it ("This computer is on X") and to
+// move the board there ("bring"). A subnet repeats from home to home - the owner's hometown
+// ARVISANTU and his Bangalore ACT are both 192.168.0.x, and at home the board named the Mac's
+// network "ACT" and offered to move there (2026-12-13) - so a subnet never names a network alone:
+// the computer's own router (`rt`, netGwId of its gateway's MAC, sent by the Companion) must be the
+// router saved with that network. Without a router on either side only one answer is sure: the
+// computer right on the board's own network (onLink) is on the board's current one. Anything
+// else is -1 - said as "another network", never a guessed name, and never a place to move to.
+inline int netForComputer(const uint32_t* nets, const uint32_t* masks, const uint32_t* routers, int count,
+                          uint32_t ip, uint32_t rt, int current, bool onLink) {
+    if (onLink && current >= 0 && current < count) return current;
+    if (!rt) return -1;
+    int found = -1;
+    for (int i = 0; i < count; i++) {
+        if (!nets[i] || !masks[i] || (ip & masks[i]) != nets[i] || routers[i] != rt) continue;
+        if (i == current) return i;
+        if (found < 0) found = i;
+    }
+    return found;
+}

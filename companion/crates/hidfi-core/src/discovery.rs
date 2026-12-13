@@ -92,6 +92,16 @@ pub enum Selection {
 }
 
 /// MACs of Espressif devices on this computer's USB.
+/// The CH343 serial chip behind a HID-Fi board's COM port (the second USB-C): it powers
+/// and programs the board, never makes it a keyboard. Counted so the Companion can say
+/// "only its COM port is plugged in here" instead of "not plugged in" (D-33).
+pub fn usb_com_ports(devices: &[UsbDevice]) -> usize {
+    devices
+        .iter()
+        .filter(|d| d.vid == 0x1A86 && (d.pid == 0x55D3 || d.pid == 0x7523))
+        .count()
+}
+
 pub fn usb_macs(devices: &[UsbDevice]) -> Vec<Mac> {
     let mut v: Vec<Mac> = devices
         .iter()

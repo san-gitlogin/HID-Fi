@@ -318,7 +318,7 @@ fn net_apart<'a>(v: &'a View, mac: Option<&str>) -> Option<(&'a NetFacts, &'a Bo
 pub fn two_networks_lines(n: &NetFacts, bring: Option<&Bring>) -> Vec<String> {
     let mut l = vec![if n.computer.is_empty() {
         format!(
-            "The board is on {}; this computer is on a network the board has never joined",
+            "The board is on {}; this computer is on a network the board does not know",
             n.board
         )
     } else {
@@ -1058,6 +1058,7 @@ mod tests {
             remembered: vec![],
             recovery: vec![],
             factory: vec![],
+            com_only: 0,
         }
     }
     fn found() -> BoardState {
@@ -1190,7 +1191,7 @@ mod tests {
         assert!(
             m.lines
                 .iter()
-                .any(|l| l.contains("a network the board has never joined")),
+                .any(|l| l.contains("a network the board does not know")),
             "{:?}",
             m.lines
         );

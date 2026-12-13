@@ -506,6 +506,20 @@ pub fn model(v: &View) -> Window {
             "text": "HID-Fi Companion needs it to show this screen. macOS asks to reopen the app after you allow it.",
             "actions": [{"id": "allow-screen", "label": "Allow Screen Recording", "kind": "primary"}]}));
     }
+    // D-33: what this computer sees, said plainly - a board's COM cable is in, its USB port is not.
+    // The owner plugged a board in by its COM port and the card said "Not plugged in".
+    if v.com_only > 0 {
+        let (title, text) = if v.com_only == 1 {
+            ("A board is plugged in by its COM port only",
+             "That port powers the board and updates it, but this computer cannot use the board through it. \
+              Plug in the board's other USB-C port (marked USB) to use it here and share this screen.")
+        } else {
+            ("Boards are plugged in by their COM ports only",
+             "Those ports power the boards and update them, but this computer cannot use a board through them. \
+              Plug in each board's other USB-C port (marked USB) to use it here.")
+        };
+        banners.push(json!({"id": "com-only", "tone": "info", "title": title, "text": text, "actions": []}));
+    }
     if let Some(p) = &v.problem {
         banners.push(json!({"id": "problem", "tone": "warn", "title": "Something needs attention", "text": p, "actions": []}));
     }

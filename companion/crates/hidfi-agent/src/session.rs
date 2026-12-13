@@ -202,6 +202,7 @@ impl Session {
             &Request::Bring {
                 id,
                 via,
+                rt: crate::router::router_id(),
                 force,
                 chal,
                 mac,
@@ -519,6 +520,7 @@ impl Session {
                 chal,
                 mac,
                 via: local_addr_toward(&self.base),
+                rt: crate::router::router_id(),
             },
         )?;
         self.net = r.net;

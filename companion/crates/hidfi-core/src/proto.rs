@@ -14,6 +14,10 @@ pub const PROTOCOL: u32 = 1;
 pub const MAX_BODY: usize = 768;
 pub const MAX_NAME: usize = 32;
 
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq, Eq)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Request {
@@ -46,6 +50,11 @@ pub enum Request {
         /// router in between, so the computer is on another network and does not anchor
         /// the board's. Empty when unknown. Not secret, so outside the MAC.
         via: String,
+        /// D-33: this computer's router, an id of its gateway's MAC (hidfi_agent::router). The
+        /// board names this computer's network only by subnet AND router. 0 (unknown) is left
+        /// out, as Companions before it sent nothing. Not secret, so outside the MAC.
+        #[serde(skip_serializing_if = "is_zero")]
+        rt: u32,
     },
     /// An update action for the board this computer is paired with
     /// (hid_fi/ota.h, compOta): check, from (relay), install, cancel, apply,
@@ -80,6 +89,11 @@ pub enum Request {
     Bring {
         id: String,
         via: String,
+        /// D-33: this computer's router, an id of its gateway's MAC (hidfi_agent::router). The
+        /// board names this computer's network only by subnet AND router. 0 (unknown) is left
+        /// out, as Companions before it sent nothing. Not secret, so outside the MAC.
+        #[serde(skip_serializing_if = "is_zero")]
+        rt: u32,
         force: bool,
         chal: String,
         mac: String,
@@ -295,6 +309,7 @@ mod tests {
             chal: "c".repeat(32),
             mac: "d".repeat(64),
             via: "255.255.255.255".into(),
+            rt: u32::MAX,
         };
         assert!(r.to_body().len() <= MAX_BODY);
         let h = Request::Hello {
