@@ -98,6 +98,14 @@ def board_on(timeout=120):
 
 
 store = tempfile.mkdtemp(prefix="hidfi-presence-")
+# HIDFI_SEED_URL: the board's address as a Companion that used it before remembers it. A fresh
+# Companion cannot find a board on another subnet by itself yet (mDNS and the ARP nudge stop at a
+# router): docs/TEST_PLAN_PRESENCE.md 3.7, open.
+seed = os.environ.get("HIDFI_SEED_URL")
+if seed:
+    pathlib.Path(store, "state.json").write_text(json.dumps(
+        {"id": os.urandom(16).hex(), "name": "HID-Fi hardware test", "boards": [{"mac": MAC, "url": seed}]}))
+    print(f"     seeded the last address {seed}", flush=True)
 app = subprocess.Popen([HW_APP, store], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                        text=True, env={**os.environ, "HIDFI_ONLY_BOARD": MAC})
 views = queue.Queue()

@@ -54,6 +54,7 @@ bench, **H** real home network (owner's networks; never a router changed by a te
 | 3.3 | **Moved to another saved subnet (DA1A2C .0.102 -> .1.101)** | swept in its saved subnets, new address remembered, card updated | U B | on USB: locate.rs a_board_that_moved...; not on USB (service.rs remembered sweep): only the MAC check is unit-tested - real-board proof pending |
 | 3.4 | Moved to a network never saved | not found: says so, never a stale address as current | S | golden not-plugged |
 | 3.5 | DHCP gave the board a new address on the same subnet | ARP nudge finds it | U | neighbours.rs tests |
+| 3.7 | **A new Companion, the board on USB but on another subnet (Mac on the main router, board on the extender's)** | found and paired anyway | B | OPEN - seen 2026-12-13 night: "Not on this computer's WiFi" while the Mac reaches the board; mDNS and the ARP nudge stop at a router and a new Companion has no saved subnets yet |
 | 3.6 | Sweep cost | /22 at most, 300 ms connects, once per 30 s per board | U | neighbours MAX_HOSTS |
 
 ## 4. Opening the dashboard from the Companion
