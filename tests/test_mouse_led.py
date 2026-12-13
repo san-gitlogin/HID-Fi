@@ -22,6 +22,8 @@ import json
 import sys
 import time
 
+from serial_answer import is_answer
+
 BAUD_RATE = 115200
 TIMEOUT = 5
 
@@ -41,8 +43,8 @@ def send_cmd(ser, cmd_dict, timeout=None):
             if raw:
                 try:
                     resp = json.loads(raw)
-                    # skip async events (they have "event", no "reply"/"status")
-                    if resp.get("reply") or resp.get("status"):
+                    # only the answer to this command: never an event or another command's reply
+                    if is_answer(cmd_dict, resp):
                         reply = resp.get("reply", "")
                         if reply and "_started" in reply and reply != "wiggle_started" and reply != "led_blink_started":
                             continue

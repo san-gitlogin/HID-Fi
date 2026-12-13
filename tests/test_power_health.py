@@ -14,31 +14,14 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer, wait_for_boot
+
 
 def find_port():
     for p in serial.tools.list_ports.comports():
         if p.vid == 0x1A86 and p.pid in (0x55D3, 0x7523):
             return p.device
     return None
-
-
-# The reply each command answers with, where it is not the command's own name.
-# A line that is an event, or the reply to another command, is never the answer:
-# taking the first line with a "status" once read a stray line as the status
-# reply, and every status field came back None.
-REPLY = {"ping": "pong", "status": "status", "wifi_status": "wifi_status",
-         "power_mode": "power_mode"}
-
-
-def is_answer(cmd, resp):
-    if "event" in resp:
-        return False
-    if resp.get("status") == "error":
-        return True
-    want = REPLY.get(cmd.get("cmd"))
-    if want is not None:
-        return resp.get("reply") == want
-    return bool(resp.get("reply") or resp.get("status"))
 
 
 def send(ser, cmd, timeout=5.0):
@@ -90,7 +73,7 @@ def main():
     ser.dtr = False
     ser.rts = False
     ser.open()
-    time.sleep(0.4)
+    wait_for_boot(ser)
 
     r = Run()
     print("=" * 60)

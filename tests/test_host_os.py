@@ -23,6 +23,8 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer
+
 SETTLE_DEADLINE = 12.0   # generous; the firmware's own window is 3 s
 
 
@@ -56,7 +58,7 @@ def send(ser, cmd, timeout=5.0):
                 resp = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if resp.get("reply") or resp.get("status"):
+            if is_answer(cmd, resp):
                 return resp
         else:
             time.sleep(0.002)

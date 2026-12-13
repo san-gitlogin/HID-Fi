@@ -23,6 +23,8 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer
+
 # Distinctive enough that finding it in any reply is unambiguous.
 MARKER = "zzMARKERsecret77"
 PROBE_PIN = "9137"
@@ -55,7 +57,7 @@ def send(ser, cmd, timeout=4.0):
             parsed = json.loads(raw)
         except json.JSONDecodeError:
             continue
-        if parsed.get("reply") or parsed.get("status"):
+        if is_answer(cmd, parsed):
             return parsed, raw
     return None, ""
 

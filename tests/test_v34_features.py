@@ -16,6 +16,8 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer
+
 
 def repo_firmware_version():
     """FW_VERSION from the sketch, so this check never goes stale on a release."""
@@ -47,7 +49,7 @@ def send(ser, cmd, timeout=5.0):
                 resp = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if resp.get("reply") or resp.get("status"):
+            if is_answer(cmd, resp):
                 return resp
         else:
             time.sleep(0.002)

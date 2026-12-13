@@ -21,6 +21,8 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer, wait_for_boot
+
 ROUNDS = 400
 WARMUP = 400          # the long run settled by round ~400 (see above)
 
@@ -47,7 +49,7 @@ def send(ser, cmd, timeout=5.0):
                 resp = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if resp.get("reply") or resp.get("status"):
+            if is_answer(cmd, resp):
                 return resp
         else:
             time.sleep(0.002)
@@ -76,15 +78,15 @@ def main():
     ser.dtr = False
     ser.rts = False
     ser.open()
-    time.sleep(0.4)
+    wait_for_boot(ser)
 
     print("=" * 60)
     print(f"  Memory soak on {port} - {ROUNDS} rounds")
     print("=" * 60)
 
     boot = send(ser, {"cmd": "status"})
-    if not boot:
-        print("  no status response")
+    if not boot or "free_heap" not in boot:
+        print(f"  no status reply: {boot}")
         return 1
     print(f"  after boot: free={boot['free_heap']} floor={boot['heap_floor']} - warming up {WARMUP} rounds")
     for _ in range(WARMUP):

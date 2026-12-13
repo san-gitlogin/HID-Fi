@@ -33,6 +33,8 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer
+
 # Digits only: the first entry is a PIN kind, and the board refuses a PIN with
 # letters in it (it has since v3.8 - this suite never ran on a PIN-free board
 # until v3.10, so nobody saw it fail). Thirteen digits never occur by chance in
@@ -63,7 +65,7 @@ def send(ser, cmd, timeout=4.0):
             parsed = json.loads(raw)
         except json.JSONDecodeError:
             continue
-        if parsed.get("reply") or parsed.get("status"):
+        if is_answer(cmd, parsed):
             return parsed, raw
     return None, ""
 

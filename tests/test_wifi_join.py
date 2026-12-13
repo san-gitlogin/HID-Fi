@@ -21,6 +21,8 @@ import time
 import serial
 import serial.tools.list_ports
 
+from serial_answer import is_answer
+
 FAKE_SSID = "HIDFI-NoSuchNetwork-9Z7Q"
 
 
@@ -46,7 +48,7 @@ def send(ser, cmd, timeout=6.0):
                 resp = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if resp.get("reply") or resp.get("status"):
+            if is_answer(cmd, resp):
                 return resp
         else:
             time.sleep(0.002)
