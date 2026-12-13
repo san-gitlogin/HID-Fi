@@ -73,15 +73,23 @@ pub fn opener() -> Option<&'static Opener> {
         .as_ref()
 }
 
+/// The MAC whose `.local` name the dashboard opener may try for the board at `url`. D-33 (test
+/// plan 4.3): a board known to be on another network than this computer cannot be reached by
+/// that name (mDNS stops at a router), so only its address is offered.
+fn local_name_for(boards: &[hidfi_companion::service::BoardView], url: &str) -> Option<String> {
+    boards
+        .iter()
+        .find(|b| matches!(&b.board, BoardState::Found { url: f, .. } if f == url))
+        .filter(|b| b.net.as_ref().is_none_or(|n| n.here))
+        .map(|b| b.mac.clone())
+}
+
 fn open_dashboard(handle: &Handle, url: &str) {
     let o = opener();
-    let mac = {
-        let v = handle.view.lock().unwrap_or_else(|e| e.into_inner());
-        v.boards
-            .iter()
-            .find(|b| matches!(&b.board, BoardState::Found { url: f, .. } if f == url))
-            .map(|b| b.mac.clone())
-    };
+    let mac = local_name_for(
+        &handle.view.lock().unwrap_or_else(|e| e.into_inner()).boards,
+        url,
+    );
     match o {
         Some(o) => open(&o.page_for(
             opener::candidates(url, mac.as_deref()),
@@ -129,5 +137,44 @@ pub fn run(handle: &Handle, a: Action) {
             #[cfg(windows)]
             open("ms-settings:privacy-microphone");
         }
+    }
+}
+
+#[cfg(test)]
+mod local_name_tests {
+    use super::local_name_for;
+    use hidfi_agent::session::Status;
+    use hidfi_companion::service::{BoardState, BoardView};
+
+    fn board(here: Option<bool>) -> BoardView {
+        let mut b = BoardView::new(
+            "68EE8F4C39EC",
+            BoardState::Found {
+                url: "http://192.168.1.104".into(),
+                firmware: "hid_fi_v4.7.1".into(),
+            },
+            Status::Online,
+        );
+        b.net = here.map(|h| {
+            serde_json::from_value(serde_json::json!({"board": "ARVISANTU_EXT", "here": h}))
+                .unwrap()
+        });
+        b
+    }
+
+    #[test]
+    fn the_local_name_is_offered_only_when_it_can_resolve() {
+        let u = "http://192.168.1.104";
+        assert_eq!(
+            local_name_for(&[board(Some(true))], u).as_deref(),
+            Some("68EE8F4C39EC")
+        );
+        assert_eq!(
+            local_name_for(&[board(None)], u).as_deref(),
+            Some("68EE8F4C39EC"),
+            "not known: try it"
+        );
+        // the owner's hometown: the board behind the extender's router, the Mac on the main one
+        assert_eq!(local_name_for(&[board(Some(false))], u), None);
     }
 }

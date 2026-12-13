@@ -63,7 +63,7 @@ bench, **H** real home network (owner's networks; never a router changed by a te
 |---|---|---|---|---|
 | 4.1 | Browser reaches the board | opens it, name first | S | open_dashboard.py |
 | 4.2 | Browser kept off the local network (macOS switch) | names the browser, opens the settings | S | open_dashboard.py |
-| 4.3 | **Board on another subnet: `.local` cannot resolve** | the address is tried; `.local` is not offered as the fix | S | to add (owner report 2026-12-13) |
+| 4.3 | **Board on another subnet: `.local` cannot resolve** | only the address is tried and offered | U | act.rs::the_local_name_is_offered_only_when_it_can_resolve |
 | 4.4 | Real: Chrome at the hometown, board at 192.168.1.104 | opens, or names the real block | B H | owner's one-step check pending |
 
 ## How to run
