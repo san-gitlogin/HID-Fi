@@ -10,7 +10,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "what is eating my downloads folder" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then the board receives a term_run titled "Asking Claude" whose line contains "| claude -p --model sonnet --tools="
@@ -26,7 +26,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "how much space is left" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
@@ -43,7 +43,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board is plugged into a Mac computer
     And the dashboard is open
     And I will answer "yes" to the next question
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "make it louder" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"action\":\"media\",\"key\":\"volume_up\",\"times\":2,\"explain\":\"Two steps louder.\"}"
@@ -56,7 +56,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board is plugged into a Mac computer
     And this phone lets Claude run read-only steps
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "how much space is left" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
@@ -73,7 +73,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board is plugged into a Mac computer
     And this phone lets Claude run read-only steps
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "check everything" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And I tap the "#btnAskStop" control
@@ -87,7 +87,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And the dashboard is open
     And I will answer "yes" to the next question
     And I will answer "no" to the next question
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "clear out downloads old" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"command\":\"rm -rf ~/Downloads/old\",\"explain\":\"Removes the old folder.\",\"danger\":false}"
@@ -99,7 +99,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: The request is quoted for PowerShell on Windows
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "what's using my memory" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then the board receives a term_run titled "Asking Claude" whose line contains "Request: what''s using my memory' | claude -p --model sonnet --tools="
@@ -108,7 +108,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: The request is quoted for zsh on a Mac
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "what's using my memory" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then the board receives a term_run titled "Asking Claude" whose line contains "what'\''s using my memory"
@@ -118,7 +118,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Claude Code is not installed on the computer
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "zsh: command not found: claude"
@@ -128,7 +128,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Claude Code is not signed in
     Given the board is plugged into a Linux computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "Invalid API key · Please run /login"
@@ -138,7 +138,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: The Claude plan's limit is reached
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "Claude usage limit reached|1796926800"
@@ -148,7 +148,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: An answer that is not a command
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "Sure! I'd be happy to help with that."
@@ -159,7 +159,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Claude asks a question back
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "tidy up that folder" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"question\":\"Which folder do you mean?\"}"
@@ -169,7 +169,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Claude does not answer in time
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And nothing comes back from the computer
@@ -179,14 +179,14 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board's agent link is off
     And the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then "#askWhy" contains "AI agent link"
 
   Scenario: Empty request: Enter in an empty box says what to do, and the Ask button waits for words
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I press Enter in "#taskAsk"
     Then I see the message "Type what you want done"
     And "#taskAskRow" is hidden
@@ -199,7 +199,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And the board's access PIN is "4321"
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "how much space is left" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then "#askCmd" reads "df -h /"
@@ -212,7 +212,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And the board's access PIN is "4321"
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude missing
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then "#askWhy" contains "Claude Code is not installed on this computer"
@@ -222,7 +222,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And the board's access PIN is "4321"
     And the dashboard is open and signed in with "4321"
     And a computer "Laptop" is paired and running but the board is not plugged into it
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     Then the board receives a term_run titled "Asking Claude" whose line contains "Request: free up space"
@@ -234,7 +234,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And a computer "Studio" is paired and running with Claude answering "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
     And the Companion on "Studio" runs commands, printing "/dev/disk3s1s1 460Gi 250Gi"
     And I will answer "yes" to the next question
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "how much space is left" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And I tap the "#btnAskRun" control
@@ -249,7 +249,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And a computer "Studio" is paired and running with Claude answering "{\"command\":\"df -h /\",\"explain\":\"Shows free space.\",\"danger\":false}"
     And the Companion on "Studio" refuses to run commands
     And I will answer "yes" to the next question
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "how much space is left" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And I tap the "#btnAskRun" control
@@ -257,7 +257,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
 
   Scenario: Letting Claude run read-only steps is a choice the phone remembers, and can take back
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "check the disk" into "#taskAsk"
     And I tap the "#tAskAuto" control
     Then I see the message "Claude runs read-only steps without asking"
@@ -269,7 +269,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     Given the board is plugged into a Mac computer
     And this phone lets Claude run read-only steps
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "check everything" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And Claude proposes read-only steps until the limit
@@ -280,7 +280,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Claude asking for a key the board does not have is refused
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "make it rain" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"action\":\"media\",\"key\":\"self_destruct\"}"
@@ -291,7 +291,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
   Scenario: Claude asking for a shortcut the board cannot press is refused
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "do the thing" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
     And the computer prints "{\"action\":\"press\",\"keys\":\"GUI+; rm -rf ~\"}"

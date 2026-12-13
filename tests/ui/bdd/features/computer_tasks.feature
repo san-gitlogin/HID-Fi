@@ -12,7 +12,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Disk space on a Mac: the command is shown first, the output and the result come back
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     Then the board receives {"cmd": "term_run", "line": "df -h /", "title": "Disk space", "os": "mac"}
@@ -26,7 +26,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario Outline: Each computer gets its own command for the same task
     Given the board is plugged into a <os> computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "<task>"
     And I run it
     Then the board receives a term_run whose line starts with "<start>"
@@ -42,7 +42,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: A task that needs a name asks for it, and the name goes into the command
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Find a file"
     And I type "tax return 2025" into "#taskArg"
     And I run it
@@ -51,7 +51,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Your own command, typed
     Given the board is plugged into a Linux computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I open "Run your own command"
     And I type "uname -a" into "#taskLine"
     And I tap the "#btnTaskLine" control
@@ -63,7 +63,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Tapping a task only shows it - closing the sheet sends nothing
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     Then the sheet says "Free space on the main disk"
     And the sheet says "Runs on the Mac"
@@ -73,7 +73,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: A name that could become a second command is refused on the phone
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Quit an app"
     And I type "Safari'; rm -rf ~" into "#taskArg"
     And I run it
@@ -83,7 +83,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Emptying the trash asks twice: the first Run only arms it
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Empty the trash"
     Then the sheet says "Deletes everything in the trash"
     When I tap the "#btnTaskGo" control
@@ -94,7 +94,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: Empty command
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I open "Run your own command"
     And I tap the "#btnTaskLine" control
     Then I see the message "Type a command"
@@ -106,7 +106,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Given the board's agent link is off
     And the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     Then "#taskWhy" contains "Switch on Settings > AI agent link"
@@ -115,7 +115,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: When the board does not know the computer, it says where to choose it
     Given the board cannot tell which computer it is plugged into
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     Then "#taskWhy" contains "Choose it in Settings > Computer"
@@ -124,7 +124,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Given the board is plugged into a Mac computer
     And another phone is running the task "Backup check"
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     Then the task banner reads "Backup check"
     When I tap the task "Disk space"
     And I run it
@@ -135,7 +135,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: A failing command shows its code and the last thing the computer said
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Quit an app"
     And I type "Photoshop" into "#taskArg"
     And I run it
@@ -147,7 +147,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Nothing comes back at all
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     And nothing comes back from the computer
@@ -158,7 +158,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: It starts but never ends - waiting for a password, say
     Given the board is plugged into a Linux computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I open "Run your own command"
     And I type "sudo apt update" into "#taskLine"
     And I tap the "#btnTaskLine" control
@@ -173,7 +173,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Stop types Ctrl+C and says so
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     And I tap the "#btnTaskStop" control
@@ -192,7 +192,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: A command that printed nothing and succeeded says so
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Lock the computer"
     And I run it
     And the computer finishes with code 0
@@ -202,7 +202,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Any letters can be in a command - the board types it safely encoded
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I open "Run your own command"
     And I type "echo café" into "#taskLine"
     And I tap the "#btnTaskLine" control
@@ -212,7 +212,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Typing that arrived changed never runs - the board retypes it slowly
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     And the computer says the typing arrived changed
@@ -223,7 +223,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Changed twice: it is not run, and says why
     Given the board is plugged into a Windows computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     And the computer says the typing arrived changed
@@ -234,7 +234,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: A board key is pressed at once - no terminal, nothing to confirm
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Volume up"
     Then the board receives {"cmd": "media", "key": "volume_up"}
     And I see the message "Volume up"
@@ -243,7 +243,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: A board key the board refuses says so
     Given the dashboard is open
     And the board will refuse the next "media" with "No sound control here"
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Mute"
     Then I see the message "No sound control here"
 
@@ -252,19 +252,19 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: One kind of task at a time, chosen with tabs, and the choice is remembered
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     Then the task list shows "My IP address"
     And the task list does not show "Disk space"
     When I tap the task tab "Storage"
     Then the task list shows "Disk space"
     And the task tab "Storage" is selected
     When I reload the dashboard
-    And I open the "Keys" tab
+    And I open the "AI" tab
     Then the task tab "Storage" is selected
 
   Scenario: The arrow keys move between the task tabs
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I focus the task tab "Network"
     And I press the "ArrowRight" key
     Then the task tab "System" is selected
@@ -272,7 +272,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: Searching finds tasks in every group, and offers Claude as well
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "memory" into "#taskAsk"
     Then the task list shows "Memory in use"
     And the task list shows "What uses the most memory"
@@ -281,7 +281,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: Nothing matches: asking Claude is the way, and says so
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I type "rename my photos by date" into "#taskAsk"
     Then "#taskNone" is shown
     And "#btnTaskAsk" contains "Ask Claude: "
@@ -290,7 +290,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: The sheet says how it will run and how long typing takes, and shows the exact command
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     Then the sheet says "The board opens a terminal and types it - about"
     When I open "Show the exact command"
@@ -301,7 +301,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the board's access PIN is "4321"
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     Then the sheet says "through HID-Fi Companion on Studio - hidden, no window"
 
@@ -311,7 +311,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
     And the Companion on "Studio" runs commands and prints "192.168.0.103"
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     And I run it
     Then the Companion on "Studio" ran "ipconfig getifaddr en0 || ipconfig getifaddr en1"
@@ -319,6 +319,8 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And "#taskState" reads "Done"
     And "#taskWhy" contains "Ran hidden on the computer"
     And the board does not receive "term_run"
+    And "#termLog" contains "192.168.0.103"
+    And "#termMode" eventually contains "Runs hidden through HID-Fi Companion"
 
   Scenario: When the Companion cannot run it, the board types it instead
     Given the board is plugged into a Mac computer
@@ -326,7 +328,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
     And the Companion on "Studio" refuses to run commands
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     And I run it
     Then the board receives {"cmd": "term_run", "line": "ipconfig getifaddr en0 || ipconfig getifaddr en1"}
@@ -335,7 +337,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Given the board is plugged into a Mac computer
     And the computer takes the typing slowly
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     And I run it
     Then the task step "Typing" is current
@@ -354,7 +356,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Closing the sheet while it runs: the result keeps coming in the card, and can be cleared
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Disk space"
     And I run it
     And I close the sheet
@@ -368,7 +370,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Escape closes a task's sheet, and nothing runs
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Restart"
     And I press the "Escape" key
     Then the sheet is closed
@@ -376,12 +378,12 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: Every task is a big target with a name a screen reader can say
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     Then every task row is at least 44 px tall and says its name and what it does
 
   Scenario: Closing a task's sheet puts the keyboard focus back on its row
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My public IP"
     And I press the "Escape" key
     Then the keyboard focus is on the task "My public IP"
@@ -392,7 +394,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
     And the Companion on "Studio" runs commands and fails with code 1 saying "no such service"
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     And I run it
     Then "#taskState" reads "Failed (code 1)"
@@ -404,7 +406,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
     And the Companion on "Studio" loses the connection while it runs
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     And I run it
     Then "#taskState" reads "No result"
@@ -417,7 +419,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
     And the Companion on "Studio" runs commands that never finish
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "My IP address"
     And I run it
     Then "#taskState" reads "Still running"
@@ -426,7 +428,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
   Scenario: Run again on a task that asks twice opens its sheet again rather than running it
     Given the board is plugged into a Mac computer
     And the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I tap the task "Put it to sleep"
     And I run it
     And I run it
@@ -437,7 +439,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
 
   Scenario: Home and End jump to the first and last kind of task
     Given the dashboard is open
-    When I open the "Keys" tab
+    When I open the "AI" tab
     And I focus the task tab "System"
     And I press the "End" key
     Then the task tab "Board keys" is selected

@@ -518,7 +518,9 @@ pub fn model(v: &View) -> Window {
              "Those ports power the boards and update them, but this computer cannot use a board through them. \
               Plug in each board's other USB-C port (marked USB) to use it here.")
         };
-        banners.push(json!({"id": "com-only", "tone": "info", "title": title, "text": text, "actions": []}));
+        banners.push(
+            json!({"id": "com-only", "tone": "info", "title": title, "text": text, "actions": []}),
+        );
     }
     if let Some(p) = &v.problem {
         banners.push(json!({"id": "problem", "tone": "warn", "title": "Something needs attention", "text": p, "actions": []}));

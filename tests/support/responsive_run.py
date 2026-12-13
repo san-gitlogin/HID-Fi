@@ -47,6 +47,10 @@ def crowded_board():
 # (state, how to enter it, how to leave it). Run in the page.
 PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
     ("tab short searched", "go('short');$('scq').value='a';renderSC()", "$('scq').value='';renderSC()"),
+    # D-32: the terminal with a long command and a long line, and in full screen.
+    ("terminal output", "go('ai');termLogStart('ls','ls -la ~/'+'Projects/'.repeat(12));termLogOut(['drwxr-xr-x '+'name'.repeat(40),'\\x1b[32mok\\x1b[0m']);"
+     "termLogEnd('Done','ok',null)", ""),
+
     ("deck", "go('pad');if(getComputedStyle($('padkbd')).display==='none')$('btnDeck').click()",
      "if(getComputedStyle($('padkbd')).display!=='none')$('btnDeck').click()"),
     ("mouse buttons", "go('pad');if($('btnsMouse').style.display==='none')$('btnBtnView').click()",
@@ -119,6 +123,7 @@ OVERLAY_STATES = [
     # The wall with four tiles, as a computer with four monitors gives it.
     ("overlay wall", "WALL.list=[1,2,3,4].map(i=>({id:i,name:'Display '+i,width:1920,height:1080,main:i===1}));"
                      "WALL.want=4;wallEnter()", "wallLeave();go('pad')"),
+    ("overlay terminal", "go('ai');termFs(true)", "termFs(false)"),     # D-32: the terminal full screen
     ("toast", f"toast('{LONG} could not be saved because the board is full','bad')", ""),
 ]
 

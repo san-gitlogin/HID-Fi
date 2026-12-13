@@ -939,3 +939,82 @@ about 3 s of waiting for the terminal.
 - `tests/ui/bdd/features/computer_tasks.feature: While it runs the sheet shows the steps; a short answer shows large; Copy and Run again`
 - `tests/ui/bdd/features/computer_tasks.feature: Every task is a big target with a name a screen reader can say`
 - `tests/unit/test_term_wrapper.py::test_the_typed_text_stays_short`
+
+## D-32 · 2026-12-13 · An AI tab: the computer tasks, Ask Claude and a terminal in one place
+
+**What happened.** The owner, after D-31: "as a user I'm not able to remember or keep track of where AI control
+lives. It's buried somewhere" (it was a card at the bottom of Keys), and: "since you are closing the actual
+terminal in the computer, I want a proper terminal UI in the dashboard that can display the output text the
+dashboard receives ... industry standards with terminal view, similar to the screen sharing view". On a 320 px
+phone the tasks card's seven tabs took four rows (about 290 px) and one task was on screen.
+
+**Decision.**
+- *A ninth tab, AI* (sparkle icon), after Keys: the Computer tasks card moves there from Keys unchanged, with Ask
+  Claude in it, and a Terminal card under it. Keys keeps shortcuts, passwords and apps. On a phone the nine tabs
+  keep their labels; the Gamepad's beta mark moves from the label onto the icon so no label is cut.
+- *The terminal* keeps every command run on the computer - a task, Claude's step, or one typed at its prompt - as
+  `$ command`, what it printed (colour codes drawn in the theme's colours, other escape codes dropped), and how it
+  ended (Done / Failed (code N) / No result, with the time). It says before anything runs how commands go: "Runs
+  hidden through HID-Fi Companion - at once" or "Typed by the board - about 5 s each". Prompt with history
+  (up/down, 50 kept), Enter runs at once; a command that can delete, restart or shut down runs on the second Run;
+  Stop (and Ctrl+C on an empty prompt) while a typed command runs; follow with "Jump to latest"; copy all, clear,
+  wrap, text size (wider screens), full screen with Escape. It is fed by what the board already sends (D-24: at
+  most 400 lines / 16 KB a command) - no firmware change - and it is one command at a time, not a live shell:
+  programs that wait for typing are said not to suit it. A live shell through the Companion is a separate decision.
+- *Phones*: the task tabs are one row that scrolls sideways, with a fade at the edge; the chosen tab is kept in
+  sight. Measured: the card is 151 px shorter at 320 px and two tasks show above the fold.
+- *Typing speed* (owner: "make typing commands instant"): with the Companion it already is - nothing is typed. The
+  board is a USB keyboard: about 1 ms a key at best, so the 474 typed characters are about 1 s; most of the 5 s is
+  macOS opening Terminal, which stays (keys before the window exists land in another app). Reusing an open terminal
+  is the next measured step, not part of this entry.
+
+**Guarded by:**
+- `tests/ui/bdd/features/terminal.feature: A command typed at the prompt runs at once; its output and how it ended show in the terminal`
+- `tests/ui/bdd/features/terminal.feature: A command that fails shows its code, and the next one can run`
+- `tests/ui/bdd/features/terminal.feature: A command that can delete or shut down runs only on the second Run`
+- `tests/ui/bdd/features/terminal.feature: A task run from the tasks card is kept in the terminal too`
+- `tests/ui/bdd/features/terminal.feature: Colours a program prints are drawn, never shown as escape codes`
+- `tests/ui/bdd/features/terminal.feature: The terminal's own controls: wrapping, copy, clear, full screen and back`
+- `tests/ui/bdd/features/computer_tasks.feature: With the Companion on the computer, a task runs hidden - nothing typed, the result comes back`
+- `tests/ui/responsive/test_layout_matrix.py::test_every_state_on_every_screen` (states "terminal output", "overlay terminal")
+
+## D-33 · 2026-12-13 · A computer's network is named by its subnet and its router; a board is found where it went, and its COM port is said for what it is
+
+**What happened.** The owner at the hometown, where only ARVISANTU and its extenders exist: the Companion said
+"This computer is on ACT102704289533, the board is on ARVISANTU_EXT: two networks" and, asked to bring the
+board, "Moving the board to ACT102704289533" - ACT is the Bangalore router. The same window showed DA1A2C
+"Not plugged in · 192.168.0.102" while its COM cable was in the Mac and the board was online at 192.168.1.101
+(it had moved to the extender's subnet). Owner: "these are what users see first ... take ownership".
+
+Measured: the Mac 192.168.0.248, gateway 192.168.0.1; ACT is 192.168.0.x too. The board named the computer's
+network as the saved one whose subnet holds the computer's address (D-14) - a subnet repeats from home to home.
+macOS hides the WiFi name from apps (`SSID : <redacted>`), so the Companion cannot read it either. The board did
+not move (51 min up, still on ARVISANTU_EXT). DA1A2C: this Mac's USB had its CH343 (COM) and not its native
+port; the Companion looked for a paired board only at its last address, and trusted whatever answered there.
+
+**Decision.**
+- *Named by subnet and router.* The Companion sends its router with each heartbeat and "bring" (`rt`: FNV-1a of
+  its default gateway's MAC - the board's own netGwId, D-16; the MAC never leaves the computer). The board names
+  the computer's network, and moves there, only when a saved network has that subnet AND that router
+  (net_logic.h netForComputer). A computer right on the board's network is on it. Anything else - no router sent
+  (an older Companion), a router never learned, a router the board has never seen - is unknown: "this computer is
+  on a network the board does not know", never a guessed name and never a place to move to.
+- *Found where it went.* A paired board not on this USB is asked at its last address, and the answer counts only
+  if the board there has its MAC; when nothing answers, its saved networks' subnets (from its heartbeats) are
+  swept and the new address is remembered.
+- *Its COM port said for what it is.* COM chips (CH343) on this USB beyond the boards whose own port is here: a
+  banner "A board is plugged in by its COM port only - that port powers the board and updates it ... plug in the
+  board's other USB-C port (marked USB)".
+- A test plan for where boards and computers are, with every case automated: docs/TEST_PLAN_PRESENCE.md.
+
+**Guarded by:**
+- `tests/unit/test_net_logic.py::test_a_computer_at_home_is_never_named_after_the_other_homes_network`
+- `tests/unit/test_net_logic.py::test_a_computer_right_on_the_boards_network_is_on_it`
+- `tests/unit/test_net_logic.py::test_a_router_and_its_extender_share_the_router`
+- `tests/unit/test_where_the_computer_is.py::test_at_home_the_computer_is_never_named_after_the_other_homes_network`
+- `tests/unit/test_where_the_computer_is.py::test_the_firmware_records_each_networks_mask_and_answers_bring_signed` (no subnet-only lookup left)
+- `companion/crates/hidfi-agent/src/router.rs::two_homes_on_one_subnet_have_two_ids`
+- `companion/crates/hidfi-agent/src/router.rs::unknown_is_zero_never_a_guess`
+- `companion/crates/hidfi-agent/src/router.rs::the_gateway_in_each_os_format`
+- `companion/crates/hidfi-companion/src/service.rs::only_the_board_asked_about_answers_for_its_usb`
+- `companion/crates/hidfi-companion/src/window/tests.rs::the_golden_states_are_current` (states com-port-only, two-networks-unknown)

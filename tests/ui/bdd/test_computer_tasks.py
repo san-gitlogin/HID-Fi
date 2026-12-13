@@ -224,3 +224,9 @@ def only_n_runs(ctx, n):
     _ui(ctx).idle(400)
     got = len(ctx["sim"].received("term_run"))
     assert got == n, f"{got} term_runs"
+
+
+@then(parsers.parse('"#{el_id}" eventually contains "{text}"'))
+def eventually_contains(ctx, el_id, text):
+    ui = _ui(ctx)
+    _until(ui, lambda: text in ui.page.locator("#" + el_id).inner_text(), f"#{el_id} never contained {text!r}")

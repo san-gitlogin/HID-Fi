@@ -34,7 +34,7 @@ DEVICES = {
     "wide desktop": {"width": 1920, "height": 1080, "touch": False},
 }
 TABS = {"Trackpad": "pad", "Screen": "screen", "Keyboard": "keys", "Keys": "short", "Media": "media",
-        "Gamepad": "game", "Session": "power", "Settings": "setup"}
+        "Gamepad": "game", "Session": "power", "Settings": "setup", "AI": "ai"}
 
 # Which element a touch belongs to: its id, else the data-* attribute that names
 # its family (generated controls such as keys, shortcuts, knobs, list rows).

@@ -1,4 +1,44 @@
 {
+ "1400|v-ai|btnTaskStop||Stop": [
+  [
+   "J{\"cmd\":\"term_stop\"}"
+  ]
+ ],
+ "1400|v-ai||task=bright_down|Dimmer screenThe board p": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
+  ]
+ ],
+ "1400|v-ai||task=bright_up|Brighter screenThe board": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
+  ]
+ ],
+ "1400|v-ai||task=mute|MuteThe board presses th": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"mute\"}"
+  ]
+ ],
+ "1400|v-ai||task=next|Next trackThe board pres": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"next\"}"
+  ]
+ ],
+ "1400|v-ai||task=play|Play / pauseThe board pr": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
+  ]
+ ],
+ "1400|v-ai||task=vol_down|Volume downThe board pre": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
+  ]
+ ],
+ "1400|v-ai||task=vol_up|Volume upThe board press": [
+  [
+   "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
+  ]
+ ],
  "1400|v-game|gpEnable||Enable controller": [
   [
    "J{\"cmd\":\"gamepad_enable\",\"on\":true,\"reboot\":true}"
@@ -1254,11 +1294,6 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
- "1400|v-short|btnTaskStop||Stop": [
-  [
-   "J{\"cmd\":\"term_stop\"}"
-  ]
- ],
  "1400|v-short||app=Activity Monitor|Activity Monitor": [
   [
    "J{\"cmd\":\"open\",\"app\":\"Activity Monitor\"}"
@@ -1881,37 +1916,42 @@
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
   ]
  ],
- "1400|v-short||task=bright_down|Dimmer screenThe board p": [
+ "390|v-ai|btnTaskStop||Stop": [
+  [
+   "J{\"cmd\":\"term_stop\"}"
+  ]
+ ],
+ "390|v-ai||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
   ]
  ],
- "1400|v-short||task=bright_up|Brighter screenThe board": [
+ "390|v-ai||task=bright_up|Brighter screenThe board": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
   ]
  ],
- "1400|v-short||task=mute|MuteThe board presses th": [
+ "390|v-ai||task=mute|MuteThe board presses th": [
   [
    "J{\"cmd\":\"media\",\"key\":\"mute\"}"
   ]
  ],
- "1400|v-short||task=next|Next trackThe board pres": [
+ "390|v-ai||task=next|Next trackThe board pres": [
   [
    "J{\"cmd\":\"media\",\"key\":\"next\"}"
   ]
  ],
- "1400|v-short||task=play|Play / pauseThe board pr": [
+ "390|v-ai||task=play|Play / pauseThe board pr": [
   [
    "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
   ]
  ],
- "1400|v-short||task=vol_down|Volume downThe board pre": [
+ "390|v-ai||task=vol_down|Volume downThe board pre": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
   ]
  ],
- "1400|v-short||task=vol_up|Volume upThe board press": [
+ "390|v-ai||task=vol_up|Volume upThe board press": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
@@ -3171,11 +3211,6 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
- "390|v-short|btnTaskStop||Stop": [
-  [
-   "J{\"cmd\":\"term_stop\"}"
-  ]
- ],
  "390|v-short||app=Activity Monitor|Activity Monitor": [
   [
    "J{\"cmd\":\"open\",\"app\":\"Activity Monitor\"}"
@@ -3798,37 +3833,42 @@
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
   ]
  ],
- "390|v-short||task=bright_down|Dimmer screenThe board p": [
+ "820|v-ai|btnTaskStop||Stop": [
+  [
+   "J{\"cmd\":\"term_stop\"}"
+  ]
+ ],
+ "820|v-ai||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
   ]
  ],
- "390|v-short||task=bright_up|Brighter screenThe board": [
+ "820|v-ai||task=bright_up|Brighter screenThe board": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
   ]
  ],
- "390|v-short||task=mute|MuteThe board presses th": [
+ "820|v-ai||task=mute|MuteThe board presses th": [
   [
    "J{\"cmd\":\"media\",\"key\":\"mute\"}"
   ]
  ],
- "390|v-short||task=next|Next trackThe board pres": [
+ "820|v-ai||task=next|Next trackThe board pres": [
   [
    "J{\"cmd\":\"media\",\"key\":\"next\"}"
   ]
  ],
- "390|v-short||task=play|Play / pauseThe board pr": [
+ "820|v-ai||task=play|Play / pauseThe board pr": [
   [
    "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
   ]
  ],
- "390|v-short||task=vol_down|Volume downThe board pre": [
+ "820|v-ai||task=vol_down|Volume downThe board pre": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
   ]
  ],
- "390|v-short||task=vol_up|Volume upThe board press": [
+ "820|v-ai||task=vol_up|Volume upThe board press": [
   [
    "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
@@ -5088,11 +5128,6 @@
    "J{\"cmd\":\"set_unicode\",\"os\":\"mac\",\"on\":true}"
   ]
  ],
- "820|v-short|btnTaskStop||Stop": [
-  [
-   "J{\"cmd\":\"term_stop\"}"
-  ]
- ],
  "820|v-short||app=Activity Monitor|Activity Monitor": [
   [
    "J{\"cmd\":\"open\",\"app\":\"Activity Monitor\"}"
@@ -5713,41 +5748,6 @@
  "820|v-short||sc=SHIFT+PRINTSCREEN|Whole screenShift+PrtSc": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
-  ]
- ],
- "820|v-short||task=bright_down|Dimmer screenThe board p": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
-  ]
- ],
- "820|v-short||task=bright_up|Brighter screenThe board": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"brightness_up\"}"
-  ]
- ],
- "820|v-short||task=mute|MuteThe board presses th": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"mute\"}"
-  ]
- ],
- "820|v-short||task=next|Next trackThe board pres": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"next\"}"
-  ]
- ],
- "820|v-short||task=play|Play / pauseThe board pr": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"play_pause\"}"
-  ]
- ],
- "820|v-short||task=vol_down|Volume downThe board pre": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"volume_down\"}"
-  ]
- ],
- "820|v-short||task=vol_up|Volume upThe board press": [
-  [
-   "J{\"cmd\":\"media\",\"key\":\"volume_up\"}"
   ]
  ]
 }

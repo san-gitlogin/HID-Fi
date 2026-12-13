@@ -545,7 +545,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
   font-weight:700;letter-spacing:.5px;text-transform:uppercase;vertical-align:middle;
   color:#ffcf6b;background:rgba(255,180,60,.14);border:1px solid rgba(255,180,60,.5)}
 .navbtn .beta{font-size:8px;padding:0 4px;margin-left:5px}
-.tabbar .hasbeta i::after{content:"\2022";color:#ffcf6b;margin-left:3px;font-size:11px}
+.tabbar .hasbeta::after{content:"";position:absolute;top:9px;left:calc(50% + 10px);width:6px;height:6px;border-radius:50%;background:#ffcf6b}
 
 /* ---------------- gamepad ---------------- */
 /* always three across, whatever the width - a controller that stacks vertically
@@ -907,10 +907,66 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
    found them "never fully on screen"), so the tabs wrap: two lines on a phone, one on a wide screen. */
 .tasktabs{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
 .tasktabs[hidden]{display:none}
+/* Phones: one row that scrolls sideways, not four rows of tabs above the first task (320 px: 290 px of
+   tabs, one task on screen). Bleeds to the card's edges; the fade says there is more. */
+@media(max-width:619px){
+  .tasktabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;
+    scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding:0 16px 2px;scroll-padding:0 16px;
+    -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 28px),transparent);
+    mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 28px),transparent)}
+  .tasktabs::-webkit-scrollbar{display:none}
+}
 .tasktab{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;
   border-radius:999px;background:var(--surface2);border:1px solid var(--line);color:var(--fg2);font-size:13.5px;transition:.16s}
 .tasktab .ic{width:16px;height:16px}
 .tasktab[aria-selected=true]{background:rgba(0,210,255,.16);border-color:var(--acc);color:var(--fg)}
+/* D-32 terminal: every command run on the computer, what it printed and how it ended. Theme colours only. */
+.termmode{margin-left:auto;font-size:12px;color:var(--fg2);display:inline-flex;align-items:center;gap:6px;text-align:right}
+.termmode::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--fg3);flex:0 0 7px}
+.termmode.hidden::before{background:var(--ok)}.termmode.typed::before{background:var(--warn)}
+.term{position:relative;display:flex;flex-direction:column;margin-top:12px;height:min(62vh,560px);min-height:300px;
+  background:#05070c;border:1px solid var(--line);border-radius:var(--r2);overflow:hidden}
+.termbar{display:flex;align-items:center;gap:2px;padding:4px 6px 4px 12px;background:var(--bg2);border-bottom:1px solid var(--line);min-height:48px}
+.termbar .sp{flex:1}
+.termdot{display:inline-flex;gap:5px;margin-right:10px}.termdot i{width:9px;height:9px;border-radius:50%;background:var(--surface2);border:1px solid var(--line)}
+.termwho{font-size:12.5px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.termbar .iconbtn{width:40px;height:40px;flex:0 0 40px}
+.termbar .iconbtn[aria-pressed=true]{color:var(--acc)}
+.termlog{flex:1;overflow:auto;overscroll-behavior:contain;padding:12px 14px;color:#cfdbe3;
+  font:var(--tsize,13px)/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.termlog:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.termempty{color:var(--fg2);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;max-width:560px}
+.termempty p{margin:0 0 8px}.termempty b{color:var(--fg)}
+.tent{margin-bottom:12px}
+.tcmd{display:flex;gap:8px;align-items:baseline}
+.tps{color:var(--acc);flex:0 0 auto;font-weight:600}
+.tcmd .tl{color:var(--fg);flex:1;min-width:0;overflow-wrap:anywhere}
+.tst{flex:0 0 auto;font-size:11px;color:var(--fg3);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  padding:1px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.tst.ok{color:var(--ok);border-color:rgba(34,211,154,.35)}.tst.bad{color:var(--bad);border-color:rgba(255,90,90,.4)}
+.tent.run .tst{color:var(--warn);border-color:rgba(255,176,46,.4)}
+.tout{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:#cfdbe3}
+.termlog.nowrap .tout{white-space:pre;word-break:normal}
+.tout:empty{display:none}
+.a1{font-weight:700}.a2{opacity:.7}.a4{text-decoration:underline}
+.a30{color:#6b7b88}.a31{color:var(--bad)}.a32{color:var(--ok)}.a33{color:var(--warn)}.a34{color:#5aa8ff}.a35{color:#d38cff}.a36{color:var(--acc)}.a37{color:var(--fg)}
+.termjump{position:absolute;right:12px;bottom:70px;z-index:2;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;
+  border-radius:999px;background:var(--acc);color:#001018;font-weight:600;font-size:13px;border:0;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+.termjump[hidden]{display:none}
+.termin{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;background:var(--bg2);border-top:1px solid var(--line)}
+.termin:focus-within{box-shadow:inset 0 0 0 1px var(--line2)}
+.termin input{flex:1;min-width:0;height:44px;background:transparent;border:0;outline:none;color:var(--fg);
+  font:16px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}   /* 16 px: iOS does not zoom the page on focus */
+.termin .btn{min-height:44px}.termin .btn[hidden]{display:none}
+.term.fs{position:fixed;inset:0;z-index:1000;height:auto;min-height:0;border:0;border-radius:0;
+  padding:var(--sat) var(--sar) var(--sab) var(--sal);background:#05070c}
+body.termfs{overflow:hidden}
+@media(prefers-reduced-motion:no-preference){.tent.run .tst{animation:tpulse 1.4s ease-in-out infinite}}
+@keyframes tpulse{50%{opacity:.55}}
+#termCard .ch{flex-wrap:wrap}
+@media(max-width:619px){#termCard .termmode{flex-basis:100%;margin:6px 0 0;text-align:left}
+  .termbar .iconbtn{width:44px;height:44px;flex-basis:44px}.termdot{display:none}
+  #btnTermSmaller,#btnTermBigger{display:none}.term{height:min(64vh,560px)}}
 .tasklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px;margin-top:10px}
 .taskrow{display:flex;align-items:center;gap:13px;width:100%;min-height:68px;padding:12px 14px;border-radius:13px;
   background:var(--surface2);border:1px solid var(--line);color:var(--fg);text-align:left;transition:transform .12s,border-color .16s}
@@ -1763,6 +1819,7 @@ L.ms=Date.now()-t0;
 <symbol id="i-present" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="12" rx="2"/><path d="M12 15.5v3M8.5 21.5 12 18.5l3.5 3M7 11l3-3 2.5 2.5L17 6"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.3l3.2 2"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 4.5V10H15"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M10.5 3.5c.7 4.1 2.9 6.3 7 7-4.1.7-6.3 2.9-7 7-.7-4.1-2.9-6.3-7-7 4.1-.7 6.3-2.9 7-7z"/><path d="M18.5 15c.3 1.7 1.1 2.5 2.8 2.8-1.7.3-2.5 1.1-2.8 2.8-.3-1.7-1.1-2.5-2.8-2.8 1.7-.3 2.5-1.1 2.8-2.8z"/></symbol>
 <symbol id="i-term" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M13 15h4"/></symbol>
 <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.5 2.5 4.5 13.5h6l-.5 8 9.5-11h-6.5z"/></symbol>
 <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
@@ -2069,6 +2126,26 @@ L.ms=Date.now()-t0;
           <p class="hint" id="appHint" style="margin-top:10px"></p>
         </div>
 
+
+
+        <div class="card span">
+          <div class="scbar">
+            <div class="seg" id="osSeg">
+              <button data-os="mac"><span>macOS</span></button>
+              <button data-os="win"><span>Windows</span></button>
+              <button data-os="linux"><span>Linux</span></button>
+            </div>
+            <input class="scsearch" id="scq" placeholder="Search shortcuts" autocomplete="off" spellcheck="false">
+          </div>
+          <p class="hint" id="scNote"></p>
+          <div id="scList" style="margin-top:14px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ AI (D-32) ============ -->
+    <section class="view" id="v-ai">
+      <div class="grid">
         <div class="card span" id="taskCard">
           <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>Computer tasks</h2></div>
           <p class="hint">Everyday jobs on the computer this board is plugged into. Tap one to see what it does - nothing runs until you press Run.</p>
@@ -2116,17 +2193,36 @@ L.ms=Date.now()-t0;
           </div>
         </div>
 
-        <div class="card span">
-          <div class="scbar">
-            <div class="seg" id="osSeg">
-              <button data-os="mac"><span>macOS</span></button>
-              <button data-os="win"><span>Windows</span></button>
-              <button data-os="linux"><span>Linux</span></button>
+        <div class="card span" id="termCard">
+          <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>Terminal</h2>
+            <span class="termmode" id="termMode" role="status" aria-live="polite"></span></div>
+          <div class="term" id="term" role="region" aria-label="Terminal">
+            <div class="termbar">
+              <span class="termdot" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="termwho" id="termWho">Computer</span>
+              <span class="sp"></span>
+              <button class="iconbtn" id="btnTermSmaller" aria-label="Smaller text"><svg class="ic"><use href="#i-zoomout"/></svg></button>
+              <button class="iconbtn" id="btnTermBigger" aria-label="Bigger text"><svg class="ic"><use href="#i-zoomin"/></svg></button>
+              <button class="iconbtn" id="btnTermWrap" aria-label="Wrap long lines" aria-pressed="true"><svg class="ic"><use href="#i-enter"/></svg></button>
+              <button class="iconbtn" id="btnTermCopy" aria-label="Copy everything"><svg class="ic"><use href="#i-copy"/></svg></button>
+              <button class="iconbtn" id="btnTermClear" aria-label="Clear the terminal"><svg class="ic"><use href="#i-trash"/></svg></button>
+              <button class="iconbtn" id="btnTermFs" aria-label="Full screen" aria-pressed="false"><svg class="ic"><use href="#i-max"/></svg></button>
             </div>
-            <input class="scsearch" id="scq" placeholder="Search shortcuts" autocomplete="off" spellcheck="false">
+            <div class="termlog" id="termLog" tabindex="0" role="log" aria-live="polite" aria-label="Commands and what the computer printed">
+              <div class="termempty" id="termEmpty">
+                <p><b>Run a command on the computer this board is plugged into.</b></p>
+                <p>Type it below, or pick a task above. What it prints shows here, with how it ended. One command at a time; programs that wait for typing (top, vim, a password) do not suit it.</p>
+              </div>
+            </div>
+            <button class="termjump" id="btnTermJump" hidden>Jump to latest<svg class="ic ic-sm"><use href="#i-down"/></svg></button>
+            <form class="termin" id="termIn" autocomplete="off">
+              <span class="tps" aria-hidden="true">$</span>
+              <input id="termLine" placeholder="Type a command" aria-label="Command to run on the computer" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="off" enterkeyhint="go">
+              <button class="btn bad sm" type="button" id="btnTermStop" hidden>Stop</button>
+              <button class="btn ok sm" type="submit" id="btnTermRun">Run</button>
+            </form>
           </div>
-          <p class="hint" id="scNote"></p>
-          <div id="scList" style="margin-top:14px"></div>
+          <p class="hint" id="termHint" role="status" aria-live="polite"></p>
         </div>
       </div>
     </section>
@@ -3210,6 +3306,7 @@ const VIEWS=[
   {id:'screen',t:'Screen',   s:'Screen',i:'screen'},
   {id:'keys', t:'Keyboard',  s:'Type',  i:'keyboard'},
   {id:'short',t:'Keys',      s:'Keys',  i:'keycap'},
+  {id:'ai',   t:'AI',        s:'AI',    i:'spark'},     // D-32: everything AI in one place
   {id:'media',t:'Media',     s:'Media', i:'media'},
   {id:'game', t:'Gamepad',   s:'Game',  i:'gamepad', beta:1},
   {id:'power',t:'Session',   s:'Power', i:'power'},
@@ -3268,6 +3365,7 @@ function go(id){
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
   if(id==='setup'&&wsUp)loadClients();
+  if(id==='ai'&&wsUp)termModeCheck();
 }
 window.addEventListener('hashchange',()=>{
   const id=location.hash.replace('#','');
@@ -4928,6 +5026,8 @@ function renderTasks(){
     b.innerHTML=ico(i)+'<span>'+esc(g)+'</span>';b.onclick=()=>{TASK_TAB=g;try{localStorage.setItem('taskTab',g);}catch(e){}renderTasks();};
     tabs.appendChild(b);});
   tabs.querySelectorAll('.tasktab').forEach(b=>{const on=b.dataset.taskgroup===TASK_TAB;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;});
+  // In the phone's one-row strip the chosen tab is always in sight (a remembered tab can be the last one).
+  const sel=tabs.querySelector('[aria-selected=true]');if(sel&&tabs.scrollWidth>tabs.clientWidth)tabs.scrollLeft=Math.max(0,sel.offsetLeft-tabs.offsetLeft-16-(tabs.clientWidth-sel.offsetWidth)/2);
   const shown=q?TASKS.filter(t=>{const h=(t.t+' '+(t.d||'')+' '+t.c).toLowerCase();return words.every(w=>h.includes(w));})
               :TASKS.filter(t=>t.c===TASK_TAB);
   list.innerHTML='';
@@ -5013,6 +5113,7 @@ function runTask(title,line,danger,confirmed,typedOnly){
   taskPanelTo($('taskSlot')||$('taskHome'));
   $('taskLines').textContent='';$('taskLines').classList.remove('big');
   TASK={title:title,line:line,t0:Date.now()};taskTick();
+  termLogStart(title,line);
   taskSteps(['Companion','Running','Result'],0);
   taskShow(title,'Starting...','');
   // D-31: a paired HID-Fi Companion on this computer runs it hidden - no terminal, no typing. Else the board types.
@@ -5023,10 +5124,10 @@ function runTask(title,line,danger,confirmed,typedOnly){
     const o={cmd:'term_run',line:line,title:title};
     if(taskOsKnown())o.os=taskOsName();
     send(o,r=>{
-      if(r&&r.status==='ok'){TASK.title=r.title||title;taskShow(TASK.title,'Opening a terminal...','');buzz(8);}
+      if(r&&r.status==='ok'){TASK.title=r.title||title;taskShow(TASK.title,'Opening a terminal...','');termLogState('Typed by the board');buzz(8);}
       else{TASK=null;taskRefused(r||{});}
     });
-  },()=>{if(TASK){TASK.hidden=true;taskShow(title,'Running hidden...','');taskSteps(['Companion','Running','Result'],1);}});
+  },()=>{if(TASK){TASK.hidden=true;taskShow(title,'Running hidden...','');termLogState('Running hidden');termButtons();taskSteps(['Companion','Running','Result'],1);}});
 }
 // A Companion online for this board's computer runs the command (D-28 {"t":"run"}); done(null) when none could.
 function compRun(command,done,started){
@@ -5120,6 +5221,7 @@ function taskEnd(title,state,why,kind){
   if(kind==='ok')taskSteps(ol.dataset.names.split('|'),n);
   taskShow(title,state,why,kind);
   const g=$('btnTaskGo');if(g)g.hidden=true;
+  termLogEnd(state,kind,$('taskLines').textContent);
 }
 function taskCopy(){
   const text=$('taskLines').textContent;
@@ -5146,6 +5248,7 @@ function termEvent(m){
     return;
   }
   if(m.phase==='out'){                    // a batch of lines (the board sends them together)
+    if(mine)termLogOut(m.lines||[m.line]);
     if(mine){const pre=$('taskLines');(m.lines||[m.line]).forEach(l=>{if(pre.childNodes.length<400)pre.appendChild(document.createTextNode(l+'\n'));});pre.scrollTop=pre.scrollHeight;
       taskSteps(['Typing','Running','Result'],1);}
     return;
@@ -5167,6 +5270,126 @@ function termEvent(m){
   }else if(m.phase==='stopped'){
     taskEnd(m.title,'Stopped','Ctrl+C was typed into the terminal.','bad');
   }
+}
+// =====================================================================
+//  D-32 terminal: every command run on the computer - a task, Claude's step, or one typed here -
+//  what it printed and how it ended. Fed by runTask/termEvent/taskEnd; nothing new on the board.
+// =====================================================================
+const TERM={hist:[],hi:-1,cur:null,wrap:true,size:13,armed:null,follow:true};
+try{TERM.hist=JSON.parse(localStorage.getItem('termHist')||'[]').slice(-50);
+  TERM.wrap=localStorage.getItem('termWrap')!=='0';TERM.size=Math.min(18,Math.max(11,+localStorage.getItem('termSize')||13));}catch(e){}
+const TERM_DANGER=/(^|[;&|]\s*|\s)(sudo|rm|rmdir|shutdown|reboot|halt|mkfs|dd|diskutil\s+erase|format|del|rd|Remove-Item|Stop-Computer|Restart-Computer)(\s|$)/i;
+// Colour codes a program prints, drawn in the theme's colours; every other escape sequence is dropped.
+function termAnsi(text){
+  const f=document.createDocumentFragment();let cls=[];
+  String(text).replace(/\x1b\[[0-9;?]*[A-La-ln-z]/g,'').split(/\x1b\[([0-9;]*)m/).forEach((part,i)=>{
+    if(i%2){part.split(';').map(Number).forEach(n=>{if(!n)cls=[];else if(n===39)cls=cls.filter(c=>c<30||c>37);
+      else if(n===1||n===2||n===4)cls.push(n);else if(n>=30&&n<=37)cls=cls.filter(c=>c<30||c>37).concat(n);
+      else if(n>=90&&n<=97)cls=cls.filter(c=>c<30||c>37).concat(n-60);});return;}
+    if(!part)return;
+    if(!cls.length){f.appendChild(document.createTextNode(part));return;}
+    const sp=document.createElement('span');sp.className=cls.map(c=>'a'+c).join(' ');sp.textContent=part;f.appendChild(sp);});
+  return f;
+}
+function termNear(){const l=$('termLog');return l.scrollHeight-l.scrollTop-l.clientHeight<48;}
+function termFollow(){const l=$('termLog');if(!l)return;if(TERM.follow)l.scrollTop=l.scrollHeight;$('btnTermJump').hidden=TERM.follow;}
+function termLogStart(title,line){
+  const log=$('termLog');if(!log)return;
+  if(TERM.cur)termLogEnd('Replaced','',null);
+  $('termEmpty').hidden=true;
+  const e=document.createElement('div');e.className='tent run';
+  e.innerHTML='<div class="tcmd"><span class="tps" aria-hidden="true">$</span><span class="tl"></span><span class="tst">Starting</span></div><pre class="tout"></pre>';
+  e.querySelector('.tl').textContent=line;if(title&&title!==line)e.title=title;
+  log.appendChild(e);
+  while(log.querySelectorAll('.tent').length>60)log.querySelector('.tent').remove();
+  TERM.cur={el:e,t0:Date.now()};TERM.follow=true;termFollow();termButtons();
+}
+function termLogState(text){if(TERM.cur)TERM.cur.el.querySelector('.tst').textContent=text;}
+function termLogOut(lines){
+  if(!TERM.cur)return;const o=TERM.cur.el.querySelector('.tout');
+  lines.forEach(l=>o.appendChild(termAnsi(l+'\n')));termFollow();
+}
+function termLogEnd(state,kind,text){
+  if(!TERM.cur)return;const e=TERM.cur.el;
+  if(text!=null){const o=e.querySelector('.tout');o.textContent='';o.appendChild(termAnsi(String(text).replace(/\n+$/,'')));}
+  const st=e.querySelector('.tst');st.textContent=state+' \u00b7 '+((Date.now()-TERM.cur.t0)/1000).toFixed(1)+' s';
+  st.className='tst'+(kind?' '+kind:'');e.classList.remove('run');TERM.cur=null;termFollow();termButtons();
+  if(kind==='ok')termModeCheck();
+}
+function termButtons(){
+  const run=!!TERM.cur;
+  $('btnTermStop').hidden=!run||!!(TASK&&TASK.hidden);$('btnTermRun').disabled=run;
+}
+// How a command will run, said before it runs: hidden and at once through the Companion, or typed by the board.
+function termModeCheck(){
+  const m=$('termMode');if(!m)return;
+  send({cmd:'companion_list'},r=>{
+    const on=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online);
+    $('termWho').textContent=on.length?(on[0].name||'Computer')+' \u00b7 '+taskOsLabel():taskOsLabel();
+    m.className='termmode '+(on.length?'hidden':'typed');
+    m.textContent=on.length?'Runs hidden through HID-Fi Companion - at once':'Typed by the board - about 5 s each';
+  });
+}
+function taskOsLabel(){const o=taskOsKnown()?taskOsName():'';return o==='mac'?'Mac':o==='windows'?'Windows PC':o==='linux'?'Linux computer':'Computer';}
+function termRun(){
+  const inp=$('termLine'),line=inp.value.trim();
+  if(!line)return termHint('Type a command first.');
+  if(TASK)return termHint('A command is already running. Wait for it, or press Stop.');
+  if(TERM_DANGER.test(line)&&TERM.armed!==line){TERM.armed=line;buzz(12);
+    return termHint('This one can delete, restart or shut down. Press Run again to run it.');}
+  TERM.armed=null;termHint('');
+  TERM.hist=TERM.hist.filter(h=>h!==line).concat(line).slice(-50);TERM.hi=-1;
+  try{localStorage.setItem('termHist',JSON.stringify(TERM.hist));}catch(e){}
+  inp.value='';
+  runTask(line.length>60?line.slice(0,57)+'...':line,line,false,true);
+}
+function termHint(t){$('termHint').textContent=t;}
+function termHistKey(e){
+  const inp=$('termLine');
+  if(e.key==='ArrowUp'&&TERM.hist.length){e.preventDefault();TERM.hi=TERM.hi<0?TERM.hist.length-1:Math.max(0,TERM.hi-1);inp.value=TERM.hist[TERM.hi];}
+  else if(e.key==='ArrowDown'&&TERM.hi>=0){e.preventDefault();TERM.hi++;if(TERM.hi>=TERM.hist.length){TERM.hi=-1;inp.value='';}else inp.value=TERM.hist[TERM.hi];}
+  else if(e.key==='c'&&e.ctrlKey&&TERM.cur&&!inp.value){e.preventDefault();taskStop();}
+}
+function termApply(){
+  const l=$('termLog');l.classList.toggle('nowrap',!TERM.wrap);l.style.setProperty('--tsize',TERM.size+'px');
+  $('btnTermWrap').setAttribute('aria-pressed',TERM.wrap);
+  try{localStorage.setItem('termWrap',TERM.wrap?'1':'0');localStorage.setItem('termSize',TERM.size);}catch(e){}
+}
+function termFs(on){
+  // Full screen from the page itself: an ancestor that blurs makes "fixed" mean its own box, so the
+  // terminal is lifted to <body> while full screen and put back after.
+  const t=$('term');
+  if(on&&t.parentNode!==document.body){TERM.home=t.nextSibling;document.body.appendChild(t);}
+  if(!on&&TERM.home!==undefined){$('termCard').insertBefore(t,TERM.home);TERM.home=undefined;}
+  t.classList.toggle('fs',on);document.body.classList.toggle('termfs',on);
+  const b=$('btnTermFs');b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'Leave full screen':'Full screen');
+  b.querySelector('use').setAttribute('href',on?'#i-min':'#i-max');TERM.follow=true;termFollow();
+}
+function termCopy(){
+  const text=[...document.querySelectorAll('#termLog .tent')].map(e=>'$ '+e.querySelector('.tl').textContent+'\n'+e.querySelector('.tout').textContent).join('\n');
+  if(!text)return toast('Nothing to copy yet','bad');
+  const done=()=>toast('Copied','ok');
+  if(navigator.clipboard&&window.isSecureContext)return navigator.clipboard.writeText(text).then(done,()=>toast('Could not copy','bad'));
+  const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');done();}catch(e){toast('Could not copy','bad');}ta.remove();
+}
+function termInit(){
+  if(!$('term'))return;
+  termApply();
+  $('termIn').onsubmit=e=>{e.preventDefault();termRun();};
+  $('termLine').addEventListener('keydown',termHistKey);
+  $('termLine').addEventListener('input',()=>{if(TERM.armed&&$('termLine').value.trim()!==TERM.armed){TERM.armed=null;termHint('');}});
+  $('btnTermStop').onclick=taskStop;
+  $('btnTermWrap').onclick=()=>{TERM.wrap=!TERM.wrap;termApply();};
+  $('btnTermBigger').onclick=()=>{TERM.size=Math.min(18,TERM.size+1);termApply();};
+  $('btnTermSmaller').onclick=()=>{TERM.size=Math.max(11,TERM.size-1);termApply();};
+  $('btnTermCopy').onclick=termCopy;
+  $('btnTermClear').onclick=()=>{document.querySelectorAll('#termLog .tent:not(.run)').forEach(e=>e.remove());
+    $('termEmpty').hidden=!!document.querySelector('#termLog .tent');termHint('');};
+  $('btnTermFs').onclick=()=>termFs(!$('term').classList.contains('fs'));
+  $('btnTermJump').onclick=()=>{TERM.follow=true;termFollow();};
+  $('termLog').addEventListener('scroll',()=>{TERM.follow=termNear();$('btnTermJump').hidden=TERM.follow;},{passive:true});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('term').classList.contains('fs'))termFs(false);});
 }
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
 // ==================== AN AI USING THE BOARD (D-25) ====================
@@ -5270,7 +5493,7 @@ function askType(){
   askShow('Asking Claude on the computer...','',false,false);
   ASK.waiting=true;
   send({cmd:'term_run',line:line,title:ASK_TITLE,os:taskOsName()},r=>{
-    if(r&&r.status==='ok'){TASK={title:ASK_TITLE};taskShow(ASK_TITLE,'Starting...','');$('taskLines').textContent='';}
+    if(r&&r.status==='ok'){TASK={title:ASK_TITLE};taskShow(ASK_TITLE,'Starting...','');$('taskLines').textContent='';termLogStart(ASK_TITLE,line);termLogState('Typed by the board');}
     else{ASK.waiting=false;taskRefused(r||{});askShow($('taskWhy').textContent||((r&&r.message)||'The board did not start it'),'',false,false);}
   });
 }
@@ -6545,6 +6768,7 @@ function bindAll(){
     b.setAttribute('aria-expanded',open);$('taskOwnBox').hidden=!open;if(open)$('taskLine').focus();};
   $('taskLine').addEventListener('keydown',e=>{if(e.key==='Enter')$('btnTaskLine').click();});
   $('btnTaskStop').onclick=taskStop;
+  termInit();
   $('btnTaskBannerStop').onclick=taskStop;
   $('btnAiHold').onclick=aiHoldToggle;
   $('btnTaskAsk').onclick=askStart;

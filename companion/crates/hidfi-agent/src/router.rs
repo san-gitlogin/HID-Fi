@@ -136,7 +136,10 @@ mod tests {
         assert_eq!(parse_gateway(linux), Some(Ipv4Addr::new(192, 168, 0, 1)));
         let win = "IPv4 Route Table\n===\nActive Routes:\nNetwork Destination        Netmask          Gateway       Interface  Metric\n          0.0.0.0          0.0.0.0      192.168.1.1    192.168.1.23     35\n===\n";
         assert_eq!(parse_gateway(win), Some(Ipv4Addr::new(192, 168, 1, 1)));
-        assert_eq!(parse_gateway("route: writing to routing socket: not in table\n"), None);
+        assert_eq!(
+            parse_gateway("route: writing to routing socket: not in table\n"),
+            None
+        );
     }
 
     #[test]
@@ -147,14 +150,34 @@ mod tests {
         let away = "? (192.168.0.1) at c4:6e:1f:aa:bb:cc on en0 ifscope [ethernet]\n";
         let (a, b) = (id_from(route, home), id_from(route, away));
         assert!(a != 0 && b != 0 && a != b);
-        assert_eq!(a, gw_id([0x34, 0x60, 0xf9, 0x01, 0x02, 0x03]), "macOS drops leading zeros");
+        assert_eq!(
+            a,
+            gw_id([0x34, 0x60, 0xf9, 0x01, 0x02, 0x03]),
+            "macOS drops leading zeros"
+        );
     }
 
     #[test]
     fn unknown_is_zero_never_a_guess() {
-        assert_eq!(id_from("", "? (192.168.0.1) at 34:60:f9:1:2:3 on en0\n"), 0, "no default route");
-        assert_eq!(id_from("    gateway: 192.168.0.1\n", "? (192.168.0.7) at 34:60:f9:1:2:3 on en0\n"), 0,
-                   "the gateway not in the ARP table");
-        assert_eq!(id_from("    gateway: 192.168.0.1\n", "? (192.168.0.1) at (incomplete) on en0\n"), 0);
+        assert_eq!(
+            id_from("", "? (192.168.0.1) at 34:60:f9:1:2:3 on en0\n"),
+            0,
+            "no default route"
+        );
+        assert_eq!(
+            id_from(
+                "    gateway: 192.168.0.1\n",
+                "? (192.168.0.7) at 34:60:f9:1:2:3 on en0\n"
+            ),
+            0,
+            "the gateway not in the ARP table"
+        );
+        assert_eq!(
+            id_from(
+                "    gateway: 192.168.0.1\n",
+                "? (192.168.0.1) at (incomplete) on en0\n"
+            ),
+            0
+        );
     }
 }

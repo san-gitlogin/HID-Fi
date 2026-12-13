@@ -63,6 +63,7 @@
     if (state === 'overlay screen float') return document.getElementById('scrFloat');
     if (state === 'overlay watch') return document.getElementById('watchWrap');
     if (state === 'overlay wall') return document.getElementById('wallWrap');
+    if (state === 'overlay terminal') return document.getElementById('term');   // D-32 full screen
     return document.querySelector('.view.on');
   };
 
@@ -95,8 +96,17 @@
     if (main && shown(main) && main.scrollWidth > main.clientWidth + 1)
       say('content scrolls sideways by ' + (main.scrollWidth - main.clientWidth) + 'px');
     let worst = null;
+    // A row that scrolls sideways on purpose (D-32: the task tabs on a phone) holds what it
+    // scrolls to: its children are judged by the row, and the row itself must fit the screen.
+    const inSideScroller = el => {
+      for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+        const ox = getComputedStyle(p).overflowX;
+        if ((ox === 'auto' || ox === 'scroll') && p.scrollWidth > p.clientWidth) return true;
+      }
+      return false;
+    };
     root.querySelectorAll('*').forEach(el => {
-      if (parked(el) || !shown(el)) return;
+      if (parked(el) || !shown(el) || inSideScroller(el)) return;
       const r = el.getBoundingClientRect();
       const over = Math.max(r.right - W, -r.left);
       if (over > 1 && (!worst || over > worst.over)) worst = {over, el};

@@ -848,26 +848,37 @@ fn run(
                     let nets: Vec<_> = all_subnets
                         .iter()
                         .filter(|(mm, _)| mm == m)
-                        .flat_map(|(_, s)| s.iter().filter_map(|x| hidfi_agent::neighbours::parse_subnet(x)))
+                        .flat_map(|(_, s)| {
+                            s.iter()
+                                .filter_map(|x| hidfi_agent::neighbours::parse_subnet(x))
+                        })
                         .collect();
                     std::thread::spawn(move || {
                         let ask = |base: &str| {
-                            http.get(&format!("{base}/api/status")).ok().and_then(|(code, body)| {
-                                (code == 200).then(|| usb_of(&body, &key)).flatten()
-                            })
+                            http.get(&format!("{base}/api/status"))
+                                .ok()
+                                .and_then(|(code, body)| {
+                                    (code == 200).then(|| usb_of(&body, &key)).flatten()
+                                })
                         };
                         // Where it was; else (D-33) it may have moved to another of its saved
                         // networks: look there, and every answer must be this board.
                         let mut v = ask(&u);
                         if v.is_none() && !nets.is_empty() {
-                            for ip in hidfi_agent::neighbours::tcp_sweep(&nets, Duration::from_millis(300)) {
+                            for ip in hidfi_agent::neighbours::tcp_sweep(
+                                &nets,
+                                Duration::from_millis(300),
+                            ) {
                                 let url = format!("http://{ip}");
                                 if url == u {
                                     continue;
                                 }
                                 if let Some(x) = ask(&url) {
                                     v = Some(x);
-                                    found.lock().unwrap_or_else(|e| e.into_inner()).push((key.clone(), url));
+                                    found
+                                        .lock()
+                                        .unwrap_or_else(|e| e.into_inner())
+                                        .push((key.clone(), url));
                                     break;
                                 }
                             }
@@ -1084,7 +1095,15 @@ mod usb_of_tests {
         assert_eq!(usb_of(da, "B81F3FDA1A2C"), Some(Some(false)));
         // D-33: the old address now holds another board: never its answer
         assert_eq!(usb_of(da, "DCB4D909F7C8"), None);
-        assert_eq!(usb_of(r#"{"usb_mounted":true}"#, "B81F3FDA1A2C"), None, "no MAC, not trusted");
-        assert_eq!(usb_of(r#"{"mac":"B8:1F:3F:DA:1A:2C"}"#, "b81f3fda1a2c"), Some(None), "an older board");
+        assert_eq!(
+            usb_of(r#"{"usb_mounted":true}"#, "B81F3FDA1A2C"),
+            None,
+            "no MAC, not trusted"
+        );
+        assert_eq!(
+            usb_of(r#"{"mac":"B8:1F:3F:DA:1A:2C"}"#, "b81f3fda1a2c"),
+            Some(None),
+            "an older board"
+        );
     }
 }
