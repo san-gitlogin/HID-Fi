@@ -763,3 +763,50 @@ document closed. iTerm2 stays installed with one window open.
 3. MCP bridge with `see`
 4. Dual pointer firmware
 5. `act` and the closed loop
+
+## Night · 2026-12-13 -> 14 (owner asleep: "take ownership and don't miss any")
+
+All commits local, nothing pushed. In order:
+
+- **Serial scripts (afb1135):** all 8 serial scripts share `tests/serial_answer.py` (only their own
+  command's answer; an error must name their command). Found on 4C39EC: a command sent 0.4 s after
+  opening COM lost a byte ("status" -> "stats", Unknown command) - memory_soak and power_health now
+  wait for the boot event. Board: host_os 22/22, secrets 15/15, v34 24/24, power_health 34/34,
+  memory_soak no leak; vault and wifi_join refused by design (PIN set; saved network).
+- **window_life (12b7961):** a run that dies without a report prints its exit code/signal and the macOS
+  crash report. CI died right after "setup 4" (hide_application), no panic: likely a signal. 20/20 on this Mac.
+- **Layout flake (dcaffb1):** "sheet macro" timeout now says socket up + replies owed.
+- **Rev E picture (d51046e):** the crooked LxusBrain mark was only in the guide's picture; every Rev E
+  plate (and the Downloads copy) slices clean. New picture from the real plate. Not pushed; the
+  claude.ai artifact still has the old picture (republishing reads the 130 KB page - owner's call).
+- **D-32 AI tab (6088b57):** tasks + Ask Claude + Terminal on one tab; terminal = commands, output,
+  exit, mode (hidden via Companion / typed), history, Stop, copy, full screen. Looked at on 320-1440 px;
+  six layout bugs found and fixed there. 6 new scenarios; layout matrix learns sideways rows.
+- **D-33 network naming (4e0b6dd, 0affe22) - the owner's report:** at the hometown the Companion said
+  "This computer is on ACT102704289533" (Bangalore, 192.168.0.x too) and "Moving the board to ACT".
+  Cause: the board named the computer's network by subnet alone. Now subnet AND router (the Companion
+  sends its gateway's id, as the board's D-16 router id); anything else is "a network the board does
+  not know". Proven on 4C39EC (flashed over its own COM): computer '' and that sentence, no ACT, no move.
+- **DA1A2C "Not plugged in":** it was online at 192.168.1.101 with only its COM cable in the Mac. The
+  Companion now checks the MAC of whatever answers at a remembered address, sweeps the board's saved
+  subnets when nothing does, and shows "A board is plugged in by its COM port only" (golden state).
+- **Test plan:** docs/TEST_PLAN_PRESENCE.md - 31 situations, expected result, level, guard; gaps marked.
+
+Full no-board suite (before the last fixes): unit 848/0, ui 1083/1, static 256/5 - the 6 were the
+controls golden (only the view name changed) and fmt/guard lines; static rerun 263/0.
+
+**Boards now:** 4C39EC on a D-33 dev build (says 4.7.1), on ARVISANTU_EXT, online, HID ready. DA1A2C
+untouched (v4.7.1, COM only in the Mac). 09F7C8 not seen (probably unpowered).
+
+**Open (next):**
+1. 3.7 - a new Companion cannot find a board on its USB that is on another subnet (Mac on the main
+   router, board on the extender's): "Not on this computer's WiFi" though the Mac reaches it. Ideas:
+   the board's address in a USB string descriptor (firmware answers string reads itself), or the agent
+   link; or ask for the address. Needs a design decision.
+2. 4.3 - the opener's failure page offers the `.local` name, which never resolves across subnets.
+3. The owner's Chrome check: open http://192.168.1.104 in Chrome (is it the Local Network switch?).
+4. The remembered-board subnet sweep (D-33) is unit-tested only for the MAC check - prove on DA1A2C.
+5. A release (v4.7.2?) is the owner's call: D-32 + D-33 need the board tier + e2e first.
+
+**Needs the owner:** push/release; the artifact republish; whether to remove the unproven
+"ARVISANTU EXT" saved on 4C39EC; Chrome step above.
