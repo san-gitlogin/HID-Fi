@@ -112,6 +112,10 @@ type UsbProbes = Arc<std::sync::Mutex<HashMap<String, (Instant, Option<bool>)>>>
 /// How often a paired board not on this computer's USB is asked about its USB.
 const USB_PROBE_EVERY: Duration = Duration::from_secs(30);
 
+/// D-33: how often a paired board that answers nowhere has its saved subnets swept. A board
+/// that is simply off would otherwise cost hundreds of connects every 30 s, for nothing.
+const SWEEP_EVERY: Duration = Duration::from_secs(300);
+
 /// Everything the tray shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct View {
@@ -535,6 +539,7 @@ fn run(
     // D-33: a paired board not on this USB found at a new address (it moved networks), for
     // the loop to remember: (MAC hex, URL).
     let moved: Arc<std::sync::Mutex<Vec<(String, String)>>> = Arc::default();
+    let swept: Arc<std::sync::Mutex<HashMap<String, Instant>>> = Arc::default();
     // D-14: what the last "Bring the board here" did, per board, for its card: with when,
     // and the network the board was on then. Shown only while that still holds and for
     // BRING_SHOWN at most - a move that did not happen gives the button back.
@@ -838,12 +843,13 @@ fn run(
                 if let (true, Some(http), Some(u)) = (due, env.usb_probe.as_ref(), url.as_ref()) {
                     let prev = probes.get(&m.hex()).and_then(|(_, v)| *v);
                     probes.insert(m.hex(), (Instant::now(), prev));
-                    let (http, u, key, store, found) = (
+                    let (http, u, key, store, found, swept) = (
                         http.clone(),
                         u.trim_end_matches('/').to_string(),
                         m.hex(),
                         usb_probes.clone(),
                         moved.clone(),
+                        swept.clone(),
                     );
                     let nets: Vec<_> = all_subnets
                         .iter()
@@ -864,7 +870,15 @@ fn run(
                         // Where it was; else (D-33) it may have moved to another of its saved
                         // networks: look there, and every answer must be this board.
                         let mut v = ask(&u);
-                        if v.is_none() && !nets.is_empty() {
+                        let sweep_due = {
+                            let mut s = swept.lock().unwrap_or_else(|e| e.into_inner());
+                            let due = s.get(&key).is_none_or(|t| t.elapsed() >= SWEEP_EVERY);
+                            if v.is_none() && due {
+                                s.insert(key.clone(), Instant::now());
+                            }
+                            due
+                        };
+                        if v.is_none() && sweep_due && !nets.is_empty() {
                             for ip in hidfi_agent::neighbours::tcp_sweep(
                                 &nets,
                                 Duration::from_millis(300),
