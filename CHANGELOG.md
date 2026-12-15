@@ -7,6 +7,28 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v4.8 - 2026-12-16
+
+- **An AI tab** (D-32): everything AI in one place - the computer tasks, Ask Claude, and a new **Terminal**. The
+  terminal keeps every command run on the computer (a task, Claude's step, or one you type at its prompt): the
+  command, what it printed - in colour - and how it ended, with the time. It says before anything runs whether the
+  command runs hidden through HID-Fi Companion (at once) or is typed by the board. Command history with the arrow
+  keys, Stop (or Ctrl+C), Copy, Clear, text size, line wrap, full screen, and "Jump to latest" when you scroll back.
+  A command that can delete or shut down runs on the second press. On phones the task tabs are one row that scrolls
+  sideways, so tasks show without scrolling; the bottom bar keeps every label with nine tabs.
+- **HID-Fi Companion names your computer's network correctly** (D-33). At a second home with the same kind of
+  address (192.168.0.x is common), it said the computer was on the other home's network and offered to move the
+  board there. The board now names a network only when both the address range and the router match; otherwise it
+  says "a network the board does not know" - never a guess, never a move to somewhere else.
+- **A board that moved to another of its networks is found again**, and only by its own MAC; the Companion no longer
+  shows it "Not plugged in" at an old address. **A board plugged in by its COM cable only** is said so, with what
+  to plug in instead. **A new Companion finds its board on an extender's own subnet** next door (D-34).
+- **Busy networks no longer slow the Companion down**: when it looks for a board it asks many addresses at once.
+- **"Open dashboard"** no longer suggests the board's `.local` name when the board is on another network (that name
+  cannot reach it there).
+- Tests: the Companion's own tests now run in every release check; a simulation of 20,000 homes with colliding
+  networks; the new behaviour proven on real boards (docs/TEST_PLAN_PRESENCE.md).
+
 ## v4.7.1 - 2026-12-12
 
 - **Computer tasks, redesigned** (D-31): one short card instead of a wall of buttons - a search box that finds a
