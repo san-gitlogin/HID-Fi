@@ -831,3 +831,25 @@ Local commits only. Both boards on ACT102704289533 (DA1A2C .0.113 COM-only, 4C39
 
 **Open:** D-34 real proof at the hometown; the owner's Chrome step at the hometown; release decision (board +
 e2e tiers first); artifact republish; the unproven "ARVISANTU EXT" on 4C39EC.
+
+## Night · 2026-12-16 - v4.8 release (owner: "continue to release ... take ownership ... don't wait for inputs")
+
+**Before the release, what users would hit:**
+- Companion sweeps ask 32 addresses at a time (1259949): a busy network (printers, cameras) asked one by one,
+  up to 7 s each, stalled discovery for minutes - simulated 600 slow devices: 60 s -> 2.1 s.
+- D-33 simulated at scale (20,000 random homes through the firmware's own logic; planting the old rule fails it).
+- The release gate now runs the Companion's Rust tests (they ran only in manual CI) - 376 tests.
+- Terminal edge cases (a890623): a refused command says why in the terminal; a command whose end was missed while
+  the phone's connection dropped no longer blocks every later command ("already running" until a reload).
+- COM-only banner on a Mac also points at "Allow accessory to connect?" (both cables in, macOS holding the port).
+- Board tier: D-33 on the real firmware (router named / none / wrong; bring refuses) - passed on 4C39EC.
+
+**v4.8 release run (4C39EC flashed with v4.8, HIDFI_SERIAL_LOG kept):** static 276, unit 848, ui 1092 + contract
+OK, board 182, e2e 84, perf 7 - 5 failures, each explained: a guard counting rehearsals (made a rule); trackpad tap
+under load (5/5 alone; press+release sent - load); heap soak 336 B (0 B twice alone; it ran through WiFi rejoins);
+two OTA download tests - twice in full runs, never alone (the module alone 13/13): the serial log shows the board
+online while connects to the test's release server on this Mac time out after the blip test - harness/Mac side, the
+OTA code is unchanged in v4.8. OPEN: find what earlier module leaves that server unreachable. Second board run with
+--board-url: 181 passed; two setup errors were the board's rate limit after the D-33 test - FakeApp now waits it out
+(f898ec5), module 4/4. Skipped by design: PIN-gated tests (no PIN tonight - never stored), real router/moves.
+Linux hostsim 312/0. dep_watch OK (every advisory acknowledged with its precondition).
