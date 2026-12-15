@@ -239,10 +239,18 @@ pub fn find_all_in(
         .copied()
         .filter(|m| !seen.iter().any(|b| b.mac == *m))
         .collect();
+    // D-34: and, for a new Companion with no saved subnets yet, the /24s next to this
+    // computer's own (a home's extender with a subnet of its own) - the MAC still decides.
+    let siblings = if missing.is_empty() {
+        Vec::new()
+    } else {
+        browse.siblings()
+    };
     let nets: Vec<String> = subnets
         .iter()
         .filter(|(m, _)| missing.contains(m))
         .flat_map(|(_, s)| s.iter().cloned())
+        .chain(siblings)
         .fold(Vec::new(), |mut v, s| {
             if !v.contains(&s) {
                 v.push(s);
@@ -390,6 +398,63 @@ mod tests {
             "only the address answering as this board"
         );
         assert_eq!(b.1.lock().unwrap().len(), 1);
+    }
+
+    /// D-34: a new Companion (no saved subnets) on the home's main router; the board on its
+    /// USB is on the extender's own subnet next door.
+    struct SiblingBrowse(Vec<String>, Mutex<Vec<Vec<String>>>);
+    impl Browse for SiblingBrowse {
+        fn boards(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn siblings(&self) -> Vec<String> {
+            vec!["192.168.1.0/255.255.255.0".into()]
+        }
+        fn sweep(&self, subnets: &[String]) -> Vec<String> {
+            self.1.lock().unwrap().push(subnets.to_vec());
+            self.0.clone()
+        }
+    }
+
+    #[test]
+    fn a_new_companion_finds_a_board_on_the_subnet_next_door() {
+        // seen 2026-12-13: "Not on this computer's WiFi" while the Mac reached the board
+        let mut http = FakeHttp::default();
+        http.status
+            .insert("http://192.168.1.7/api/status".into(), status(M2));
+        http.status
+            .insert("http://192.168.1.104/api/status".into(), status(M1));
+        let b = SiblingBrowse(
+            vec!["http://192.168.1.7".into(), "http://192.168.1.104".into()],
+            Mutex::new(vec![]),
+        );
+        let f = find_all_in(&FakeUsb(vec![usb(M1)]), &http, &b, &[], &[]);
+        assert_eq!(f.here.len(), 1);
+        assert_eq!(
+            f.here[0].url, "http://192.168.1.104",
+            "only the board on this USB, by its MAC"
+        );
+        assert_eq!(
+            *b.1.lock().unwrap(),
+            vec![vec!["192.168.1.0/255.255.255.0".to_string()]]
+        );
+    }
+
+    #[test]
+    fn nothing_next_door_is_looked_in_when_the_board_answered() {
+        let mut http = FakeHttp::default();
+        http.status
+            .insert("http://192.168.0.184/api/status".into(), status(M1));
+        let b = SiblingBrowse(vec![], Mutex::new(vec![]));
+        let m = Mac::parse(M1).unwrap();
+        find_all_in(
+            &FakeUsb(vec![usb(M1)]),
+            &http,
+            &b,
+            &[(m, "http://192.168.0.184".into())],
+            &[],
+        );
+        assert!(b.1.lock().unwrap().is_empty());
     }
 
     #[test]

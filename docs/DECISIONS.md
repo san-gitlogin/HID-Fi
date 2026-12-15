@@ -1018,3 +1018,24 @@ port; the Companion looked for a paired board only at its last address, and trus
 - `companion/crates/hidfi-agent/src/router.rs::the_gateway_in_each_os_format`
 - `companion/crates/hidfi-companion/src/service.rs::only_the_board_asked_about_answers_for_its_usb`
 - `companion/crates/hidfi-companion/src/window/tests.rs::the_golden_states_are_current` (states com-port-only, two-networks-unknown)
+
+## D-34 · 2026-12-15 · A new Companion looks for its USB board on the subnets next door
+
+**What happened.** Proving D-33 at the hometown (2026-12-13), a Companion that had never seen the board said
+"Not on this computer's WiFi" for a board on its own USB, while the Mac reached the board at once: the Mac on
+the main router (192.168.0.x), the board on the extender's own subnet (192.168.1.x). mDNS and the ARP nudge
+stop at a router, and a new Companion has no saved subnets until the first heartbeat - which needs the board
+found first.
+
+**Decision.** For a board on this computer's USB that no address, mDNS, ARP or saved subnet found, the
+Companion also sweeps the private /24s next to each private /24 it is on (a.b.c-1, a.b.c+1; never a public or
+wider network, never its own) - where a router's extender with a subnet of its own usually sits. Port 80 for
+300 ms, at most once per 30 s, and every answer counts only if it is that board (its MAC). A place to look,
+never a claim. Rejected for now: the board's address in a USB descriptor or a vendor HID report (changes how
+the board looks to every computer - macOS asks "Allow accessory", and it is the owner's security call, F8);
+asking the person to type an address (kept as a fallback idea if a network is further away than next door).
+
+**Guarded by:**
+- `companion/crates/hidfi-agent/src/neighbours.rs::the_subnets_next_to_this_computers_own`
+- `companion/crates/hidfi-agent/src/locate.rs::a_new_companion_finds_a_board_on_the_subnet_next_door`
+- `companion/crates/hidfi-agent/src/locate.rs::nothing_next_door_is_looked_in_when_the_board_answered`

@@ -58,6 +58,12 @@ pub trait Browse: Send + Sync {
     fn sweep(&self, _subnets: &[String]) -> Vec<String> {
         Vec::new()
     }
+    /// D-34: the /24s next to this computer's own (neighbours::sibling_subnets), where a home's
+    /// extender with a subnet of its own usually is - for a board on this USB that a new
+    /// Companion, with no saved subnets yet, finds nowhere else. Fakes have none.
+    fn siblings(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 pub trait Clock: Send + Sync {

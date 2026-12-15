@@ -215,6 +215,10 @@ impl Browse for MdnsBrowse {
         )
     }
 
+    fn siblings(&self) -> Vec<String> {
+        crate::neighbours::sibling_subnets(&crate::neighbours::local_subnets())
+    }
+
     fn sweep(&self, subnets: &[String]) -> Vec<String> {
         let mut last = self.swept.lock().unwrap_or_else(|e| e.into_inner());
         if !last.is_some_and(|t| t.elapsed() < NUDGE_EVERY) {

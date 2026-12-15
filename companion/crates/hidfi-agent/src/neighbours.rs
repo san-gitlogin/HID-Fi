@@ -82,6 +82,35 @@ pub fn hosts(own: Ipv4Addr, mask: Ipv4Addr) -> Vec<Ipv4Addr> {
 
 /// This computer's own IPv4 subnets, by each interface's real netmask: not loopback,
 /// not link-local (169.254/16, where no board's DHCP address lives).
+/// D-34: the private /24s next to each private /24 this computer is on (a.b.c-1 and a.b.c+1),
+/// as "a.b.c.0/255.255.255.0" - where a home's router and its extender's own subnet usually sit
+/// (the owner's: 192.168.0.x and 192.168.1.x). Only looked in for a board on this USB found
+/// nowhere else, and every answer must be that board (its MAC): a place to look, never a claim.
+pub fn sibling_subnets(own: &[(Ipv4Addr, Ipv4Addr)]) -> Vec<String> {
+    let mine: Vec<[u8; 3]> = own
+        .iter()
+        .filter(|(_, m)| *m == Ipv4Addr::new(255, 255, 255, 0))
+        .map(|(a, _)| [a.octets()[0], a.octets()[1], a.octets()[2]])
+        .collect();
+    let mut out = Vec::new();
+    for (a, m) in own {
+        if *m != Ipv4Addr::new(255, 255, 255, 0) || !a.is_private() {
+            continue;
+        }
+        let o = a.octets();
+        for c in [o[2].checked_sub(1), o[2].checked_add(1)]
+            .into_iter()
+            .flatten()
+        {
+            let s = format!("{}.{}.{}.0/255.255.255.0", o[0], o[1], c);
+            if !mine.contains(&[o[0], o[1], c]) && !out.contains(&s) {
+                out.push(s);
+            }
+        }
+    }
+    out
+}
+
 pub fn local_subnets() -> Vec<(Ipv4Addr, Ipv4Addr)> {
     let mut out = Vec::new();
     for i in if_addrs::get_if_addrs().unwrap_or_default() {
@@ -189,6 +218,34 @@ pub fn lookup(macs: &[Mac], table: &[(Mac, Ipv4Addr)]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_subnets_next_to_this_computers_own() {
+        let m24 = Ipv4Addr::new(255, 255, 255, 0);
+        // the owner's hometown: the Mac on 192.168.0.x, the extender's own 192.168.1.x
+        assert_eq!(
+            sibling_subnets(&[(Ipv4Addr::new(192, 168, 0, 248), m24)]),
+            vec!["192.168.1.0/255.255.255.0"]
+        );
+        assert_eq!(
+            sibling_subnets(&[(Ipv4Addr::new(192, 168, 1, 23), m24)]),
+            vec!["192.168.0.0/255.255.255.0", "192.168.2.0/255.255.255.0"]
+        );
+        // never a public network, never a wider one, never its own
+        assert!(sibling_subnets(&[(Ipv4Addr::new(8, 8, 8, 1), m24)]).is_empty());
+        assert!(
+            sibling_subnets(&[(Ipv4Addr::new(10, 0, 0, 5), Ipv4Addr::new(255, 0, 0, 0))])
+                .is_empty()
+        );
+        assert_eq!(
+            sibling_subnets(&[
+                (Ipv4Addr::new(192, 168, 0, 9), m24),
+                (Ipv4Addr::new(192, 168, 1, 9), m24)
+            ]),
+            vec!["192.168.2.0/255.255.255.0"]
+        );
+    }
+
     use super::*;
 
     const BOARD: &str = "DCB4D909F7C8";
