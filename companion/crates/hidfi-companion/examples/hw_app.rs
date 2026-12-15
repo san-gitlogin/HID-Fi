@@ -101,6 +101,10 @@ fn main() {
                     "mac": b.mac, "board": format!("{:?}", b.board), "session": format!("{:?}", b.session),
                     "net": b.net, "bring": b.bring, "last_net": b.last_net,
                     "lines": hidfi_companion::menu::card_lines(&v, &b.mac)})).collect::<Vec<_>>(),
+                // D-33: paired boards not on this USB - where they answered and what they say of their USB
+                "remembered": v.remembered.iter().map(|r| serde_json::json!({
+                    "mac": r.mac, "url": r.url, "usb": r.usb})).collect::<Vec<_>>(),
+                "com_only": v.com_only,
                 "factory": v.factory.iter().map(|r| serde_json::json!({
                     "mac": r.mac, "path": r.path.as_str(), "result": r.result, "note": r.note,
                     "steps": r.steps.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>()})).collect::<Vec<_>>(),

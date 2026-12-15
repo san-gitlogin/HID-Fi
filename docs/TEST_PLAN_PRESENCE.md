@@ -29,7 +29,7 @@ bench, **H** real home network (owner's networks; never a router changed by a te
 | 1.12 | Bring to the network the board is already on | `here`, no move | S | test_where_the_computer_is |
 | 1.13 | Bring while someone uses the board right on its network | asks first (`busy`), force moves | S | test_where_the_computer_is |
 | 1.14 | Forged or replayed bring | refused, nothing moves | S | test_where_the_computer_is |
-| 1.15 | Real: Mac at the hometown, board on ARVISANTU_EXT | card names the Mac's real network or "does not know"; never ACT | B H | to run after flashing D-33 (owner's OK) |
+| 1.15 | Real: Mac at the hometown, board on ARVISANTU_EXT; and in Bangalore, both on ACT | hometown: "does not know", never ACT; Bangalore: here, ACT | B H | companion/tests/presence_real.py - PROVEN 2026-12-14 (hometown) and 2026-12-15 (Bangalore) on 4C39EC |
 
 ## 2. Is the board plugged into this computer
 
@@ -51,7 +51,7 @@ bench, **H** real home network (owner's networks; never a router changed by a te
 |---|---|---|---|---|
 | 3.1 | Same address | answers, MAC matches | U | usb_of_tests |
 | 3.2 | **Old address now another board or device** | its answer never counts for this board | U | usb_of_tests |
-| 3.3 | **Moved to another saved subnet (DA1A2C .0.102 -> .1.101)** | swept in its saved subnets, new address remembered, card updated | U B | on USB: locate.rs a_board_that_moved...; not on USB (service.rs remembered sweep): only the MAC check is unit-tested - real-board proof pending |
+| 3.3 | **Moved to another saved subnet (DA1A2C .0.102 -> .1.101)** | swept in its saved subnets, new address remembered, card updated | U B | on USB: locate.rs a_board_that_moved...; not on USB: usb_of_tests (MAC) + companion/tests/remembered_real.py - PROVEN 2026-12-15 on DA1A2C (.0.102 stale -> found at .0.113 by MAC, usb false, remembered) |
 | 3.4 | Moved to a network never saved | not found: says so, never a stale address as current | S | golden not-plugged |
 | 3.5 | DHCP gave the board a new address on the same subnet | ARP nudge finds it | U | neighbours.rs tests |
 | 3.7 | **A new Companion, the board on USB but on another subnet (Mac on the main router, board on the extender's)** | found and paired anyway | B | OPEN - seen 2026-12-13 night: "Not on this computer's WiFi" while the Mac reaches the board; mDNS and the ARP nudge stop at a router and a new Companion has no saved subnets yet |
