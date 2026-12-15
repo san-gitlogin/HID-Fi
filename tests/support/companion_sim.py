@@ -550,9 +550,21 @@ class FakeApp:
         self.fp = os.urandom(32).hex()
         self.tn = None
 
+    # patient: wait out the board's rate limit as the real Companion does (session.rs backs off
+    # retry_ms) - for runs against a real board, where a test making several signed requests
+    # left the next test's pairing "Too many requests" (v4.8 release run). Off by default: the
+    # model's own tests check that the limit answers.
+    patient = False
+
     def _call(self, **b):
         import json
-        return self.board.http(json.dumps(b), self.ip)
+        import time
+        for _ in range(4):
+            code, r = self.board.http(json.dumps(b), self.ip)
+            if not (self.patient and isinstance(r, dict) and r.get("reply") == "rate_limited"):
+                return code, r
+            time.sleep(min(max(r.get("retry_ms", 5000), 1000), 15000) / 1000)
+        return code, r
 
     def hello(self):
         return self._call(op="hello", v=1, id=self.id, name=self.name, a_pub=self.a_pub.hex(),

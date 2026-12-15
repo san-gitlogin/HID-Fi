@@ -80,6 +80,7 @@ def paired(board):
         if p.get("name") == NAME:                          # a leftover of this test only
             board.cmd({"cmd": "companion_unpair", "id": p["id"]}, "companion_unpair")
     a = cs.FakeApp(cs.RealBoardHttp(st["wifi_ip"]), name=NAME)
+    a.patient = True                                   # the board's rate limit is waited out, as the app does
     a.ip = _toward(st["wifi_ip"])
     assert a.hello()[1].get("state") == "pending"
     assert board.cmd({"cmd": "companion_pair", "id": a.id}, "companion_pair").get("state") == "confirm"
