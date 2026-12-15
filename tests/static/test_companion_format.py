@@ -35,3 +35,19 @@ def test_companion_passes_clippy_as_ci_runs_it():
         pytest.skip("clippy not installed")
     errors = [ln for ln in r.stderr.splitlines() if ln.startswith("error")][:10]
     assert r.returncode == 0, f"clippy (as CI runs it) fails in companion/: {errors}"
+
+
+def test_companion_rust_tests_pass():
+    """`cargo test --workspace`, as companion.yml runs it. Before 2026-12-16 the Companion's own
+    tests (370+: window states, discovery, the router id, the network naming) ran only in the
+    manual CI workflow - a release gated on `python tests/run.py` never ran them."""
+    cargo = shutil.which("cargo")
+    if not cargo:
+        pytest.skip("cargo not installed")
+    r = subprocess.run([cargo, "test", "--workspace", "--quiet"], cwd=paths.REPO / "companion",
+                       capture_output=True, text=True, timeout=3600)
+    out = r.stdout + r.stderr
+    failed = sorted({ln.split()[0] for ln in out.splitlines() if ln.rstrip().endswith("FAILED") and "test result" not in ln})
+    passed = sum(int(ln.split()[3]) for ln in out.splitlines() if ln.startswith("test result: "))
+    assert r.returncode == 0, f"cargo test fails in companion/ ({passed} passed): {failed[:15] or out[-1500:]}"
+    assert passed >= 370, f"only {passed} Companion tests ran - were tests dropped?"
