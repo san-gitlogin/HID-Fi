@@ -171,3 +171,37 @@ Feature: The AI tab and its terminal (D-32)
     And the computer finishes with code 0
     Then "#termLog" contains "ok plain"
     And "#termLog" does not contain "[2K"
+
+  Scenario: A command the board cannot start says why in the terminal, not only in the card
+    Given the board's agent link is off
+    And the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "uptime" into "#termLine"
+    And I press Enter in "#termLine"
+    Then "#termLog" eventually contains "Not started"
+    And "#termLog" contains "AI agent link"
+
+  Scenario: While another phone runs a task, a command here is not started, and the terminal says why
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    And another phone is running the task "Disk space"
+    When I open the "AI" tab
+    And I type "uptime" into "#termLine"
+    And I press Enter in "#termLine"
+    Then "#termLog" eventually contains "Not started"
+    And "#termLog" contains "Another task is still running"
+    And "#termLog" does not contain "Running ·"
+
+  Scenario: The board finished while this page was away: the terminal says the result was lost, and the next command runs
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "sleep 5" into "#termLine"
+    And I press Enter in "#termLine"
+    And the board's task ends while this page hears nothing
+    And the page asks the board how it is
+    Then "#termLog" eventually contains "result was lost"
+    When I type "uptime" into "#termLine"
+    And I press Enter in "#termLine"
+    Then the board receives a term_run whose line starts with "uptime"

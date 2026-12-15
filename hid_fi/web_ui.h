@@ -948,6 +948,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .tout{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:#cfdbe3}
 .termlog.nowrap .tout{white-space:pre;word-break:normal}
 .tout:empty{display:none}
+.tnote{margin-top:4px;color:var(--fg2);font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 .a1{font-weight:700}.a2{opacity:.7}.a4{text-decoration:underline}
 .a30{color:#6b7b88}.a31{color:var(--bad)}.a32{color:var(--ok)}.a33{color:var(--warn)}.a34{color:#5aa8ff}.a35{color:#d38cff}.a36{color:var(--acc)}.a37{color:var(--fg)}
 .termjump{position:absolute;right:12px;bottom:70px;z-index:2;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;
@@ -5124,7 +5125,7 @@ function runTask(title,line,danger,confirmed,typedOnly){
     const o={cmd:'term_run',line:line,title:title};
     if(taskOsKnown())o.os=taskOsName();
     send(o,r=>{
-      if(r&&r.status==='ok'){TASK.title=r.title||title;taskShow(TASK.title,'Opening a terminal...','');termLogState('Typed by the board');buzz(8);}
+      if(r&&r.status==='ok'){TASK.title=r.title||title;TASK.typed=Date.now();taskShow(TASK.title,'Opening a terminal...','');termLogState('Typed by the board');buzz(8);}
       else{TASK=null;taskRefused(r||{});}
     });
   },()=>{if(TASK){TASK.hidden=true;taskShow(title,'Running hidden...','');termLogState('Running hidden');termButtons();taskSteps(['Companion','Running','Result'],1);}});
@@ -5221,7 +5222,7 @@ function taskEnd(title,state,why,kind){
   if(kind==='ok')taskSteps(ol.dataset.names.split('|'),n);
   taskShow(title,state,why,kind);
   const g=$('btnTaskGo');if(g)g.hidden=true;
-  termLogEnd(state,kind,$('taskLines').textContent);
+  termLogEnd(state,kind,$('taskLines').textContent,why);
 }
 function taskCopy(){
   const text=$('taskLines').textContent;
@@ -5269,6 +5270,8 @@ function termEvent(m){
     taskEnd(m.title,'Not run','The command arrived changed twice, so it was not run. Is another app catching keys, or a remote desktop in between? Try again.','bad');
   }else if(m.phase==='stopped'){
     taskEnd(m.title,'Stopped','Ctrl+C was typed into the terminal.','bad');
+  }else if(m.phase==='lost'){
+    taskEnd(m.title,'No result','The connection to the board dropped while it ran, so its result was lost. It may have finished on the computer - run it again to see.','bad');
   }
 }
 // =====================================================================
@@ -5309,8 +5312,12 @@ function termLogOut(lines){
   if(!TERM.cur)return;const o=TERM.cur.el.querySelector('.tout');
   lines.forEach(l=>o.appendChild(termAnsi(l+'\n')));termFollow();
 }
-function termLogEnd(state,kind,text){
+// why: what the card says. Said here too when the command did not run or gave no result - a red
+// "Not started" alone left the person guessing (the agent link off, another task running...).
+function termLogEnd(state,kind,text,why){
   if(!TERM.cur)return;const e=TERM.cur.el;
+  if(state==='Running'&&kind==='bad')state='Not started';    // busy: another task holds the computer
+  if(why&&kind==='bad'&&!/^Failed/.test(state)){const n=document.createElement('div');n.className='tnote';n.textContent=why;e.appendChild(n);}
   if(text!=null){const o=e.querySelector('.tout');o.textContent='';o.appendChild(termAnsi(String(text).replace(/\n+$/,'')));}
   const st=e.querySelector('.tst');st.textContent=state+' \u00b7 '+((Date.now()-TERM.cur.t0)/1000).toFixed(1)+' s';
   st.className='tst'+(kind?' '+kind:'');e.classList.remove('run');TERM.cur=null;termFollow();termButtons();
@@ -5494,7 +5501,7 @@ function askType(){
   askShow('Asking Claude on the computer...','',false,false);
   ASK.waiting=true;
   send({cmd:'term_run',line:line,title:ASK_TITLE,os:taskOsName()},r=>{
-    if(r&&r.status==='ok'){TASK={title:ASK_TITLE};taskShow(ASK_TITLE,'Starting...','');$('taskLines').textContent='';termLogStart(ASK_TITLE,line);termLogState('Typed by the board');}
+    if(r&&r.status==='ok'){TASK={title:ASK_TITLE,typed:Date.now()};taskShow(ASK_TITLE,'Starting...','');$('taskLines').textContent='';termLogStart(ASK_TITLE,line);termLogState('Typed by the board');}
     else{ASK.waiting=false;taskRefused(r||{});askShow($('taskWhy').textContent||((r&&r.message)||'The board did not start it'),'',false,false);}
   });
 }
@@ -6412,6 +6419,10 @@ function applyStatus(d){
   if(d.pointer_mode)$('ptrMode').textContent=d.pointer_mode;
   if(d.agent_link!==undefined&&$('tAgentLink'))$('tAgentLink').classList.toggle('on',!!d.agent_link);
   taskBanner(d.term?d.term.title:null);   // D-24: a task another phone started shows here too
+  // A task typed from here that the board no longer runs, whose end this page never heard (the socket
+  // dropped while it ran): end it and say so - else every later command waits "already running" for ever.
+  if(TASK&&TASK.typed&&!TASK.hidden&&(!d.term||d.term.title!==TASK.title)&&Date.now()-TASK.typed>3000)
+    termEvent({event:'term',phase:'lost',title:TASK.title});
   if(d.agent_held!==undefined){AI_HELD=!!d.agent_held;if(d.agent_who)AI_WHO=d.agent_who;
     if(d.agent_active)aiUse(d.agent_active);else aiPaint();}   // D-25
   // Screen sharing: counts only. A change means a computer came, went or asked

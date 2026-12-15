@@ -981,6 +981,9 @@ phone the tasks card's seven tabs took four rows (about 290 px) and one task was
 - `tests/ui/bdd/features/terminal.feature: The prompt remembers commands: up and down bring them back`
 - `tests/ui/bdd/features/terminal.feature: One command at a time: a second waits, and Ctrl+C on an empty prompt stops the first`
 - `tests/ui/bdd/features/terminal.feature: Bold, bright and reset colours are drawn; a line-clearing code is dropped`
+- `tests/ui/bdd/features/terminal.feature: A command the board cannot start says why in the terminal, not only in the card`
+- `tests/ui/bdd/features/terminal.feature: While another phone runs a task, a command here is not started, and the terminal says why`
+- `tests/ui/bdd/features/terminal.feature: The board finished while this page was away: the terminal says the result was lost, and the next command runs`
 - `tests/ui/bdd/features/computer_tasks.feature: With the Companion on the computer, a task runs hidden - nothing typed, the result comes back`
 - `tests/ui/responsive/test_layout_matrix.py::test_every_state_on_every_screen` (states "terminal output", "overlay terminal")
 

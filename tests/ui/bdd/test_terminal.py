@@ -96,6 +96,12 @@ def screen_is(ctx, w, h):
 from pytest_bdd import given  # noqa: E402
 
 
+@given(parsers.parse('another phone is running the task "{title}"'))
+def other_phone_task(ctx, title):
+    r = ctx["sim"].handle({"cmd": "term_run", "line": "true", "title": title, "os": "mac"}, "serial")[0]
+    assert r["status"] == "ok", r
+
+
 @given(parsers.parse("the screen is {w:d} by {h:d}"))
 def given_screen(ctx, w, h):
     screen_is(ctx, w, h)
@@ -158,3 +164,17 @@ def prints_mixed(ctx):
 def empty_prompt(ctx):
     ctx["ui"].page.fill("#termLine", "")
     ctx["ui"].idle(100)
+
+
+@when("the board's task ends while this page hears nothing")
+def task_ends_unheard(ctx):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    ui.idle(3200)                       # past the 3 s a just-accepted task is given
+    sim.term = None                     # the board ended it; the "done" event never reached this page
+
+
+@when("the page asks the board how it is")
+def page_refresh(ctx):
+    ctx["ui"].page.evaluate("refresh()")
+    ctx["ui"].idle(400)
