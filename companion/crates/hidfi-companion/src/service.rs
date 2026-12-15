@@ -879,21 +879,34 @@ fn run(
                             due
                         };
                         if v.is_none() && sweep_due && !nets.is_empty() {
-                            for ip in hidfi_agent::neighbours::tcp_sweep(
+                            // Asked PROBE_AT_ONCE at a time: a busy network asked one by one,
+                            // 3 s each, outlasted SWEEP_EVERY and the next sweep began over it.
+                            let urls: Vec<String> = hidfi_agent::neighbours::tcp_sweep(
                                 &nets,
                                 Duration::from_millis(300),
-                            ) {
-                                let url = format!("http://{ip}");
-                                if url == u {
-                                    continue;
-                                }
-                                if let Some(x) = ask(&url) {
-                                    v = Some(x);
-                                    found
-                                        .lock()
-                                        .unwrap_or_else(|e| e.into_inner())
-                                        .push((key.clone(), url));
-                                    break;
+                            )
+                            .into_iter()
+                            .map(|ip| format!("http://{ip}"))
+                            .filter(|x| *x != u)
+                            .collect();
+                            'chunks: for chunk in urls.chunks(hidfi_agent::locate::PROBE_AT_ONCE) {
+                                let got: Vec<(String, Option<Option<bool>>)> =
+                                    std::thread::scope(|s| {
+                                        let hs: Vec<_> = chunk
+                                            .iter()
+                                            .map(|url| s.spawn(|| (url.clone(), ask(url))))
+                                            .collect();
+                                        hs.into_iter().filter_map(|h| h.join().ok()).collect()
+                                    });
+                                for (url, x) in got {
+                                    if let Some(x) = x {
+                                        v = Some(x);
+                                        found
+                                            .lock()
+                                            .unwrap_or_else(|e| e.into_inner())
+                                            .push((key.clone(), url));
+                                        break 'chunks;
+                                    }
                                 }
                             }
                         }

@@ -25,6 +25,33 @@ pub fn mdns_url(mac: &Mac) -> String {
     )
 }
 
+/// How many addresses are asked at once when a sweep or the ARP table offers many.
+pub const PROBE_AT_ONCE: usize = 32;
+
+/// Asks every address what board it is, [`PROBE_AT_ONCE`] at a time, answers in the order
+/// given. A sweep of a busy network (printers, cameras, NAS - anything with port 80) asked
+/// one by one, each up to the HTTP timeout, held the whole discovery loop for minutes
+/// (simulated 2026-12-16: 300 slow devices, 60 s one by one).
+pub fn probe_all(http: &dyn Http, urls: &[String]) -> Vec<(String, Result<NetBoard, String>)> {
+    let mut out = Vec::with_capacity(urls.len());
+    for chunk in urls.chunks(PROBE_AT_ONCE) {
+        let got: Vec<_> = std::thread::scope(|s| {
+            let hs: Vec<_> = chunk
+                .iter()
+                .map(|u| s.spawn(move || (u.clone(), probe_why(http, u))))
+                .collect();
+            hs.into_iter()
+                .map(|h| {
+                    h.join()
+                        .unwrap_or_else(|_| (String::new(), Err("probe panicked".into())))
+                })
+                .collect()
+        });
+        out.extend(got);
+    }
+    out
+}
+
 /// Asks one address what board it is. `None` for anything that is not a
 /// HID-Fi board answering sensibly.
 pub fn probe(http: &dyn Http, base: &str) -> Option<NetBoard> {
@@ -224,8 +251,8 @@ pub fn find_all_in(
         .filter(|m| !seen.iter().any(|b| b.mac == *m))
         .collect();
     if !missing.is_empty() {
-        for url in browse.neighbours(&missing) {
-            match probe_why(http, &url) {
+        for (url, r) in probe_all(http, &browse.neighbours(&missing)) {
+            match r {
                 Ok(b) if !seen.iter().any(|s| s.mac == b.mac) => seen.push(b),
                 Ok(_) => {}
                 Err(why) => misses.push((url, why)),
@@ -258,8 +285,8 @@ pub fn find_all_in(
             v
         });
     if !nets.is_empty() {
-        for url in browse.sweep(&nets) {
-            if let Ok(b) = probe_why(http, &url) {
+        for (_, r) in probe_all(http, &browse.sweep(&nets)) {
+            if let Ok(b) = r {
                 if !seen.iter().any(|s| s.mac == b.mac) {
                     seen.push(b);
                 }
@@ -292,6 +319,7 @@ mod tests {
     use hidfi_core::discovery::UsbDevice;
     use std::collections::HashMap;
     use std::sync::Mutex;
+    use std::time::Duration;
 
     struct FakeUsb(Vec<UsbDevice>);
     impl UsbList for FakeUsb {
@@ -455,6 +483,89 @@ mod tests {
             &[],
         );
         assert!(b.1.lock().unwrap().is_empty());
+    }
+
+    /// A busy network: every address is slow to answer, most are not boards, some are other
+    /// HID-Fi boards. Simulated with a delay per request.
+    struct SlowHttp {
+        status: HashMap<String, (u16, String)>,
+        delay: Duration,
+        asked: Mutex<usize>,
+    }
+    impl Http for SlowHttp {
+        fn get(&self, url: &str) -> Result<(u16, String), NetError> {
+            *self.asked.lock().unwrap() += 1;
+            std::thread::sleep(self.delay);
+            self.status
+                .get(url)
+                .cloned()
+                .ok_or(NetError::Unreachable("timeout".into()))
+        }
+        fn post_json(&self, _: &str, _: &str) -> Result<(u16, String), NetError> {
+            unreachable!()
+        }
+    }
+
+    #[test]
+    fn a_sweep_of_many_busy_subnets_finds_only_this_board_and_does_not_stall() {
+        // 20 subnets, 30 devices with port 80 in each: printers (a page), NAS (404), cameras
+        // that never answer, two other HID-Fi boards - and this computer's board, last.
+        let mut answers = HashMap::new();
+        let mut urls = Vec::new();
+        for net in 0..20u8 {
+            for host in 1..=30u8 {
+                let u = format!("http://10.{net}.0.{host}");
+                match host % 3 {
+                    0 => {
+                        answers.insert(
+                            format!("{u}/api/status"),
+                            (200, "<html>printer</html>".to_string()),
+                        );
+                    }
+                    1 => {
+                        answers.insert(format!("{u}/api/status"), (404, String::new()));
+                    }
+                    _ => {} // never answers
+                }
+                urls.push(u);
+            }
+        }
+        answers.insert("http://10.3.0.7/api/status".into(), status(M2));
+        answers.insert("http://10.9.0.30/api/status".into(), status("DCB4D9001122"));
+        answers.insert("http://10.19.0.30/api/status".into(), status(M1));
+        let http = SlowHttp {
+            status: answers,
+            delay: Duration::from_millis(100),
+            asked: Mutex::new(0),
+        };
+        let b = SweepBrowse(urls, Mutex::new(vec![]));
+        let m = Mac::parse(M1).unwrap();
+        let t = std::time::Instant::now();
+        let f = find_all_in(
+            &FakeUsb(vec![usb(M1)]),
+            &http,
+            &b,
+            &[],
+            &[(
+                m,
+                (0..20)
+                    .map(|n| format!("10.{n}.0.0/255.255.255.0"))
+                    .collect(),
+            )],
+        );
+        let took = t.elapsed();
+        assert_eq!(f.here.len(), 1, "exactly this computer's board");
+        assert_eq!(f.here[0].url, "http://10.19.0.30");
+        assert!(
+            f.here.iter().all(|h| h.mac == m),
+            "another board is never taken for this one"
+        );
+        // one by one: 600 x 100 ms = 60 s, the whole discovery loop stalled
+        assert!(took < Duration::from_secs(6), "the sweep took {took:?}");
+        assert!(
+            *http.asked.lock().unwrap() >= 600,
+            "every candidate was asked"
+        );
     }
 
     #[test]
