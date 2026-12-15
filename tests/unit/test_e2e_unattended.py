@@ -156,6 +156,8 @@ def test_every_module_that_moves_the_board_is_a_rehearsal():
     for f in ["board/test_networks_rehearsed.py", "board/test_home_network.py", "board/test_reach_by_name_live.py"]:
         assert "pytest.mark.rehearsal" in (paths.TESTS / f).read_text(encoding="utf-8"), f
     w = (paths.TESTS / "board" / "test_where_the_computer_is_hw.py").read_text(encoding="utf-8")
-    assert w.count("@pytest.mark.rehearsal") == 3 and 'os.environ.get("HIDFI_REAL_MOVES")' in w
+    # every test there is a rehearsal but the one real move, which is opt-in (a count of 3 broke
+    # when D-33 added a rehearsal - the rule, not the number, is what matters)
+    assert w.count("@pytest.mark.rehearsal") == w.count("\ndef test_") - 1 and 'os.environ.get("HIDFI_REAL_MOVES")' in w
     two = (paths.TESTS.parent / "companion" / "tests" / "two_networks.py").read_text(encoding="utf-8")
     assert 'os.environ.get("HIDFI_REAL_MOVES")' in two
