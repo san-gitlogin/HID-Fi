@@ -5318,7 +5318,8 @@ function termLogEnd(state,kind,text){
 }
 function termButtons(){
   const run=!!TERM.cur;
-  $('btnTermStop').hidden=!run||!!(TASK&&TASK.hidden);$('btnTermRun').disabled=run;
+  // Run stays enabled while one runs: a disabled submit swallows Enter in silence; termRun says why it waits.
+  $('btnTermStop').hidden=!run||!!(TASK&&TASK.hidden);$('btnTermRun').setAttribute('aria-disabled',run);
 }
 // How a command will run, said before it runs: hidden and at once through the Companion, or typed by the board.
 function termModeCheck(){

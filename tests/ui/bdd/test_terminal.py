@@ -84,3 +84,77 @@ def prompt_empty(ctx):
 @then(parsers.parse('"#{el_id}" is hidden'))
 def hidden(ctx, el_id):
     assert not ctx["ui"].page.locator("#" + el_id).is_visible()
+
+
+@when(parsers.parse("the screen is {w:d} by {h:d}"))
+@then(parsers.parse("the screen is {w:d} by {h:d}"))
+def screen_is(ctx, w, h):
+    ctx["ui"].page.set_viewport_size({"width": w, "height": h})
+    ctx["ui"].idle(250)
+
+
+from pytest_bdd import given  # noqa: E402
+
+
+@given(parsers.parse("the screen is {w:d} by {h:d}"))
+def given_screen(ctx, w, h):
+    screen_is(ctx, w, h)
+
+
+@then(parsers.parse("the terminal's text is {px:d} px"))
+def text_size(ctx, px):
+    got = ctx["ui"].page.evaluate("getComputedStyle(document.getElementById('termLog')).fontSize")
+    assert got == f"{px}px", got
+
+
+@when(parsers.parse("the computer prints {n:d} lines"))
+def prints_lines(ctx, n):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    sim.term_output([f"/Users/me/line {i}" for i in range(n)])
+    ui.idle(250)
+
+
+@when("I scroll the terminal to the top")
+def scroll_top(ctx):
+    ctx["ui"].page.evaluate("(()=>{const l=document.getElementById('termLog');l.scrollTop=0;"
+                            "l.dispatchEvent(new Event('scroll'));})()")
+    ctx["ui"].idle(150)
+
+
+@then("the terminal shows its last line")
+def at_bottom(ctx):
+    assert ctx["ui"].page.evaluate("(()=>{const l=document.getElementById('termLog');"
+                                   "return l.scrollHeight-l.scrollTop-l.clientHeight<48;})()")
+
+
+@then(parsers.parse('the board receives "{cmd}" once'))
+def receives_once(ctx, cmd):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: len(sim.received(cmd)) >= 1, f"no {cmd}")
+    assert len(sim.received(cmd)) == 1, sim.received(cmd)
+
+
+@when(parsers.parse('I press "{key}" in "#{el_id}"'))
+def press_in(ctx, key, el_id):
+    ctx["ui"].page.press("#" + el_id, key)
+    ctx["ui"].idle(150)
+
+
+@then(parsers.parse('the prompt holds "{text}"'))
+def prompt_holds(ctx, text):
+    assert ctx["ui"].page.input_value("#termLine") == text
+
+
+@when("the computer prints mixed colour codes")
+def prints_mixed(ctx):
+    ui, sim = ctx["ui"], ctx["sim"]
+    _until(ui, lambda: sim.term is not None, "no task was running")
+    sim.term_output(["\x1b[2K\x1b[1;92mok\x1b[39m plain\x1b[0m", "\x1b[4;2mdim\x1b[0m \x1b[90mgrey\x1b[m"])
+    ui.idle(200)
+
+
+@when("I empty the prompt")
+def empty_prompt(ctx):
+    ctx["ui"].page.fill("#termLine", "")
+    ctx["ui"].idle(100)

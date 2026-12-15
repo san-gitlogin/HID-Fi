@@ -93,3 +93,81 @@ Feature: The AI tab and its terminal (D-32)
     When I tap the "#btnTermClear" control
     Then "#termLog" does not contain "echo hi"
     And "#termEmpty" is visible
+
+  Scenario: On a wide screen the terminal's text can be made bigger and smaller
+    Given the dashboard is open
+    And the screen is 1280 by 800
+    When I open the "AI" tab
+    And I tap the "#btnTermBigger" control
+    Then the terminal's text is 14 px
+    When I tap the "#btnTermSmaller" control
+    And I tap the "#btnTermSmaller" control
+    Then the terminal's text is 12 px
+
+  Scenario: Reading back while output arrives: it does not jump away, and Jump to latest comes back
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "find ~ -name x" into "#termLine"
+    And I press Enter in "#termLine"
+    And the computer prints 60 lines
+    And I scroll the terminal to the top
+    And the computer prints 5 lines
+    Then "#btnTermJump" is visible
+    When I tap the "#btnTermJump" control
+    Then "#btnTermJump" is hidden
+    And the terminal shows its last line
+
+  Scenario: Stop while a typed command runs asks the board to stop it
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "ping -c 100 1.1.1.1" into "#termLine"
+    And I press Enter in "#termLine"
+    And the computer prints "64 bytes from 1.1.1.1"
+    And I tap the "#btnTermStop" control
+    Then the board receives "term_stop" once
+
+  Scenario: The prompt remembers commands: up and down bring them back
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "echo one" into "#termLine"
+    And I press Enter in "#termLine"
+    And the computer finishes with code 0
+    And I type "echo two" into "#termLine"
+    And I press Enter in "#termLine"
+    And the computer finishes with code 0
+    And I press "ArrowUp" in "#termLine"
+    Then the prompt holds "echo two"
+    When I press "ArrowUp" in "#termLine"
+    Then the prompt holds "echo one"
+    When I press "ArrowDown" in "#termLine"
+    Then the prompt holds "echo two"
+    When I press "ArrowDown" in "#termLine"
+    Then the prompt is empty
+
+  Scenario: One command at a time: a second waits, and Ctrl+C on an empty prompt stops the first
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "sleep 30" into "#termLine"
+    And I press Enter in "#termLine"
+    And the computer prints "waiting"
+    And I type "ls" into "#termLine"
+    And I press Enter in "#termLine"
+    Then "#termHint" contains "already running"
+    When I empty the prompt
+    And I press "Control+c" in "#termLine"
+    Then the board receives "term_stop" once
+
+  Scenario: Bold, bright and reset colours are drawn; a line-clearing code is dropped
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "brew outdated" into "#termLine"
+    And I press Enter in "#termLine"
+    And the computer prints mixed colour codes
+    And the computer finishes with code 0
+    Then "#termLog" contains "ok plain"
+    And "#termLog" does not contain "[2K"

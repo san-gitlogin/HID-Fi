@@ -975,6 +975,12 @@ phone the tasks card's seven tabs took four rows (about 290 px) and one task was
 - `tests/ui/bdd/features/terminal.feature: A task run from the tasks card is kept in the terminal too`
 - `tests/ui/bdd/features/terminal.feature: Colours a program prints are drawn, never shown as escape codes`
 - `tests/ui/bdd/features/terminal.feature: The terminal's own controls: wrapping, copy, clear, full screen and back`
+- `tests/ui/bdd/features/terminal.feature: On a wide screen the terminal's text can be made bigger and smaller`
+- `tests/ui/bdd/features/terminal.feature: Reading back while output arrives: it does not jump away, and Jump to latest comes back`
+- `tests/ui/bdd/features/terminal.feature: Stop while a typed command runs asks the board to stop it`
+- `tests/ui/bdd/features/terminal.feature: The prompt remembers commands: up and down bring them back`
+- `tests/ui/bdd/features/terminal.feature: One command at a time: a second waits, and Ctrl+C on an empty prompt stops the first`
+- `tests/ui/bdd/features/terminal.feature: Bold, bright and reset colours are drawn; a line-clearing code is dropped`
 - `tests/ui/bdd/features/computer_tasks.feature: With the Companion on the computer, a task runs hidden - nothing typed, the result comes back`
 - `tests/ui/responsive/test_layout_matrix.py::test_every_state_on_every_screen` (states "terminal output", "overlay terminal")
 

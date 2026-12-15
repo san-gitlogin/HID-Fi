@@ -810,3 +810,24 @@ untouched (v4.7.1, COM only in the Mac). 09F7C8 not seen (probably unpowered).
 
 **Needs the owner:** push/release; the artifact republish; whether to remove the unproven
 "ARVISANTU EXT" saved on 4C39EC; Chrome step above.
+
+## Evening · 2026-12-15 (owner back in Bangalore: "continue until 11:15 PM or the week's limit")
+
+Local commits only. Both boards on ACT102704289533 (DA1A2C .0.113 COM-only, 4C39EC .0.114 on the D-33 build).
+
+- **D-33 proven in Bangalore (b631d33):** presence_real.py on 4C39EC - here, computer ACT, the ordinary card
+  (the router rule does not get in the way of the normal case). New remembered_real.py: the real service with
+  DA1A2C remembered at its stale hometown address found it at .0.113 by its MAC, read usb false, saved the new
+  address (status reads only; a random stand-in key - the owner's key never copied). Test plan 1.15, 3.3 proven.
+- **D-34 (a647af6):** a new Companion that finds its USB board nowhere else sweeps the private /24s next door
+  (the hometown's main router 192.168.0.x vs the extender's 192.168.1.x); the MAC decides. Unit-proven; the
+  real proof needs the hometown. The USB-descriptor / vendor-HID alternative is left as the owner's call (F8).
+- **Review fixes:** COM-only banner counts the board's CH343 only, never a CH340 (93beba7); a silent paired
+  board's subnets are swept at most every 5 minutes, not every 30 s (ee1b20d).
+- **Full no-board suite:** static 263/0, unit 848/0, ui 1084/0 - the coverage contract failed: four terminal
+  controls untouched (text size, Jump to latest, Stop) and the script coverage under its floor (untaken
+  branches in the new code). Six new terminal scenarios cover them; one found a real bug: while a command ran,
+  Enter at the prompt did nothing (a disabled submit swallows it) - Run now stays enabled and says why it waits.
+
+**Open:** D-34 real proof at the hometown; the owner's Chrome step at the hometown; release decision (board +
+e2e tiers first); artifact republish; the unproven "ARVISANTU EXT" on 4C39EC.
