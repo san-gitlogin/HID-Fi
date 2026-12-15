@@ -665,3 +665,43 @@ def test_a_router_and_its_extender_share_the_router(bench):
     saved = [("192.168.1.0", M24, R_ARV), ("192.168.1.0", M24, R_ARV)]
     assert netcomp(bench, "192.168.1.9", 1, saved, R_ARV, False) == 1
     assert netcomp(bench, "192.168.1.9", -1, saved, R_ARV, False) == 0
+
+
+def test_many_subnets_never_name_a_network_the_computer_is_not_behind(bench):
+    """D-33, simulated at scale: 20,000 random homes - up to eight saved networks drawn from a few
+    subnets (so they collide, as 192.168.0.x does from home to home), routers known, unknown or
+    shared (a router and its extender), the computer anywhere, an older Companion with no router.
+    The firmware's own netForComputer must keep the guarantees, whatever the mix:
+      - a named network holds the computer's address AND has its router - or the computer is
+        right on the board's network and it is the board's current one
+      - no router sent and not on the board's network: unknown, never a guess
+      - when exactly one saved network has the subnet and the router, that one is named"""
+    import random
+    rnd = random.Random(20261216)
+    SUBNETS = [("192.168.0.0", "255.255.255.0"), ("192.168.1.0", "255.255.255.0"), ("10.0.0.0", "255.255.255.0"),
+               ("172.16.0.0", "255.255.0.0"), ("192.168.0.0", "255.255.254.0")]
+    ROUTERS = [0, 11, 22, 33, 44]
+    ip_int = lambda s: int.from_bytes(bytes(map(int, s.split("."))), "big")
+    cases, lines = [], []
+    for _ in range(20000):
+        nets = [(*rnd.choice(SUBNETS), rnd.choice(ROUTERS)) for _ in range(rnd.randint(0, 8))]
+        base = rnd.choice(SUBNETS)[0].split(".")
+        ip = ".".join(base[:3] + [str(rnd.randint(1, 254))]) if rnd.random() < 0.8 else f"192.168.{rnd.randint(0, 9)}.{rnd.randint(1, 254)}"
+        rt, cur, on = rnd.choice(ROUTERS + [55]), rnd.randint(-1, len(nets) - 1), rnd.random() < 0.2
+        cases.append((nets, ip, rt, cur, on))
+        spec = ",".join(f"{n}/{m}/{r}" for n, m, r in nets) or "-"
+        lines.append(f"netcomp {ip} {cur} {spec} {rt} {1 if on else 0}")
+    r = subprocess.run([str(bench)], input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=120)
+    got = [int(x) for x in r.stdout.split()]
+    assert len(got) == len(cases), (len(got), r.stderr[-300:])
+    bad = []
+    for (nets, ip, rt, cur, on), k in zip(cases, got):
+        holds = lambda i: (ip_int(ip) & ip_int(nets[i][1])) == ip_int(nets[i][0])
+        proven = [i for i in range(len(nets)) if holds(i) and rt and nets[i][2] == rt]
+        if k >= 0 and not (on and k == cur) and k not in proven:
+            bad.append(("named a network it is not behind", nets, ip, rt, cur, on, k))
+        if not on and not rt and k != -1:
+            bad.append(("guessed without a router", nets, ip, rt, cur, on, k))
+        if not (on and 0 <= cur < len(nets)) and len(proven) == 1 and k != proven[0]:
+            bad.append(("missed the one proven network", nets, ip, rt, cur, on, k))
+    assert not bad, f"{len(bad)} of {len(cases)}: {bad[:3]}"
