@@ -518,6 +518,13 @@ pub fn model(v: &View) -> Window {
              "Those ports power the boards and update them, but this computer cannot use a board through them. \
               Plug in each board's other USB-C port (marked USB) to use it here.")
         };
+        // macOS holds a board whose USB layout is new until someone allows it: both cables in, the
+        // board's own port not there yet - the banner says where to look.
+        let text = if cfg!(target_os = "macos") {
+            format!("{text} Both are in? Look for \u{201c}Allow accessory to connect?\u{201d} and choose Allow.")
+        } else {
+            text.to_string()
+        };
         banners.push(
             json!({"id": "com-only", "tone": "info", "title": title, "text": text, "actions": []}),
         );
