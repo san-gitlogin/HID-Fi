@@ -51,6 +51,25 @@ def _toward(ip):
         s.close()
 
 
+def _router_id():
+    """This computer's router as the Companion sends it (D-33, hidfi_agent::router): FNV-1a of
+    its default gateway's MAC, the board's own netGwId. 0 when it cannot be told."""
+    import re
+    import subprocess
+    out = subprocess.run(["/sbin/route", "-n", "get", "default"], capture_output=True, text=True).stdout
+    gw = re.search(r"gateway:\s*(\S+)", out)
+    if not gw:
+        return 0
+    arp = subprocess.run(["arp", "-n", gw.group(1)], capture_output=True, text=True).stdout
+    m = re.search(r" at ([0-9a-f]{1,2}(?::[0-9a-f]{1,2}){5}) ", arp)
+    if not m:
+        return 0
+    h = 2166136261
+    for b in m.group(1).split(":"):
+        h = ((h ^ int(b, 16)) * 16777619) & 0xFFFFFFFF
+    return h or 1
+
+
 @pytest.fixture
 def paired(board):
     st = _wait(board, lambda s: s.get("wifi_connected") and s.get("wifi_ip"), "on a home network")
@@ -80,6 +99,37 @@ def test_together_the_heartbeat_names_the_one_network(paired):
     assert r["status"] == "ok", r
     assert {k: r["net"][k] for k in ("board", "here", "computer")} == {"board": st["wifi_ssid"], "here": True, "computer": st["wifi_ssid"]}, r
     assert any(sn.startswith(st["wifi_ip"].rsplit(".", 1)[0]) for sn in r["net"]["subnets"]), r
+
+
+@pytest.mark.rehearsal
+def test_the_computers_network_is_named_only_with_its_router(board, paired):
+    """D-33 on the real firmware. A Companion that says it used another address than the one
+    the request came from is not right on the board's network, so the board must name its
+    network from the subnet AND the router it sends: the true router names it; none, or a
+    router the board never saw, is unknown - and "bring" refuses to move anywhere."""
+    app, st = paired
+    rt = _router_id()
+    if not rt:
+        pytest.skip("this computer's gateway is not in its ARP table: no router id to send")
+    nets = board.cmd({"cmd": "wifi_networks"}, "wifi_networks").get("networks", [])
+    cur = next((n for n in nets if n.get("ssid") == st["wifi_ssid"]), {})
+    if not cur.get("router_known"):
+        pytest.skip(f"the board has not learned the router of {st['wifi_ssid']!r} yet (D-16)")
+    if st["wifi_ip"].rsplit(".", 1)[0] != app.ip.rsplit(".", 1)[0]:
+        pytest.skip("this computer is not on the board's subnet: its router is not the board's")
+    other = st["wifi_ip"].rsplit(".", 1)[0] + ".250"    # said, not where the request comes from
+    try:
+        n = app.beat(via=other, rt=rt)["net"]
+        assert (n["here"], n["computer"]) == (False, st["wifi_ssid"]), n
+        assert app.beat(via=other)["net"]["computer"] == "", "no router sent: never a guess"
+        assert app.beat(via=other, rt=rt ^ 0x5A5A5A5A)["net"]["computer"] == "", "a router the board never saw"
+        for wrong in (None, rt ^ 0x5A5A5A5A):
+            r = app.bring(other, rt=wrong)
+            assert r.get("reply") == "unknown_network", r
+        st2 = _status(board)
+        assert st2.get("wifi_ssid") == st["wifi_ssid"] and st2.get("wifi_connected"), "nothing moved"
+    finally:
+        app.beat(via=app.ip)                             # right on the network again, as it is
 
 
 @pytest.mark.rehearsal
@@ -128,12 +178,12 @@ def test_on_two_networks_the_board_is_named_and_brought_back(board, paired):
     if not away:
         pytest.skip("no other saved network this computer can reach the board on")
     ssid, s2 = away
-    r = app.beat(via=app.ip)
+    r = app.beat(via=app.ip, rt=_router_id())        # D-33: named by subnet and router
     assert {k: r["net"][k] for k in ("board", "here", "computer")} == {"board": ssid, "here": False, "computer": home}, r
     print(f"{time.strftime('%H:%M:%S')} away on {s2['wifi_ip']}, asking to bring it back", flush=True)
     t0 = time.time()
     try:
-        r = app.bring(app.ip)
+        r = app.bring(app.ip, rt=_router_id())
         assert r.get("status") == "ok" and r.get("ssid") == home and not r.get("busy"), r
         print(f"  answered in {time.time() - t0:.1f}s", flush=True)
     except OSError as e:
