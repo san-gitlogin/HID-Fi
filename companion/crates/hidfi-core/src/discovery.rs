@@ -94,11 +94,13 @@ pub enum Selection {
 /// MACs of Espressif devices on this computer's USB.
 /// The CH343 serial chip behind a HID-Fi board's COM port (the second USB-C): it powers
 /// and programs the board, never makes it a keyboard. Counted so the Companion can say
-/// "only its COM port is plugged in here" instead of "not plugged in" (D-33).
+/// "only its COM port is plugged in here" instead of "not plugged in" (D-33). The CH343
+/// only (1a86:55d3): a CH340 (1a86:7523) is on countless other boards, and the banner must
+/// never be said for an Arduino on the desk.
 pub fn usb_com_ports(devices: &[UsbDevice]) -> usize {
     devices
         .iter()
-        .filter(|d| d.vid == 0x1A86 && (d.pid == 0x55D3 || d.pid == 0x7523))
+        .filter(|d| d.vid == 0x1A86 && d.pid == 0x55D3)
         .count()
 }
 
@@ -151,6 +153,31 @@ pub fn select(usb: &[UsbDevice], net: &[NetBoard], remembered: Option<Mac>) -> S
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn com_ports_are_the_boards_own_chip_only() {
+        let d = |vid, pid| UsbDevice {
+            vid,
+            pid,
+            serial: None,
+        };
+        assert_eq!(
+            usb_com_ports(&[d(0x1A86, 0x55D3), d(0x1A86, 0x55D3)]),
+            2,
+            "two HID-Fi COM ports"
+        );
+        assert_eq!(
+            usb_com_ports(&[d(0x1A86, 0x7523)]),
+            0,
+            "a CH340: some other board"
+        );
+        assert_eq!(
+            usb_com_ports(&[d(0x303A, 0x1001)]),
+            0,
+            "a board's own USB is not a COM port"
+        );
+    }
+
     use super::*;
 
     const M1: &str = "DCB4D909F7C8";
