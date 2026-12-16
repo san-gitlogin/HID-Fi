@@ -175,5 +175,10 @@ class Win:
 def win(engine, states):
     w = Win(engine, states)
     yield w
+    errors = list(w.errors)
     w.close()
+    # Any script error fails the scenario that caused it. Seen 2026-12-16: one TypeError in a card's
+    # update stopped every later line of the render, so buttons did nothing - and the scenarios only
+    # said "the app was not asked", far from the cause.
+    assert not errors, f"the window's script failed: {errors[:3]}"
 

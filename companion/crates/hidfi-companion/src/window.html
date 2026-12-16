@@ -100,6 +100,7 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sel{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:7px;border:1.5px solid var(--line2);display:grid;place-items:center;
   background:#111824;box-shadow:0 2px 8px rgba(0,0,0,.45);transition:background .15s,border-color .15s,opacity .15s;opacity:0;z-index:1}
 .card:hover .sel,.card:focus-within .sel,body.selecting .sel,.card[aria-selected="true"] .sel{opacity:1}
+.card[data-groupable="0"] .sel{display:none}
 .sel .ic{width:14px;height:14px;stroke-width:2.4;opacity:0;color:#04121a}
 .card[aria-selected="true"] .sel{background:var(--acc);border-color:var(--acc)}
 .card[aria-selected="true"] .sel .ic{opacity:1}
@@ -319,7 +320,7 @@ function makeBtn(a,extra){const b=el("button","btn"+(a.kind?" "+a.kind:"")+(extr
 function makeCard(c){
   const e=el("div","card enter");e.setAttribute("role","option");e.tabIndex=-1;e.dataset.mac=c.mac;
   const top=el("div","top");
-  const sel=el("button","sel");sel.dataset.role="sel";sel.setAttribute("aria-label","Select");sel.appendChild(icon("i-check"));
+  const sel=el("button","sel");sel.dataset.role="sel";sel.setAttribute("aria-label","Select, to act on several boards at once");sel.title="Select, to act on several boards at once";sel.appendChild(icon("i-check"));
   const title=el("div","title");
   const name=el("div","name");const dot=el("i","dot");const nm=el("span");name.append(dot,nm);
   const line1=el("div","statusline");const st=el("span","st");const sep=el("span",null,"·");const ip=el("span","ip");line1.append(st,sep,ip);
@@ -400,6 +401,9 @@ function updateCard(r,c){
   r.lastOk=c.latency&&c.latency.last_ok;
   const open=S.open.has(c.mac);e.classList.toggle("open",open);r.more.setAttribute("aria-expanded",open?"true":"false");
   e.setAttribute("aria-selected",S.sel.has(c.mac)?"true":"false");
+  // The select box only where a group action can reach (an offline board's card showed an empty, unlabelled
+  // box on hover that read as a glitch - the owner's screenshot, 2026-12-16).
+  e.dataset.groupable=allActs(c).some(a=>a&&a.bulk)?"1":"0";   // an update may carry no actions yet
 }
 
 // ---- the whole page ----

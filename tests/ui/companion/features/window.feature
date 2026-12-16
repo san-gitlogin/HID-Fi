@@ -632,3 +632,7 @@ Feature: The Companion's window - a card per board
     When I click the dialog's background
     Then the factory-reset dialog is closed
 
+
+  Scenario: The select box says what it is for
+    When the app shows "two-boards"
+    Then the card "HID-Fi 0A0BB8" has a select box titled "Select, to act on several boards at once"

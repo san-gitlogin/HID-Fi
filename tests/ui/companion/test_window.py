@@ -685,3 +685,11 @@ def _fr_step(win, label, how):
     li = _dialog(win).locator(".frsteps li", has_text=label)
     assert li.count() == 1 and li.get_attribute("data-s") == want, (label, li.get_attribute("data-s") if li.count() else None)
 
+
+
+@then(parsers.parse('the card "{name}" has a select box titled "{title}"'))
+def _sel_titled(win, name, title):
+    # An unlabelled box on hover read as a glitch (the owner's screenshot, 2026-12-16).
+    s = card(win, name).locator(".sel")
+    assert s.get_attribute("title") == title and s.get_attribute("aria-label") == title
+    assert s.is_visible() or s.evaluate("e => getComputedStyle(e).display") != "none"
