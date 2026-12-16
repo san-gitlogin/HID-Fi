@@ -178,6 +178,9 @@ enum FromViewer {
     /// D-27: a question for Claude Code on this computer, instead of a screen session.
     Ask {
         prompt: String,
+        /// D-37: which AI on this computer ("claude", "antigravity"); none: the first one installed.
+        #[serde(default)]
+        ai: Option<String>,
     },
     /// D-28: run one command the person allowed, hidden, and send back its output.
     Run {
@@ -545,11 +548,14 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
         match read(&mut ws, until) {
             Ok(Got::Msg(Some(FromViewer::Offer { sdp }))) => break sdp,
             // D-27: the viewer came to ask Claude, not to watch - answer, then close.
-            Ok(Got::Msg(Some(FromViewer::Ask { prompt }))) => {
+            Ok(Got::Msg(Some(FromViewer::Ask { prompt, ai }))) => {
                 let _ = ws
                     .get_mut()
                     .set_read_timeout(Some(Duration::from_secs(200)));
-                let _ = send(&mut ws, crate::ask::reply(&crate::ask::ask(&prompt)));
+                let _ = send(
+                    &mut ws,
+                    crate::ask::reply(&crate::ask::ask_with(&prompt, ai.as_deref())),
+                );
                 let _ = ws.close(None);
                 return Ok(());
             }

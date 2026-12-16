@@ -1107,3 +1107,24 @@ Antigravity (an AI) 15 s.
 - `tests/ui/bdd/features/computer_tasks.feature: The mic opens the Companion's voice page with a board ticket, and what was said becomes the search`
 - `tests/ui/bdd/features/computer_tasks.feature: Text from any other page is never taken for voice`
 - `tests/ui/bdd/features/computer_tasks.feature: Search understands a whole sentence, as people say it`
+
+## D-37 · 2026-12-17 · Ask uses the AI the person already has: Claude Code or Antigravity, answer-only
+
+**Asked:** the owner: "not just using Claude, it can be any AI. I have Gemini in my account ... whatever AI subscription
+the user has, they must be able to use that". Gemini CLI turned out retired for personal accounts (2026-06-18); its
+successor is Google's Antigravity CLI, `agy` (docs/RESEARCH_POWER_VOICE_ANY_AI.md).
+
+**Measured (2026-12-17):** `agy -p ... --output-format json` answers headless (3.5 s model time). Asked to create a file
+with `--mode plan --sandbox`, its shell was **denied** (`denied_actions: Bash`) and nothing was written - it proposes,
+never acts, as Claude does with `--tools=`.
+
+**Decision:** the Companion looks for Claude Code first, then Antigravity, where their installers put them (or the one
+the dashboard names); Claude runs with no tools, Antigravity in plan mode in its sandbox, never with
+`--dangerously-skip-permissions`. The answer says which AI gave it, and the dashboard uses its name ("Antigravity did
+not answer in time"). With neither installed, the dashboard says so and names both ("No AI on this computer yet...").
+What an AI proposes still runs only on the person's tap, as D-26..D-28.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/ask.rs::every_ai_answers_only_and_never_acts`
+- `companion/crates/hidfi-stream/src/ask.rs::antigravity_is_found_where_it_installs_and_runs_answer_only`
+- `tests/ui/bdd/features/ask_ai.feature: Claude Code is not installed on the computer`

@@ -23,6 +23,8 @@ pub enum Asked {
     Text {
         text: String,
         code: i32,
+        /// D-37: which AI answered ("claude", "antigravity").
+        ai: &'static str,
     },
     NoClaude,
     Busy,
@@ -32,11 +34,64 @@ pub enum Asked {
 
 /// Where Claude Code is: on PATH, or in the places its installers use.
 pub fn find_claude(path_var: Option<std::ffi::OsString>, home: Option<PathBuf>) -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) {
-        &["claude.exe", "claude.cmd"]
-    } else {
-        &["claude"]
-    };
+    find_ai(Ai::Claude, path_var, home)
+}
+
+pub fn ask(prompt: &str) -> Asked {
+    ask_with(prompt, None)
+}
+
+/// D-37: the AI the person already has on this computer. Claude Code, else Antigravity (Google's
+/// successor to Gemini CLI, `agy`) - or the one asked for. Each answers only: Claude with no tools,
+/// Antigravity in plan mode in its sandbox (measured 2026-12-17: asked to create a file, its shell
+/// was denied and nothing was written).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Ai {
+    Claude,
+    Antigravity,
+}
+
+impl Ai {
+    pub fn name(self) -> &'static str {
+        match self {
+            Ai::Claude => "claude",
+            Ai::Antigravity => "antigravity",
+        }
+    }
+    fn bins(self) -> &'static [&'static str] {
+        match (self, cfg!(windows)) {
+            (Ai::Claude, true) => &["claude.exe", "claude.cmd"],
+            (Ai::Claude, false) => &["claude"],
+            (Ai::Antigravity, true) => &["agy.exe", "agy.cmd"],
+            (Ai::Antigravity, false) => &["agy"],
+        }
+    }
+    /// The arguments for one answer-only turn; the prompt goes on stdin for Claude, as an argument for agy.
+    pub fn args(self, prompt: &str) -> Vec<String> {
+        match self {
+            Ai::Claude => ["-p", "--model", "sonnet", "--tools="]
+                .map(String::from)
+                .to_vec(),
+            Ai::Antigravity => [
+                "-p",
+                prompt,
+                "--mode",
+                "plan",
+                "--sandbox",
+                "--disable-slash-commands",
+            ]
+            .map(String::from)
+            .to_vec(),
+        }
+    }
+}
+
+/// Where an AI's command line is: on PATH, or where its installer puts it.
+pub fn find_ai(
+    ai: Ai,
+    path_var: Option<std::ffi::OsString>,
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
     let mut dirs: Vec<PathBuf> = path_var
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
@@ -46,6 +101,7 @@ pub fn find_claude(path_var: Option<std::ffi::OsString>, home: Option<PathBuf>) 
         dirs.push(h.join(".npm-global").join("bin"));
         if cfg!(windows) {
             dirs.push(h.join("AppData").join("Roaming").join("npm"));
+            dirs.push(h.join("AppData").join("Local").join("Programs").join("agy"));
         }
     }
     if !cfg!(windows) {
@@ -53,21 +109,29 @@ pub fn find_claude(path_var: Option<std::ffi::OsString>, home: Option<PathBuf>) 
         dirs.push("/usr/local/bin".into());
     }
     dirs.into_iter()
-        .flat_map(|d| names.iter().map(move |n| d.join(n)))
+        .flat_map(|d| ai.bins().iter().map(move |n| d.join(n)))
         .find(|p| p.is_file())
 }
 
-pub fn ask(prompt: &str) -> Asked {
+pub fn ask_with(prompt: &str, want: Option<&str>) -> Asked {
     if prompt.len() > MAX_PROMPT {
         return Asked::TooLong;
     }
-    let Some(bin) = find_claude(std::env::var_os("PATH"), home()) else {
+    let order: Vec<Ai> = match want {
+        Some("antigravity") => vec![Ai::Antigravity],
+        Some("claude") => vec![Ai::Claude],
+        _ => vec![Ai::Claude, Ai::Antigravity],
+    };
+    let Some((ai, bin)) = order
+        .into_iter()
+        .find_map(|a| find_ai(a, std::env::var_os("PATH"), home()).map(|b| (a, b)))
+    else {
         return Asked::NoClaude;
     };
     if BUSY.swap(true, Ordering::SeqCst) {
         return Asked::Busy;
     }
-    let r = run(&bin, prompt);
+    let r = run(ai, &bin, prompt);
     BUSY.store(false, Ordering::SeqCst);
     r
 }
@@ -76,10 +140,10 @@ fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
-fn run(bin: &PathBuf, prompt: &str) -> Asked {
-    // From the temp folder: inside a project, Claude Code would pick up that project's settings and hooks.
+fn run(ai: Ai, bin: &PathBuf, prompt: &str) -> Asked {
+    // From the temp folder: inside a project, an AI CLI would pick up that project's settings and hooks.
     let mut child = match Command::new(bin)
-        .args(["-p", "--model", "sonnet", "--tools="])
+        .args(ai.args(prompt))
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -117,6 +181,7 @@ fn run(bin: &PathBuf, prompt: &str) -> Asked {
                 return Asked::Text {
                     text,
                     code: st.code().unwrap_or(-1),
+                    ai: ai.name(),
                 };
             }
             Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
@@ -132,7 +197,9 @@ fn run(bin: &PathBuf, prompt: &str) -> Asked {
 /// The reply to the viewer.
 pub fn reply(a: &Asked) -> serde_json::Value {
     match a {
-        Asked::Text { text, code } => serde_json::json!({"t":"asked","text":text,"code":code}),
+        Asked::Text { text, code, ai } => {
+            serde_json::json!({"t":"asked","text":text,"code":code,"ai":ai})
+        }
         Asked::NoClaude => serde_json::json!({"t":"asked","error":"no_claude"}),
         Asked::Busy => serde_json::json!({"t":"asked","error":"busy"}),
         Asked::TooLong => serde_json::json!({"t":"asked","error":"too_long"}),
@@ -180,8 +247,8 @@ mod tests {
         )
         .unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        match run(&bin, "Request: free space") {
-            Asked::Text { text, code } => {
+        match run(Ai::Claude, &bin, "Request: free space") {
+            Asked::Text { text, code, .. } => {
                 assert_eq!(code, 3);
                 assert!(text.contains("args:-p --model sonnet --tools="), "{text}");
                 assert!(text.contains("prompt:Request: free space"), "{text}");
@@ -203,7 +270,8 @@ mod tests {
         assert_eq!(
             reply(&Asked::Text {
                 text: "{}".into(),
-                code: 0
+                code: 0,
+                ai: "claude"
             })["code"],
             0
         );
@@ -289,6 +357,7 @@ fn spawn_capture(mut cmd: Command, input: Option<&str>, deadline: Duration) -> A
                 return Asked::Text {
                     text,
                     code: st.code().unwrap_or(-1),
+                    ai: "",
                 };
             }
             Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
@@ -320,7 +389,7 @@ mod run_tests {
             "echo hello; echo oops >&2; exit 5"
         };
         match run_command(cmd) {
-            Asked::Text { text, code } => {
+            Asked::Text { text, code, .. } => {
                 assert_eq!(code, 5, "{text}");
                 assert!(text.contains("hello"), "{text}");
             }
@@ -344,5 +413,47 @@ mod run_tests {
             spawn_capture(c, None, Duration::from_millis(300)),
             Asked::TimedOut
         );
+    }
+
+    #[test]
+    fn every_ai_answers_only_and_never_acts() {
+        // Claude: no tools at all; Antigravity: plan mode in its sandbox (its shell was denied, measured)
+        assert!(Ai::Claude.args("x").contains(&"--tools=".to_string()));
+        let a = Ai::Antigravity.args("what is my ip");
+        assert_eq!(&a[..2], &["-p".to_string(), "what is my ip".to_string()]);
+        for must in ["--mode", "plan", "--sandbox"] {
+            assert!(a.contains(&must.to_string()), "{a:?}");
+        }
+        assert!(
+            !a.iter().any(|x| x.contains("dangerously")),
+            "never skips its permission checks"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn antigravity_is_found_where_it_installs_and_runs_answer_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("hidfi-agy-{}", std::process::id()));
+        let bin = d.join(".local").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let agy = bin.join("agy");
+        std::fs::write(&agy, "#!/bin/sh\necho \"$@\"\n").unwrap();
+        std::fs::set_permissions(&agy, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            find_ai(Ai::Antigravity, Some("".into()), Some(d.clone())),
+            Some(agy.clone())
+        );
+        match run(Ai::Antigravity, &agy, "disk space") {
+            Asked::Text { text, code, ai } => {
+                assert_eq!((code, ai), (0, "antigravity"));
+                assert!(
+                    text.contains("-p disk space --mode plan --sandbox"),
+                    "{text}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

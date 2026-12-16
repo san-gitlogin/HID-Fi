@@ -18,3 +18,5 @@ panic = "unwind"
 # after an idle screen, the bandwidth estimate no longer collapses on WiFi.
 [patch.crates-io]
 str0m = { path = "vendor/str0m" }
+# whisper.cpp's build reads the target, not the build machine (vendor/whisper-rs-sys/PATCH.md).
+whisper-rs-sys = { path = "vendor/whisper-rs-sys" }

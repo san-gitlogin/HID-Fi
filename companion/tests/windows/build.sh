@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build HID-Fi Companion for Windows on a Mac (no Windows needed): Rust's own
-# linker plus Microsoft's C runtime and SDK libraries, fetched once by xwin.
+# Build HID-Fi Companion for Windows on a Mac (no Windows needed): cargo-xwin - Microsoft's C runtime and SDK
+# fetched once, clang-cl and lld for the C/C++ inside (whisper.cpp for voice, D-36; aws-lc for its HTTPS).
 #
-#   cargo install --locked xwin
-#   xwin --accept-license --arch x86_64,aarch64 splat --output "$HIDFI_WIN_XWIN"
+#   cargo install --locked cargo-xwin
+#   brew install llvm cmake          (clang 19+: Microsoft's C++ library refuses older ones)
 #   companion/tests/windows/build.sh [x64|arm64|both]
 #
-# HIDFI_WIN_XWIN        the xwin splat (default: $HIDFI_WIN_VM_HOME/xwin)
+# HIDFI_WIN_XWIN_CACHE  cargo-xwin's SDK cache (default: /Volumes/HIDFi-WinBuild/xwin-cache)
 # HIDFI_WIN_TARGET_DIR  build output (default: /Volumes/HIDFi-WinBuild/target).
 #   Not on exFAT: the linker writes through memory-mapped files, and on an
 #   exFAT drive some .exe files came out as zeros ("corrupted and unreadable"
@@ -15,9 +15,12 @@
 # (a clean Windows has none - see companion/.cargo/config.toml).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-X="${HIDFI_WIN_XWIN:-${HIDFI_WIN_VM_HOME:?set HIDFI_WIN_XWIN or HIDFI_WIN_VM_HOME}/xwin}"
 T="${HIDFI_WIN_TARGET_DIR:-/Volumes/HIDFi-WinBuild/target}"
-[ -d "$X/crt" ] || { echo "build.sh: no xwin splat in $X" >&2; exit 1; }
+export XWIN_CACHE_DIR="${HIDFI_WIN_XWIN_CACHE:-/Volumes/HIDFi-WinBuild/xwin-cache}"
+LLVM="$(brew --prefix llvm 2>/dev/null)/bin"
+[ -x "$LLVM/clang-cl" ] || { echo "build.sh: needs LLVM's clang-cl (brew install llvm)" >&2; exit 1; }
+command -v cargo-xwin >/dev/null || { echo "build.sh: needs cargo-xwin (cargo install --locked cargo-xwin)" >&2; exit 1; }
+export PATH="$LLVM:$PATH"
 mkdir -p "$T"
 if [ "$(stat -f %T "$T" 2>/dev/null)" = "exfat" ] || mount | grep -F " on $(df "$T" | tail -1 | awk '{print $NF}') " | grep -q exfat; then
   echo "build.sh: $T is on exFAT - the linker's output can come out as zeros there" >&2; exit 1
@@ -25,13 +28,9 @@ fi
 case "${1:-both}" in x64) archs=(x86_64) ;; arm64) archs=(aarch64) ;; both) archs=(x86_64 aarch64) ;; *) echo "build.sh x64|arm64|both" >&2; exit 2 ;; esac
 cd "$here/../.."
 for a in "${archs[@]}"; do
-  tgt="$a-pc-windows-msvc"; up="$(echo "$tgt" | tr 'a-z-' 'A-Z_')"
-  # CARGO_ENCODED_RUSTFLAGS replaces .cargo/config.toml's flags: repeat +crt-static.
-  env "CARGO_TARGET_${up}_LINKER=rust-lld" \
-      CARGO_ENCODED_RUSTFLAGS="$(printf -- '-Ctarget-feature=+crt-static\x1f-Lnative=%s\x1f-Lnative=%s\x1f-Lnative=%s' \
-        "$X/crt/lib/$a" "$X/sdk/lib/um/$a" "$X/sdk/lib/ucrt/$a")" \
-      CARGO_TARGET_DIR="$T" \
-      cargo build --release --target "$tgt" -p hidfi-companion -p hidfi-stream --bins --examples
+  tgt="$a-pc-windows-msvc"
+  # .cargo/config.toml's +crt-static holds (no runtime DLL); vendor/whisper-rs-sys builds whisper.cpp /MT to match.
+  CARGO_TARGET_DIR="$T" cargo xwin build --release --target "$tgt" -p hidfi-companion -p hidfi-stream --bins --examples
   python3 - "$T/$tgt/release" <<'EOF'
 import pathlib, re, struct, sys
 rel = pathlib.Path(sys.argv[1]); bad = []

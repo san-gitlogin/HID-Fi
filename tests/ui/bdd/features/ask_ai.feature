@@ -123,7 +123,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And I tap the "#btnTaskAsk" control
     And the computer prints "zsh: command not found: claude"
     And the computer finishes with code 127
-    Then "#askWhy" contains "Claude Code is not installed on this computer"
+    Then "#askWhy" contains "No AI on this computer yet"
 
   Scenario: Claude Code is not signed in
     Given the board is plugged into a Linux computer
@@ -215,7 +215,7 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     When I open the "AI" tab
     And I type "free up space" into "#taskAsk"
     And I tap the "#btnTaskAsk" control
-    Then "#askWhy" contains "Claude Code is not installed on this computer"
+    Then "#askWhy" contains "No AI on this computer yet"
 
   Scenario: A Companion on another computer is passed over, and the request is typed instead
     Given the board is plugged into a Mac computer

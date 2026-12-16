@@ -5556,11 +5556,14 @@ function askViaCompanion(pcs,fallback){
       if(m.error==='timeout')return askAnswered({phase:'timeout'},'');
       if(m.error)return askShow(m.error==='busy'?'Claude is still answering another question on that computer. Try again in a moment.':'That request is too long - start a new one.','',false,false);
       ASK.pc=pc;                         // D-28: its steps run there too, hidden
+      ASK.ai=m.ai||'claude';             // D-37: which AI answered
       ASK.waiting=true;askAnswered({phase:'done',code:m.code},String(m.text||''));
     };
   });
 }
 // Option A: type `claude -p` into a terminal task.
+// D-37: the AI that answered, by its name (Claude Code, or Antigravity - Google's successor to Gemini CLI).
+function aiName(){return ASK&&ASK.ai==='antigravity'?'Antigravity':'Claude';}
 function askType(){
   const line=askLine();
   if(line.length>1500)return askShow('That is too long to type - start a new request.','',false,false);
@@ -5576,15 +5579,15 @@ function askAnswered(m,out){
   ASK.waiting=false;
   if(ASK.stopped)return askShow('Stopped. Nothing more will run.','',false,false);   // an answer after Stop is dropped
   if(/command not found|not recognized as the name|No such file or directory.*claude/i.test(out))
-    return askShow('Claude Code is not installed on this computer. Install it from claude.com/claude-code and sign in with your Claude account - then ask again. The everyday tasks above work without it.','',false,false);
+    return askShow('No AI on this computer yet. Install Claude Code (claude.com/claude-code) or Google\'s Antigravity CLI (antigravity.google) and sign in - then ask again. The everyday tasks above work without it.','',false,false);
   if(/\/login|not logged in|Invalid API key|authentication/i.test(out))
     return askShow('Claude Code is not signed in on this computer. Open a terminal there, run claude and type /login, then ask again.','',false,false);
   if(/usage limit|rate limit|limit reached|resets at/i.test(out))
     return askShow('Your Claude plan\'s limit is reached for now. Ask again after it resets - the everyday tasks above still work.','',false,false);
-  if(m.phase!=='done')return askShow('Claude did not answer in time. Is the computer awake and online? Try again.','',false,false);
+  if(m.phase!=='done')return askShow(aiName()+' did not answer in time. Is the computer awake and online? Try again.','',false,false);
   let a=null;try{a=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1));}catch(e){}
-  if(!a)return askShow('Claude\'s answer was not a command. Try asking another way.','',false,false);
-  if(a.question)return askShow('Claude asks: '+a.question+' Answer by asking again with more detail.','',false,false);
+  if(!a)return askShow(aiName()+'\'s answer was not a command. Try asking another way.','',false,false);
+  if(a.question)return askShow(aiName()+' asks: '+a.question+' Answer by asking again with more detail.','',false,false);
   if(a.done)return askShow('Finished. '+(a.summary||''),'',false,false);
   if(a.action==='media'||a.action==='press'){
     const key=String(a.key||''),keys=String(a.keys||'');
