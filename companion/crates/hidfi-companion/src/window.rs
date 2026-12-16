@@ -683,8 +683,9 @@ fn update_panel(u: &BoardUpd, lines: &[String], actions: Vec<Value>) -> Option<V
                 }
             ));
             if let Some((_, c)) = changes.first() {
-                if let Some(first) = c.lines().map(str::trim).find(|l| !l.is_empty()) {
-                    text.push(first.trim_start_matches(['-', '*', ' ']).to_string());
+                let first = hidfi_core::ota::plain_summary(c);
+                if !first.is_empty() {
+                    text.push(first);
                 }
             }
             if *cable_once {
@@ -722,8 +723,9 @@ fn remembered_card(r: &Remembered, add: &mut impl FnMut(String, Action)) -> Valu
     let (label, line) = match r.usb {
         Some(false) => (
             "No data on its USB",
-            "On and on the network, but no computer gets data from its USB cable. If it is plugged in here, \
-             the cable may only charge - try another cable, or another port.",
+            "On and on the network, but no computer gets data from its USB port. Plugged in by its COM port \
+             only? That one powers and updates the board - plug in its other USB-C port (marked USB). If the \
+             USB port is plugged in here, the cable may only charge - try another cable, or another port.",
         ),
         Some(true) => (
             "On another computer",

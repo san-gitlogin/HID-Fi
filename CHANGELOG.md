@@ -7,6 +7,14 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v4.8.1 - 2026-12-16
+
+- **Update notes read properly.** HID-Fi Companion showed what is new in an update with formatting marks and internal
+  reference numbers in it, cut off mid-sentence; it now shows one clean sentence. The dashboard's update sheet shows
+  the notes as a tidy list with bold headings instead of one run-on paragraph. The notes are always shown as text.
+- **A board plugged in by its COM cable only is explained on its card**: that port powers and updates the board -
+  plug in its other USB-C port (marked USB) to use it with a computer.
+
 ## v4.8 - 2026-12-16
 
 - **An AI tab** (D-32): everything AI in one place - the computer tasks, Ask Claude, and a new **Terminal**. The

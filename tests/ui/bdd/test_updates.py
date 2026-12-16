@@ -161,3 +161,41 @@ def never_shown(ctx, text):
     ui = ctx["ui"]
     ui.idle(2500)
     assert not any(text in t for t in ui.toasts_ever()), f"an old update announced as news: {ui.toasts_ever()}"
+
+
+V48_NOTES = ("- **An AI tab** (D-32): everything AI in one place - a new **Terminal**. The\n"
+             "  terminal keeps every command (`ota_check` too).\n"
+             "- **HID-Fi Companion names your network** (D-33, D-34): never a guess.\n")
+
+
+@given(parsers.parse('a release "{v}" is published with Markdown notes'))
+def published_markdown(ctx, v):
+    _release(ctx["sim"], v)
+    ctx["sim"].ota["release"]["changelog"] = [{"version": v, "text": V48_NOTES}]
+
+
+@then(parsers.parse('the release notes have {n:d} items, the first in bold "{text}"'))
+def notes_items(ctx, n, text):
+    page = ctx["ui"].page
+    assert page.locator("#sheetin .relnotes li").count() == n
+    assert page.locator("#sheetin .relnotes li").first.locator("b").first.inner_text() == text
+
+
+@then(parsers.parse('the sheet shows no "{a}" and no "{b}"'))
+def sheet_clean(ctx, a, b):
+    t = ctx["ui"].page.locator("#sheetin").inner_text()
+    assert a not in t and b not in t, t
+
+
+@given(parsers.parse('a release "{v}" is published with the notes "{text}"'))
+def published_notes(ctx, v, text):
+    _release(ctx["sim"], v)
+    ctx["sim"].ota["release"]["changelog"] = [{"version": v, "text": text}]
+
+
+@then("the release notes hold no image and ran nothing")
+def notes_inert(ctx):
+    page = ctx["ui"].page
+    assert page.locator("#sheetin img").count() == 0
+    assert not page.evaluate("window.__pwned")
+    assert "<img" in page.locator("#sheetin .relnotes").inner_text()

@@ -968,6 +968,7 @@ body.termfs{overflow:hidden}
 @media(max-width:619px){#termCard .termmode{flex-basis:100%;margin:6px 0 0;text-align:left}
   .termbar .iconbtn{width:44px;height:44px;flex-basis:44px}.termdot{display:none}
   #btnTermSmaller,#btnTermBigger{display:none}.term{height:min(64vh,560px)}}
+.relnotes{margin:4px 0 10px;padding-left:20px}.relnotes li{margin:5px 0;color:var(--fg2)}.relnotes b{color:var(--fg)}
 .tasklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px;margin-top:10px}
 .taskrow{display:flex;align-items:center;gap:13px;width:100%;min-height:68px;padding:12px 14px;border-radius:13px;
   background:var(--surface2);border:1px solid var(--line);color:var(--fg);text-align:left;transition:transform .12s,border-color .16s}
@@ -6364,11 +6365,27 @@ function otaSheet(){
     otaSheetShow(a);
   });
 }
+// Release notes arrive as the CHANGELOG's Markdown (signed in the manifest). Shown raw (v4.8) they read
+// "**An AI tab** (D-32): ..." in one run-on paragraph. Escaped FIRST - nothing in a manifest becomes markup -
+// then: "- " items as a list, **bold**, `code`, and decision numbers (D-nn) left out (nobody outside knows them).
+function mdLite(t){
+  let h='',inList=false,item='',isLi=false;
+  const fmt=x=>esc(x).replace(/\s*\((?:D-\d+(?:, )?)+\)/g,'').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  const flush=()=>{if(item)h+=isLi?'<li>'+fmt(item)+'</li>':'<p>'+fmt(item)+'</p>';item='';};
+  String(t||'').split('\n').forEach(l=>{
+    const m=l.match(/^\s*[-*]\s+(.*)$/);
+    if(m){flush();if(!inList){h+='<ul class="relnotes">';inList=true;}item=m[1];isLi=true;}
+    else if(!l.trim()){flush();if(inList){h+='</ul>';inList=false;}isLi=false;}
+    else{if(!item){isLi=inList;}item+=(item?' ':'')+l.trim();}
+  });
+  flush();if(inList)h+='</ul>';
+  return h;
+}
 function otaSheetShow(a){
     let h='<div class="otainfo"><b>HID-Fi '+esc(a.version)+'</b> &middot; '+otaMb(a.size)+' to download</div>';
     if(a.security)h+='<div class="otasec"><svg class="ic"><use href="#i-shield"/></svg><div><b>Security update.</b> '+esc(a.risk||'')+'</div></div>';
     h+='<div class="otacl">';
-    (a.changelog||[]).forEach(s=>{h+='<h4>'+esc(s.version)+'</h4><p>'+esc(s.text||'')+'</p>';});
+    (a.changelog||[]).forEach(s=>{h+='<h4>'+esc(s.version)+'</h4>'+mdLite(s.text);});
     h+='</div><p class="hint">The board restarts once at the end; keyboard and mouse stop for about ten seconds. '+
       'Settings, PINs, passwords, macros, tiles and pairings stay. If the new version does not start properly, the board goes back by itself.</p>'+
       '<div class="row" style="margin-top:12px"><button class="btn ok" id="btnOtaInstall">Update now</button>'+

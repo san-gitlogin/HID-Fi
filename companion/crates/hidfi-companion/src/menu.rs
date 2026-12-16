@@ -661,16 +661,9 @@ pub fn board_update(
                 mb(*size)
             ));
             if let Some((_, text)) = changes.first() {
-                let first = text
-                    .lines()
-                    .map(str::trim)
-                    .find(|l| !l.is_empty())
-                    .unwrap_or("");
+                let first = hidfi_core::ota::plain_summary(text);
                 if !first.is_empty() {
-                    lines.push(format!(
-                        "What's new: {}",
-                        first.trim_start_matches(['-', '*', ' '])
-                    ));
+                    lines.push(format!("What's new: {first}"));
                 }
             }
             if *over_air {

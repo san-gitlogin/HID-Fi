@@ -351,8 +351,95 @@ impl Release {
     }
 }
 
+/// What a person reads about a release in one line: the first item of a CHANGELOG section,
+/// as plain text. The manifest carries the CHANGELOG's Markdown; shown raw it read
+/// "An AI tab** (D-32): ... a new **Terminal**. The" (the owner, v4.8): emphasis markers,
+/// a decision number nobody outside knows, and a sentence cut at the line's end. Here: the
+/// whole first item (wrapped lines joined), no `**`/`` ` ``/link markup, no "(D-nn)", ending at
+/// its first full sentence.
+pub fn plain_summary(text: &str) -> String {
+    let mut item = String::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with("- ") || line.starts_with("* ") {
+            if !item.is_empty() {
+                break;
+            }
+            if line.is_empty() {
+                continue;
+            }
+        }
+        if !item.is_empty() {
+            item.push(' ');
+        }
+        item.push_str(line.trim_start_matches(['-', '*', ' ']));
+    }
+    let mut out = String::new();
+    let mut rest = item.as_str();
+    // [label](url) -> label
+    while let Some(a) = rest.find('[') {
+        match (rest[a..].find("]("), rest[a..].find(')')) {
+            (Some(b), Some(c)) if b < c => {
+                out.push_str(&rest[..a]);
+                out.push_str(&rest[a + 1..a + b]);
+                rest = &rest[a + c + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..=a]);
+                rest = &rest[a + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    let mut s = out.replace("**", "").replace('`', "");
+    // "(D-32)", "(D-32, D-31)": decision numbers mean nothing to a person
+    while let Some(a) = s.find("(D-") {
+        let Some(b) = s[a..].find(')') else { break };
+        let inner = &s[a + 1..a + b];
+        if inner.split(", ").all(|d| {
+            d.strip_prefix("D-")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
+        }) {
+            let cut_from = if s[..a].ends_with(' ') { a - 1 } else { a };
+            s.replace_range(cut_from..a + b + 1, "");
+        } else {
+            break;
+        }
+    }
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    // the first full sentence (". " after it, or the end)
+    match s.find(". ") {
+        Some(i) => s[..=i].to_string(),
+        None => s,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_release_reads_as_one_plain_sentence() {
+        // v4.8's own first item, as the manifest carries it
+        let v48 = "- **An AI tab** (D-32): everything AI in one place - the computer tasks, Ask Claude, and a new **Terminal**. The\n  terminal keeps every command run on the computer.\n- **HID-Fi Companion names your network** (D-33).\n";
+        assert_eq!(
+            plain_summary(v48),
+            "An AI tab: everything AI in one place - the computer tasks, Ask Claude, and a new Terminal."
+        );
+        assert_eq!(
+            plain_summary("- Updates over the air.\n"),
+            "Updates over the air."
+        );
+        assert_eq!(
+            plain_summary("- See [the guide](docs/X.md) and `ota_check` (D-1, D-22).\n"),
+            "See the guide and ota_check."
+        );
+        assert_eq!(plain_summary(""), "");
+        // a parenthesis that is not a decision number stays
+        assert_eq!(
+            plain_summary("- Faster (about 22% less typed)."),
+            "Faster (about 22% less typed)."
+        );
+    }
+
     use super::*;
 
     // A tiny base64 decoder for the vectors file (no extra dependency for a test).

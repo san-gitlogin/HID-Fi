@@ -183,3 +183,22 @@ Feature: Updates - the board tells you about a new version and installs it only 
     And I tap the "#tOtaAutoSec" control
     Then the board receives {"cmd": "ota_settings", "auto_security": true}
     And "#tOtaAutoSec" is on
+
+  Scenario: Release notes read as a list - no Markdown markers, no decision numbers
+    Given a release "4.8" is published with Markdown notes
+    And the board has found that release
+    And the dashboard is open
+    When I open the "Settings" tab
+    And I tap the "#btnOtaShow" control
+    Then the dialog "Update available" is open
+    And the release notes have 2 items, the first in bold "An AI tab"
+    And the sheet shows no "**" and no "(D-"
+
+  Scenario: Release notes are text: markup in them is shown, never run
+    Given a release "4.8" is published with the notes "- **<img src=x onerror=window.__pwned=1>** fixed"
+    And the board has found that release
+    And the dashboard is open
+    When I open the "Settings" tab
+    And I tap the "#btnOtaShow" control
+    Then the dialog "Update available" is open
+    And the release notes hold no image and ran nothing
