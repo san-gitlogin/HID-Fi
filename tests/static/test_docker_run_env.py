@@ -51,7 +51,7 @@ def test_a_failed_image_build_says_why(tmp_path):
     assert "no space left on device" in out and "docker builder prune" in out, out
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="bash script")
+@pytest.mark.skipif(sys.platform != "darwin", reason="vm.sh is the Mac's Windows VM (vm_stat, Apple's hypervisor)")
 def test_windows_vm_says_why_it_will_not_start(tmp_path):
     """vm.sh up sends qemu's errors to qemu.log; its memory refusal must still reach the person (2026-12-10 it
     ended silently with exit 1)."""
