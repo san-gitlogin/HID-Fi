@@ -53,6 +53,11 @@ matches. Voice never runs a command by itself; a dangerous task still asks twice
 
 **Recommendation:** A now (works everywhere, no new trust); measure B on the owner's phone; C only if A is not enough.
 
+**Built instead (2026-12-17, D-36):** the owner chose recognition on the computer, home-grown, no AI: whisper.cpp
+inside the Companion (~130 ms per command on the M3 Pro), the phone recording on the Companion's own HTTPS page (B's
+secure context, with the computer's certificate accepted once per phone). Wake-on-LAN (section 1, B) was built too
+(D-35). See docs/DECISIONS.md.
+
 ## 3. Any AI the person already has
 
 **Today (D-26..D-28):** Ask uses Claude Code on the computer: the Companion runs `claude -p` hidden, or the board

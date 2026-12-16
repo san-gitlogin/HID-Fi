@@ -1094,8 +1094,24 @@ Antigravity (an AI) 15 s.
   pointed at the Companion with a ticket; the text comes back by postMessage, accepted only from that Companion's
   origin, and lands in the search - nothing runs by itself (a task still opens its sheet; a dangerous one asks twice).
 - *Search understands sentences*: filler words left out; when no task has every word, the tasks with at least half.
+- *The page is part of HID-Fi, and the dashboard stays home* (owner: "the secure page UI match with HID-Fi ... all
+  possible buttons for navigation ... proper feedback ... easy ... to switch back and forth because the dashboard is
+  what the user would be wishing to see, and just for voice commands they would not like to see just a microphone
+  icon"): the dashboard's tokens and brand mark; a Dashboard button and Escape back (to the tab that opened it, else
+  the dashboard's address, passed by the dashboard); steps Ready / Listening / Understanding / Sent, a level meter and
+  a timer; hold to talk, or tap to start and tap to stop (30 s at most); "You said" with Use it / Say again; Recent
+  (last five); "Go back to the dashboard by itself", on by default - the dashboard closes the tab it opened, because
+  Safari will not let a tab close itself. Every failure says what to do. When the browser blocks the new tab, the
+  dashboard offers one tap to open it. The Companion's window says whether voice is ready, getting ready (the model
+  downloading once) or why not.
 
 **Guarded by:**
+- `tests/ui/companion/test_voice_page.py::test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes`
+- `tests/ui/companion/test_voice_page.py::test_tap_to_start_and_tap_to_stop_works_as_well_as_holding`
+- `tests/ui/companion/test_voice_page.py::test_the_dashboard_button_goes_back_even_without_an_opener`
+- `tests/ui/companion/test_voice_page.py::test_recognition_is_fast_enough_to_feel_instant` (--perf)
+- `tests/ui/bdd/features/computer_tasks.feature: Back from voice by itself: the dashboard closes the voice tab and shows what was said`
+- `tests/ui/companion/features/window.feature: The computer's card says whether voice is ready, getting ready, or why not`
 - `companion/crates/hidfi-stream/src/voice.rs::audio_reaches_the_engine_only_with_a_session_bought_by_a_board_ticket`
 - `companion/crates/hidfi-stream/src/voice.rs::a_request_is_read_strictly`
 - `companion/crates/hidfi-companion/src/voice.rs::a_model_that_is_not_the_published_one_is_never_used`
