@@ -230,3 +230,17 @@ def only_n_runs(ctx, n):
 def eventually_contains(ctx, el_id, text):
     ui = _ui(ctx)
     _until(ui, lambda: text in ui.page.locator("#" + el_id).inner_text(), f"#{el_id} never contained {text!r}")
+
+
+@then(parsers.parse('the board sent a wake packet to "{name}"'))
+def wake_sent(ctx, name):
+    comp = ctx["sim"].comp
+    _until(_ui(ctx), lambda: getattr(comp, "wol_sent", []), "no wake packet")
+    x = next(p for p in comp.paired if p["name"] == name)
+    assert x["wmac"] in comp.wol_sent
+
+
+@given(parsers.parse('the board is on the home network at "{ip}"'))
+def on_home_at(ctx, ip):
+    ctx["sim"].sta.update(phase="online", ssid="HomeNet", ip=ip)
+    ctx["sim"].net["last_ip"] = ip

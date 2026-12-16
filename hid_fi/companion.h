@@ -59,6 +59,10 @@ struct CompPaired {
     uint8_t  id[16];
     char     name[COMP_NAME_MAX + 1];
     uint8_t  key[32];
+    // D-35: this computer's MAC on the board's network, learned from the ARP table when its
+    // Companion beats right on the board's network - where a Wake-on-LAN packet reaches it.
+    uint8_t  wmac[6];
+    bool     wmacKnown;
     // Runtime only, from the last good heartbeat.
     uint32_t ip;
     uint16_t port;
@@ -112,6 +116,8 @@ void compLoad() {
         String n = preferences.getString(k, "Computer");
         strncpy(c.name, n.c_str(), COMP_NAME_MAX);
         c.name[COMP_NAME_MAX] = 0;
+        compNvsKey('w', i, k);      // D-35, optional: older firmware never wrote it
+        c.wmacKnown = preferences.isKey(k) && preferences.getBytesLength(k) == 6 && preferences.getBytes(k, c.wmac, 6) == 6;
         c.used = true;
     }
     preferences.end();
@@ -133,6 +139,7 @@ static void compForget(int slot) {
     preferences.begin("compan", false);
     compNvsKey('i', slot, k); preferences.remove(k);
     compNvsKey('k', slot, k); preferences.remove(k);
+    compNvsKey('w', slot, k); if (preferences.isKey(k)) preferences.remove(k);
     compNvsKey('n', slot, k); preferences.remove(k);
     preferences.end();
     comp_wipe(&compPaired[slot], sizeof(CompPaired));
@@ -333,6 +340,44 @@ static bool compChalTake(CompPaired& c, const uint8_t chal[16]) {
 
 static void compNetFacts(JsonDocument& d, uint32_t computerIp, uint32_t computerRt, bool onLink);   // D-14, below
 
+// D-35: remember the computer's MAC (from the board's ARP table - it just talked to it) for
+// Wake-on-LAN. Saved only when it changes: a heartbeat every few seconds must not wear the flash.
+static void compLearnWakeMac(CompPaired& c, uint32_t ip) {
+    uint8_t mac[6];
+    if (!netArpMac(ip, mac)) return;
+    if (c.wmacKnown && !memcmp(c.wmac, mac, 6)) return;
+    int slot = &c - compPaired;
+    char k[3];
+    compNvsKey('w', slot, k);
+    preferences.begin("compan", false);
+    bool ok = preferences.putBytes(k, mac, 6) == 6;
+    preferences.end();
+    if (ok) { memcpy(c.wmac, mac, 6); c.wmacKnown = true; COM_SERIAL.printf("[WOL] %s: its address for Wake-on-LAN is known\n", c.name); }
+}
+
+// D-35: send the Wake-on-LAN packet to one paired computer (id) or every one the board knows.
+void handleWol(const JsonDocument& in) {
+    JsonDocument d;
+    d["reply"] = "wol";
+    if (!wifiConnected) { d["status"] = "error"; d["message"] = "The board is not on a home network: a wake packet goes out over it"; sendJson(d); return; }
+    uint8_t want[16]; const bool one = comp_hex_parse(in["id"] | "", want, 16);
+    const IPAddress bcast((uint32_t)WiFi.localIP() | ~(uint32_t)WiFi.subnetMask());
+    int sent = 0; JsonArray names = d["names"].to<JsonArray>();
+    WiFiUDP u; uint8_t pkt[102];
+    for (auto& c : compPaired) {
+        if (!c.used || !c.wmacKnown || (one && memcmp(c.id, want, 16))) continue;
+        netWolPacket(c.wmac, pkt);
+        for (int r = 0; r < 3; r++) for (uint16_t port : {(uint16_t)9, (uint16_t)7}) {
+            if (u.beginPacket(bcast, port)) { u.write(pkt, sizeof(pkt)); u.endPacket(); }
+        }
+        names.add(c.name); sent++;
+    }
+    if (!sent) { d["status"] = "error"; d["message"] = "No computer to wake yet: a paired computer is learned when its HID-Fi Companion runs on this network"; sendJson(d); return; }
+    d["status"] = "ok"; d["sent"] = sent;
+    COM_SERIAL.printf("[WOL] sent to %d computer(s)\n", sent);
+    sendJson(d);
+}
+
 static void compChal(const JsonDocument& in) {
     uint8_t id[16];
     if (!comp_hex_parse(in["id"] | "", id, 16)) { compRefuse(400, "bad_request", "Malformed id"); return; }
@@ -391,7 +436,7 @@ static void compBeat(const JsonDocument& in, uint32_t ip) {
     const uint32_t sm = (uint32_t)WiFi.subnetMask(), me = (uint32_t)WiFi.localIP();
     const bool local = clientIsAp(IPAddress(ip)) || (wifiConnected && sm && (ip & sm) == (me & sm));
     c.onLink = local && (!via[0] || (said.fromString(via) && (uint32_t)said == ip));
-    if (!clientIsAp(IPAddress(ip)) && c.onLink) netOwnerHere(true);
+    if (!clientIsAp(IPAddress(ip)) && c.onLink) { netOwnerHere(true); compLearnWakeMac(c, ip); }
     if (!wasOnline) {
         JsonDocument ev;
         ev["event"] = "companion_online"; ev["name"] = c.name;
@@ -533,6 +578,7 @@ void handleCompanionList() {
         comp_hex(c.id, 16, hx); o["id"] = hx;
         o["name"] = c.name;
         o["online"] = compOnline(c);
+        o["wake"] = c.wmacKnown;          // D-35: the board can send it a Wake-on-LAN packet
         if (c.seenAt) {
             o["ip"] = IPAddress(c.ip).toString();
             o["port"] = c.port;

@@ -705,3 +705,12 @@ def test_many_subnets_never_name_a_network_the_computer_is_not_behind(bench):
         if not (on and 0 <= cur < len(nets)) and len(proven) == 1 and k != proven[0]:
             bad.append(("missed the one proven network", nets, ip, rt, cur, on, k))
     assert not bad, f"{len(bad)} of {len(cases)}: {bad[:3]}"
+
+
+def test_the_wake_on_lan_packet_is_the_standard_magic_packet(bench):
+    """D-35: six 0xFF bytes, then the MAC sixteen times - 102 bytes (AMD's Magic Packet format,
+    what every network card that wakes on LAN or WLAN looks for)."""
+    mac = "a4c3f0123456"
+    r = subprocess.run([str(bench)], input=f"wol {mac}\n", capture_output=True, text=True, timeout=30)
+    assert r.stdout.strip() == "ff" * 6 + mac * 16
+    assert len(bytes.fromhex(r.stdout.strip())) == 102

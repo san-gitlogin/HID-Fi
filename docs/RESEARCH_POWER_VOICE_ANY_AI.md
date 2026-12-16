@@ -64,7 +64,7 @@ types it into a terminal. Installed on this Mac: `claude`; `ollama` (unused - th
 | AI | Command | Output | Login |
 |---|---|---|---|
 | Claude Code | `claude -p "<question>"` | text (or `--output-format json`) | the person's Claude account |
-| Gemini CLI | `gemini -p "<question>"`, `--output-format json` for answer + usage ([headless mode](https://geminicli.com/docs/cli/headless/)) | text / JSON / stream-JSON | the person's Google account (browser sign-in once) |
+| Antigravity CLI (was Gemini CLI) | `agy -p "<question>" --output-format json` | text / JSON / stream-JSON | the person's Google account (`agy login`) or `GEMINI_API_KEY` |
 | Codex CLI | `codex exec "<question>"`, read-only sandbox by default ([non-interactive](https://developers.openai.com/codex/noninteractive)) | text / JSON events | the person's ChatGPT account |
 
 **Proposal:** one setting, "AI on this computer": *Claude / Gemini / Codex / none*, with the Companion detecting which
@@ -73,8 +73,17 @@ same request for whichever is chosen; the answer is parsed the same way (the CLI
 AI may do stays as today: it proposes commands, the person taps to run them; read-only steps can run without asking
 only when the person switched that on. The dashboard says which AI answered ("Gemini on SANTHOSH's MacBook Pro").
 
-**To test Gemini here:** the owner installs it once (`npm install -g @google/gemini-cli`, then `gemini` and sign in
-with the Google account in the browser) - a hands-on step. After that, every check is automatic.
+**Update 2026-12-16 - Gemini CLI is retired for personal accounts.** Signing in said "This client is no longer
+supported for Gemini Code Assist for individuals ... migrate to the Antigravity suite". Google stopped serving Gemini
+CLI to individual / AI Pro / AI Ultra accounts on 2026-06-18; the replacement is the **Antigravity CLI, `agy`**
+([reference](https://antigravity.google/docs/cli/reference/)). Installed here (1.5.32, the official script, checksum
+verified), the owner signed in (`agy login`, Google AI Pro trial). **Measured:**
+- `agy -p "Reply with exactly: pong" --output-format json` -> `{"status":"SUCCESS","response":"pong\n",...}`,
+  3.5 s model time, 11 s from start to answer.
+- Audio: a 16 kHz WAV made with `say` ("show me my IP address") in the working folder, asked "Transcribe the speech
+  in the audio file voice_test.wav" -> `"show me my IP address"`, exact; 7.4 s model time, 15 s in all.
+So Ask can use Antigravity the same way as Claude (`agy -p`, JSON answer), and it can turn a recording into text -
+slowly (15 s); the computer's own recogniser is the fast path for voice.
 
 ## What is needed from the owner
 

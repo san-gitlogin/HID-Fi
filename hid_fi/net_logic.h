@@ -267,3 +267,12 @@ inline int netForComputer(const uint32_t* nets, const uint32_t* masks, const uin
     }
     return found;
 }
+
+// D-35: a Wake-on-LAN "magic packet": six 0xFF bytes, then the computer's MAC sixteen times
+// (102 bytes). Sent as a UDP broadcast on the board's own network; a computer asleep whose
+// network card (Ethernet, or WiFi with Wake on WLAN) watches for it wakes up.
+inline void netWolPacket(const uint8_t mac[6], uint8_t out[102]) {
+    for (int i = 0; i < 6; i++) out[i] = 0xFF;
+    for (int r = 0; r < 16; r++)
+        for (int i = 0; i < 6; i++) out[6 + r * 6 + i] = mac[i];
+}

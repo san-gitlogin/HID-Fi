@@ -200,3 +200,19 @@ def test_at_home_the_computer_is_never_named_after_the_other_homes_network():
     assert app.bring("192.168.0.248")["reply"] == "unknown_network"
     # a router the board has never seen on that subnet (a friend's house): unknown too
     assert app.beat(via="192.168.0.248", rt=7)["net"]["computer"] == ""
+
+
+def test_wake_on_lan_goes_to_a_computer_learned_right_on_the_network(home):
+    """D-35: the board learns a paired computer's MAC only when its Companion beats right on the
+    board's network (where a broadcast reaches it), never from its own access point."""
+    r = home.handle({"cmd": "wol"}, "ws", ip="192.168.1.50")[0]
+    assert r["status"] == "error" and "No computer to wake yet" in r["message"], r
+    app = pair(home, ip="192.168.1.105")
+    app.beat(via="192.168.1.105")                       # right on ARVISANTU, as the board is
+    names = [p for p in home.handle({"cmd": "companion_list"}, "ws", ip="192.168.1.50")[0]["paired"] if p["wake"]]
+    assert len(names) == 1, names
+    r = home.handle({"cmd": "wol", "id": app.id}, "ws", ip="192.168.1.50")[0]
+    assert r["status"] == "ok" and r["sent"] == 1, r
+    ap_app = pair(home, ip="192.168.4.2")
+    ap_app.beat(via="192.168.4.2")                      # on the board's own access point: not learned
+    assert home.handle({"cmd": "wol", "id": ap_app.id}, "ws", ip="192.168.1.50")[0]["status"] == "error"

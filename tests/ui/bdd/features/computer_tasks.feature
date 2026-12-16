@@ -447,3 +447,22 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Then the task tab "Network" is selected
     When I press the "ArrowLeft" key
     Then the task tab "Board keys" is selected
+
+  # ---- D-35: Wake-on-LAN from the board ----------------------------------------------------------
+
+  Scenario: A paired computer the board has seen on its network can be woken over WiFi
+    Given the board is plugged into a Mac computer
+    And the board is on the home network at "192.168.1.11"
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "Session" tab
+    And I tap "Wake Studio over WiFi"
+    Then I see the message "Wake sent to Studio"
+    And the board sent a wake packet to "Studio"
+
+  Scenario: With no computer learned yet, the Power tab explains Wake over WiFi instead of offering it
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "Session" tab
+    Then "#wolRow" is hidden

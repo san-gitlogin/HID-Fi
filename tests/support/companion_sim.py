@@ -318,6 +318,9 @@ class CompanionBoard:
         # it used is the one the request came from (older Companions send none).
         via = b.get("via", "")
         c["on_link"] = self._local(ip) and (not via or via == ip)
+        if c["on_link"] and not str(ip).startswith("192.168.4."):
+            # D-35: the board's ARP table gives the computer's MAC; a stand-in here, one per computer
+            c["wmac"] = "02" + c["id"][:10]
         if not str(ip).startswith("192.168.4.") and c["on_link"]:
             self.sim.owner_here(computer=True)
         if not was:
@@ -451,13 +454,22 @@ class CompanionBoard:
         if c == "companion_list":
             out = {"status": "ok", "reply": "companion_list", "pin_set": bool(self.sim.pin), "paired": [], "pending": []}
             for x in self.paired:
-                o = {"id": x["id"], "name": x["name"], "online": self.online(x)}
+                o = {"id": x["id"], "name": x["name"], "online": self.online(x), "wake": bool(x.get("wmac"))}
                 if x.get("seen") is not None:
                     o.update(ip=x["ip"], port=x["port"], seen_s=int(self._now() - x["seen"]))
                 out["paired"].append(o)
             for p in self.pending:
                 out["pending"].append({"id": p["id"], "name": p["name"], "state": p["phase"], "ip": p["ip"]})
             return out
+        if c == "wol":                      # D-35: handleWol (hid_fi/companion.h)
+            if self.sim.sta.get("phase") != "online":
+                return E("wol", "The board is not on a home network: a wake packet goes out over it")
+            want = b.get("id")
+            hit = [x for x in self.paired if x.get("wmac") and (not want or x["id"] == want)]
+            if not hit:
+                return E("wol", "No computer to wake yet: a paired computer is learned when its HID-Fi Companion runs on this network")
+            self.wol_sent = getattr(self, "wol_sent", []) + [x["wmac"] for x in hit]
+            return {"status": "ok", "reply": "wol", "sent": len(hit), "names": [x["name"] for x in hit]}
         if not hex_ok(b.get("id"), 16):
             return bad_id
         id_ = b["id"]

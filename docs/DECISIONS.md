@@ -1048,3 +1048,23 @@ asking the person to type an address (kept as a fallback idea if a network is fu
 - `companion/crates/hidfi-agent/src/neighbours.rs::the_subnets_next_to_this_computers_own`
 - `companion/crates/hidfi-agent/src/locate.rs::a_new_companion_finds_a_board_on_the_subnet_next_door`
 - `companion/crates/hidfi-agent/src/locate.rs::nothing_next_door_is_looked_in_when_the_board_answered`
+
+## D-35 · 2026-12-16 · The board sends Wake-on-LAN to a paired computer it has seen on its network
+
+**Asked:** the owner: can HID-Fi turn a laptop on? Researched (docs/RESEARCH_POWER_VOICE_ANY_AI.md): a USB keyboard
+wakes a computer from sleep (Wake PC, today) but cannot switch on most laptops from shut down; Wake-on-LAN (and Wake
+on WLAN for WiFi) wakes a sleeping computer whose network card allows it, cabled desktops often from off too. The
+owner: "build it, but most of my machines are WiFi connected".
+
+**Decision:** when a paired computer's Companion beats right on the board's home network (never its access point),
+the board reads that computer's MAC from its own ARP table and keeps it (NVS key `w<slot>` in `compan`, written only
+when it changes; older firmware ignores it). `wol` sends the standard 102-byte magic packet as a UDP broadcast on the
+board's network, ports 9 and 7, three times. The Session tab offers "Wake <computer> over WiFi" for each computer the
+board knows, and says plainly that it wakes a computer that is asleep - not one that is shut down. Nothing on the
+Companion changes.
+
+**Guarded by:**
+- `tests/unit/test_net_logic.py::test_the_wake_on_lan_packet_is_the_standard_magic_packet`
+- `tests/unit/test_where_the_computer_is.py::test_wake_on_lan_goes_to_a_computer_learned_right_on_the_network`
+- `tests/ui/bdd/features/computer_tasks.feature: A paired computer the board has seen on its network can be woken over WiFi`
+- `tests/ui/bdd/features/computer_tasks.feature: With no computer learned yet, the Power tab explains Wake over WiFi instead of offering it`

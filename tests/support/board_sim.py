@@ -1156,7 +1156,7 @@ class BoardSim:
             return E("This link was opened for a factory reset only", reply="not_allowed")
         if c == "status":
             return self.status()
-        if c in ("companion_list", "companion_pair", "companion_unpair", "screen_ticket"):
+        if c in ("companion_list", "companion_pair", "companion_unpair", "screen_ticket", "wol"):
             return self.comp.command(c, b, transport)
         if c == "ping":
             return OK("pong", uptime=int(self.now() - self.t0), hid_ready=True, wifi_connected=self.sta["phase"] == "online",

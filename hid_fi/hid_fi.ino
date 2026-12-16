@@ -79,6 +79,7 @@
 #include "USBHIDGamepad.h"
 #include "pointer.h"          // both pointers in one device: no reboot to switch (D-19)
 #include <WiFi.h>
+#include <WiFiUdp.h>      // D-35: the Wake-on-LAN packet
 #include <WebServer.h>
 #include <WebSocketsServer.h>
 #include <ESPmDNS.h>
@@ -922,6 +923,8 @@ void wifiPreferCore(int i, bool now, bool force, int askerWs, JsonDocument& d);
 void netMoveTick();
 int netOfAddress(uint32_t ip);
 int netOfComputer(uint32_t ip, uint32_t rt, bool onLink);   // D-33
+bool netArpMac(uint32_t ip, uint8_t mac[6]);                 // D-35
+void handleWol(const JsonDocument& in);                      // D-35, companion.h
 void handleNetHere();
 bool netHostIsName(const char* host);
 void handleNetFault(const JsonDocument& inDoc);
@@ -2859,6 +2862,18 @@ void netMoveTick() {
 }
 
 // The saved network an address is on (net_logic.h netForAddress), or -1.
+// D-35: the MAC the board's ARP table holds for an address (it talked to it moments ago).
+bool netArpMac(uint32_t ip, uint8_t mac[6]) {
+    bool found = false;
+    LOCK_TCPIP_CORE();
+    for (size_t e = 0; e < ARP_TABLE_SIZE && !found; e++) {
+        ip4_addr_t* eip = nullptr; struct netif* eif = nullptr; struct eth_addr* eth = nullptr;
+        if (etharp_get_entry(e, &eip, &eif, &eth) && eip && eth && eip->addr == ip) { memcpy(mac, eth->addr, 6); found = true; }
+    }
+    UNLOCK_TCPIP_CORE();
+    return found;
+}
+
 // D-33: the saved network a paired computer is on - its subnet and its router (net_logic.h).
 int netOfComputer(uint32_t ip, uint32_t rt, bool onLink) {
     return netForComputer(netNet, netSmask, netRouter, netCount, ip, rt, (wifiConnected ? netCurrent : -1), onLink);
@@ -3708,6 +3723,9 @@ void processCommand(const String& line, CmdSource src) {
     }
     else if (strcmp(cmd, "companion_unpair") == 0) {
         handleCompanionUnpair(inDoc);
+    }
+    else if (strcmp(cmd, "wol") == 0) {             // D-35
+        handleWol(inDoc);
     }
     else if (strcmp(cmd, "screen_ticket") == 0) {
         handleScreenTicket(inDoc);

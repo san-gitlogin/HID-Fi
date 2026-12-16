@@ -393,6 +393,7 @@ Protocol and reasons: [companion/DESIGN.md](../companion/DESIGN.md).
 | `companion_list` | — | `paired`: `id`, `name`, `online`, and `ip`, `port`, `seen_s` once it has checked in. `pending`: `id`, `name`, `state`, `ip`. Never a key |
 | `companion_pair` | `id`, `code` | Without `code`: approve a request (`state: "confirm"`). With `code`: the six digits the computer shows (`state: "paired"`). Three wrong codes end the attempt |
 | `companion_unpair` | `id` | Also drops a pending request. `removed` says whether there was anything |
+| `wol` | `id` (optional; every computer the board knows when left out) | D-35: sends a Wake-on-LAN magic packet (UDP broadcast on the board's home network, ports 9 and 7, three times) to a paired computer whose MAC the board learned when its Companion ran right on that network (`companion_list` says `wake`). Wakes a computer that is asleep and allows it - WiFi needs Wake on WLAN; most laptops cannot be switched on from shut down. Errors: not on a home network; no computer learned yet. Reply: `sent`, `names` |
 | `screen_ticket` | `id` | `ip`, `port`, `fp`, `tn`, `vn`, `ticket`: where to connect and the proof to show. **Refused over serial** (`wifi_only`) |
 
 `id` is 32 lowercase hex digits. Refusals carry `reply`: `bad_request`,

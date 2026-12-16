@@ -92,6 +92,15 @@ int main() {
             std::cout.flush();
             continue;
         }
+        if (op == "wol") {       // wol <12 hex MAC> -> the 102-byte packet as hex
+            uint8_t mac[6], pkt[102];
+            for (int i = 0; i < 6; i++) mac[i] = (uint8_t)std::stoul(a.substr(i * 2, 2), nullptr, 16);
+            netWolPacket(mac, pkt);
+            for (uint8_t x : pkt) { char h[3]; snprintf(h, sizeof h, "%02x", x); std::cout << h; }
+            std::cout << "\n";
+            std::cout.flush();
+            continue;
+        }
         if (op == "netcomp") {   // netcomp <ip> <current> <net/mask/router,...|-> <rt> <onLink>
             std::string spec, rt, on;
             in >> spec >> rt >> on;

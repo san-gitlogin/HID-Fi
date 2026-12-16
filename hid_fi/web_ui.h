@@ -2345,6 +2345,8 @@ L.ms=Date.now()-t0;
             <button class="btn sm" data-sys="sleep">Sleep PC</button>
             <button class="btn sm" data-sys="wake">Wake PC</button>
           </div>
+          <div class="row" id="wolRow" style="margin-top:8px" hidden></div>
+          <p class="hint" id="wolHint" style="margin-top:8px" hidden></p>
         </div>
 
         <div class="card">
@@ -3368,6 +3370,7 @@ function go(id){
   // Who is connected changes while the page is open; show it as it is now.
   if(id==='setup'&&wsUp)loadClients();
   if(id==='ai'&&wsUp)termModeCheck();
+  if(id==='power'&&wsUp)wolList();
 }
 window.addEventListener('hashchange',()=>{
   const id=location.hash.replace('#','');
@@ -5399,6 +5402,27 @@ function termInit(){
   $('btnTermJump').onclick=()=>{TERM.follow=true;termFollow();};
   $('termLog').addEventListener('scroll',()=>{TERM.follow=termNear();$('btnTermJump').hidden=TERM.follow;},{passive:true});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('term').classList.contains('fs'))termFs(false);});
+}
+// D-35: Wake-on-LAN from the board - for a paired computer asleep (WiFi with Wake on WLAN, or cabled), even one
+// the board is not plugged into. The board learns each computer's address while its Companion runs on this network.
+function wolList(){
+  send({cmd:'companion_list'},r=>{
+    const row=$('wolRow'),hint=$('wolHint');if(!row)return;
+    const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[];
+    const can=pcs.filter(p=>p.wake);row.innerHTML='';
+    can.forEach(p=>{const b=document.createElement('button');b.className='btn sm';b.dataset.wol=p.id;
+      b.innerHTML=ico('wifi','ic-sm')+'Wake '+esc(p.name)+' over WiFi';b.onclick=()=>wolSend(p.id,p.name);row.appendChild(b);});
+    row.hidden=!can.length;
+    hint.hidden=!pcs.length||can.length===pcs.length;
+    hint.textContent='Wake over WiFi: a paired computer shows here once its HID-Fi Companion has run on this network. '+
+      'It wakes a computer that is asleep - most laptops cannot be switched on this way once they are shut down.';
+  });
+}
+function wolSend(id,name){
+  send({cmd:'wol',id:id},r=>{
+    if(r&&r.status==='ok'){toast('Wake sent to '+name+'. A sleeping computer that allows it wakes in a few seconds.','ok');buzz(8);}
+    else toast((r&&r.message)||'The board did not send it','bad');
+  });
 }
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
 // ==================== AN AI USING THE BOARD (D-25) ====================
