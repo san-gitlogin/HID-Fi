@@ -173,3 +173,39 @@ def test_the_dashboard_button_goes_back_even_without_an_opener(server):
         v.get_by_role("button", name="Dashboard").click()
         v.wait_for_url("http://192.168.77.7/**", timeout=5000)
         b.close()
+
+
+@pytest.mark.perf
+def test_recognition_is_fast_enough_to_feel_instant(server):
+    """D-36 performance: base.en on this computer, through the real HTTPS endpoint. Measured on the M3 Pro
+    (2026-12-17): ~130 ms per spoken command. Fails when the median passes 1 s or any one 2.5 s - a
+    person holding a phone notices that (the first, which loads the model, is not counted)."""
+    import json
+    import ssl
+    import statistics
+    import urllib.request
+    port, audio = server
+    tls = ssl.create_default_context()
+    tls.check_hostname, tls.verify_mode = False, ssl.CERT_NONE
+
+    def post(path, body, ctype):
+        r = urllib.request.Request(f"https://127.0.0.1:{port}{path}", data=body, headers={"Content-Type": ctype})
+        with urllib.request.urlopen(r, context=tls, timeout=60) as resp:
+            return json.loads(resp.read())
+
+    s = post("/voice/session", json.dumps({"tn": "aa", "vn": "bb", "ticket": "6f6b"}).encode(), "application/json")["session"]
+    phrases = ["lock the computer", "how much space is left on my disk", "is the internet working",
+               "take a screenshot", "what wifi am I on"]
+    times = []
+    for i, ph in enumerate(["show me my IP address"] + phrases):
+        wav = audio / f"p{i}.wav"
+        subprocess.run(["say", "-o", str(wav), "--data-format=LEI16@16000", ph], check=True)
+        t = time.perf_counter()
+        text = post(f"/voice/stt?s={s}", wav.read_bytes(), "audio/wav")["text"]
+        took = time.perf_counter() - t
+        if i:
+            times.append(took)
+            assert ph.split()[0].lower() in text.lower(), (ph, text)
+    med = statistics.median(times)
+    print(f"recognition: median {med * 1000:.0f} ms, worst {max(times) * 1000:.0f} ms over {len(times)}")
+    assert med < 1.0 and max(times) < 2.5, times
