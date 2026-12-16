@@ -5456,12 +5456,15 @@ function voiceStart(){
       const url=VOICE_ORIGIN+'/voice#'+new URLSearchParams({tn:t.tn,vn:t.vn,ticket:t.ticket,back:location.origin+'/#ai'}).toString();
       if(w&&!w.closed){w.location=url;
         toast('First time on this phone? Choose Advanced, then Proceed - it is your own computer.','ok');return;}
-      // The browser blocked the new tab: one more tap opens it (a tap is always allowed to).
-      sheet('Voice','<p class="hint">Voice opens in its own tab, served by HID-Fi Companion on your computer. The first time, '+
-        'your phone asks about its certificate: choose Advanced, then Proceed.</p><button class="btn ok blk" id="voiceGo" '+
-        'style="margin-top:12px">Open voice</button>',()=>{$('voiceGo').onclick=()=>{VOICE_WIN=window.open(url,'hidfi-voice');closeSheet();};});
+      voiceBlocked(url);
     });
   });
+}
+// The browser blocked the new tab: one more tap opens it (a tap is always allowed to).
+function voiceBlocked(url){
+  sheet('Voice','<p class="hint">Voice opens in its own tab, served by HID-Fi Companion on your computer. The first time, '+
+    'your phone asks about its certificate: choose Advanced, then Proceed.</p><button class="btn ok blk" id="voiceGo" '+
+    'style="margin-top:12px">Open voice</button>',()=>{$('voiceGo').onclick=()=>{VOICE_WIN=window.open(url,'hidfi-voice');closeSheet();};});
 }
 window.addEventListener('message',ev=>{
   if(!VOICE_ORIGIN||ev.origin!==VOICE_ORIGIN||!ev.data||ev.data.type!=='hidfi-voice')return;   // only our Companion's page

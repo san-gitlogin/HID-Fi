@@ -4,6 +4,11 @@
    "J{\"cmd\":\"term_stop\"}"
   ]
  ],
+ "1400|v-ai|btnVoice||": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "1400|v-ai||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
@@ -1921,6 +1926,11 @@
    "J{\"cmd\":\"term_stop\"}"
   ]
  ],
+ "390|v-ai|btnVoice||": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "390|v-ai||task=bright_down|Dimmer screenThe board p": [
   [
    "J{\"cmd\":\"media\",\"key\":\"brightness_down\"}"
@@ -3836,6 +3846,11 @@
  "820|v-ai|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
+  ]
+ ],
+ "820|v-ai|btnVoice||": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
   ]
  ],
  "820|v-ai||task=bright_down|Dimmer screenThe board p": [

@@ -67,6 +67,7 @@ SHEET_STATES = [
     ("sheet access pin", "askPin()"),
     ("sheet lan locked", "lanToldOnce=false;lanLocked()"),
     ("sheet knob", "knobEditor(0)"),
+    ("sheet voice blocked", "voiceBlocked('https://192.168.0.5:8787/voice#x')"),
     ("sheet action", "quickEditor(0)"),
     ("sheet macro", "macroEditor(0)"),
     ("sheet text shortcut", "textEditor(-1,{n:'',i:'keycap',t:'text',v:''})"),
