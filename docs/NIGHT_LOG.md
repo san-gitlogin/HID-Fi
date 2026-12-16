@@ -875,3 +875,30 @@ SHA256SUMS) -> verify (download, shasum -c, latest manifest sig) -> 4C39EC/DA1A2
   installed-...); it offers 4.8 itself ("Check for updates").
   Open after v4.8: the OTA test server unreachable deep in a full board run (harness); D-34 real proof at the
   hometown; the Chrome check there; the artifact republish; core 3.3.13 / IDF 5.5.6 as its own upgrade.
+
+## 2026-12-16 evening -> 17 night - R&D with the owner: Wake-on-LAN, voice built in, any AI (local, NOT pushed)
+
+**v4.8.1 held, not released** (owner: "don't release just for a ** fix"). On top of it:
+- **Companion fixes:** update notes as plain text (no `**`, no D-numbers, a whole sentence); the select box says what it
+  is for; a card's data-bulk collided with the selection bar's handler (caught); the window tests now fail on any page
+  error. Dashboard: release notes as a list, escaped first.
+- **D-35 Wake-on-LAN (eff491b):** the board learns a paired computer's MAC from its ARP table when its Companion beats on
+  its home network; `wol` sends the magic packet; Session tab "Wake <computer> over WiFi", honest that it wakes sleep,
+  not shut down (research: USB and WoWLAN wake sleep; most laptops cannot be powered on from off). Unit + 2 scenarios;
+  compiles. **NOT on a real board yet: 4C39EC's COM cable is unplugged** (DA1A2C, personal, not used for tests).
+- **D-36 voice (f00218b, 1a6815c):** the owner: no AI for transcription - built in, Rust, fast. hidfi-stt = whisper.cpp
+  (MIT) via whisper-rs, Metal; measured on the M3 Pro: tiny.en ~80 ms, base.en ~130 ms, small.en ~330 ms per command, 14/14
+  right, silence -> nothing (Antigravity: 15 s). The phone records on an HTTPS page the Companion serves on its screen
+  port (TLS sniffed; own certificate kept - accepted once per phone; board-signed ticket -> 15-minute session); text
+  returns to the dashboard search by postMessage, accepted only from that Companion. Search understands sentences. End
+  to end on this Mac (real TLS, page, Chromium fake mic, model): "Show me my IP address" 0.67 s after letting go.
+- **D-37 any AI (69ae676):** Gemini CLI is retired for personal accounts (2026-06-18) -> Antigravity CLI `agy`,
+  installed, owner signed in. Ask uses Claude Code, else Antigravity (plan mode + sandbox: its shell was denied, nothing
+  written). The dashboard names the AI.
+- **Windows:** whisper.cpp + aws-lc are C/C++: build.sh now uses cargo-xwin + LLVM clang-cl (Homebrew llvm 23, cmake);
+  vendor/whisper-rs-sys fixes its build script (target not host; /MT with +crt-static). x64 + arm64: PE ok, no C runtime.
+
+**Needs the owner (R&D, together):** plug 4C39EC's COM back (Wake-on-LAN real test + capture); install the dev Companion
+on the Mac (permissions re-allowed once) and try voice on the phone - accept the certificate once, hold to talk; say
+whether base.en is accurate enough for his voice (small.en is the option). **Not proven yet:** Linux build of the voice
+engine (CI does it on push); voice on a real phone; Wake-on-LAN waking a real sleeping laptop.
