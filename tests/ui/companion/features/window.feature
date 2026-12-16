@@ -636,3 +636,12 @@ Feature: The Companion's window - a card per board
   Scenario: The select box says what it is for
     When the app shows "two-boards"
     Then the card "HID-Fi 0A0BB8" has a select box titled "Select, to act on several boards at once"
+
+  # ---- D-36: voice on this computer ----
+  Scenario: The computer's card says whether voice is ready, getting ready, or why not
+    When the app shows "two-boards"
+    Then this computer reads "Voice is ready"
+    When the app shows "voice-preparing"
+    Then this computer reads "downloading the speech model once (148 MB)"
+    When the app shows "voice-unavailable"
+    Then this computer reads "Voice is not available: the speech model could not be downloaded"

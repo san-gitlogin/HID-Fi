@@ -57,6 +57,8 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .switch[aria-checked="true"] .track{background:linear-gradient(140deg,var(--acc),var(--acc2))}
 .switch[aria-checked="true"] .track::after{transform:translateX(14px)}
 .notes{flex:1 0 100%;display:flex;flex-direction:column;gap:2px;color:var(--fg3);font-size:.88em}
+.vnote{flex:1 0 100%;display:flex;align-items:center;gap:8px;font-size:.88em;color:var(--fg3)}.vnote .ic{width:16px;height:16px;flex:0 0 16px}
+.vnote.ready .ic{color:var(--ok)}.vnote.preparing .ic{color:var(--acc)}.vnote.unavailable{color:var(--warn)}.vnote[hidden]{display:none}
 .notes:empty{display:none}
 .link{color:var(--acc);font-weight:560;min-height:var(--btn-h);padding:0 6px;border-radius:8px;white-space:nowrap}
 .link:hover{text-decoration:underline}
@@ -259,6 +261,7 @@ dd span{min-width:0}
     <span id="soundsw"></span>
     <button class="link" id="check" data-act="check-updates" title="Check for updates now">Check for updates</button>
     <div class="notes" id="cnotes"></div>
+    <div class="vnote" id="vnote" role="status" aria-live="polite" hidden></div>
   </section>
   <div id="banners" aria-live="polite"></div>
   <div class="toolbar" id="toolbar">
@@ -282,6 +285,7 @@ dd span{min-width:0}
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5v-2A2.5 2.5 0 0 0 13 4H6a2.5 2.5 0 0 0-2.5 2.5V13A2.5 2.5 0 0 0 6 15.5h2.5"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.4v.1"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
 <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.2 9.7"/></symbol>
 <symbol id="i-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></symbol>
@@ -420,6 +424,10 @@ window.render=m=>{
         b.append(el("span","track"),el("span",null,lab));b.title=(on?"Stop sharing ":"Share ")+(id==="sound-mic"?"the microphone":"this computer's sound");sw.appendChild(b);}
       for(const n of m.sound.notes)cn.appendChild(el("div",null,n));
       for(const a of m.sound.actions){const b=makeBtn(a);b.className="link";cn.appendChild(b);}}}
+  // D-36: voice on this computer
+  const vn=$("vnote"),vk=sig(m.voice);
+  if(vn.dataset.sig!==vk){vn.dataset.sig=vk;vn.hidden=!m.voice;vn.replaceChildren();
+    if(m.voice){vn.className="vnote "+m.voice.state;vn.append(icon("i-mic"),el("span",null,m.voice.text));}}
   $("check").hidden=false;set($("check"),m.updates&&m.updates.checking?"Checking…":"Check for updates");
   $("check").disabled=!!(m.updates&&m.updates.checking);
   // banners

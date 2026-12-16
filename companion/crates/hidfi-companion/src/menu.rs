@@ -1052,6 +1052,7 @@ mod tests {
             recovery: vec![],
             factory: vec![],
             com_only: 0,
+            voice: crate::service::VoiceState::Ready,
         }
     }
     fn found() -> BoardState {

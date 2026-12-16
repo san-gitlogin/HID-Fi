@@ -148,6 +148,20 @@ pub struct View {
     /// D-33: COM ports (CH343) on this USB beyond the boards whose own USB port is here -
     /// a board plugged in by its COM cable only: powered, never this computer's keyboard.
     pub com_only: usize,
+    /// D-36: whether voice can turn speech into text on this computer now.
+    pub voice: VoiceState,
+}
+
+/// D-36: the voice feature on this computer, as the window says it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VoiceState {
+    /// The speech model is here and checked.
+    Ready,
+    /// The model is being fetched (once, 148 MB).
+    #[default]
+    Preparing,
+    /// Voice cannot work here, and why.
+    Unavailable(String),
 }
 
 pub enum Cmd {
@@ -291,6 +305,7 @@ pub fn start(store: Store, env: Env) -> Handle {
         },
         updates: Default::default(),
         com_only: 0,
+        voice: VoiceState::default(),
         remembered: Vec::new(),
         recovery: Vec::new(),
         factory: Vec::new(),
@@ -333,23 +348,34 @@ pub fn start(store: Store, env: Env) -> Handle {
                     // once in the background (checked against its SHA-256) the first time.
                     match crate::voice::setup(store.dir(), &state.name) {
                         Ok(v) => s.set_voice(v),
-                        Err(e) => log::warn!("voice is not available: {e}"),
+                        Err(e) => {
+                            log::warn!("voice is not available: {e}");
+                            view.lock().unwrap_or_else(|e| e.into_inner()).voice =
+                                VoiceState::Unavailable(format!(
+                                    "its secure page could not start ({e})"
+                                ));
+                        }
                     }
-                    if !crate::voice::model_ok(&crate::voice::model_path(store.dir())) {
-                        let dir = store.dir().to_path_buf();
-                        let _ = std::thread::Builder::new()
-                            .name("voice-model".into())
-                            .spawn(move || {
-                                match crate::voice::fetch_model(
-                                    &dir,
-                                    &crate::updates::real::UreqFetch::new(),
-                                ) {
-                                    Ok(p) => {
-                                        log::info!("voice: speech model ready at {}", p.display())
-                                    }
-                                    Err(e) => log::warn!("voice: speech model not fetched: {e}"),
+                    if crate::voice::model_ok(&crate::voice::model_path(store.dir())) {
+                        let mut vw = view.lock().unwrap_or_else(|e| e.into_inner());
+                        if vw.voice == VoiceState::Preparing {
+                            vw.voice = VoiceState::Ready;
+                        }
+                    } else {
+                        let (dir, vs) = (store.dir().to_path_buf(), view.clone());
+                        let _ = std::thread::Builder::new().name("voice-model".into()).spawn(move || {
+                            let r = crate::voice::fetch_model(&dir, &crate::updates::real::UreqFetch::new());
+                            vs.lock().unwrap_or_else(|e| e.into_inner()).voice = match &r {
+                                Ok(p) => {
+                                    log::info!("voice: speech model ready at {}", p.display());
+                                    VoiceState::Ready
                                 }
-                            });
+                                Err(e) => {
+                                    log::warn!("voice: speech model not fetched: {e}");
+                                    VoiceState::Unavailable(format!("the speech model could not be downloaded ({e}) - it is tried again when HID-Fi Companion starts"))
+                                }
+                            };
+                        });
                     }
                     Some((s, l))
                 }
