@@ -853,3 +853,13 @@ OTA code is unchanged in v4.8. OPEN: find what earlier module leaves that server
 --board-url: 181 passed; two setup errors were the board's rate limit after the D-33 test - FakeApp now waits it out
 (f898ec5), module 4/4. Skipped by design: PIN-gated tests (no PIN tonight - never stored), real router/moves.
 Linux hostsim 312/0. dep_watch OK (every advisory acknowledged with its precondition).
+
+**Paused 2026-12-16 ~09:20 (owner: interview) - v4.8 NOT tagged, NOT published.** main pushed at df523d3.
+Linux UI (8 GB VM) all pass incl. 5K-8K; Windows x64+arm64 built, VM e2e_view 7/7. CI on 10743c5: installers
+OK; tests failed on two test bugs (fixed in df523d3: vm.sh test macOS-only, Rust floor 350) + the known hostsim
+Kannada/Bengali flake. CI reruns started on df523d3: companion 49711439239, tests 49711443420.
+**Resume:** check both runs (hostsim IBus flake: rerun failed, A/B if it repeats) -> download installers
+(gh run download 49711439239) -> tag -a v4.8 on df523d3 LOCALLY -> tools/sign_mac_release.sh the dmg -> scan every
+binary (dmg app too, not via its /Applications symlink) for primary+backup keys and no test key -> HIDFI_RELEASE_KEY
++ HIDFI_MIN_FROM=4.0.4 + HIDFI_COMPANION_DIR tools/make_release.sh v4.8 -> push tag -> gh release (12 assets, one
+SHA256SUMS) -> verify (download, shasum -c, latest manifest sig) -> 4C39EC/DA1A2C ota from GitHub.
