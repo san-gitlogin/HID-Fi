@@ -293,3 +293,17 @@ def task_listed(ctx, title):
 @then("the search box is empty")
 def search_empty(ctx):
     assert _ui(ctx).page.input_value("#taskAsk") == ""
+
+
+@when(parsers.parse('the voice page says "{text}" and goes back'))
+def voice_says_back(ctx, text):
+    ui = _ui(ctx)
+    origin = ui.page.evaluate("VOICE_ORIGIN")
+    ui.page.evaluate("([o,t]) => window.dispatchEvent(new MessageEvent('message', {origin:o, data:{type:'hidfi-voice', text:t, back:true}}))",
+                     [origin, text])
+    ui.idle(300)
+
+
+@then("the voice tab is closed")
+def voice_closed(ctx):
+    assert _ui(ctx).page.evaluate("VOICE_WIN && VOICE_WIN.closed"), "the dashboard closed the tab it opened"

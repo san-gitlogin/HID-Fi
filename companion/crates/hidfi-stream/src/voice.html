@@ -1,97 +1,206 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>HID-Fi voice</title>
+<meta name="theme-color" content="#07090f">
+<title>HID-Fi Voice</title>
 <style>
-:root{color-scheme:dark;--bg:#07090f;--card:#0f141d;--fg:#eaf2f7;--fg2:#93a4b3;--acc:#00d2ff;--ok:#22d39a;--bad:#ff5a5a;--line:rgba(255,255,255,.10)}
-*{box-sizing:border-box}html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom));
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-h1{font-size:18px;margin:0 0 4px;font-weight:620}
-p{margin:6px 0;color:var(--fg2);text-align:center;max-width:420px}
-#talk{margin:28px 0 18px;width:min(62vw,240px);aspect-ratio:1;border-radius:50%;border:2px solid var(--acc);
-  background:radial-gradient(circle,rgba(0,210,255,.18),rgba(0,210,255,.04));color:var(--fg);font:600 17px/1.3 inherit;
-  display:grid;place-items:center;touch-action:none;transition:transform .12s,background .12s}
-#talk svg{width:56px;height:56px;stroke:var(--acc);fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-#talk.on{transform:scale(1.06);background:radial-gradient(circle,rgba(255,90,90,.35),rgba(255,90,90,.06));border-color:var(--bad)}
-#talk.on svg{stroke:var(--bad)}#talk:disabled{opacity:.45}
-#talk:focus-visible{outline:3px solid var(--acc);outline-offset:4px}
-#heard{min-height:56px;font-size:22px;font-weight:600;text-align:center;max-width:460px;overflow-wrap:anywhere}
-#state{min-height:24px}#state.bad{color:var(--bad)}#state.ok{color:var(--ok)}
-@media(prefers-reduced-motion:reduce){#talk{transition:none}}
+/* The dashboard's own tokens (hid_fi/web_ui.h :root), so this page reads as part of it. */
+:root{color-scheme:dark;--bg:#07090f;--bg2:#0d1119;--surface:rgba(255,255,255,.045);--surface2:rgba(255,255,255,.075);
+  --line:rgba(255,255,255,.10);--line2:rgba(0,210,255,.28);--fg:#eaf2f7;--fg2:#93a4b3;--fg3:#5f7180;
+  --acc:#00d2ff;--acc2:#3a7bd5;--ok:#22d39a;--warn:#ffb02e;--bad:#ff5a5a;--r:14px;--r2:10px;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%}
+body{font:400 15px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--fg);background:var(--bg);
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:11px;padding:calc(10px + var(--sat)) 14px 10px;
+  background:rgba(7,9,15,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.mark{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:grid;place-items:center;
+  background:linear-gradient(140deg,var(--acc),var(--acc2));color:#04121a;box-shadow:0 6px 18px rgba(0,210,255,.28)}
+.mark .ic{stroke-width:2.1}
+.brand{min-width:0;flex:1}.brand b{display:block;font-size:15px;font-weight:650}
+.brand span{display:block;font-size:12px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:var(--r2);
+  background:var(--surface2);border:1px solid var(--line);color:var(--fg);font:560 14px inherit;cursor:pointer;
+  transition:transform .12s,background .16s,border-color .16s}
+.btn:active{transform:scale(.97)}.btn:focus-visible,#talk:focus-visible,.chip:focus-visible,.sw:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn.ok{background:linear-gradient(135deg,#0f9b6c,var(--ok));border-color:transparent;color:#04121a;font-weight:650}
+.btn[hidden]{display:none}
+main{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + var(--sab))}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.steps{display:flex;gap:6px;margin:2px 0 14px;padding:0;list-style:none}
+.steps li{flex:1;text-align:center;font-size:12px;color:var(--fg3);padding-top:8px;border-top:3px solid var(--surface2);transition:color .2s,border-color .2s}
+.steps li.now{color:var(--fg);border-color:var(--acc)}.steps li.done{color:var(--fg2);border-color:var(--ok)}.steps li.bad{color:var(--bad);border-color:var(--bad)}
+.talkwrap{display:flex;flex-direction:column;align-items:center;gap:12px;padding:6px 0 4px}
+#talk{width:min(56vw,200px);aspect-ratio:1;border-radius:50%;border:2px solid var(--acc);cursor:pointer;color:var(--fg);
+  background:radial-gradient(circle,rgba(0,210,255,.18),rgba(0,210,255,.04));display:grid;place-items:center;
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .12s,background .15s,border-color .15s}
+#talk .ic{width:56px;height:56px;color:var(--acc)}
+#talk.on{transform:scale(1.05);border-color:var(--bad);background:radial-gradient(circle,rgba(255,90,90,.32),rgba(255,90,90,.05))}
+#talk.on .ic{color:var(--bad)}#talk:disabled{opacity:.4;cursor:default}
+.meter{display:flex;align-items:flex-end;gap:4px;height:26px}.meter i{width:6px;height:4px;border-radius:3px;background:var(--surface2);transition:height .08s,background .08s}
+.meter.on i{background:var(--bad)}
+.how{font-size:13px;color:var(--fg2);text-align:center;margin:0}
+#state{min-height:22px;text-align:center;margin:10px 0 0;color:var(--fg2)}#state.bad{color:var(--bad)}#state.ok{color:var(--ok)}
+.timer{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg2);min-height:18px}
+.said h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--fg3);margin:0 0 6px;font-weight:600}
+#heard{font-size:21px;font-weight:620;overflow-wrap:anywhere;margin:0 0 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row .btn{flex:1 1 140px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);color:var(--fg);font:500 14px inherit;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.sw{position:relative;width:46px;height:28px;flex:0 0 46px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);cursor:pointer}
+.sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--fg2);transition:transform .15s}
+.sw[aria-checked=true]{background:rgba(0,210,255,.3);border-color:var(--acc)}.sw[aria-checked=true]::after{transform:translateX(18px);background:var(--acc)}
+.foot{font-size:12px;color:var(--fg3);text-align:center;margin:14px 0 0}.foot .ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body>
-<main role="main" aria-labelledby="t">
-<h1 id="t">Say what to do on the computer</h1>
-<p>Hold the button while you speak, then let go. The words are turned into text on your computer - nothing is sent anywhere else.</p>
-<div style="display:flex;justify-content:center">
-<button id="talk" type="button" aria-label="Hold to talk" disabled>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
-</button></div>
-<div id="heard" aria-live="polite"></div>
-<p id="state" role="status" aria-live="polite">Getting ready...</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-logo" viewBox="0 0 24 24"><path style="stroke-width:2.2" d="M11.67 21.45A8.9 8.9 0 1 1 21.45 11.67"/><path style="fill:currentColor;stroke-width:1.5" d="M8.64 8.64 14.96 20.66 15.7 15.7 20.66 14.96Z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-again" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/></symbol>
+</svg>
+<header class="top">
+  <span class="mark" aria-hidden="true"><svg class="ic"><use href="#i-logo"/></svg></span>
+  <div class="brand"><b>Voice</b><span id="who">HID-Fi Companion</span></div>
+  <button class="btn" id="back" type="button"><svg class="ic"><use href="#i-back"/></svg>Dashboard</button>
+</header>
+<main>
+  <section class="card" aria-labelledby="t">
+    <h1 id="t" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Say what to do on the computer</h1>
+    <ol class="steps" id="steps" aria-hidden="true"><li data-s="ready">Ready</li><li data-s="listen">Listening</li><li data-s="think">Understanding</li><li data-s="sent">Sent</li></ol>
+    <div class="talkwrap">
+      <button id="talk" type="button" aria-label="Hold to talk, or tap to start" disabled><svg class="ic"><use href="#i-mic"/></svg></button>
+      <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="timer" id="timer" aria-hidden="true"></div>
+      <p class="how" id="how">Hold while you speak, or tap once to start and again to stop.</p>
+    </div>
+    <p id="state" role="status" aria-live="polite">Getting ready...</p>
+  </section>
+  <section class="card said" id="result" hidden aria-labelledby="h-said">
+    <h2 id="h-said">You said</h2>
+    <p id="heard" aria-live="polite"></p>
+    <div class="row">
+      <button class="btn ok" id="use" type="button"><svg class="ic"><use href="#i-check"/></svg>Use it</button>
+      <button class="btn" id="again" type="button"><svg class="ic"><use href="#i-again"/></svg>Say again</button>
+    </div>
+  </section>
+  <section class="card" id="recentCard" hidden aria-labelledby="h-recent">
+    <h2 id="h-recent" style="font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--fg3);margin:0 0 10px;font-weight:600">Recent</h2>
+    <div class="chips" id="recent"></div>
+  </section>
+  <section class="card">
+    <div class="set"><span id="l-auto">Go back to the dashboard by itself</span>
+      <button class="sw" id="auto" type="button" role="switch" aria-checked="true" aria-labelledby="l-auto"></button></div>
+  </section>
+  <p class="foot"><svg class="ic"><use href="#i-shield"/></svg>Turned into text on your computer - nothing is sent anywhere else.</p>
 </main>
 <script>
-// D-36. A board-signed ticket arrives in the address's #fragment (never sent to a server by the browser);
-// it buys a 15-minute voice session. Audio: the microphone at the device's rate, down to 16 kHz mono,
-// 16-bit WAV. The text goes back to the dashboard that opened this page.
-const $=id=>document.getElementById(id), talk=$('talk'), state=$('state'), heard=$('heard');
+// D-36. The dashboard opens this page with a board-signed ticket in the #fragment (never sent to a server); the
+// ticket buys a 15-minute voice session. Recording: hold, or tap to start and tap to stop; 30 s at most. The
+// microphone at its own rate, down to 16 kHz mono 16-bit WAV, sent to this computer; the text goes back to the
+// dashboard tab that opened this page (postMessage) - by itself, or on "Use it".
+const $=id=>document.getElementById(id), talk=$('talk'), state=$('state');
+const f=new URLSearchParams(location.hash.slice(1));
+const BACK=f.get('back')||'';           // the dashboard's own address, for when this tab has no opener
+let session='', ctx=null, stream=null, src=null, proc=null, an=null, chunks=[], rate=48000, rec=false, t0=0, tick=0, raf=0, downAt=0, toggled=false;
+const store={get(k,d){try{const v=localStorage.getItem('hidfiVoice.'+k);return v===null?d:JSON.parse(v);}catch(e){return d;}},
+             set(k,v){try{localStorage.setItem('hidfiVoice.'+k,JSON.stringify(v));}catch(e){}}};
 const say=(t,k)=>{state.textContent=t;state.className=k||'';};
-let session='', ctx=null, src=null, proc=null, chunks=[], rate=48000, stream=null, held=false, t0=0;
+function step(s,bad){const order=['ready','listen','think','sent'],n=order.indexOf(s);
+  document.querySelectorAll('#steps li').forEach((li,i)=>{li.className=i<n?'done':i===n?(bad?'bad':'now'):'';});}
+function goBack(){
+  if(window.opener&&!window.opener.closed){try{window.opener.focus();}catch(e){}window.close();}
+  setTimeout(()=>{if(BACK)location.href=BACK;},250);     // a tab the dashboard did not open (or close refused)
+}
+$('back').onclick=goBack;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')goBack();});
+const auto=$('auto');auto.setAttribute('aria-checked',store.get('auto',true));
+auto.onclick=()=>{const v=auto.getAttribute('aria-checked')!=='true';auto.setAttribute('aria-checked',v);store.set('auto',v);};
+function recent(){const r=store.get('recent',[]);$('recentCard').hidden=!r.length;const c=$('recent');c.innerHTML='';
+  r.forEach(t=>{const b=document.createElement('button');b.className='chip';b.type='button';b.textContent=t;b.title='Use "'+t+'" again';b.onclick=()=>deliver(t);c.appendChild(b);});}
+function remember(t){store.set('recent',[t].concat(store.get('recent',[]).filter(x=>x!==t)).slice(0,5));recent();}
+function deliver(text){
+  remember(text);step('sent');
+  if(window.opener&&!window.opener.closed){
+    const back=auto.getAttribute('aria-checked')==='true';
+    window.opener.postMessage({type:'hidfi-voice',text,back},'*');   // back: the dashboard closes this tab too (iOS refuses a tab closing itself)
+    say('Sent to the dashboard: it is in "Find a task". Nothing runs until you tap it there.','ok');
+    if(navigator.vibrate)navigator.vibrate(15);
+    if(auto.getAttribute('aria-checked')==='true')setTimeout(goBack,700);
+  }else say('Heard it. Open the dashboard from its own tab to use it.','ok');
+}
 async function start(){
-  if(!window.isSecureContext||!navigator.mediaDevices){say('This page needs its secure address to use the microphone.','bad');return;}
-  const f=new URLSearchParams(location.hash.slice(1));
+  recent();step('ready');
+  if(!window.isSecureContext||!navigator.mediaDevices){say('This page needs its secure address to use the microphone.','bad');step('ready',true);return;}
   try{
     const r=await fetch('/voice/session',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({tn:f.get('tn')||'',vn:f.get('vn')||'',ticket:f.get('ticket')||''})});
     const j=await r.json();
-    if(!j.session){say(j.error==='not_here'?'The board is not plugged into this computer.':'Open voice again from the dashboard.','bad');return;}
-    session=j.session;history.replaceState(null,'',location.pathname);   // the ticket is used up: keep it out of the address
-  }catch(e){say('Could not reach HID-Fi Companion: '+e.message,'bad');return;}
-  talk.disabled=false;say('Hold the button and speak.');
+    if(!j.session){say(j.error==='not_here'?'The board is not plugged into this computer. Plug its USB port in, then open voice again from the dashboard.':
+      'This voice link was used already or has run out. Open voice again from the dashboard.','bad');step('ready',true);return;}
+    session=j.session;if(j.name)$('who').textContent='on '+j.name;
+    history.replaceState(null,'',location.pathname+(BACK?'#back='+encodeURIComponent(BACK):''));   // the ticket is used up
+  }catch(e){say('Could not reach HID-Fi Companion on the computer. Is it running?','bad');step('ready',true);return;}
+  talk.disabled=false;say('Ready. Hold the button and speak.');
 }
-async function down(e){
-  e.preventDefault();if(talk.disabled||held)return;held=true;
-  try{
-    stream=stream||await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
-  }catch(err){held=false;say('The microphone was not allowed: allow it for this page and try again.','bad');return;}
+async function begin(){
+  if(rec||talk.disabled)return;
+  try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
+  catch(err){say(/iPhone|iPad/.test(navigator.userAgent)?'The microphone was not allowed. In Safari: tap aA in the address bar, Website Settings, Microphone: Allow - then try again.':
+    'The microphone was not allowed. Tap the lock or tune icon by the address, allow Microphone, then try again.','bad');step('ready',true);return;}
   ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();rate=ctx.sampleRate;
-  src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);chunks=[];
-  proc.onaudioprocess=ev=>{if(held)chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));};
-  src.connect(proc);proc.connect(ctx.destination);
-  talk.classList.add('on');talk.setAttribute('aria-label','Listening - let go to finish');say('Listening...');t0=performance.now();
-  if(navigator.vibrate)navigator.vibrate(10);
+  src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);an=ctx.createAnalyser();an.fftSize=512;chunks=[];
+  proc.onaudioprocess=ev=>{if(rec)chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));};
+  src.connect(an);src.connect(proc);proc.connect(ctx.destination);
+  rec=true;t0=performance.now();talk.classList.add('on');$('meter').classList.add('on');
+  talk.setAttribute('aria-label','Listening - let go, or tap, to finish');$('result').hidden=true;
+  step('listen');say('Listening...');if(navigator.vibrate)navigator.vibrate(10);
+  const bars=[...document.querySelectorAll('#meter i')],buf=new Float32Array(an.fftSize);
+  const draw=()=>{if(!rec)return;an.getFloatTimeDomainData(buf);let s=0;for(const v of buf)s+=v*v;const lvl=Math.min(1,Math.sqrt(s/buf.length)*8);
+    bars.forEach((b,i)=>{b.style.height=(4+Math.max(0,lvl-Math.abs(i-3)*0.12)*22)+'px';});raf=requestAnimationFrame(draw);};draw();
+  tick=setInterval(()=>{const s=(performance.now()-t0)/1000;$('timer').textContent='0:'+String(Math.floor(s)).padStart(2,'0');if(s>=30)finish();},200);
 }
-async function up(){
-  if(!held)return;held=false;talk.classList.remove('on');talk.setAttribute('aria-label','Hold to talk');
+async function finish(){
+  if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);$('timer').textContent='';
+  talk.classList.remove('on');$('meter').classList.remove('on');document.querySelectorAll('#meter i').forEach(b=>b.style.height='4px');
+  talk.setAttribute('aria-label','Hold to talk, or tap to start');
   try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
-  if(performance.now()-t0<300){say('Hold the button while you speak.');return;}
-  const wav=toWav(chunks,rate);chunks=[];say('Turning it into text...');
+  if(performance.now()-t0<400){step('ready');say('That was very short. Hold the button while you speak.');return;}
+  const wav=toWav(chunks,rate);chunks=[];step('think');say('Understanding what you said...');talk.disabled=true;
   try{
     const r=await fetch('/voice/stt?s='+encodeURIComponent(session),{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
     const j=await r.json();
-    if(r.status===403){say('This voice session ran out: open voice again from the dashboard.','bad');talk.disabled=true;return;}
-    if(j.error){say('Not understood: '+j.error,'bad');return;}
-    if(!j.text){heard.textContent='';say('Nothing was heard. Hold the button and speak a little closer.','bad');return;}
-    heard.textContent=j.text;
-    if(window.opener){window.opener.postMessage({type:'hidfi-voice',text:j.text},'*');
-      say('Sent to the dashboard.','ok');setTimeout(()=>{try{window.close();}catch(e){}},900);}
-    else say('Heard it - open the dashboard to use it.','ok');
-  }catch(e){say('Could not reach HID-Fi Companion: '+e.message,'bad');}
+    if(r.status===403){step('think',true);say('This voice link has run out. Open voice again from the dashboard.','bad');return;}
+    talk.disabled=false;
+    if(j.error){step('think',true);say(j.error,'bad');return;}
+    if(!j.text){step('ready');say('Nothing was heard. Hold the button and speak a little closer to the phone.','bad');return;}
+    $('heard').textContent=j.text;$('result').hidden=false;
+    if(auto.getAttribute('aria-checked')==='true')deliver(j.text);
+    else{step('think');say('Check it, then Use it - or Say again.','ok');$('use').focus();}
+  }catch(e){talk.disabled=false;step('think',true);say('Could not reach HID-Fi Companion on the computer. Is it running?','bad');}
 }
+$('use').onclick=()=>deliver($('heard').textContent);
+$('again').onclick=()=>{$('result').hidden=true;step('ready');say('Ready. Hold the button and speak.');};
 function toWav(parts,from){
   const n=parts.reduce((a,p)=>a+p.length,0),x=new Float32Array(n);let o=0;for(const p of parts){x.set(p,o);o+=p.length;}
   const to=16000,m=Math.floor(n*to/from),pcm=new Int16Array(m);
-  for(let i=0;i<m;i++){const p=i*from/to,a=Math.floor(p),f=p-a,s0=x[a]||0,s1=x[a+1]||s0;
-    const s=Math.max(-1,Math.min(1,s0+(s1-s0)*f));pcm[i]=s<0?s*32768:s*32767;}
+  for(let i=0;i<m;i++){const p=i*from/to,a=Math.floor(p),fr=p-a,s0=x[a]||0,s1=x[a+1]||s0;
+    const s=Math.max(-1,Math.min(1,s0+(s1-s0)*fr));pcm[i]=s<0?s*32768:s*32767;}
   const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
   w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
   v.setUint32(24,to,true);v.setUint32(28,to*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);
   new Int16Array(b,44).set(pcm);return b;
 }
-talk.addEventListener('pointerdown',down);talk.addEventListener('pointerup',up);talk.addEventListener('pointercancel',up);
-talk.addEventListener('pointerleave',()=>{if(held)up();});
-talk.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)down(e);});
-talk.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')up();});
+// Hold to talk, or tap to start and tap to stop: a press shorter than 300 ms is a tap.
+talk.addEventListener('pointerdown',e=>{e.preventDefault();if(rec){finish();return;}downAt=performance.now();begin();});
+talk.addEventListener('pointerup',()=>{if(!rec)return;if(performance.now()-downAt<300&&!toggled){toggled=true;how('Tap again to finish.');return;}if(!toggled)finish();});
+talk.addEventListener('pointercancel',()=>{if(rec&&!toggled)finish();});
+talk.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();rec?finish():begin();}});
 talk.addEventListener('contextmenu',e=>e.preventDefault());
+function how(t){$('how').textContent=t;setTimeout(()=>{$('how').textContent='Hold while you speak, or tap once to start and again to stop.';},4000);}
 start();
 </script></body></html>

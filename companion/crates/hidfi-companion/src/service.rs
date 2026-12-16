@@ -331,7 +331,7 @@ pub fn start(store: Store, env: Env) -> Handle {
                     let l = Listener { port: s.port, fp };
                     // D-36: the same port answers HTTPS for the voice page; the speech model is fetched
                     // once in the background (checked against its SHA-256) the first time.
-                    match crate::voice::setup(store.dir()) {
+                    match crate::voice::setup(store.dir(), &state.name) {
                         Ok(v) => s.set_voice(v),
                         Err(e) => log::warn!("voice is not available: {e}"),
                     }

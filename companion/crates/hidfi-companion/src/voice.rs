@@ -96,10 +96,11 @@ pub fn recogniser(dir: &Path) -> Recognise {
 }
 
 /// Everything the screen server needs to answer voice, or why not.
-pub fn setup(dir: &Path) -> Result<Voice, String> {
+pub fn setup(dir: &Path, name: &str) -> Result<Voice, String> {
     Ok(Voice {
         tls: tls_config(dir)?,
         recognise: recogniser(dir),
+        name: name.to_string(),
     })
 }
 

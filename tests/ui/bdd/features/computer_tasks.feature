@@ -506,3 +506,14 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Then the task "Disk space" is listed
     When I type "can you lock the screen please" into "#taskAsk"
     Then the task "Lock the computer" is listed
+
+  Scenario: Back from voice by itself: the dashboard closes the voice tab and shows what was said
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And the voice page says "lock the computer" and goes back
+    Then the voice tab is closed
+    And the task "Lock the computer" is listed

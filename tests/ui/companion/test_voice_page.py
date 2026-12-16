@@ -105,3 +105,71 @@ def test_a_bad_ticket_never_reaches_the_engine(server):
     with sync_playwright() as p:
         r = _hold(p.chromium, port, audio / "ip.wav", ticket="6e6f")
     assert r["heard"] == "" and "Open voice again" in r["state"], r
+
+
+def _browser(p, wav):
+    return p.chromium.launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
+                                   f"--use-file-for-fake-audio-capture={wav}"])
+
+
+def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes(server):
+    """The whole round trip a person makes: tap the mic on the dashboard, hold, let go - the words land in the
+    dashboard and voice gets out of the way by itself (the default)."""
+    from playwright.sync_api import sync_playwright
+    port, audio = server
+    with sync_playwright() as p:
+        b = _browser(p, audio / "ip.wav")
+        ctx = b.new_context(ignore_https_errors=True, permissions=["microphone"])
+        dash = ctx.new_page()
+        dash.goto(f"https://127.0.0.1:{port}/voice")              # stands in for the dashboard tab (an opener)
+        dash.evaluate("window.__got=[];window.addEventListener('message',e=>window.__got.push(e.data))")
+        with ctx.expect_page() as w:
+            dash.evaluate(f"window.__w=window.open('https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b','hidfi-voice')")
+        v = w.value
+        v.wait_for_function("!document.getElementById('talk').disabled", timeout=15000)
+        box = v.locator("#talk").bounding_box()
+        v.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        v.mouse.down()
+        time.sleep(2.4)
+        v.mouse.up()
+        dash.wait_for_function("window.__got.length>0", timeout=60000)
+        got = dash.evaluate("window.__got")
+        assert got[0]["type"] == "hidfi-voice" and "ip address" in got[0]["text"].lower(), got
+        assert got[0].get("back") is True, "asked to go back by itself (the default)"
+        # the browser's own word for it (Playwright's page tracker does not see a script close)
+        dash.wait_for_function("window.__w.closed", timeout=5000)
+        b.close()
+
+
+def test_tap_to_start_and_tap_to_stop_works_as_well_as_holding(server):
+    from playwright.sync_api import sync_playwright
+    port, audio = server
+    with sync_playwright() as p:
+        b = _browser(p, audio / "ip.wav")
+        v = b.new_context(ignore_https_errors=True, permissions=["microphone"]).new_page()
+        v.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")
+        v.wait_for_function("!document.getElementById('talk').disabled", timeout=15000)
+        v.locator("#talk").click()                       # a tap: starts and keeps listening
+        time.sleep(0.6)
+        assert "Listening" in v.inner_text("#state")
+        time.sleep(1.8)
+        v.locator("#talk").click()                       # a second tap: done
+        v.wait_for_function("document.getElementById('heard').textContent.length>0", timeout=60000)
+        assert "ip address" in v.inner_text("#heard").lower()
+        assert v.locator("#recent .chip").count() == 1, "the command is kept under Recent"
+        b.close()
+
+
+def test_the_dashboard_button_goes_back_even_without_an_opener(server):
+    from playwright.sync_api import sync_playwright
+    port, _ = server
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        ctx = b.new_context(ignore_https_errors=True)
+        ctx.route("http://192.168.77.7/**", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>dashboard</p>"))
+        v = ctx.new_page()
+        v.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b&back=http%3A%2F%2F192.168.77.7%2F%23ai")
+        v.wait_for_function("!document.getElementById('talk').disabled", timeout=15000)
+        v.get_by_role("button", name="Dashboard").click()
+        v.wait_for_url("http://192.168.77.7/**", timeout=5000)
+        b.close()

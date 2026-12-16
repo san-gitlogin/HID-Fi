@@ -26,6 +26,8 @@ pub type Recognise = Arc<dyn Fn(&[u8]) -> Result<String, String> + Send + Sync>;
 pub struct Voice {
     pub tls: Arc<rustls::ServerConfig>,
     pub recognise: Recognise,
+    /// This computer's name, shown on the page ("Voice on SANTHOSH's MacBook Pro").
+    pub name: String,
 }
 
 const SESSION: Duration = Duration::from_secs(15 * 60);
@@ -137,6 +139,7 @@ pub fn route(
     gate: &dyn Gate,
     sessions: &Sessions,
     recognise: &Recognise,
+    name: &str,
 ) -> (u16, &'static str, Vec<u8>) {
     let json = |v: serde_json::Value| (200, "application/json", v.to_string().into_bytes());
     let deny = |why: &str| {
@@ -159,7 +162,9 @@ pub fn route(
             );
             let ticket = hex::decode(v["ticket"].as_str().unwrap_or("")).unwrap_or_default();
             match gate.admit(tn, vn, &ticket) {
-                Admit::Yes(_) => json(serde_json::json!({"session": sessions.open()})),
+                Admit::Yes(_) => {
+                    json(serde_json::json!({"session": sessions.open(), "name": name}))
+                }
                 Admit::Closed => deny("not_here"),
                 Admit::No => deny("ticket"),
             }
@@ -195,7 +200,7 @@ pub fn serve(
     let conn = rustls::ServerConnection::new(voice.tls.clone()).map_err(|e| e.to_string())?;
     let mut tls = rustls::StreamOwned::new(conn, stream);
     let req = read_request(&mut tls)?;
-    let (code, ctype, body) = route(&req, gate, sessions, &voice.recognise);
+    let (code, ctype, body) = route(&req, gate, sessions, &voice.recognise, &voice.name);
     if req.path.starts_with("/voice/stt") {
         log::info!(
             "voice from {}: {} bytes -> {}",
@@ -265,6 +270,7 @@ mod tests {
             &G(Admit::No),
             &s,
             &r,
+            "Studio",
         );
         assert_eq!(code, 403);
         // a bad ticket buys nothing; a computer not plugged in says so
@@ -277,7 +283,8 @@ mod tests {
                 ),
                 &G(Admit::No),
                 &s,
-                &r
+                &r,
+                "Studio"
             )
             .0,
             403
@@ -287,7 +294,8 @@ mod tests {
                 &req("POST", "/voice/session", b"{}"),
                 &G(Admit::Closed),
                 &s,
-                &r
+                &r,
+                "Studio"
             )
             .0,
             403
@@ -298,6 +306,7 @@ mod tests {
             &G(Admit::Yes(1)),
             &s,
             &r,
+            "Studio",
         );
         assert_eq!(code, 200);
         let sess = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["session"]
@@ -309,6 +318,7 @@ mod tests {
             &G(Admit::No),
             &s,
             &r,
+            "Studio",
         );
         assert_eq!(code, 200);
         assert_eq!(
@@ -320,11 +330,23 @@ mod tests {
     #[test]
     fn the_page_is_served_and_nothing_else() {
         let (s, r) = (Sessions::default(), rec());
-        let (code, ctype, body) = route(&req("GET", "/voice", b""), &G(Admit::No), &s, &r);
+        let (code, ctype, body) =
+            route(&req("GET", "/voice", b""), &G(Admit::No), &s, &r, "Studio");
         assert_eq!((code, ctype), (200, "text/html; charset=utf-8"));
-        assert!(String::from_utf8(body).unwrap().contains("getUserMedia"));
+        let page = String::from_utf8(body).unwrap();
+        assert!(
+            page.contains("getUserMedia") && page.contains("Dashboard"),
+            "the page and its way back"
+        );
         assert_eq!(
-            route(&req("GET", "/etc/passwd", b""), &G(Admit::No), &s, &r).0,
+            route(
+                &req("GET", "/etc/passwd", b""),
+                &G(Admit::No),
+                &s,
+                &r,
+                "Studio"
+            )
+            .0,
             404
         );
     }

@@ -5442,19 +5442,24 @@ function wolSend(id,name){
 // HID-Fi Companion serves a small HTTPS voice page on its screen port (its own certificate - accepted once
 // per phone). The window is opened on the tap itself (a popup opened later is blocked), then pointed at the
 // Companion with a board-signed ticket. What comes back is text in the search box - nothing runs by itself.
-let VOICE_ORIGIN='';
+let VOICE_ORIGIN='',VOICE_WIN=null;
 function voiceStart(){
-  const w=window.open('','hidfi-voice');
+  const w=VOICE_WIN=window.open('','hidfi-voice');
   const fail=m=>{try{w&&w.close();}catch(e){}toast(m,'bad');};
+  toast('Opening voice on your computer...','ok');
   send({cmd:'companion_list'},r=>{
     const pc=((r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[]).find(p=>p.online);
     if(!pc)return fail('Voice needs HID-Fi Companion running on the computer this board is plugged into.');
     send({cmd:'screen_ticket',id:pc.id},t=>{
       if(!t||t.status!=='ok')return fail((t&&t.message)||'The board did not give a voice ticket.');
       VOICE_ORIGIN='https://'+t.ip+':'+t.port;
-      const url=VOICE_ORIGIN+'/voice#'+new URLSearchParams({tn:t.tn,vn:t.vn,ticket:t.ticket}).toString();
-      if(w&&!w.closed)w.location=url;else location.assign(url);
-      toast('First time on this phone? Choose Advanced, then Proceed - it is your own computer.','ok');
+      const url=VOICE_ORIGIN+'/voice#'+new URLSearchParams({tn:t.tn,vn:t.vn,ticket:t.ticket,back:location.origin+'/#ai'}).toString();
+      if(w&&!w.closed){w.location=url;
+        toast('First time on this phone? Choose Advanced, then Proceed - it is your own computer.','ok');return;}
+      // The browser blocked the new tab: one more tap opens it (a tap is always allowed to).
+      sheet('Voice','<p class="hint">Voice opens in its own tab, served by HID-Fi Companion on your computer. The first time, '+
+        'your phone asks about its certificate: choose Advanced, then Proceed.</p><a class="btn ok blk" id="voiceGo" target="hidfi-voice" '+
+        'rel="opener" href="'+esc(url)+'" style="margin-top:12px">Open voice</a>',()=>{$('voiceGo').onclick=()=>setTimeout(closeSheet,100);});
     });
   });
 }
@@ -5463,6 +5468,8 @@ window.addEventListener('message',ev=>{
   const text=String(ev.data.text||'').slice(0,300).trim();if(!text)return;
   if(curView!=='ai')go('ai');
   const a=$('taskAsk');a.value=text;renderTasks();a.focus();
+  // Back from voice by itself: this page opened it, so this page may close it (Safari will not let it close itself).
+  if(ev.data.back&&VOICE_WIN&&!VOICE_WIN.closed){try{VOICE_WIN.close();}catch(e){}try{window.focus();}catch(e){}}
   toast('Heard: '+text,'ok');buzz(8);
 });
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}

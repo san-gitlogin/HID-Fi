@@ -18,7 +18,7 @@ impl Gate for Ok1 {
 
 fn main() {
     let dir = std::path::PathBuf::from(std::env::args().nth(1).expect("dir"));
-    let v = hidfi_companion::voice::setup(&dir).expect("voice");
+    let v = hidfi_companion::voice::setup(&dir, "Studio").expect("voice");
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     println!("port {}", l.local_addr().unwrap().port());
     let sessions = Arc::new(hidfi_stream::voice::Sessions::default());
