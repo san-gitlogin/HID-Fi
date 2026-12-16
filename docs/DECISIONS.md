@@ -1068,3 +1068,42 @@ Companion changes.
 - `tests/unit/test_where_the_computer_is.py::test_wake_on_lan_goes_to_a_computer_learned_right_on_the_network`
 - `tests/ui/bdd/features/computer_tasks.feature: A paired computer the board has seen on its network can be woken over WiFi`
 - `tests/ui/bdd/features/computer_tasks.feature: With no computer learned yet, the Power tab explains Wake over WiFi instead of offering it`
+
+## D-36 · 2026-12-17 · Voice: the phone records on the Companion's secure page; the computer turns it into text
+
+**Asked:** the owner: "the dashboard to record voice and ... decode the wav to text", on the ESP32 only if it costs
+no performance, else in the Companion; then "why use AI for voice transcription ... lightweight libraries ... build
+ourselves in Rust and have the companion have that feature inbuilt ... fast". The certificate warning once per phone:
+"acceptable".
+
+**Measured:** the board's dashboard is plain HTTP - no `getUserMedia` (a browser lends the microphone only to secure
+pages). On the ESP32, Espressif's MultiNet recognises at most 200 fixed commands and takes ~97% of internal RAM - it
+would cost performance (and a new partition). On this M3 Pro, whisper.cpp (MIT, via whisper-rs, Metal): tiny.en
+~80 ms, base.en ~130 ms, small.en ~330 ms per spoken command, all 14 test commands right, silence -> nothing;
+Antigravity (an AI) 15 s.
+
+**Decision:**
+- *Recognition in the Companion*, crate `hidfi-stt`: whisper.cpp base.en (148 MB), fetched once into the app's folder
+  and checked against its published SHA-256 before it is ever loaded; loaded on first use; Whisper's silence words
+  dropped. Nothing leaves the computer.
+- *The secure page on the screen port*: a connection that begins with a TLS handshake gets HTTPS (the computer's own
+  certificate, made once and kept - accepted once per phone); everything else is the WebSocket as before. `GET /voice`
+  (hold to talk, 16 kHz WAV), `POST /voice/session` (a board-signed screen ticket, checked by the same gate, buys a
+  15-minute session), `POST /voice/stt` (2 MB cap) -> text. Private-network peers only, as the screen.
+- *The dashboard*: a mic in "Find a task, or ask"; the window opens on the tap (a later popup is blocked) and is then
+  pointed at the Companion with a ticket; the text comes back by postMessage, accepted only from that Companion's
+  origin, and lands in the search - nothing runs by itself (a task still opens its sheet; a dangerous one asks twice).
+- *Search understands sentences*: filler words left out; when no task has every word, the tasks with at least half.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/voice.rs::audio_reaches_the_engine_only_with_a_session_bought_by_a_board_ticket`
+- `companion/crates/hidfi-stream/src/voice.rs::a_request_is_read_strictly`
+- `companion/crates/hidfi-companion/src/voice.rs::a_model_that_is_not_the_published_one_is_never_used`
+- `companion/crates/hidfi-companion/src/voice.rs::the_identity_is_made_once_and_kept`
+- `companion/crates/hidfi-stt/src/lib.rs::whispers_silence_words_are_dropped`
+- `tests/ui/companion/test_voice_page.py::test_a_spoken_command_comes_back_as_its_words`
+- `tests/ui/companion/test_voice_page.py::test_silence_comes_back_as_nothing`
+- `tests/ui/companion/test_voice_page.py::test_a_bad_ticket_never_reaches_the_engine`
+- `tests/ui/bdd/features/computer_tasks.feature: The mic opens the Companion's voice page with a board ticket, and what was said becomes the search`
+- `tests/ui/bdd/features/computer_tasks.feature: Text from any other page is never taken for voice`
+- `tests/ui/bdd/features/computer_tasks.feature: Search understands a whole sentence, as people say it`
