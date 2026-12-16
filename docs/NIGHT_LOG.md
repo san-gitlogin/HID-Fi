@@ -902,3 +902,25 @@ SHA256SUMS) -> verify (download, shasum -c, latest manifest sig) -> 4C39EC/DA1A2
 on the Mac (permissions re-allowed once) and try voice on the phone - accept the certificate once, hold to talk; say
 whether base.en is accurate enough for his voice (small.en is the option). **Not proven yet:** Linux build of the voice
 engine (CI does it on push); voice on a real phone; Wake-on-LAN waking a real sleeping laptop.
+
+## 2026-12-17 night - the voice page made part of HID-Fi; automation for it (local, NOT pushed)
+
+The owner asked before sleeping: the secure page must look like HID-Fi, have every way to navigate, say what is
+happening, make going back to the dashboard easy; the Companion updated too; a thorough suite; COM reachable?
+- **COM: yes** - 4C39EC's COM (5CE6044811) is back. **Wake-on-LAN proven on it** (22284a8, tests/board/test_wol_hw.py:
+  the board learns the Mac's MAC, the magic packet is captured on the Mac - 2 passed).
+- **Voice page redesigned (e763309, 7e4236e):** the dashboard's own tokens, brand mark, 44 px controls; a Dashboard
+  button (and Escape) back; steps Ready / Listening / Understanding / Sent with a level meter and timer; hold to talk OR
+  tap to start / tap to stop (30 s cap); "You said" with Use it / Say again; Recent (last five); "Go back to the dashboard
+  by itself" on by default - the dashboard closes the tab it opened (Safari will not let a tab close itself); errors say
+  what to do; names the computer ("on SANTHOSH's MacBook Pro"). A phone on its side keeps the button and the status line
+  above the fold. When the browser blocks the tab, the dashboard offers one tap ("Open voice") and still holds the tab.
+- **Companion window (aec0e86):** the computer's card says "Voice is ready" / "getting ready: downloading the speech
+  model once (148 MB)" / "not available: why"; two new golden window states.
+- **New automation:** voice page e2e (real TLS + model + Chromium fake mic): round trip to the dashboard and the tab
+  closing, tap mode, Recent, Dashboard button without an opener, silence, bad ticket; six screen sizes (no sideways
+  scroll, talk/status/back on the first screen); `--perf` recognition guard (measured median 120 ms, worst 151 ms);
+  dashboard scenarios for going back and for the blocked tab; window scenario for the three voice states; the blocked
+  sheet in the layout matrix. D-36 lists every one.
+- **Full no-board suite (1 h):** 2042 passed, 4 failed - all answered in 5b8a890 (sheet not in the matrix; two intended
+  goldens; layout perf was machine load - A/B with the released v4.8 on the same machine: 132.2 vs 131.9 ms).
