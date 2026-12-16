@@ -209,3 +209,22 @@ def test_recognition_is_fast_enough_to_feel_instant(server):
     med = statistics.median(times)
     print(f"recognition: median {med * 1000:.0f} ms, worst {max(times) * 1000:.0f} ms over {len(times)}")
     assert med < 1.0 and max(times) < 2.5, times
+
+
+@pytest.mark.parametrize("w,h", [(320, 568), (390, 844), (844, 390), (568, 320), (820, 1180), (1440, 900)])
+def test_the_button_and_what_is_happening_are_both_in_view_at_every_size(server, w, h):
+    """A phone of any size, upright or on its side: no sideways scroll, and the talk button, the status line and the
+    way back all on the first screen - a person must never scroll to see that it is listening."""
+    from playwright.sync_api import sync_playwright
+    port, _ = server
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_context(ignore_https_errors=True, viewport={"width": w, "height": h}, has_touch=True).new_page()
+        pg.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")
+        pg.wait_for_function("!document.getElementById('talk').disabled", timeout=15000)
+        assert pg.evaluate("document.documentElement.scrollWidth") <= w, "no sideways scroll"
+        for sel in ("#talk", "#state", "#back"):
+            bb = pg.locator(sel).bounding_box()
+            assert bb and bb["x"] >= 0 and bb["x"] + bb["width"] <= w and bb["y"] + bb["height"] <= h, (sel, bb)
+        assert pg.locator("#back").bounding_box()["height"] >= 44, "a finger-sized way back"
+        b.close()

@@ -517,3 +517,15 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the voice page says "lock the computer" and goes back
     Then the voice tab is closed
     And the task "Lock the computer" is listed
+
+  Scenario: When the browser blocks the voice tab, one more tap opens it
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And the browser blocks tabs a page opens by itself
+    When I open the "AI" tab
+    And I tap the voice button with the tab blocked
+    Then the sheet says "choose Advanced, then Proceed"
+    When I tap "Open voice" and the voice tab opens
+    Then a voice window opens at the Companion's secure address with a ticket

@@ -5458,8 +5458,8 @@ function voiceStart(){
         toast('First time on this phone? Choose Advanced, then Proceed - it is your own computer.','ok');return;}
       // The browser blocked the new tab: one more tap opens it (a tap is always allowed to).
       sheet('Voice','<p class="hint">Voice opens in its own tab, served by HID-Fi Companion on your computer. The first time, '+
-        'your phone asks about its certificate: choose Advanced, then Proceed.</p><a class="btn ok blk" id="voiceGo" target="hidfi-voice" '+
-        'rel="opener" href="'+esc(url)+'" style="margin-top:12px">Open voice</a>',()=>{$('voiceGo').onclick=()=>setTimeout(closeSheet,100);});
+        'your phone asks about its certificate: choose Advanced, then Proceed.</p><button class="btn ok blk" id="voiceGo" '+
+        'style="margin-top:12px">Open voice</button>',()=>{$('voiceGo').onclick=()=>{VOICE_WIN=window.open(url,'hidfi-voice');closeSheet();};});
     });
   });
 }

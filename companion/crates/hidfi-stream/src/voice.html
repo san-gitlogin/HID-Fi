@@ -54,6 +54,10 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + var(--sab))}
 .foot{font-size:12px;color:var(--fg3);text-align:center;margin:14px 0 0}.foot .ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* A phone on its side: the button and what is happening side by side, both above the fold. */
+@media(max-height:520px) and (min-width:560px){main{max-width:760px;padding-top:10px}
+  .talkcard{display:grid;grid-template-columns:auto 1fr;column-gap:22px;align-items:center}
+  .talkcard .steps{grid-column:1/-1}.talkcard #talk{width:min(42vh,170px)}.talkcard #state{text-align:left;margin:0;font-size:16px}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-logo" viewBox="0 0 24 24"><path style="stroke-width:2.2" d="M11.67 21.45A8.9 8.9 0 1 1 21.45 11.67"/><path style="fill:currentColor;stroke-width:1.5" d="M8.64 8.64 14.96 20.66 15.7 15.7 20.66 14.96Z"/></symbol>
@@ -69,7 +73,7 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + var(--sab))}
   <button class="btn" id="back" type="button"><svg class="ic"><use href="#i-back"/></svg>Dashboard</button>
 </header>
 <main>
-  <section class="card" aria-labelledby="t">
+  <section class="card talkcard" aria-labelledby="t">
     <h1 id="t" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Say what to do on the computer</h1>
     <ol class="steps" id="steps" aria-hidden="true"><li data-s="ready">Ready</li><li data-s="listen">Listening</li><li data-s="think">Understanding</li><li data-s="sent">Sent</li></ol>
     <div class="talkwrap">

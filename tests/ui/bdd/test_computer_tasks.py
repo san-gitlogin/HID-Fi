@@ -307,3 +307,29 @@ def voice_says_back(ctx, text):
 @then("the voice tab is closed")
 def voice_closed(ctx):
     assert _ui(ctx).page.evaluate("VOICE_WIN && VOICE_WIN.closed"), "the dashboard closed the tab it opened"
+
+
+@given("the browser blocks tabs a page opens by itself")
+def blocks_tabs(ctx):
+    # a browser's popup blocker: window.open after a wait gives null; a tap's own window.open still works
+    _ui(ctx).page.evaluate("""() => { const real = window.open.bind(window);
+        window.open = (u, n) => (u ? real(u, n) : null); }""")
+
+
+@when("I tap the voice button with the tab blocked")
+def tap_voice_blocked(ctx):
+    ui = _ui(ctx)
+    ui.page.context.route("https://**/voice*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>voice</p>"))
+    ui.page.locator("#btnVoice").click()
+    ui.idle(400)
+
+
+@when('I tap "Open voice" and the voice tab opens')
+def tap_open_voice(ctx):
+    ui = _ui(ctx)
+    with ui.page.context.expect_page(timeout=10000) as p:
+        ui.page.get_by_role("button", name="Open voice").click()
+    ctx["voice_win"] = p.value
+    ui.idle(250)
+    assert not ui.page.evaluate("document.getElementById('sheet').classList.contains('on')"), "the sheet goes away"
+    assert ui.page.evaluate("!!VOICE_WIN"), "the dashboard holds the tab, so it can close it on the way back"
