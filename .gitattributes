@@ -5,3 +5,4 @@
 companion/crates/hidfi-flash/stub/** -text
 tests/vectors/** -text
 companion/crates/hidfi-companion/src/window.html -text
+companion/crates/hidfi-stream/src/voice.html -text

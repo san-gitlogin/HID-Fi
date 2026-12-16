@@ -16,4 +16,5 @@ pub mod service;
 pub mod soundcheck;
 pub mod store;
 pub mod updates;
+pub mod voice;
 pub mod window;

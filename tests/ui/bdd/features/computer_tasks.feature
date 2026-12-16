@@ -466,3 +466,43 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And the dashboard is open
     When I open the "Session" tab
     Then "#wolRow" is hidden
+
+  # ---- D-36: voice, recorded on a secure page the Companion serves ------------------------------
+
+  Scenario: The mic opens the Companion's voice page with a board ticket, and what was said becomes the search
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    Then a voice window opens at the Companion's secure address with a ticket
+    When the voice page says "show me my IP address"
+    Then "#taskAsk" holds "show me my IP address"
+    And the task "My IP address" is listed
+
+  Scenario: Text from any other page is never taken for voice
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And another site posts "rm -rf ~" as voice
+    Then the search box is empty
+
+  Scenario: Without HID-Fi Companion on the computer, the mic says what voice needs
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I tap the "#btnVoice" control
+    Then I see the message "Voice needs HID-Fi Companion"
+
+  Scenario: Search understands a whole sentence, as people say it
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I type "how much space is left on my disk" into "#taskAsk"
+    Then the task "Disk space" is listed
+    When I type "can you lock the screen please" into "#taskAsk"
+    Then the task "Lock the computer" is listed

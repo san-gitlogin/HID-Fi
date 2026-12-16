@@ -139,7 +139,7 @@ pub fn wav_to_pcm(bytes: &[u8]) -> Result<Vec<f32>, SttError> {
     let ch = u16::from_le_bytes([fmt[2], fmt[3]]).max(1) as usize;
     let rate = u32::from_le_bytes(fmt[4..8].try_into().unwrap());
     let bits = u16::from_le_bytes([fmt[14], fmt[15]]);
-    if rate < 4000 || rate > 192_000 {
+    if !(4000..=192_000).contains(&rate) {
         return Err(bad("unusual sample rate"));
     }
     let bps = (bits as usize).div_ceil(8);

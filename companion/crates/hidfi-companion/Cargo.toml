@@ -19,6 +19,9 @@ test-ota-key = []
 hidfi-core = { path = "../hidfi-core" }
 hidfi-agent = { path = "../hidfi-agent" }
 hidfi-stream = { path = "../hidfi-stream" }
+hidfi-stt = { path = "../hidfi-stt" }      # D-36: speech to text on this computer
+rcgen = "0.14.10"                         # D-36: the voice page's HTTPS identity
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 dirs = "7.0.0"
 log = "0.4.34"
 hex = "0.4.3"

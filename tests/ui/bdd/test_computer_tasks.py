@@ -244,3 +244,52 @@ def wake_sent(ctx, name):
 def on_home_at(ctx, ip):
     ctx["sim"].sta.update(phase="online", ssid="HomeNet", ip=ip)
     ctx["sim"].net["last_ip"] = ip
+
+
+@when("I tap the voice button")
+def tap_voice(ctx):
+    ui = _ui(ctx)
+    # the Companion's HTTPS voice page stands in here (its real one is tested in hidfi-stream and end to end)
+    ui.page.context.route("https://**/voice*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>voice</p>"))
+    with ui.page.context.expect_page(timeout=10000) as p:
+        ui.page.locator("#btnVoice").click()
+    ctx["voice_win"] = p.value
+    _until(ui, lambda: "/voice#" in (ctx["voice_win"].url or ""), f"the window went to {ctx['voice_win'].url}")
+
+
+@then("a voice window opens at the Companion's secure address with a ticket")
+def voice_window(ctx):
+    url = ctx["voice_win"].url
+    assert url.startswith("https://") and "/voice#" in url and "ticket=" in url and "tn=" in url, url
+    assert ctx["sim"].received("screen_ticket"), "the board gave a ticket"
+
+
+@when(parsers.parse('the voice page says "{text}"'))
+def voice_says(ctx, text):
+    ui = _ui(ctx)
+    origin = ui.page.evaluate("VOICE_ORIGIN")
+    ui.page.evaluate("([o,t]) => window.dispatchEvent(new MessageEvent('message', {origin:o, data:{type:'hidfi-voice', text:t}}))",
+                     [origin, text])
+    ui.idle(200)
+
+
+@when(parsers.parse('another site posts "{text}" as voice'))
+def other_site(ctx, text):
+    ui = _ui(ctx)
+    ui.page.evaluate("t => window.dispatchEvent(new MessageEvent('message', {origin:'https://evil.example', data:{type:'hidfi-voice', text:t}}))", text)
+    ui.idle(200)
+
+
+@then(parsers.parse('"#{el_id}" holds "{text}"'))
+def holds(ctx, el_id, text):
+    assert _ui(ctx).page.input_value("#" + el_id) == text
+
+
+@then(parsers.parse('the task "{title}" is listed'))
+def task_listed(ctx, title):
+    assert _ui(ctx).page.locator("#taskChips .taskrow", has_text=title).count() >= 1
+
+
+@then("the search box is empty")
+def search_empty(ctx):
+    assert _ui(ctx).page.input_value("#taskAsk") == ""

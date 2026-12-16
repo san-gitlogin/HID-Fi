@@ -31,6 +31,7 @@ pub mod sck_audio;
 pub mod server;
 #[cfg(target_os = "macos")]
 pub mod tap_audio;
+pub mod voice;
 #[cfg(target_os = "macos")]
 pub mod vt;
 #[cfg(windows)]

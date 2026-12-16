@@ -19,6 +19,7 @@ thiserror = "2.0.21"
 # resampling for devices that do not run at 48 kHz.
 opus-pure = "0.2.2"
 rubato = "5.0.1"
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 
 # WebRTC's DTLS on each OS's own crypto: Apple's on macOS, CNG on Windows, and
 # RustCrypto elsewhere. No C library to build on the platforms that have their own.

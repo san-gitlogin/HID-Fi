@@ -329,6 +329,28 @@ pub fn start(store: Store, env: Env) -> Handle {
             ) {
                 Ok(s) => {
                     let l = Listener { port: s.port, fp };
+                    // D-36: the same port answers HTTPS for the voice page; the speech model is fetched
+                    // once in the background (checked against its SHA-256) the first time.
+                    match crate::voice::setup(store.dir()) {
+                        Ok(v) => s.set_voice(v),
+                        Err(e) => log::warn!("voice is not available: {e}"),
+                    }
+                    if !crate::voice::model_ok(&crate::voice::model_path(store.dir())) {
+                        let dir = store.dir().to_path_buf();
+                        let _ = std::thread::Builder::new()
+                            .name("voice-model".into())
+                            .spawn(move || {
+                                match crate::voice::fetch_model(
+                                    &dir,
+                                    &crate::updates::real::UreqFetch::new(),
+                                ) {
+                                    Ok(p) => {
+                                        log::info!("voice: speech model ready at {}", p.display())
+                                    }
+                                    Err(e) => log::warn!("voice: speech model not fetched: {e}"),
+                                }
+                            });
+                    }
                     Some((s, l))
                 }
                 Err(e) => {

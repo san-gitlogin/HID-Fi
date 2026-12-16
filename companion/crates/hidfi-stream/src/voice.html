@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HID-Fi voice</title>
+<style>
+:root{color-scheme:dark;--bg:#07090f;--card:#0f141d;--fg:#eaf2f7;--fg2:#93a4b3;--acc:#00d2ff;--ok:#22d39a;--bad:#ff5a5a;--line:rgba(255,255,255,.10)}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom));
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+h1{font-size:18px;margin:0 0 4px;font-weight:620}
+p{margin:6px 0;color:var(--fg2);text-align:center;max-width:420px}
+#talk{margin:28px 0 18px;width:min(62vw,240px);aspect-ratio:1;border-radius:50%;border:2px solid var(--acc);
+  background:radial-gradient(circle,rgba(0,210,255,.18),rgba(0,210,255,.04));color:var(--fg);font:600 17px/1.3 inherit;
+  display:grid;place-items:center;touch-action:none;transition:transform .12s,background .12s}
+#talk svg{width:56px;height:56px;stroke:var(--acc);fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#talk.on{transform:scale(1.06);background:radial-gradient(circle,rgba(255,90,90,.35),rgba(255,90,90,.06));border-color:var(--bad)}
+#talk.on svg{stroke:var(--bad)}#talk:disabled{opacity:.45}
+#talk:focus-visible{outline:3px solid var(--acc);outline-offset:4px}
+#heard{min-height:56px;font-size:22px;font-weight:600;text-align:center;max-width:460px;overflow-wrap:anywhere}
+#state{min-height:24px}#state.bad{color:var(--bad)}#state.ok{color:var(--ok)}
+@media(prefers-reduced-motion:reduce){#talk{transition:none}}
+</style></head><body>
+<main role="main" aria-labelledby="t">
+<h1 id="t">Say what to do on the computer</h1>
+<p>Hold the button while you speak, then let go. The words are turned into text on your computer - nothing is sent anywhere else.</p>
+<div style="display:flex;justify-content:center">
+<button id="talk" type="button" aria-label="Hold to talk" disabled>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+</button></div>
+<div id="heard" aria-live="polite"></div>
+<p id="state" role="status" aria-live="polite">Getting ready...</p>
+</main>
+<script>
+// D-36. A board-signed ticket arrives in the address's #fragment (never sent to a server by the browser);
+// it buys a 15-minute voice session. Audio: the microphone at the device's rate, down to 16 kHz mono,
+// 16-bit WAV. The text goes back to the dashboard that opened this page.
+const $=id=>document.getElementById(id), talk=$('talk'), state=$('state'), heard=$('heard');
+const say=(t,k)=>{state.textContent=t;state.className=k||'';};
+let session='', ctx=null, src=null, proc=null, chunks=[], rate=48000, stream=null, held=false, t0=0;
+async function start(){
+  if(!window.isSecureContext||!navigator.mediaDevices){say('This page needs its secure address to use the microphone.','bad');return;}
+  const f=new URLSearchParams(location.hash.slice(1));
+  try{
+    const r=await fetch('/voice/session',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({tn:f.get('tn')||'',vn:f.get('vn')||'',ticket:f.get('ticket')||''})});
+    const j=await r.json();
+    if(!j.session){say(j.error==='not_here'?'The board is not plugged into this computer.':'Open voice again from the dashboard.','bad');return;}
+    session=j.session;history.replaceState(null,'',location.pathname);   // the ticket is used up: keep it out of the address
+  }catch(e){say('Could not reach HID-Fi Companion: '+e.message,'bad');return;}
+  talk.disabled=false;say('Hold the button and speak.');
+}
+async function down(e){
+  e.preventDefault();if(talk.disabled||held)return;held=true;
+  try{
+    stream=stream||await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+  }catch(err){held=false;say('The microphone was not allowed: allow it for this page and try again.','bad');return;}
+  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();rate=ctx.sampleRate;
+  src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);chunks=[];
+  proc.onaudioprocess=ev=>{if(held)chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));};
+  src.connect(proc);proc.connect(ctx.destination);
+  talk.classList.add('on');talk.setAttribute('aria-label','Listening - let go to finish');say('Listening...');t0=performance.now();
+  if(navigator.vibrate)navigator.vibrate(10);
+}
+async function up(){
+  if(!held)return;held=false;talk.classList.remove('on');talk.setAttribute('aria-label','Hold to talk');
+  try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
+  if(performance.now()-t0<300){say('Hold the button while you speak.');return;}
+  const wav=toWav(chunks,rate);chunks=[];say('Turning it into text...');
+  try{
+    const r=await fetch('/voice/stt?s='+encodeURIComponent(session),{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
+    const j=await r.json();
+    if(r.status===403){say('This voice session ran out: open voice again from the dashboard.','bad');talk.disabled=true;return;}
+    if(j.error){say('Not understood: '+j.error,'bad');return;}
+    if(!j.text){heard.textContent='';say('Nothing was heard. Hold the button and speak a little closer.','bad');return;}
+    heard.textContent=j.text;
+    if(window.opener){window.opener.postMessage({type:'hidfi-voice',text:j.text},'*');
+      say('Sent to the dashboard.','ok');setTimeout(()=>{try{window.close();}catch(e){}},900);}
+    else say('Heard it - open the dashboard to use it.','ok');
+  }catch(e){say('Could not reach HID-Fi Companion: '+e.message,'bad');}
+}
+function toWav(parts,from){
+  const n=parts.reduce((a,p)=>a+p.length,0),x=new Float32Array(n);let o=0;for(const p of parts){x.set(p,o);o+=p.length;}
+  const to=16000,m=Math.floor(n*to/from),pcm=new Int16Array(m);
+  for(let i=0;i<m;i++){const p=i*from/to,a=Math.floor(p),f=p-a,s0=x[a]||0,s1=x[a+1]||s0;
+    const s=Math.max(-1,Math.min(1,s0+(s1-s0)*f));pcm[i]=s<0?s*32768:s*32767;}
+  const b=new ArrayBuffer(44+pcm.length*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  w(0,'RIFF');v.setUint32(4,36+pcm.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,to,true);v.setUint32(28,to*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,pcm.length*2,true);
+  new Int16Array(b,44).set(pcm);return b;
+}
+talk.addEventListener('pointerdown',down);talk.addEventListener('pointerup',up);talk.addEventListener('pointercancel',up);
+talk.addEventListener('pointerleave',()=>{if(held)up();});
+talk.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)down(e);});
+talk.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')up();});
+talk.addEventListener('contextmenu',e=>e.preventDefault());
+start();
+</script></body></html>

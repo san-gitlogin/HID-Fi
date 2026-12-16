@@ -896,6 +896,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
   background:var(--surface2);border:1px solid var(--line)}
 .taskfind:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,210,255,.18)}
 .taskfind .ic{flex:0 0 auto;width:20px;height:20px;color:var(--fg3)}
+.taskfind .taskmic{flex:0 0 auto;width:44px;height:44px;margin-right:-8px}.taskfind .taskmic .ic{color:var(--acc)}
 .taskfind input{flex:1;min-width:0;height:48px;padding:0;background:none;border:0;outline:none;box-shadow:none;
   font-size:16px;color:var(--fg)}
 .taskaskbtn{min-height:50px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -2154,6 +2155,7 @@ L.ms=Date.now()-t0;
           <div class="taskfind">
             <svg class="ic"><use href="#i-search"/></svg>
             <input id="taskAsk" type="search" placeholder="Find a task, or ask Claude" aria-label="Find a task, or ask Claude in your own words" autocomplete="off" enterkeyhint="search">
+            <button class="iconbtn taskmic" id="btnVoice" type="button" aria-label="Say it instead - voice, turned into text on your computer"><svg class="ic"><use href="#i-mic"/></svg></button>
           </div>
           <div class="taskout askout" id="askOut" hidden role="region" aria-label="Claude's answer">
             <p class="hint" id="askWhy" role="status" aria-live="polite"></p>
@@ -5021,6 +5023,19 @@ function taskWhere(){return taskOsKnown()?({mac:'Mac',windows:'Windows PC',linux
 // D-31: one short card - a search that also asks Claude, a tab per kind of task, rows that say what each does.
 // Nothing runs from the card: a row opens a sheet that shows what will happen and has the Run button.
 function taskQuery(){return ($('taskAsk').value||'').trim().toLowerCase();}
+// Search said the way people talk (D-36: voice gives whole sentences - "show me my IP address"): filler words are
+// left out, every remaining word matching is best; else the tasks matching at least half of them, most first.
+const TASK_FILLER=new Set(('show me please can could would you tell what whats is are the a an my i am on of to for give '+
+  'find check like want hey now how which do does there it this that some any get let lets').split(' '));
+function taskMatches(words){
+  const hay=t=>(t.t+' '+(t.d||'')+' '+t.c).toLowerCase();
+  const all=TASKS.filter(t=>words.every(w=>hay(t).includes(w)));
+  if(all.length)return all;
+  const key=words.map(w=>w.replace(/[^a-z0-9]/g,'')).filter(w=>w&&!TASK_FILLER.has(w));
+  if(!key.length)return [];
+  const scored=TASKS.map(t=>({t,n:key.filter(w=>hay(t).includes(w)).length})).filter(x=>x.n*2>=key.length&&x.n>0);
+  return scored.sort((a,b)=>b.n-a.n).map(x=>x.t);
+}
 function renderTasks(){
   const list=$('taskChips'),tabs=$('taskTabs');if(!list)return;
   const q=taskQuery(),words=q.split(/\s+/).filter(Boolean);
@@ -5033,8 +5048,7 @@ function renderTasks(){
   tabs.querySelectorAll('.tasktab').forEach(b=>{const on=b.dataset.taskgroup===TASK_TAB;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1;});
   // In the phone's one-row strip the chosen tab is always in sight (a remembered tab can be the last one).
   const sel=tabs.querySelector('[aria-selected=true]');if(sel&&tabs.scrollWidth>tabs.clientWidth)tabs.scrollLeft=Math.max(0,sel.offsetLeft-tabs.offsetLeft-16-(tabs.clientWidth-sel.offsetWidth)/2);
-  const shown=q?TASKS.filter(t=>{const h=(t.t+' '+(t.d||'')+' '+t.c).toLowerCase();return words.every(w=>h.includes(w));})
-              :TASKS.filter(t=>t.c===TASK_TAB);
+  const shown=q?taskMatches(words):TASKS.filter(t=>t.c===TASK_TAB);
   list.innerHTML='';
   list.setAttribute('role',q?'group':'tabpanel');list.setAttribute('aria-label',q?'Tasks that match':TASK_TAB+' tasks');
   shown.forEach(t=>{
@@ -5424,6 +5438,33 @@ function wolSend(id,name){
     else toast((r&&r.message)||'The board did not send it','bad');
   });
 }
+// D-36: voice. The board's page is plain HTTP, and a browser lends the microphone only to a secure page, so
+// HID-Fi Companion serves a small HTTPS voice page on its screen port (its own certificate - accepted once
+// per phone). The window is opened on the tap itself (a popup opened later is blocked), then pointed at the
+// Companion with a board-signed ticket. What comes back is text in the search box - nothing runs by itself.
+let VOICE_ORIGIN='';
+function voiceStart(){
+  const w=window.open('','hidfi-voice');
+  const fail=m=>{try{w&&w.close();}catch(e){}toast(m,'bad');};
+  send({cmd:'companion_list'},r=>{
+    const pc=((r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[]).find(p=>p.online);
+    if(!pc)return fail('Voice needs HID-Fi Companion running on the computer this board is plugged into.');
+    send({cmd:'screen_ticket',id:pc.id},t=>{
+      if(!t||t.status!=='ok')return fail((t&&t.message)||'The board did not give a voice ticket.');
+      VOICE_ORIGIN='https://'+t.ip+':'+t.port;
+      const url=VOICE_ORIGIN+'/voice#'+new URLSearchParams({tn:t.tn,vn:t.vn,ticket:t.ticket}).toString();
+      if(w&&!w.closed)w.location=url;else location.assign(url);
+      toast('First time on this phone? Choose Advanced, then Proceed - it is your own computer.','ok');
+    });
+  });
+}
+window.addEventListener('message',ev=>{
+  if(!VOICE_ORIGIN||ev.origin!==VOICE_ORIGIN||!ev.data||ev.data.type!=='hidfi-voice')return;   // only our Companion's page
+  const text=String(ev.data.text||'').slice(0,300).trim();if(!text)return;
+  if(curView!=='ai')go('ai');
+  const a=$('taskAsk');a.value=text;renderTasks();a.focus();
+  toast('Heard: '+text,'ok');buzz(8);
+});
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
 // ==================== AN AI USING THE BOARD (D-25) ====================
 // The paired computer's AI drives the board through the agent link: every phone says so, by the computer's
@@ -6808,6 +6849,7 @@ function bindAll(){
   $('btnOpenApp').onclick=()=>openApp($('appName').value);
   renderTasks();
   $('taskAsk').addEventListener('input',renderTasks);
+  $('btnVoice').onclick=voiceStart;
   $('taskTabs').addEventListener('keydown',e=>{                 // arrow keys move between the tabs (ARIA tabs)
     const g=TASK_GROUPS.map(x=>x[0]),i=g.indexOf(TASK_TAB);
     const j=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:e.key==='Home'?0:e.key==='End'?g.length-1:-9;

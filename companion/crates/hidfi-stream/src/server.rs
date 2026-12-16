@@ -246,9 +246,15 @@ pub struct Server {
     stop: Arc<AtomicBool>,
     open: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
+    voice: Arc<std::sync::RwLock<Option<crate::voice::Voice>>>,
 }
 
 impl Server {
+    /// D-36: answer HTTPS on this port with the voice page and speech to text.
+    pub fn set_voice(&self, v: crate::voice::Voice) {
+        *self.voice.write().unwrap_or_else(|e| e.into_inner()) = Some(v);
+    }
+
     /// Closed: new viewers are refused (`"closed"`) and current ones are ended.
     /// Used when the board is no longer plugged into this computer, so nobody
     /// watches one computer while typing into another.
@@ -286,6 +292,9 @@ struct Ctx {
     displays: Displays,
     stop: Arc<AtomicBool>,
     open: Arc<AtomicBool>,
+    /// D-36: voice over HTTPS on this same port, once the app has set it up.
+    voice: Arc<std::sync::RwLock<Option<crate::voice::Voice>>>,
+    voice_sessions: crate::voice::Sessions,
 }
 
 impl Ctx {
@@ -358,6 +367,7 @@ pub fn start(
     let port = listener.local_addr()?.port();
     let stop = Arc::new(AtomicBool::new(false));
     let open = Arc::new(AtomicBool::new(true));
+    let voice: Arc<std::sync::RwLock<Option<crate::voice::Voice>>> = Arc::default();
     let watchers = Watchers::default();
     let ctx = Arc::new(Ctx {
         gate,
@@ -370,6 +380,8 @@ pub fn start(
         displays,
         stop: stop.clone(),
         open: open.clone(),
+        voice: voice.clone(),
+        voice_sessions: crate::voice::Sessions::default(),
     });
     let thread = std::thread::Builder::new()
         .name("signal".into())
@@ -408,6 +420,7 @@ pub fn start(
         watchers,
         stop,
         open,
+        voice,
         thread: Some(thread),
     })
 }
@@ -457,6 +470,16 @@ fn expect(ws: &mut WebSocket<TcpStream>, within: Duration) -> Option<FromViewer>
 }
 
 fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
+    // D-36: a TLS handshake (0x16) is the voice page over HTTPS; anything else is a viewer's WebSocket.
+    let _ = stream.set_read_timeout(Some(HELLO_DEADLINE));
+    let mut first = [0u8; 1];
+    if matches!(stream.peek(&mut first), Ok(1)) && first[0] == 0x16 {
+        let v = c.voice.read().unwrap_or_else(|e| e.into_inner()).clone();
+        return match v {
+            Some(v) => crate::voice::serve(stream, peer, &v, c.gate.as_ref(), &c.voice_sessions),
+            None => Err("voice is not set up".into()),
+        };
+    }
     let local_ip = stream.local_addr().map_err(|e| e.to_string())?.ip();
     stream
         .set_read_timeout(Some(HELLO_DEADLINE))
