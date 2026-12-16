@@ -863,3 +863,15 @@ Kannada/Bengali flake. CI reruns started on df523d3: companion 49711439239, test
 binary (dmg app too, not via its /Applications symlink) for primary+backup keys and no test key -> HIDFI_RELEASE_KEY
 + HIDFI_MIN_FROM=4.0.4 + HIDFI_COMPANION_DIR tools/make_release.sh v4.8 -> push tag -> gh release (12 assets, one
 SHA256SUMS) -> verify (download, shasum -c, latest manifest sig) -> 4C39EC/DA1A2C ota from GitHub.
+
+- **v4.8 PUBLISHED 2026-12-16 ~18:50** (tag v4.8 at df523d3, https://github.com/san-gitlogin/HID-Fi/releases/tag/v4.8).
+  CI on df523d3 all green (companion 4/4 platforms; tests: pinned, latest-dependencies, windows-flasher). Installers
+  checked against each job's own sums; dmg signed with HID-Fi's certificate (70242aa2...); key scan: primary+backup in
+  the firmware, the .exe, both Linux builds and the app inside the dmg, the test key in none. make_release: manifest
+  4.8 signed fa48e032c618628f, min_from 4.0.4, support until 2027-12-16, not security. 12 assets, one SHA256SUMS.
+  Verified after publishing: downloaded back 11/11 OK; latest = 4.8, signature valid. **DA1A2C took 4.8 over the air
+  from GitHub** (check 4.8 -> 1,998,720 bytes -> apply -> self-test: valid, updated, back on WiFi); 4C39EC on 4.8,
+  its check sees nothing newer. The owner's Companion 4.7.1 backed up to the SSD (HIDFi-backups/companion-v4.7.1-
+  installed-...); it offers 4.8 itself ("Check for updates").
+  Open after v4.8: the OTA test server unreachable deep in a full board run (harness); D-34 real proof at the
+  hometown; the Chrome check there; the artifact republish; core 3.3.13 / IDF 5.5.6 as its own upgrade.
