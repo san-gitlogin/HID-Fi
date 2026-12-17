@@ -8698,7 +8698,10 @@ document.addEventListener('visibilitychange',()=>{
   // or switching apps would otherwise leave the computer dragging whatever is clicked (found by the monkey test).
   if(document.hidden&&(dragging||grabLock)){const was=grabLock;if(grabLock)setGrab(false);else endDrag();
     if(was)GRAB_DROPPED=true;}
-  if(!document.hidden&&GRAB_DROPPED){GRAB_DROPPED=false;toast('Grab / drag was let go while you were away','ok');}
+  // ...nor a key: a modifier latched on the keyboard (Alt, Shift...) is held on the computer until the next key -
+  // let go when the page is left (found by the monkey test, seed 4: Alt left down).
+  if(document.hidden&&held.size){releaseAllHeld();syncMods();GRAB_DROPPED=true;}
+  if(!document.hidden&&GRAB_DROPPED){GRAB_DROPPED=false;toast('Keys and buttons held were let go while you were away','ok');}
   else refresh();
   scrSync();                           // a hidden page watches nothing
 });

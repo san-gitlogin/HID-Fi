@@ -100,7 +100,8 @@ def _run(ctx, rate, legacy, n, busy):
     out["key tap -> message"] = s
     out["key tap -> painted"] = p
     # tab switch: tap the nav button for a tab, time to a painted frame
-    tabs = ["media", "game", "power", "pad"]
+    # (Gamepad left the phone's tab bar until it is switched on, 2026-12-17: Keys - the heaviest tab - instead)
+    tabs = ["media", "short", "power", "pad"]
     paints = []
     for t in tabs * 3:
         bx, by = center(page, f'[data-v="{t}"]:visible')

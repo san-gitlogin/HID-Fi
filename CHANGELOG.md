@@ -7,13 +7,28 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## v4.8.1 - 2026-12-16
+## v4.8.1 - 2026-12-17
 
-- **Update notes read properly.** HID-Fi Companion showed what is new in an update with formatting marks and internal
-  reference numbers in it, cut off mid-sentence; it now shows one clean sentence. The dashboard's update sheet shows
-  the notes as a tidy list with bold headings instead of one run-on paragraph. The notes are always shown as text.
-- **A board plugged in by its COM cable only is explained on its card**: that port powers and updates the board -
-  plug in its other USB-C port (marked USB) to use it with a computer.
+- **Voice** (D-36): tap the mic in the top bar - on any tab - and say what you want done. Your speech is turned into
+  text **on your own computer** by HID-Fi Companion (no AI, no internet, nothing sent anywhere else; about a tenth of
+  a second per command). The words come back to the tab you were on, with the tasks that match; nothing runs until
+  you tap it, and a task that deletes or shuts down still asks twice. Hold to talk, or tap to start and tap to stop;
+  up to a minute; Cancel; a recording is kept if the WiFi drops (Send again). The first time on a phone, the
+  browser asks about your computer's certificate (it is your own) and for the microphone. **On an iPhone**, to stop
+  Safari asking every time: tap the page icon left of the address, then ..., and under Website Settings set
+  Microphone to Allow - the voice page shows you where.
+- **Wake your computer over WiFi** (D-35): Session tab, "Wake <computer> over WiFi" - for a computer that is asleep
+  and allows it (most laptops cannot be switched on this way once shut down).
+- **Ask uses the AI you already have** (D-37): Claude Code, or Google's Antigravity. When the AI asks you something
+  back, answer right there - the conversation goes on with everything so far.
+- **The dashboard on a phone**: tab titles never cut; Gamepad (beta) moves to Settings until you switch the
+  controller on, so the tab bar has room; text boxes no longer make an iPhone zoom; long sentences show in full.
+- **Fixes**: Grab / drag no longer leaves the mouse button held on the computer when the phone locks or you switch
+  apps; closing the PIN prompt no longer stops it from coming back; Settings values wrap at words; HID-Fi Companion
+  on the computer itself starts the screen's sound muted (it would echo) - one tap plays it.
+- **Update notes read properly** in HID-Fi Companion and the dashboard; a board plugged in by its COM cable only is
+  explained on its card.
+- **Security**: a voice link can never be used to watch the screen; the computer's speech engine cannot be flooded.
 
 ## v4.8 - 2026-12-16
 
