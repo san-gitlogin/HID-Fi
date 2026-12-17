@@ -52,8 +52,20 @@ def test_installed_versions_match_pins(request):
         pytest.skip(f"building with UNPINNED versions ({msg}) - results describe that build, see docs/TESTING.md#upgrading-a-dependency")
 
 
+def _errors_first(build):
+    """The compiler's errors (with two lines before each), then the tail - a failing build on CI (2026-12-18)
+    showed only the last 5000 characters, all deprecation warnings, and hid the error itself."""
+    text = build.stdout + "\n" + build.stderr
+    lines = text.splitlines()
+    picked = []
+    for i, l in enumerate(lines):
+        if re.search(r"\berror\b|fatal|undefined reference|No such file|overflowed|too big", l, re.I) and "Wdeprecated" not in l:
+            picked += lines[max(0, i - 2):i + 1]
+    return "\n".join(picked[:80]) + "\n----- tail -----\n" + text[-3000:]
+
+
 def test_firmware_compiles(build):
-    assert build.returncode == 0, (build.stdout + build.stderr)[-5000:]
+    assert build.returncode == 0, _errors_first(build)
     assert (paths.CACHE / "firmware" / "hid_fi.ino.bin").exists()
 
 
@@ -65,7 +77,7 @@ def _sizes(stdout):
 
 
 def test_size_budget(build, golden, request):
-    assert build.returncode == 0, "build failed"
+    assert build.returncode == 0, "build failed: " + _errors_first(build)[:2000]
     flash, _, ram = _sizes(build.stdout)
     slot = firmware.app_slot_size()
     assert flash <= APP_PARTITION_LIMIT * slot, \
