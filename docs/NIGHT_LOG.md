@@ -924,3 +924,12 @@ happening, make going back to the dashboard easy; the Companion updated too; a t
   sheet in the layout matrix. D-36 lists every one.
 - **Full no-board suite (1 h):** 2042 passed, 4 failed - all answered in 5b8a890 (sheet not in the matrix; two intended
   goldens; layout perf was machine load - A/B with the released v4.8 on the same machine: 132.2 vs 131.9 ms).
+- **4C39EC flashed with tonight's firmware** (hid_fi_v4.8.1 dev, via its COM). **Board tier (3 h 10):** 2443 passed, 29
+  failed - all answered in 87b8d6b: 24 were the voice e2e starting a second Playwright in a process that had one (fixed:
+  the tier's shared one); 3 were **the owner's own Chrome dashboard tabs on 4C39EC** (lsof: Chrome -> 192.168.0.114:81),
+  which rightly hold a D-29 restart and slow the thermal watcher - the tests now detect an open dashboard and say so; 2
+  were layout perf under machine load. Also: the certificate hint now uses Safari's words on an iPhone.
+
+**For the morning:** close the dashboard tabs on 4C39EC in Chrome, then `pytest -m board --board --port
+/dev/cu.usbmodem5CE60448111 tests/board/test_link_check_hw.py` proves the two restart tests (skipped tonight because of
+them). Try voice from the phone (accept the certificate once). v4.8.1 still held - nothing pushed.
