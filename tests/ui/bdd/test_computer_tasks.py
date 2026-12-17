@@ -352,3 +352,34 @@ def tap_voice_no_tab(ctx):
     ui.idle(600)
     opened = [p for p in ui.page.context.pages if p is not ui.page and not p.is_closed()]
     assert not any("/voice" in (p.url or "") for p in opened), [p.url for p in opened]
+
+
+def _ask_ticket(ui, origin):
+    ui.page.evaluate("""o => { window.__sent = []; window.postMessage = (d, to) => window.__sent.push([d, to]);
+        window.dispatchEvent(new MessageEvent('message', {origin: o, source: window, data: {type: 'hidfi-voice-ticket'}})); }""",
+                     origin)
+    ui.idle(600)
+
+
+@when("the voice page asks for a fresh ticket")
+def ask_fresh(ctx):
+    ui = _ui(ctx)
+    _ask_ticket(ui, ui.page.evaluate("VOICE_ORIGIN"))
+
+
+@when("another page asks for a fresh ticket")
+def ask_fresh_other(ctx):
+    _ask_ticket(_ui(ctx), "https://evil.example")
+
+
+@then("the dashboard sent a fresh ticket to the voice page only")
+def sent_fresh(ctx):
+    ui = _ui(ctx)
+    sent, origin = ui.page.evaluate("window.__sent"), ui.page.evaluate("VOICE_ORIGIN")
+    assert len(sent) == 1 and sent[0][0]["type"] == "hidfi-voice-ticket" and sent[0][0]["ticket"], sent
+    assert sent[0][1] == origin, "only to that Companion's page"
+
+
+@then("the dashboard sent nothing to it")
+def sent_nothing(ctx):
+    assert _ui(ctx).page.evaluate("window.__sent") == []

@@ -71,6 +71,10 @@ pub trait Gate: Send + Sync {
     fn still_open(&self, _tag: u64) -> bool {
         true
     }
+    /// Why `admit` would refuse, in words for the log - never the ticket itself.
+    fn why_not(&self, _tn: &str, _vn: &str, _ticket: &[u8]) -> &'static str {
+        "refused"
+    }
 }
 
 /// The real gate: the pairing key, the nonces this app announced, and every
@@ -131,6 +135,28 @@ impl Gate for TicketGate {
         }
         used.push_back((vn.to_string(), now));
         Admit::Yes(tag)
+    }
+
+    fn why_not(&self, tn: &str, vn: &str, ticket: &[u8]) -> &'static str {
+        if !self.nonces.is_live(tn, Instant::now()) {
+            return "its nonce is not one this app announced in the last 90 s (old, or from before a restart)";
+        }
+        let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
+        match keys
+            .iter()
+            .find(|k| pairing::ticket_ok(&k.key, tn, vn, ticket))
+        {
+            None => "no paired board signed it",
+            Some(k) if !k.here => "its board is not on this computer's USB",
+            Some(_) => {
+                let used = self.used.lock().unwrap_or_else(|e| e.into_inner());
+                if used.iter().any(|(v, _)| v == vn) {
+                    "it was used already"
+                } else {
+                    "admissible"
+                }
+            }
+        }
     }
 
     fn still_open(&self, tag: u64) -> bool {

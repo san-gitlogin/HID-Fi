@@ -73,7 +73,7 @@ def _hold(browser_type, port, wav, ticket="6f6b", hold_s=2.4):
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket={ticket}")
-        pg.wait_for_function("!document.getElementById('talk').disabled || /Open voice again|not plugged/.test(document.getElementById('state').textContent)", timeout=15000)
+        pg.wait_for_function("!document.getElementById('talk').disabled || /tap the microphone again|not plugged/.test(document.getElementById('state').textContent)", timeout=15000)
         if pg.locator("#talk").is_disabled():
             return {"secure": pg.evaluate("isSecureContext"), "heard": "", "state": pg.inner_text("#state"), "errors": errs}
         box = pg.locator("#talk").bounding_box()
@@ -109,7 +109,7 @@ def test_a_bad_ticket_never_reaches_the_engine(pw, server):
     port, audio = server
     with _shared(pw) as p:
         r = _hold(p.chromium, port, audio / "ip.wav", ticket="6e6f")
-    assert r["heard"] == "" and "Open voice again" in r["state"], r
+    assert r["heard"] == "" and "tap the microphone again" in r["state"], r
 
 
 def _browser(p, wav):
@@ -228,4 +228,26 @@ def test_the_button_and_what_is_happening_are_both_in_view_at_every_size(pw, ser
             bb = pg.locator(sel).bounding_box()
             assert bb and bb["x"] >= 0 and bb["x"] + bb["width"] <= w and bb["y"] + bb["height"] <= h, (sel, bb)
         assert pg.locator("#back").bounding_box()["height"] >= 44, "a finger-sized way back"
+        b.close()
+
+
+def test_a_ticket_that_ran_out_is_replaced_by_the_dashboard_without_the_person_doing_anything(pw, server):
+    """The owner's iPhone, 2026-12-17: accepting the certificate the first time took long enough that the page
+    said "This voice link was used already or has run out". Now the page asks the dashboard that opened it for
+    a fresh ticket (only that window answers) and goes on: Ready."""
+    port, _ = server
+    with _shared(pw) as p:
+        b = p.chromium.launch()
+        ctx = b.new_context(ignore_https_errors=True)
+        dash = ctx.new_page()
+        dash.goto(f"https://127.0.0.1:{port}/voice")              # stands in for the dashboard tab (an opener)
+        dash.evaluate("""() => { window.__asked = 0; addEventListener('message', ev => {
+            if (ev.data && ev.data.type === 'hidfi-voice-ticket') { window.__asked++;
+              ev.source.postMessage({type: 'hidfi-voice-ticket', tn: 'aa', vn: 'cc', ticket: '6f6b'}, '*'); } }); }""")
+        with ctx.expect_page() as w:
+            dash.evaluate(f"window.open('https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6e6f','hidfi-voice')")
+        v = w.value
+        v.wait_for_function("!document.getElementById('talk').disabled", timeout=15000)
+        assert dash.evaluate("window.__asked") == 1
+        assert "Ready" in v.inner_text("#state")
         b.close()

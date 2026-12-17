@@ -5442,7 +5442,7 @@ function wolSend(id,name){
 // HID-Fi Companion serves a small HTTPS voice page on its screen port (its own certificate - accepted once
 // per phone). The window is opened on the tap itself (a popup opened later is blocked), then pointed at the
 // Companion with a board-signed ticket. What comes back is text in the search box - nothing runs by itself.
-let VOICE_ORIGIN='',VOICE_WIN=null;
+let VOICE_ORIGIN='',VOICE_WIN=null,VOICE_PC='';
 // What a phone's browser shows for the computer's own certificate, in its words (Safari differs from Chrome).
 function certHelp(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?
   'tap Show Details, then visit this website':'choose Advanced, then Proceed';}
@@ -5456,6 +5456,7 @@ function voiceStart(){
     // D-36: a Companion from before voice has no voice page - opening it only says "cannot connect"
     // (the owner's iPhone, 2026-12-17). Say what to do instead.
     if(!pc){try{w&&w.close();}catch(e){}VOICE_WIN=null;return voiceNeedsUpdate(on[0].name);}
+    VOICE_PC=pc.id;
     send({cmd:'screen_ticket',id:pc.id},t=>{
       if(!t||t.status!=='ok')return fail((t&&t.message)||'The board did not give a voice ticket.');
       VOICE_ORIGIN='https://'+t.ip+':'+t.port;
@@ -5481,6 +5482,15 @@ function voiceBlocked(url){
     'style="margin-top:12px">Open voice</button>',()=>{$('voiceGo').onclick=()=>{VOICE_WIN=window.open(url,'hidfi-voice');closeSheet();};});
 }
 window.addEventListener('message',ev=>{
+  // The voice page's ticket was refused (accepting the certificate the first time can outlast it): a fresh
+  // one, sent only to that Companion's page.
+  if(VOICE_ORIGIN&&ev.origin===VOICE_ORIGIN&&ev.data&&ev.data.type==='hidfi-voice-ticket'&&VOICE_PC&&ev.source){
+    send({cmd:'screen_ticket',id:VOICE_PC},t=>{
+      if(t&&t.status==='ok'&&'https://'+t.ip+':'+t.port===VOICE_ORIGIN)
+        try{ev.source.postMessage({type:'hidfi-voice-ticket',tn:t.tn,vn:t.vn,ticket:t.ticket},VOICE_ORIGIN);}catch(e){}
+    });
+    return;
+  }
   if(!VOICE_ORIGIN||ev.origin!==VOICE_ORIGIN||!ev.data||ev.data.type!=='hidfi-voice')return;   // only our Companion's page
   const text=String(ev.data.text||'').slice(0,300).trim();if(!text)return;
   if(curView!=='ai')go('ai');

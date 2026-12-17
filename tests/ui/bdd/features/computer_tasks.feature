@@ -546,3 +546,15 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And I tap the voice button expecting no voice tab
     Then the sheet says "does not have it yet"
     And the sheet says "Check for updates"
+
+  Scenario: The voice page asks for a fresh ticket: the dashboard sends one to that page only
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And the voice page asks for a fresh ticket
+    Then the dashboard sent a fresh ticket to the voice page only
+    When another page asks for a fresh ticket
+    Then the dashboard sent nothing to it

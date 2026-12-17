@@ -161,7 +161,12 @@ pub fn route(
                 v["vn"].as_str().unwrap_or(""),
             );
             let ticket = hex::decode(v["ticket"].as_str().unwrap_or("")).unwrap_or_default();
-            match gate.admit(tn, vn, &ticket) {
+            let why = gate.why_not(tn, vn, &ticket);
+            let admit = gate.admit(tn, vn, &ticket);
+            if !matches!(admit, Admit::Yes(_)) {
+                log::info!("voice: a ticket was refused - {why}");
+            }
+            match admit {
                 Admit::Yes(_) => {
                     json(serde_json::json!({"session": sessions.open(), "name": name}))
                 }

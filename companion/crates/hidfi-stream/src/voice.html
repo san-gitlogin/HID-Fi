@@ -137,15 +137,37 @@ function deliver(text){
     if(auto.getAttribute('aria-checked')==='true')setTimeout(goBack,700);
   }else say('Heard it. Open the dashboard from its own tab to use it.','ok');
 }
+// A fresh ticket from the dashboard that opened this page (only from it): the first one can run out while
+// the person accepts the certificate the first time (seen on the owner's iPhone, 2026-12-17).
+function freshTicket(){
+  return new Promise(ok=>{
+    if(!window.opener||window.opener.closed)return ok(null);
+    const t=setTimeout(()=>{removeEventListener('message',on);ok(null);},8000);
+    function on(ev){
+      if(ev.source!==window.opener||!ev.data||ev.data.type!=='hidfi-voice-ticket')return;
+      clearTimeout(t);removeEventListener('message',on);ok(ev.data);
+    }
+    addEventListener('message',on);
+    window.opener.postMessage({type:'hidfi-voice-ticket'},'*');
+  });
+}
+async function openSession(t){
+  const r=await fetch('/voice/session',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({tn:t.tn||'',vn:t.vn||'',ticket:t.ticket||''})});
+  return r.json();
+}
 async function start(){
   recent();step('ready');
   if(!window.isSecureContext||!navigator.mediaDevices){say('This page needs its secure address to use the microphone.','bad');step('ready',true);return;}
   try{
-    const r=await fetch('/voice/session',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({tn:f.get('tn')||'',vn:f.get('vn')||'',ticket:f.get('ticket')||''})});
-    const j=await r.json();
+    let j=await openSession({tn:f.get('tn'),vn:f.get('vn'),ticket:f.get('ticket')});
+    if(!j.session&&j.error==='ticket'){
+      say('Getting a fresh voice link from the dashboard...');
+      const t=await freshTicket();
+      if(t)j=await openSession(t);
+    }
     if(!j.session){say(j.error==='not_here'?'The board is not plugged into this computer. Plug its USB port in, then open voice again from the dashboard.':
-      'This voice link was used already or has run out. Open voice again from the dashboard.','bad');step('ready',true);return;}
+      'This voice link has run out. Go back to the dashboard and tap the microphone again.','bad');step('ready',true);return;}
     session=j.session;if(j.name)$('who').textContent='on '+j.name;
     history.replaceState(null,'',location.pathname+(BACK?'#back='+encodeURIComponent(BACK):''));   // the ticket is used up
   }catch(e){say('Could not reach HID-Fi Companion on the computer. Is it running?','bad');step('ready',true);return;}
