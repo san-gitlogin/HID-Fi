@@ -494,24 +494,9 @@ def companion_asked(ctx, name, text):
     raise AssertionError(ctx["notes"]["ask_pcs"][name].prompts)
 
 
-@when("the voice page says it is open and ready")
-def voice_alive(ctx):
+@when("the voice page asks to go back to the dashboard")
+def voice_asks_back(ctx):
     ui = _ui(ctx)
-    ui.page.evaluate("o => window.dispatchEvent(new MessageEvent('message', {origin: o, data: {type: 'hidfi-voice-alive'}}))",
+    ui.page.evaluate("o => window.dispatchEvent(new MessageEvent('message', {origin: o, data: {type: 'hidfi-voice-close'}}))",
                      ui.page.evaluate("VOICE_ORIGIN"))
-    # listen inside the voice window itself (the dashboard cannot reach into another origin, rightly)
-    ctx["voice_win"].evaluate("window.__in = []; addEventListener('message', e => window.__in.push(e.data))")
-    ui.idle(200)
-
-
-@when("I tap the voice button again")
-def tap_voice_again(ctx):
-    ui = _ui(ctx)
-    ui.page.locator("#btnVoice").click()
-    ui.idle(600)
-
-
-@then("the voice page was told to get ready again")
-def told_again(ctx):
-    got = ctx["voice_win"].evaluate("window.__in")
-    assert any(m.get("type") == "hidfi-voice-again" for m in got), got
+    ui.idle(300)

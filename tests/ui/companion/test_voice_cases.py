@@ -47,6 +47,9 @@ FAKE_MIC = """([b64, mode, legacy, limits]) => {
     }
     const st = dest.stream; st.getTracks().forEach(t => window.__mic.tracks.push(t)); return st;
   };
+  // Safari's permission state for the microphone: 'prompt' until the site is set to Allow ('granted')
+  try { Object.defineProperty(navigator, 'permissions', {configurable: true,
+        value: {query: async () => ({state: window.__perm || 'prompt'})}}); } catch (e) {}
   if (legacy) {                       // what an older iOS Safari does not have
     window.webkitAudioContext = AC; try { delete window.AudioContext; } catch (e) {} window.AudioContext = undefined;
     try { delete AnalyserNode.prototype.getFloatTimeDomainData; } catch (e) {}
@@ -437,20 +440,26 @@ def test_S7_two_presses_while_it_opens_never_start_two_recordings(pw, server, sp
 
 
 
-def test_M6_the_mic_again_reuses_the_open_voice_page_no_new_microphone_prompt(pw, server, speech, engine_name):
-    """Owner's iPhone 18.7, 2026-12-17: every mic tap opened a new page and Safari asked for the microphone
-    again (it asks once per open page; Website Settings: Allow did not stop it). The page stays open; the
-    dashboard's next tap only says 'again' to it: the microphone is opened in the same page, no reload."""
+IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+          "Version/18.7 Mobile/15E148 Safari/604.1")
+
+
+@pytest.mark.parametrize("perm,shown", [("prompt", True), ("granted", False)])
+def test_M6_iphone_is_told_where_safari_stops_asking_only_while_it_would_ask(pw, server, speech, engine_name, perm, shown):
+    """Owner's iPhone 18.7, 2026-12-17: Safari asked on every new voice page. Measured on the device: with Website
+    Settings -> Microphone: Allow, a new page does not ask. The page says where that is (the iOS 18 path) while Safari
+    would ask ('prompt'), never once it is allowed; going back by itself waits for OK."""
     port, _ = server
     with _shared(pw) as p:
-        b, ctx, pg, dash, _ = _page(p, engine_name, port, speech, opener=True)
-        pg.locator("#talk").focus(); pg.keyboard.press("Space"); time.sleep(2.4); pg.keyboard.press("Space")
-        dash.wait_for_function("window.__got.length>0", timeout=60000)
-        loads = pg.evaluate("performance.getEntriesByType('navigation').length")
-        url = pg.url
-        dash.evaluate(f"window.__w.postMessage({{type:'hidfi-voice-again'}}, 'https://127.0.0.1:{port}')")
-        _until(pg, "/^Ready/.test(document.getElementById('state').textContent)", 5000)
-        assert pg.url == url and pg.evaluate("performance.getEntriesByType('navigation').length") == loads, "not reloaded"
-        pg.locator("#talk").focus(); pg.keyboard.press("Space"); time.sleep(2.4); pg.keyboard.press("Space")
-        dash.wait_for_function("window.__got.length>1", timeout=60000)
+        b = getattr(p, engine_name).launch()
+        ctx = b.new_context(ignore_https_errors=True, user_agent=IPHONE)
+        ctx.add_init_script(script=f"window.__perm = '{perm}';")
+        ctx.add_init_script(script=f"({FAKE_MIC})({json.dumps([speech, 'speech', False, {}])})")
+        pg = ctx.new_page()
+        pg.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")
+        _until(pg, "!document.getElementById('talk').disabled", 15000)
+        pg.locator("#talk").focus(); pg.keyboard.press("Space"); time.sleep(0.8)
+        assert pg.locator("#askOnce").is_visible() == shown
+        if shown:
+            assert "Website Settings for 127.0.0.1" in pg.inner_text("#askOnce") and "Allow" in pg.inner_text("#askOnce")
         b.close()

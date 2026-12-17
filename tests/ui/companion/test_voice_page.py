@@ -86,7 +86,7 @@ def _browser(p, wav):
                                    f"--use-file-for-fake-audio-capture={wav}"])
 
 
-def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_page_stays_ready(pw, server):
+def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes(pw, server):
     """The whole round trip a person makes: tap the mic on the dashboard, hold, let go - the words land in the
     dashboard and voice gets out of the way by itself (the default)."""
     port, audio = server
@@ -95,7 +95,9 @@ def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_page_stays_re
         ctx = b.new_context(ignore_https_errors=True, permissions=["microphone"])
         dash = ctx.new_page()
         dash.goto(f"https://127.0.0.1:{port}/voice")              # stands in for the dashboard tab (an opener)
-        dash.evaluate("window.name='hidfi-dash';window.__got=[];window.addEventListener('message',e=>window.__got.push(e.data))")
+        # as the dashboard does: it closes the voice tab it opened when asked (back by itself, or its Dashboard button)
+        dash.evaluate("window.__got=[];window.addEventListener('message',e=>{window.__got.push(e.data);"
+                      "if(e.data&&(e.data.back||e.data.type==='hidfi-voice-close')&&window.__w)window.__w.close();})")
         with ctx.expect_page() as w:
             dash.evaluate(f"window.__w=window.open('https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b','hidfi-voice')")
         v = w.value
@@ -110,13 +112,9 @@ def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_page_stays_re
         said = [g for g in got if g.get("type") == "hidfi-voice"]
         assert said and "ip address" in said[0]["text"].lower(), got
         texts = [g for g in got if g.get("type") == "hidfi-voice"]
-        assert texts and texts[0].get("back") is True and texts[0].get("keep") is True, got
-        time.sleep(1.2)
-        # Safari asks for the microphone once per open page: the voice page stays open, ready for next time,
-        # and switched back to the dashboard by its tab name - without opening any new tab.
-        assert not dash.evaluate("window.__w.closed"), "the voice page stays open"
-        assert len(ctx.pages) == 2, [pg.url for pg in ctx.pages]
-        assert any(g.get("type") == "hidfi-voice-away" for g in dash.evaluate("window.__got"))
+        assert texts and texts[0].get("back") is True, got
+        # the dashboard closes it (a tab cannot close itself, nor switch tabs, on iPhone Safari - measured)
+        dash.wait_for_function("window.__w.closed", timeout=5000)
         b.close()
 
 

@@ -782,14 +782,13 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Then the Companion on "Studio" was asked "the person answered: Downloads"
     And the Companion on "Studio" was asked "Which folder should I clean?"
 
-  Scenario: The voice page still open: the mic goes back to it - no new page, no new ticket, no new microphone prompt
+  Scenario: The voice page's Dashboard button: the dashboard closes the voice tab it opened
+    # Safari will not let a tab close itself, nor switch tabs by name (owner's iPhone 18.7)
     Given the board is plugged into a Mac computer
     And the board's access PIN is "4321"
     And the dashboard is open and signed in with "4321"
     And a computer "Studio" is paired and running with Claude answering "{}"
     When I open the "AI" tab
     And I tap the voice button
-    And the voice page says it is open and ready
-    And I tap the voice button again
-    Then the board was asked for one voice ticket
-    And the voice page was told to get ready again
+    And the voice page asks to go back to the dashboard
+    Then the voice tab is closed

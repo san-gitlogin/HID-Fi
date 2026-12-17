@@ -1105,11 +1105,13 @@ Antigravity (an AI) 15 s.
   dashboard offers one tap to open it. The Companion's window says whether voice is ready, getting ready (the model
   downloading once) or why not.
 
-- *The voice page stays open* (revised 2026-12-17, the owner's iPhone 18.7: "each time I click microphone a new tab is
-  opened, and it again asks for permissions"; Safari asks once per open page, and Website Settings: Allow did not stop
-  it - WebKit bug 280394). The voice page no longer closes: it switches back to the dashboard's tab by name
-  ("hidfi-dash") and tells the dashboard it is alive; the next mic tap switches to it and says "again" - no new page,
-  no new ticket, no prompt. A closed voice page is opened as before. Messages go only to the dashboard's own origin.
+- *Safari's microphone prompt* (revised 2026-12-17, tested on the owner's iPhone 18.7 through iPhone Mirroring): Safari
+  asks on every new voice page while the site's Website Settings say Microphone: Ask; set to Allow, a new page does
+  not ask (measured). Keeping one voice page open did not work: iPhone Safari neither switches tabs by name nor lets
+  a tab close itself (measured), so the dashboard closes the voice tab (when the words come back, or on the page's
+  Dashboard button). The page shows the iOS 18 path to the setting (page icon, then ..., Website Settings for the
+  computer's address, Microphone: Allow) while Safari would ask, never once it is allowed. Messages go only to the
+  dashboard's own origin.
 - *Only a Companion that has voice is offered it* (the owner's iPhone, 2026-12-17: the mic opened Safari's
   "can't establish a secure connection" - the Mac ran Companion 4.8.0, from before voice, which has no HTTPS). The
   heartbeat says `voice: true` when the voice page serves; the board keeps it in memory and `companion_list` reports
@@ -1118,9 +1120,9 @@ Antigravity (an AI) 15 s.
 **Guarded by:**
 - `companion/crates/hidfi-core/src/proto.rs::a_heartbeat_says_voice_only_when_the_voice_page_serves`
 - `tests/ui/bdd/features/computer_tasks.feature: A Companion from before voice: the mic says to update it, and never opens a page that cannot connect`
-- `tests/ui/companion/test_voice_page.py::test_opened_from_the_dashboard_the_words_go_back_and_the_voice_page_stays_ready`
-- `tests/ui/companion/test_voice_cases.py::test_M6_the_mic_again_reuses_the_open_voice_page_no_new_microphone_prompt`
-- `tests/ui/bdd/features/computer_tasks.feature: The voice page still open: the mic goes back to it - no new page, no new ticket, no new microphone prompt`
+- `tests/ui/companion/test_voice_page.py::test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes`
+- `tests/ui/companion/test_voice_cases.py::test_M6_iphone_is_told_where_safari_stops_asking_only_while_it_would_ask`
+- `tests/ui/bdd/features/computer_tasks.feature: The voice page's Dashboard button: the dashboard closes the voice tab it opened`
 - `tests/ui/companion/test_voice_page.py::test_tap_to_start_and_tap_to_stop_works_as_well_as_holding`
 - `tests/ui/companion/test_voice_page.py::test_the_dashboard_button_goes_back_even_without_an_opener`
 - `tests/ui/companion/test_voice_page.py::test_recognition_is_fast_enough_to_feel_instant` (--perf)
