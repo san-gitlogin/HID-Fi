@@ -936,3 +936,18 @@ them). Try voice from the phone (accept the certificate once). v4.8.1 still held
 
 - **Morning, tabs closed:** tests/board/test_link_check_hw.py on 4C39EC - **6 passed** (5 min 41 s), the two restart
   tests and the phone test with its 300 s window included.
+
+## 2026-12-17 day - the owner at the office; walkthrough at the iPhone SE size, voice made safe and tested as a system
+- Test map docs/TEST_PLAN_VOICE.md (hop by hop, AUTO/BUILT/GAP/MANUAL, an honest open list).
+- Security: voice tickets can never open the screen; speech-engine flood limits (one at a time, 10/min, half
+  the cores). Robustness: recording kept through WiFi drops / expired sessions; Cancel; 60 s; mic let go.
+- Found and fixed: PIN prompt stuck after closing (whole dashboard); Grab/drag left the LEFT BUTTON DOWN when
+  the phone locked or switched apps (monkey test); two presses = two recordings; finger lifted during the iOS
+  permission prompt recorded to the limit; the top mic cut 8/9 titles at 360-390 px; two unstyled inputs
+  that zoom iOS; Settings mid-word wraps and stretched badges; 'hidden' not hiding; 'disk' heard as 'dick'
+  (vocabulary hint: 72/80 -> 77/80 in four accents, no harm on unseen commands).
+- Voice from any tab (top bar mic), back to where you were, 'You said' card, never over an open card.
+- UI tier: 925 passed, coverage contract 271/271 controls OK. Board 4C39EC flashed, Companion 4.8.1 installed.
+- Not proven: real iPhone (permission prompt, certificate, mic indicator); two computers both with voice;
+  headset unplugged mid-recording; screen frame rate during recognition; one WebKit screenshot-script stall
+  not explained (the page itself behaved in every trace).
