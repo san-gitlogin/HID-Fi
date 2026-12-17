@@ -526,9 +526,11 @@ class CompanionBoard:
             if not self.online(x):
                 return E("pc_offline", "The companion app on that computer is not running")
             vn = self.random(16).hex()
+            voice = b.get("for") == "voice"           # D-36: a voice ticket is signed "vtk|", never a screen one
             return {"status": "ok", "reply": "screen_ticket", "id": id_, "name": x["name"], "ip": x["ip"],
                     "port": x["port"], "fp": x["fp"], "tn": x["tn"], "vn": vn,
-                    "ticket": mac(x["key"], f'tkt|{x["tn"]}|{vn}')}
+                    "ticket": mac(x["key"], f'{"vtk" if voice else "tkt"}|{x["tn"]}|{vn}'),
+                    "for": "voice" if voice else "screen"}
         return None
 
 

@@ -724,11 +724,14 @@ void handleScreenTicket(const JsonDocument& in) {
         d["message"] = "The companion app on that computer is not running";
         sendJson(d); return;
     }
+    // D-36: a ticket names what it is for. "for":"voice" signs "vtk|...", which the Companion takes only on its
+    // voice page - a voice ticket seen by someone in the middle can never open the screen.
+    bool voice = !strcmp(in["for"] | "", "voice");
     uint8_t vn[16], t[32];
     char vnh[33], th[65], msg[80];
     esp_fill_random(vn, 16);
     comp_hex(vn, 16, vnh);
-    snprintf(msg, sizeof(msg), "tkt|%s|%s", c.tn, vnh);
+    snprintf(msg, sizeof(msg), "%s|%s|%s", voice ? "vtk" : "tkt", c.tn, vnh);
     if (comp_hmac(c.key, msg, t) != 0) {
         d["status"] = "error"; d["reply"] = "failed"; d["message"] = "Could not sign a ticket";
         sendJson(d); return;
@@ -743,5 +746,6 @@ void handleScreenTicket(const JsonDocument& in) {
     d["tn"] = c.tn;
     d["vn"] = vnh;
     d["ticket"] = th;
+    d["for"] = voice ? "voice" : "screen";
     sendJson(d);
 }

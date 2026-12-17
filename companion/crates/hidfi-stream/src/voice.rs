@@ -172,8 +172,8 @@ pub fn route(
                 v["vn"].as_str().unwrap_or(""),
             );
             let ticket = hex::decode(v["ticket"].as_str().unwrap_or("")).unwrap_or_default();
-            let why = gate.why_not(tn, vn, &ticket);
-            let admit = gate.admit(tn, vn, &ticket);
+            let why = gate.why_not(true, tn, vn, &ticket);
+            let admit = gate.admit_voice(tn, vn, &ticket);
             if !matches!(admit, Admit::Yes(_)) {
                 log::info!("voice: a ticket was refused - {why} ({})", req.ua);
             } else {
@@ -239,6 +239,9 @@ mod tests {
 
     struct G(Admit);
     impl Gate for G {
+        fn admit_voice(&self, a: &str, b: &str, c: &[u8]) -> Admit {
+            self.admit(a, b, c)
+        }
         fn admit(&self, _: &str, _: &str, _: &[u8]) -> Admit {
             match self.0 {
                 Admit::Yes(t) => Admit::Yes(t),

@@ -65,14 +65,20 @@ pub enum Admit {
 }
 
 pub trait Gate: Send + Sync {
+    /// A screen ticket ("tkt|"): watch the screen.
     fn admit(&self, tn: &str, vn: &str, ticket: &[u8]) -> Admit;
+    /// D-36: a voice ticket ("vtk|"): a voice session, never the screen. A gate that does not know voice
+    /// refuses it.
+    fn admit_voice(&self, _tn: &str, _vn: &str, _ticket: &[u8]) -> Admit {
+        Admit::No
+    }
     /// Whether viewers admitted for this board may go on watching: false once
     /// it has left this computer's USB.
     fn still_open(&self, _tag: u64) -> bool {
         true
     }
     /// Why `admit` would refuse, in words for the log - never the ticket itself.
-    fn why_not(&self, _tn: &str, _vn: &str, _ticket: &[u8]) -> &'static str {
+    fn why_not(&self, _voice: bool, _tn: &str, _vn: &str, _ticket: &[u8]) -> &'static str {
         "refused"
     }
 }
@@ -109,8 +115,16 @@ impl TicketGate {
     }
 }
 
-impl Gate for TicketGate {
-    fn admit(&self, tn: &str, vn: &str, ticket: &[u8]) -> Admit {
+impl TicketGate {
+    fn signed(voice: bool, k: &PairKey, tn: &str, vn: &str, ticket: &[u8]) -> bool {
+        if voice {
+            pairing::voice_ticket_ok(k, tn, vn, ticket)
+        } else {
+            pairing::ticket_ok(k, tn, vn, ticket)
+        }
+    }
+
+    fn admit_as(&self, voice: bool, tn: &str, vn: &str, ticket: &[u8]) -> Admit {
         let now = Instant::now();
         if !self.nonces.is_live(tn, now) {
             return Admit::No;
@@ -119,7 +133,7 @@ impl Gate for TicketGate {
             let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
             match keys
                 .iter()
-                .find(|k| pairing::ticket_ok(&k.key, tn, vn, ticket))
+                .find(|k| Self::signed(voice, &k.key, tn, vn, ticket))
             {
                 Some(k) => (k.tag, k.here),
                 None => return Admit::No,
@@ -136,16 +150,32 @@ impl Gate for TicketGate {
         used.push_back((vn.to_string(), now));
         Admit::Yes(tag)
     }
+}
 
-    fn why_not(&self, tn: &str, vn: &str, ticket: &[u8]) -> &'static str {
+impl Gate for TicketGate {
+    fn admit(&self, tn: &str, vn: &str, ticket: &[u8]) -> Admit {
+        self.admit_as(false, tn, vn, ticket)
+    }
+
+    fn admit_voice(&self, tn: &str, vn: &str, ticket: &[u8]) -> Admit {
+        self.admit_as(true, tn, vn, ticket)
+    }
+
+    fn why_not(&self, voice: bool, tn: &str, vn: &str, ticket: &[u8]) -> &'static str {
         if !self.nonces.is_live(tn, Instant::now()) {
             return "its nonce is not one this app announced in the last 90 s (old, or from before a restart)";
         }
         let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
         match keys
             .iter()
-            .find(|k| pairing::ticket_ok(&k.key, tn, vn, ticket))
+            .find(|k| Self::signed(voice, &k.key, tn, vn, ticket))
         {
+            None if keys
+                .iter()
+                .any(|k| Self::signed(!voice, &k.key, tn, vn, ticket)) =>
+            {
+                "it is a ticket for something else (a screen ticket for voice, or the other way round)"
+            }
             None => "no paired board signed it",
             Some(k) if !k.here => "its board is not on this computer's USB",
             Some(_) => {
@@ -902,6 +932,39 @@ mod gate_tests {
             w.by_board.lock().unwrap().is_empty(),
             "no entry left behind"
         );
+    }
+
+    #[test]
+    fn a_voice_ticket_never_opens_the_screen_and_a_screen_ticket_never_buys_voice() {
+        // D-36 (the voice flow map, T5): someone in the middle who sees a voice ticket must not be able to
+        // watch the screen with it.
+        let k = PairKey::from_bytes([7; 32]);
+        let nonces = TicketNonces::default();
+        nonces.announce("tn".into(), Instant::now());
+        let keys = Arc::new(RwLock::new(vec![GateKey {
+            tag: 1,
+            key: k.clone(),
+            here: true,
+        }]));
+        let gate = TicketGate::new(keys, nonces);
+        let voice = hidfi_core::pairing::voice_ticket(&k, "tn", "v1");
+        assert!(
+            matches!(gate.admit("tn", "v1", &voice), Admit::No),
+            "a voice ticket opens no screen"
+        );
+        assert!(gate
+            .why_not(false, "tn", "v1", &voice)
+            .contains("for something else"));
+        assert!(matches!(
+            gate.admit_voice("tn", "v1", &voice),
+            Admit::Yes(1)
+        ));
+        let screen = ticket(&k, "tn", "v2");
+        assert!(
+            matches!(gate.admit_voice("tn", "v2", &screen), Admit::No),
+            "a screen ticket buys no voice"
+        );
+        assert!(matches!(gate.admit("tn", "v2", &screen), Admit::Yes(1)));
     }
 
     #[test]

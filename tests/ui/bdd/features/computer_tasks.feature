@@ -477,6 +477,7 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     When I open the "AI" tab
     And I tap the voice button
     Then a voice window opens at the Companion's secure address with a ticket
+    And the board was asked for a voice ticket, never a screen one
     When the voice page says "show me my IP address"
     Then "#taskAsk" holds "show me my IP address"
     And the task "My IP address" is listed

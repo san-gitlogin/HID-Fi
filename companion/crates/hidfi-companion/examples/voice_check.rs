@@ -7,6 +7,9 @@ use std::sync::Arc;
 
 struct Ok1;
 impl Gate for Ok1 {
+    fn admit_voice(&self, tn: &str, vn: &str, ticket: &[u8]) -> Admit {
+        self.admit(tn, vn, ticket)
+    }
     fn admit(&self, _tn: &str, _vn: &str, ticket: &[u8]) -> Admit {
         if ticket == b"ok" {
             Admit::Yes(1)

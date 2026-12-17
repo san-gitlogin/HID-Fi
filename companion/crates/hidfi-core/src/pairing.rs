@@ -148,6 +148,17 @@ pub fn ticket(k: &PairKey, tn: &str, vn: &str) -> [u8; 32] {
     hmac(k, format!("tkt|{tn}|{vn}").as_bytes())
 }
 
+/// D-36: a voice ticket - signed "vtk|", so it is never a screen ticket (and the other way round).
+pub fn voice_ticket(k: &PairKey, tn: &str, vn: &str) -> [u8; 32] {
+    hmac(k, format!("vtk|{tn}|{vn}").as_bytes())
+}
+
+/// [`ticket_ok`] for a voice ticket.
+pub fn voice_ticket_ok(k: &PairKey, tn: &str, vn: &str, presented: &[u8]) -> bool {
+    let want = voice_ticket(k, tn, vn);
+    presented.len() == want.len() && bool::from(want.ct_eq(presented))
+}
+
 /// Constant time, so the time taken does not tell an attacker how many leading
 /// bytes of a forged ticket were right.
 pub fn ticket_ok(k: &PairKey, tn: &str, vn: &str, presented: &[u8]) -> bool {

@@ -5471,7 +5471,7 @@ function voiceStart(){
     // (the owner's iPhone, 2026-12-17). Say what to do instead.
     if(!pc){try{w&&w.close();}catch(e){}VOICE_WIN=null;return voiceNeedsUpdate(on[0].name);}
     VOICE_PC=pc.id;
-    send({cmd:'screen_ticket',id:pc.id},t=>{
+    send({cmd:'screen_ticket',id:pc.id,for:'voice'},t=>{
       if(!t||t.status!=='ok')return fail((t&&t.message)||'The board did not give a voice ticket.');
       VOICE_ORIGIN='https://'+t.ip+':'+t.port;
       const url=VOICE_ORIGIN+'/voice#'+new URLSearchParams({tn:t.tn,vn:t.vn,ticket:t.ticket,back:location.origin+'/#ai'}).toString();
@@ -5499,7 +5499,7 @@ window.addEventListener('message',ev=>{
   // The voice page's ticket was refused (accepting the certificate the first time can outlast it): a fresh
   // one, sent only to that Companion's page.
   if(VOICE_ORIGIN&&ev.origin===VOICE_ORIGIN&&ev.data&&ev.data.type==='hidfi-voice-ticket'&&VOICE_PC&&ev.source){
-    send({cmd:'screen_ticket',id:VOICE_PC},t=>{
+    send({cmd:'screen_ticket',id:VOICE_PC,for:'voice'},t=>{
       if(t&&t.status==='ok'&&'https://'+t.ip+':'+t.port===VOICE_ORIGIN)
         try{ev.source.postMessage({type:'hidfi-voice-ticket',tn:t.tn,vn:t.vn,ticket:t.ticket},VOICE_ORIGIN);}catch(e){}
     });

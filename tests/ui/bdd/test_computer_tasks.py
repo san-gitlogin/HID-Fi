@@ -417,3 +417,9 @@ def mic_signed_out(ctx):
     ui = _ui(ctx)
     ui.page.evaluate("() => { document.getElementById('btnVoice').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); voiceStart(); }")
     ui.idle(600)
+
+
+@then("the board was asked for a voice ticket, never a screen one")
+def asked_voice_ticket(ctx):
+    got = ctx["sim"].received("screen_ticket")
+    assert got and all(g.get("for") == "voice" for g in got), got
