@@ -46,6 +46,7 @@ def crowded_board():
 
 # (state, how to enter it, how to leave it). Run in the page.
 PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
+    ("top bar voice mic", "$('btnVoiceTop').hidden=false", "$('btnVoiceTop').hidden=true;taskBanner(null)"),
     ("tab short searched", "go('short');$('scq').value='a';renderSC()", "$('scq').value='';renderSC()"),
     # D-32: the terminal with a long command and a long line, and in full screen.
     ("terminal output", "go('ai');termLogStart('ls','ls -la ~/'+'Projects/'.repeat(12));termLogOut(['drwxr-xr-x '+'name'.repeat(40),'\\x1b[32mok\\x1b[0m']);"
@@ -68,6 +69,9 @@ SHEET_STATES = [
     ("sheet lan locked", "lanToldOnce=false;lanLocked()"),
     ("sheet knob", "knobEditor(0)"),
     ("sheet voice blocked", "voiceBlocked('https://192.168.0.5:8787/voice#x')"),
+    ("sheet voice heard", "go('pad');VOICE_FROM='pad';voiceHeard('show me my IP address and disk space')"),
+    ("sheet voice heard none", "go('screen');VOICE_FROM='screen';voiceHeard('rename my holiday photos by the date taken')"),
+    ("sheet voice heard running", "go('pad');VOICE_FROM='pad';taskBanner('Disk space');voiceHeard('empty the trash')"),
     ("sheet voice needs update", "voiceNeedsUpdate('SANTHOSH\\'s MacBook Pro')"),
     ("sheet action", "quickEditor(0)"),
     ("sheet macro", "macroEditor(0)"),

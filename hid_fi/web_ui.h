@@ -178,7 +178,7 @@ body.rail-slim .railtoggle .ic{transform:rotate(180deg)}
 /* flex:0 0 auto matters here. Without it these shrink under pressure from a
    crowded topbar while keeping their icon at full size, so the icon spills out
    past the rounded border and looks like it is overlapping the frame. */
-.iconbtn{width:38px;height:38px;flex:0 0 auto;border-radius:11px;display:grid;place-items:center;color:var(--fg2);background:var(--surface);border:1px solid var(--line);transition:.16s}
+.iconbtn{width:38px;height:38px;flex:0 0 auto;border-radius:11px;display:grid;place-items:center;color:var(--fg2);background:var(--surface);border:1px solid var(--line);transition:.16s}.iconbtn[hidden]{display:none}
 .iconbtn:hover{color:var(--fg);border-color:var(--line2)}
 .iconbtn:active{transform:scale(.93)}
 .iconbtn.on{background:rgba(0,210,255,.18);border-color:var(--acc);color:var(--fg)}
@@ -246,7 +246,7 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp);
 @media(max-width:359px){#osSel .btn.sm,[data-pwr].btn,#pc_os .btn.sm{padding:0 4px;font-size:12px}}
 @media(max-width:309px){#osSel .btn.sm,[data-pwr].btn,#pc_os .btn.sm{padding:0 4px;font-size:11px;letter-spacing:-.01em}}
 .btn.blk{width:100%}
-.row{display:flex;gap:9px;flex-wrap:wrap}
+.row{display:flex;gap:9px;flex-wrap:wrap}.row[hidden]{display:none}
 .row>*{flex:1 1 0;min-width:0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:9px}
 .tile{
@@ -1876,6 +1876,7 @@ L.ms=Date.now()-t0;
       <h1 id="vtitle">Trackpad</h1>
       <div class="pill" title="round trip over the socket"><span class="dot" id="tdot"></span><b id="trtt">--</b></div>
       <div class="pill conn" id="connPill" role="button" tabindex="0" aria-label="Connected dashboards" title="dashboards connected to this board"><svg class="ic"><use href="#i-devices"/></svg><b id="connN">--</b></div>
+      <button class="iconbtn" id="btnVoiceTop" type="button" aria-label="Voice command - say what to do on the computer" title="Voice command" hidden><svg class="ic"><use href="#i-mic"/></svg></button>
       <button class="iconbtn" id="btnInfo" aria-label="Gestures"><svg class="ic"><use href="#i-info"/></svg></button>
       <button class="iconbtn" id="btnRefresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
     </header>
@@ -2712,7 +2713,7 @@ function connect(){
     wsUp=true;tries=0;link(true);bootDone();apDone();
     const p=sessionStorage.getItem('pin');if(p)send({cmd:'auth',token:p,host:location.hostname});
     send({cmd:'key_release_all'});      // clear anything a previous session left held
-    refresh();loadCfg();loadMacros();loadPcs();loadVault();loadSavedNets();loadClients();loadStorage();
+    refresh();loadCfg();loadMacros();loadPcs();loadVault();loadSavedNets();loadClients();loadStorage();voiceAvail();
     scrAgain(true);if(curView==='screen'||SCR.float||WATCH.on||WALL.on)scrList();};
   sock.onclose=()=>{if(!live())return;
     if(!opened)checkFull();             // turned away before it opened: full, or unreachable
@@ -2767,7 +2768,7 @@ function connect(){
     // was refused, so after signing in a person saw the default tiles - and an
     // edit saved those over the board's real layout. Not in syncAll(), which
     // runs after every write and would redraw tiles and knobs under a finger.
-    if(m.reply==='auth_ok'){authOK=true;pinAskDone(true);toast('Unlocked','ok');syncAll();loadCfg();netWhere();}
+    if(m.reply==='auth_ok'){authOK=true;pinAskDone(true);toast('Unlocked','ok');syncAll();loadCfg();netWhere();voiceAvail();}
     if(m.reply==='auth_failed'){authOK=false;sessionStorage.removeItem('pin');
       askPin();pinAskDone(false,m.retry_in?('Wrong PIN. Locked for '+m.retry_in+'s.'):'That PIN was not right.');}
     // Refused unchecked, so it may be wrong: kept, it would be re-sent on every
@@ -5458,13 +5459,18 @@ let VOICE_ORIGIN='',VOICE_WIN=null,VOICE_PC='';
 // What a phone's browser shows for the computer's own certificate, in its words (Safari differs from Chrome).
 function certHelp(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?
   'tap Show Details, then visit this website':'choose Advanced, then Proceed';}
+// D-36: voice from any tab (the mic in the top bar) - the person stays where they are; what was said comes
+// back there. A second tap while one is starting does nothing.
+let VOICE_FROM='ai',VOICE_STARTING=0;
 function voiceStart(){
+  if(Date.now()-VOICE_STARTING<4000)return;
+  VOICE_STARTING=Date.now();VOICE_FROM=curView;
   const w=VOICE_WIN=window.open('','hidfi-voice');
-  const fail=m=>{try{w&&w.close();}catch(e){}toast(m,'bad');};
+  const fail=m=>{VOICE_STARTING=0;try{w&&w.close();}catch(e){}toast(m,'bad');};
   toast('Opening voice on your computer...','ok');
   send({cmd:'companion_list'},r=>{
     // Signed out: the board asks for the PIN itself (askPin); not "no Companion".
-    if(r&&r.reply==='auth_required'){try{w&&w.close();}catch(e){}VOICE_WIN=null;return;}
+    if(r&&r.reply==='auth_required'){VOICE_STARTING=0;try{w&&w.close();}catch(e){}VOICE_WIN=null;return;}
     const on=((r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[]).filter(p=>p.online),pc=on.find(p=>p.voice);
     if(!on.length)return fail('Voice needs HID-Fi Companion running on the computer this board is plugged into.');
     // D-36: a Companion from before voice has no voice page - opening it only says "cannot connect"
@@ -5507,12 +5513,43 @@ window.addEventListener('message',ev=>{
   }
   if(!VOICE_ORIGIN||ev.origin!==VOICE_ORIGIN||!ev.data||ev.data.type!=='hidfi-voice')return;   // only our Companion's page
   const text=String(ev.data.text||'').slice(0,300).trim();if(!text)return;
-  if(curView!=='ai')go('ai');
-  const a=$('taskAsk');a.value=text;renderTasks();a.focus();
+  VOICE_STARTING=0;
+  voiceHeard(text);
   // Back from voice by itself: this page opened it, so this page may close it (Safari will not let it close itself).
   if(ev.data.back&&VOICE_WIN&&!VOICE_WIN.closed){try{VOICE_WIN.close();}catch(e){}try{window.focus();}catch(e){}}
   toast('Heard: '+text,'ok');buzz(8);
 });
+// What was said: in the AI tab's search, and - when the person started from another tab - a card right there
+// with what matched, so they keep seeing the screen (or whatever they were on). Nothing runs without a tap.
+function voiceHeard(text){
+  const a=$('taskAsk');a.value=text;renderTasks();
+  if(VOICE_FROM==='ai'||curView==='ai'){if(curView!=='ai')go('ai');a.focus();return;}
+  const hits=taskMatches(taskQuery().split(/\s+/).filter(Boolean)).slice(0,5),running=!$('taskBanner').hidden;
+  sheet('You said','<p class="tsd voicesaid">"'+esc(text)+'"</p>'+
+    (running?'<div class="item warnbox" role="alert">'+ico('term')+'<div class="tx"><b>Something is running on the computer: '+
+      esc($('taskBannerText').textContent)+'</b><span>Stop it from the bar at the top, or wait for it to finish.</span></div></div>':'')+
+    (hits.length?'<div class="vhits" id="voiceHits"></div>':'<p class="hint">No task matches that.</p>')+
+    '<div class="row" style="margin-top:12px"><button class="btn" id="voiceToAi">Open in the AI tab</button>'+
+    '<button class="btn" id="voiceAsk">'+(hits.length?'Ask ':'Ask ')+esc(aiName())+'</button></div>',
+    ()=>{
+      const box=$('voiceHits');
+      if(box)hits.forEach(t=>{const b=document.createElement('button');b.className='taskrow'+(t.danger?' danger':'');
+        b.innerHTML='<span class="tico">'+ico(t.i||'term')+'</span><span class="tx"><b>'+esc(t.t)+'</b><span>'+esc(t.d||'')+'</span></span>'+
+          (t.danger?'<span class="tbadge">Asks twice</span>':'');
+        b.onclick=()=>pickTask(t,b);box.appendChild(b);});
+      $('voiceToAi').onclick=()=>{closeSheet();go('ai');$('taskAsk').focus();};
+      $('voiceAsk').onclick=()=>{closeSheet();go('ai');askStart();};
+    });
+}
+// Whether to show the top bar's mic: a computer with voice is online (checked on connect and every 30 s).
+function voiceAvail(){
+  if(!wsUp||document.hidden)return;
+  send({cmd:'companion_list'},r=>{
+    if(!r||r.status!=='ok'||!Array.isArray(r.paired))return;
+    $('btnVoiceTop').hidden=!r.paired.some(p=>p.online&&p.voice);
+  });
+}
+setInterval(voiceAvail,30000);
 function taskStop(){send({cmd:'term_stop'},r=>{if(r&&r.status==='ok'&&!r.stopped)taskBanner(null);});}
 // ==================== AN AI USING THE BOARD (D-25) ====================
 // The paired computer's AI drives the board through the agent link: every phone says so, by the computer's
@@ -6901,6 +6938,7 @@ function bindAll(){
   renderTasks();
   $('taskAsk').addEventListener('input',renderTasks);
   $('btnVoice').onclick=voiceStart;
+  $('btnVoiceTop').onclick=voiceStart;
   $('taskTabs').addEventListener('keydown',e=>{                 // arrow keys move between the tabs (ARIA tabs)
     const g=TASK_GROUPS.map(x=>x[0]),i=g.indexOf(TASK_TAB);
     const j=e.key==='ArrowRight'?i+1:e.key==='ArrowLeft'?i-1:e.key==='Home'?0:e.key==='End'?g.length-1:-9;
@@ -8554,7 +8592,11 @@ document.querySelectorAll('[data-nofill]').forEach(guardAutofill);
 DECK.set((()=>{try{return localStorage.getItem('deck')==='1';}catch(e){return false;}})(),true);
 bindStick($('stickL'),'l');bindStick($('stickR'),'r');
 renderQuick();renderKnobs();renderMacros();renderSC();gpSync();FS.sync();paintOsUi();paintGestureLabels();
-go(VIEWS.some(v=>v.id===location.hash.replace('#',''))?location.hash.replace('#',''):'pad');
+// D-36: the voice page sends its words here when the tab that opened it was gone (closed, reloaded): #voice=...
+const VOICE_IN=(location.hash.match(/^#voice=(.*)$/)||[])[1];
+go(VIEWS.some(v=>v.id===location.hash.replace('#',''))?location.hash.replace('#',''):(VOICE_IN!==undefined?'ai':'pad'));
+if(VOICE_IN!==undefined){let t='';try{t=decodeURIComponent(VOICE_IN).slice(0,300).trim();}catch(e){}
+  if(t){$('taskAsk').value=t;renderTasks();toast('Heard: '+t,'ok');}}
 if(WATCH.on)watchEnter();
 if(WALL.on)wallEnter();
 connect();

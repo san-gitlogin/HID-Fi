@@ -137,7 +137,11 @@ function deliver(text){
     say('Sent to the dashboard: it is in "Find a task". Nothing runs until you tap it there.','ok');
     if(navigator.vibrate)navigator.vibrate(15);
     if(auto.getAttribute('aria-checked')==='true')setTimeout(goBack,700);
-  }else say('Heard it. Open the dashboard from its own tab to use it.','ok');
+  }else if(BACK){
+    // The dashboard tab that opened this page is gone (closed, reloaded): open the dashboard with the words.
+    say('Opening the dashboard with what you said...','ok');
+    location.href=BACK.replace(/#.*$/,'')+'#voice='+encodeURIComponent(text);
+  }else say('Heard it. Open the dashboard to use it.','ok');
 }
 // A fresh ticket from the dashboard that opened this page (only from it): the first one can run out while
 // the person accepts the certificate the first time (seen on the owner's iPhone, 2026-12-17).
@@ -198,8 +202,20 @@ function abortRecording(why){
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){abortRecording('Stopped: the page was left while listening. Hold the button to try again.');releaseMic();}});
 addEventListener('pagehide',()=>{abortRecording('');releaseMic();});
+// A press while the microphone is still opening (the permission prompt, a slow phone) is "stop", kept until it
+// is open - never a second recording on top of the first (found by test R2, 2026-12-17).
+// A finger lifted while it opens (iOS's permission prompt is up on first use): a short press is a tap - keep
+// listening until the next tap; a hold that ended is a stop. Before, the recording started after the finger was
+// gone and ran to the limit.
+let starting=false,stopWanted=false,tapWanted=false;
 async function begin(){
-  if(rec||talk.disabled)return;
+  if(rec||starting||talk.disabled)return;
+  starting=true;stopWanted=false;tapWanted=false;
+  try{await beginInner();}finally{starting=false;}
+  if(stopWanted&&rec)finish();
+  else if(tapWanted&&rec){toggled=true;how('Tap again to finish.');}
+}
+async function beginInner(){
   clearTimeout(idleRelease);
   // The sound engine starts inside the tap itself: iOS lets audio start only there, and after the
   // permission prompt the tap is over (the first recording would be silence).
@@ -222,7 +238,7 @@ async function begin(){
     $('timer').textContent=mmss(s)+(left<=15?' - '+left+' s left':'');if(s>=MAX_S)finish();},200);
 }
 async function finish(){
-  if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);$('timer').textContent='';$('cancel').hidden=true;
+  if(!rec){if(starting)stopWanted=true;return;}rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);$('timer').textContent='';$('cancel').hidden=true;
   talk.classList.remove('on');$('meter').classList.remove('on');document.querySelectorAll('#meter i').forEach(b=>b.style.height='4px');
   talk.setAttribute('aria-label','Hold to talk, or tap to start');
   try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
@@ -274,10 +290,10 @@ function toWav(parts,from){
   new Int16Array(b,44).set(pcm);return b;
 }
 // Hold to talk, or tap to start and tap to stop: a press shorter than 300 ms is a tap.
-talk.addEventListener('pointerdown',e=>{e.preventDefault();if(rec){finish();return;}downAt=performance.now();begin();});
-talk.addEventListener('pointerup',()=>{if(!rec)return;if(performance.now()-downAt<300&&!toggled){toggled=true;how('Tap again to finish.');return;}if(!toggled)finish();});
+talk.addEventListener('pointerdown',e=>{e.preventDefault();if(rec||starting){finish();return;}downAt=performance.now();begin();});
+talk.addEventListener('pointerup',()=>{if(!rec){if(starting){if(performance.now()-downAt<300)tapWanted=true;else stopWanted=true;}return;}if(performance.now()-downAt<300&&!toggled){toggled=true;how('Tap again to finish.');return;}if(!toggled)finish();});
 talk.addEventListener('pointercancel',()=>{if(rec&&!toggled)finish();});
-talk.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();rec?finish():begin();}});
+talk.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();(rec||starting)?finish():begin();}});
 talk.addEventListener('contextmenu',e=>e.preventDefault());
 function how(t){$('how').textContent=t;setTimeout(()=>{$('how').textContent='Hold while you speak, or tap once to start and again to stop. Up to a minute.';},4000);}
 start();

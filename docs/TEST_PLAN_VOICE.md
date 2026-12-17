@@ -47,8 +47,8 @@ old or assistive-tech phone.
 | S4 | Companion from before voice: "update", opens nothing | failure | AUTO computer_tasks A1 |
 | S5 | Two computers, one with voice: that one | sudden change | AUTO computer_tasks E6 |
 | S6 | Two computers both with voice: the one this board is plugged into | ambiguity | GAP (first online is used) |
-| S7 | Mic tapped twice quickly: one voice tab, one ticket | unintended | GAP |
-| S8 | Floating mic on every tab, covering nothing, at every size | owner ask | GAP (not built) |
+| S7 | Mic tapped twice quickly: one voice tab, one ticket | unintended | AUTO computer_tasks S7; test_voice_cases S7 (two presses while it opens: one recording - a real bug, fixed) |
+| S8 | Floating mic on every tab, covering nothing, at every size | owner ask | AUTO computer_tasks S8/S8b; layout matrix 'top bar voice mic'. A bottom-right floating mic was measured to cover something on 6 of 9 tabs, so the mic is in the top bar |
 | S9 | Board connection drops between tap and reply | disruption | BUILT (send timeout) - not proven |
 
 ## H2-H3: ticket
@@ -58,7 +58,7 @@ old or assistive-tech phone.
 | T2 | Ticket from another board / forged | attack | AUTO voice.rs gate |
 | T3 | Ticket runs out during the certificate step: fresh one from the dashboard, no action | interruption | AUTO test_voice_page, computer_tasks fresh ticket |
 | T4 | Fresh ticket asked by any other page: nothing sent | attack | AUTO computer_tasks |
-| T5 | **A voice ticket is also a screen ticket** - a man in the middle who passes the warning could watch the screen | attack (MITM) | GAP - fix: tickets carry their purpose |
+| T5 | **A voice ticket is also a screen ticket** - a man in the middle who passes the warning could watch the screen | attack (MITM) | AUTO server gate (each refused for the other); computer_tasks (the board was asked for a voice ticket) |
 | T6 | Board restarted / Companion restarted between ticket and use (nonce unknown) | sudden change | BUILT (fresh ticket) - not proven |
 | T7 | Why a ticket was refused is logged, never the ticket | diagnosis | AUTO server gate |
 
@@ -77,41 +77,41 @@ old or assistive-tech phone.
 | ID | Case | Kind | Status |
 |---|---|---|---|
 | E1s | Audio only with a live session | attack | AUTO voice.rs |
-| E2s | Session runs out (15 min) while the page stays open: renewed by itself, the recording kept | interruption | GAP (says "open again") |
-| E3s | Companion restarts: sessions gone; renewed by itself | sudden change | GAP |
+| E2s | Session runs out (15 min) while the page stays open: renewed by itself, the recording kept | interruption | AUTO test_voice_cases E2s (renewed, same recording) - failed once in WebKit, not reproduced in 6 runs; diagnostics added |
+| E3s | Companion restarts: sessions gone; renewed by itself | sudden change | BUILT (same path as E2s) - not proven with a real restart |
 | E4s | Session flood: at most 32, oldest forgotten | DoS | AUTO? partial - not proven by a test |
 
 ## H7: microphone
 | ID | Case | Kind | Status |
 |---|---|---|---|
-| M1 | Denied: where to allow it (iOS words on an iPhone) | first use | BUILT - test pending |
-| M2 | Allowed after a denial: works without reload | recovery | BUILT - test pending |
-| M3 | No microphone / busy (a call): its own message | failure | BUILT - test pending |
+| M1 | Denied: where to allow it (iOS words on an iPhone) | first use | AUTO test_voice_cases M1 (Chromium + WebKit; iPhone words) |
+| M2 | Allowed after a denial: works without reload | recovery | AUTO test_voice_cases M2 |
+| M3 | No microphone / busy (a call): its own message | failure | AUTO test_voice_cases M1_M3 |
 | M4 | Headset unplugged / Bluetooth gone mid-recording (track ends) | sudden change | GAP |
-| M5 | Mic let go when idle (20 s) and when the page is left | R2 | BUILT - test pending |
+| M5 | Mic let go when idle (20 s) and when the page is left | R2 | AUTO test_voice_cases M5, R6 |
 | M6 | iOS permission prompt and the mic indicator | first use | MANUAL |
 
 ## H8: recording
 | ID | Case | Kind | Status |
 |---|---|---|---|
 | R1r | Hold / tap-tap | normal | AUTO test_voice_page |
-| R2r | Too short (<0.4 s) | unintended | BUILT - test pending |
-| R3r | Someone who speaks slowly (disability, thinking): no 30 s wall; the limit is what the upload allows (~60 s), shown counting down | accessibility | GAP (30 s hard-coded) |
+| R2r | Too short (<0.4 s) | unintended | AUTO test_voice_cases R2 |
+| R3r | Someone who speaks slowly (disability, thinking): no 30 s wall; the limit is what the upload allows (~60 s), shown counting down | accessibility | AUTO test_voice_cases R3 (60 s, last 15 s counted down) |
 | R4r | Silence | normal | AUTO test_voice_page |
-| R5r | Second press while understanding | unintended | BUILT (button disabled) - test pending |
-| R6r | Page left / call comes in while listening: stops, nothing sent | interruption | BUILT - test pending |
+| R5r | Second press while understanding | unintended | AUTO test_voice_cases R5 |
+| R6r | Page left / call comes in while listening: stops, nothing sent | interruption | AUTO test_voice_cases R6 |
 | R7r | Touch cancelled by the OS (scroll, notification) | interruption | BUILT - test pending |
 | R8r | Keyboard / switch control / VoiceOver | accessibility | BUILT (keys) - test pending |
-| R9r | Cancel a recording without sending | intentional | GAP |
+| R9r | Cancel a recording without sending | intentional | AUTO test_voice_cases R9 (Cancel) |
 
 ## H9-H10: upload and recognition
 | ID | Case | Kind | Status |
 |---|---|---|---|
-| U1 | WiFi drops during upload: says so, the recording kept, Try again resends | disruption | GAP (recording lost) |
-| U2 | Companion closed mid-upload | sudden change | BUILT (message) - test pending |
-| U3 | Model still downloading: "getting ready" | first use | AUTO (unit) / e2e pending |
+| U1 | WiFi drops during upload: says so, the recording kept, Try again resends | disruption | AUTO test_voice_cases U1 (Send again, the same recording) |
+| U2 | Companion closed mid-upload | sudden change | AUTO test_voice_cases U2 |
+| U3 | Model still downloading: "getting ready" | first use | AUTO unit; test_voice_cases U3 |
 | U4 | Model file damaged: never loaded | attack/failure | AUTO companion voice.rs |
-| U5 | **Speech-engine flood: one session posting recordings back to back starves the screen stream** | DoS | GAP - fix: one recognition at a time, a short queue, "busy" |
+| U5 | **Speech-engine flood: one session posting recordings back to back starves the screen stream** | DoS | AUTO voice.rs flood test (10/min per session, one at a time, 429); engine on half the cores |
 | U6 | Recognition while the screen is shared: the screen keeps its frame rate | R6 | GAP (not measured) |
 | U7 | Speed: median < 1 s | R6 | AUTO --perf |
 | U8 | Oversized / malformed body | attack | AUTO voice.rs |
@@ -120,8 +120,8 @@ old or assistive-tech phone.
 | ID | Case | Kind | Status |
 |---|---|---|---|
 | B1b | Words back, the tab closes, the dashboard shows them | normal | AUTO |
-| B2b | Back to the tab the person came from (Screen stays on screen) | owner ask | GAP (always goes to AI) |
-| B3b | The dashboard tab was closed or reloaded meanwhile: the page says so and offers the dashboard | interruption | GAP |
+| B2b | Back to the tab the person came from (Screen stays on screen) | owner ask | AUTO computer_tasks B2b (Screen stays; a 'You said' card with the matches) |
+| B3b | The dashboard tab was closed or reloaded meanwhile: the page says so and offers the dashboard | interruption | AUTO test_voice_cases B3b; computer_tasks B3b (#voice= opens the dashboard with the words) |
 | B4b | Text from another page never taken | attack | AUTO |
 | B5b | Text with markup shown as text | attack | AUTO computer_tasks E4 |
 | B6b | Something was typed in the search already | unintended | BUILT (replaced) - not proven |
@@ -132,16 +132,35 @@ old or assistive-tech phone.
 | D1d | Nothing runs by itself | R1 | AUTO computer_tasks E1 |
 | D2d | Dangerous task asks twice | R1 | AUTO computer_tasks E2 |
 | D3d | Nothing matches: Ask offered, never sent | R1 | AUTO computer_tasks E3 |
-| D4d | A task is already running when voice is used again: says so, offers Stop or wait | sudden change | GAP |
+| D4d | A task is already running when voice is used again: says so, offers Stop or wait | sudden change | AUTO computer_tasks D4d (says it, Stop in the bar) |
 | D5d | Stop from any tab | intentional | BUILT (banner on every tab) - voice path not proven |
 | D6d | Long-running command: progress where the person is | owner ask | BUILT (banner) - not proven from Screen |
-| D7d | The result shown where the person is (Screen tab: a small card, not a jump) | owner ask | GAP |
+| D7d | The result shown where the person is (Screen tab: a small card, not a jump) | owner ask | BUILT (the task's own sheet shows its live result where the person is) - from Screen proven up to the sheet, not to the result |
 | D8d | See and change the command before it runs (arguments, the exact line) | intentional | BUILT (task sheet) - voice path not proven |
 
 ## Old and small phones, assistive tech
 | ID | Case | Status |
 |---|---|---|
-| O1 | Old Safari APIs (webkitAudioContext only, no getFloatTimeDomainData, no vibrate, storage throws) | BUILT - test pending |
-| O2 | WebKit engine end to end | BUILT - test pending |
+| O1 | Old Safari APIs (webkitAudioContext only, no getFloatTimeDomainData, no vibrate, storage throws) | AUTO test_voice_cases O1 (Chromium + WebKit) |
+| O2 | WebKit engine end to end | AUTO test_voice_cases (every case in WebKit too) |
 | O3 | 320 px / on its side | AUTO test_voice_page sizes |
 | O4 | The owner's iPhone SE 2020 | MANUAL - the Companion logs its browser version |
+
+## Found by this plan (2026-12-17) and fixed
+
+- Closing the PIN prompt left it "open" inside the page: nothing asked for the PIN again until a reload (whole
+  dashboard, not only voice). computer_tasks E7.
+- Two presses while the microphone opens started two recordings. test_voice_cases S7.
+- First use on iOS: a finger lifted while the permission prompt was up left it recording to the limit.
+  test_voice_cases A6.
+- The microphone stayed open after recording (the phone's indicator on). M5.
+- The first recording after the permission prompt could be silence (audio started outside the tap).
+- A voice ticket was a screen ticket (T5). Recognition had no flood limit and used up to 8 cores (U5).
+- `hidden` did not hide the top bar's mic or the Wake-on-LAN row (no `[hidden]` rule for their classes) - and a
+  page-wide check now covers every element: tests/ui/test_hidden_means_hidden.py.
+
+## Still open (honest list)
+
+S6 (two computers both with voice: the one plugged in), S9, N4-N7, E3s (a real Companion restart), M4 (headset
+gone mid-recording), U6 (screen frame rate measured during recognition), B6b, D5d-D8d end to end from another tab,
+and everything MANUAL on the owner's iPhone.

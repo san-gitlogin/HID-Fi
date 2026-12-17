@@ -423,3 +423,55 @@ def mic_signed_out(ctx):
 def asked_voice_ticket(ctx):
     got = ctx["sim"].received("screen_ticket")
     assert got and all(g.get("for") == "voice" for g in got), got
+
+
+@when("the dashboard checks for voice")
+def check_voice(ctx):
+    ui = _ui(ctx)
+    ui.page.evaluate("voiceAvail()")
+    ui.idle(500)
+
+
+@then("the top bar's mic is shown")
+def top_mic_shown(ctx):
+    assert _ui(ctx).page.locator("#btnVoiceTop").is_visible()
+
+
+@then("the top bar's mic is hidden")
+def top_mic_hidden(ctx):
+    ui = _ui(ctx)
+    listed = ctx["sim"].comp.command("companion_list", {}, "wifi")
+    assert not ui.page.locator("#btnVoiceTop").is_visible(), (listed["paired"], ui.page.evaluate("document.getElementById('btnVoiceTop').hidden"))
+
+
+@when("I tap the top bar's mic")
+def tap_top_mic(ctx):
+    ui = _ui(ctx)
+    ui.page.evaluate("voiceAvail()")
+    ui.idle(400)
+    ui.page.context.route("https://**/voice*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>voice</p>"))
+    with ui.page.context.expect_page(timeout=10000) as p:
+        ui.page.locator("#btnVoiceTop").click()
+    ctx["voice_win"] = p.value
+    ui.idle(400)
+
+
+@given("something is running on the computer")
+def something_running(ctx):
+    # the board's terminal event for a task running (as termEvent shows it on every tab)
+    _ui(ctx).page.evaluate("termEvent({phase:'running',title:'Disk space'})")
+
+
+@when("I tap the voice button twice quickly")
+def tap_voice_twice(ctx):
+    ui = _ui(ctx)
+    ui.page.context.route("https://**/voice*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>voice</p>"))
+    ui.page.locator("#btnVoice").click()
+    ui.page.locator("#btnVoice").click()
+    ui.idle(1200)
+
+
+@then("the board was asked for one voice ticket")
+def one_ticket(ctx):
+    got = [g for g in ctx["sim"].received("screen_ticket") if g.get("for") == "voice"]
+    assert len(got) == 1, got

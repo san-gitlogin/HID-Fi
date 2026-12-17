@@ -655,3 +655,65 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     When I open the "AI" tab
     And I tap the voice button expecting no voice tab
     Then I see the message "Voice needs HID-Fi Companion running on the computer this board is plugged into"
+
+  # ---- Voice from any tab (the top bar's mic): the person stays where they are ----
+
+  Scenario: S8 - The top bar's mic shows only when a computer with voice is online
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When the dashboard checks for voice
+    Then the top bar's mic is shown
+
+  Scenario: S8b - No computer with voice: no mic in the top bar
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Old" is paired and running a Companion from before voice
+    When the dashboard checks for voice
+    Then the top bar's mic is hidden
+
+  Scenario: B2b - Voice from the Screen tab: the words come back to the Screen tab, with what matched, nothing run
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "Screen" tab
+    And I tap the top bar's mic
+    And the voice page says "show me my IP address"
+    Then the "Screen" tab is shown
+    And the sheet says "show me my IP address"
+    And the sheet says "My IP address"
+    And the board does not receive "term_run"
+    When I tap the "#voiceHits .taskrow:first-child" control
+    Then the sheet says "Runs on the"
+
+  Scenario: D4d - Voice while something runs on the computer: says so, with the way to stop it
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    And something is running on the computer
+    When I open the "Media" tab
+    And I tap the top bar's mic
+    And the voice page says "empty the trash"
+    Then the sheet says "Something is running on the computer"
+    And "#btnTaskBannerStop" is shown
+
+  Scenario: S7 - Two quick taps on the mic: one voice tab, one ticket
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button twice quickly
+    Then the board was asked for one voice ticket
+
+  Scenario: B3b - The dashboard tab was gone: the voice page opens it with the words already in
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is opened at "#voice=what%20is%20my%20ip%20address"
+    Then the "AI" tab is shown
+    And "#taskAsk" holds "what is my ip address"
+    And the board does not receive "term_run"
