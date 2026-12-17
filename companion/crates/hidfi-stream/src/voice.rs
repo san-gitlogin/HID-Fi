@@ -35,8 +35,17 @@ const MAX_BODY: usize = 2 * 1024 * 1024;
 const MAX_HEAD: usize = 8 * 1024;
 const PAGE: &str = include_str!("voice.html");
 
+/// The voice flow map, U5: at most this many recordings a minute per session - far more than a person
+/// speaks, far fewer than a flood that would keep the speech engine (and the computer) busy.
+const PER_MINUTE: usize = 10;
+
 #[derive(Default)]
-pub struct Sessions(Mutex<HashMap<String, Instant>>);
+pub struct Sessions(
+    Mutex<HashMap<String, Instant>>,
+    Mutex<HashMap<String, Vec<Instant>>>,
+    /// One recognition at a time on this computer: a second one is told "busy" at once, never queued.
+    std::sync::atomic::AtomicBool,
+);
 
 impl Sessions {
     fn open(&self) -> String {
@@ -57,6 +66,18 @@ impl Sessions {
     fn live(&self, s: &str) -> bool {
         let m = self.0.lock().unwrap_or_else(|e| e.into_inner());
         m.get(s).is_some_and(|at| at.elapsed() < SESSION)
+    }
+    /// Counts a recording against the session's minute; false when it is over [`PER_MINUTE`].
+    fn spend(&self, s: &str) -> bool {
+        let mut m = self.1.lock().unwrap_or_else(|e| e.into_inner());
+        m.retain(|_, v| v.iter().any(|t| t.elapsed() < Duration::from_secs(60)));
+        let v = m.entry(s.to_string()).or_default();
+        v.retain(|t| t.elapsed() < Duration::from_secs(60));
+        if v.len() >= PER_MINUTE {
+            return false;
+        }
+        v.push(Instant::now());
+        true
     }
 }
 
@@ -130,6 +151,7 @@ fn respond<W: Write>(w: &mut W, code: u16, ctype: &str, body: &[u8]) -> std::io:
         200 => "OK",
         400 => "Bad Request",
         403 => "Forbidden",
+        429 => "Too Many Requests",
         404 => "Not Found",
         413 => "Payload Too Large",
         _ => "Error",
@@ -192,7 +214,25 @@ pub fn route(
             if !sessions.live(s) {
                 return deny("session");
             }
-            match recognise(&req.body) {
+            let busy = |why: &str| {
+                (
+                    429,
+                    "application/json",
+                    serde_json::json!({"error": why}).to_string().into_bytes(),
+                )
+            };
+            if !sessions.spend(s) {
+                return busy(
+                    "That is a lot of recordings in a minute - wait a moment, then try again.",
+                );
+            }
+            use std::sync::atomic::Ordering;
+            if sessions.2.swap(true, Ordering::SeqCst) {
+                return busy("Another recording is being understood on this computer - try again in a moment.");
+            }
+            let r = recognise(&req.body);
+            sessions.2.store(false, Ordering::SeqCst);
+            match r {
                 Ok(text) => json(serde_json::json!({"text": text})),
                 Err(e) => json(serde_json::json!({"error": e})),
             }
@@ -355,6 +395,91 @@ mod tests {
             serde_json::from_slice::<serde_json::Value>(&body).unwrap()["text"],
             "6 bytes heard"
         );
+    }
+
+    #[test]
+    fn a_flood_of_recordings_is_turned_away_and_one_runs_at_a_time() {
+        let s = Sessions::default();
+        let (code, _, body) = route(
+            &req("POST", "/voice/session", b"{}"),
+            &G(Admit::Yes(1)),
+            &s,
+            &rec(),
+            "Studio",
+        );
+        assert_eq!(code, 200);
+        let sess = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["session"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let path = format!("/voice/stt?s={sess}");
+        for _ in 0..PER_MINUTE {
+            assert_eq!(
+                route(
+                    &req("POST", &path, b"RIFF"),
+                    &G(Admit::No),
+                    &s,
+                    &rec(),
+                    "Studio"
+                )
+                .0,
+                200
+            );
+        }
+        assert_eq!(
+            route(
+                &req("POST", &path, b"RIFF"),
+                &G(Admit::No),
+                &s,
+                &rec(),
+                "Studio"
+            )
+            .0,
+            429,
+            "over the minute's budget"
+        );
+        // while one is being understood, a second (another session) is told busy at once
+        let (_, _, b2) = route(
+            &req("POST", "/voice/session", b"{}"),
+            &G(Admit::Yes(1)),
+            &s,
+            &rec(),
+            "Studio",
+        );
+        let s2 = serde_json::from_slice::<serde_json::Value>(&b2).unwrap()["session"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let slow: Recognise = Arc::new(|_: &[u8]| {
+            std::thread::sleep(Duration::from_millis(400));
+            Ok("x".into())
+        });
+        let (s_ref, p2) = (Arc::new(s), format!("/voice/stt?s={s2}"));
+        let (sa, pa, sl) = (s_ref.clone(), p2.clone(), slow.clone());
+        let t = std::thread::spawn(move || {
+            route(
+                &req("POST", &pa, b"RIFF"),
+                &G(Admit::No),
+                &sa,
+                &sl,
+                "Studio",
+            )
+            .0
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(
+            route(
+                &req("POST", &p2, b"RIFF"),
+                &G(Admit::No),
+                &s_ref,
+                &slow,
+                "Studio"
+            )
+            .0,
+            429,
+            "one at a time"
+        );
+        assert_eq!(t.join().unwrap(), 200);
     }
 
     #[test]

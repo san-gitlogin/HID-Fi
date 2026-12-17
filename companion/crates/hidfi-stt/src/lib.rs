@@ -64,7 +64,11 @@ impl Stt {
         p.set_print_special(false);
         p.set_suppress_blank(true);
         p.set_no_speech_thold(0.6);
-        p.set_n_threads(std::thread::available_parallelism().map_or(4, |n| n.get().min(8)) as i32);
+        // Half the cores, at most 4: the screen stream and the computer's own work keep the rest (the voice
+        // flow map, U6). Measured on the M3 Pro: base.en stays ~130 ms per command.
+        p.set_n_threads(
+            std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4)) as i32,
+        );
         st.full(p, pcm)
             .map_err(|e| SttError::Run(format!("{e:?}")))?;
         let mut words = Vec::new();

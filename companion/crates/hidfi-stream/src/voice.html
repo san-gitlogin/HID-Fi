@@ -56,7 +56,7 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + var(--sab))}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* A phone on its side: the button and what is happening side by side, both above the fold. */
 @media(max-height:520px) and (min-width:560px){main{max-width:760px;padding-top:10px}
-  .talkcard{display:grid;grid-template-columns:auto 1fr;column-gap:22px;align-items:center}
+  .talkcard{display:grid;grid-template-columns:minmax(0,45%) minmax(0,1fr);column-gap:22px;align-items:center}
   .talkcard .steps{grid-column:1/-1}.talkcard #talk{width:min(42vh,170px)}.talkcard #state{text-align:left;margin:0;font-size:16px}}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -80,7 +80,9 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + var(--sab))}
       <button id="talk" type="button" aria-label="Hold to talk, or tap to start" disabled><svg class="ic"><use href="#i-mic"/></svg></button>
       <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="timer" id="timer" aria-hidden="true"></div>
-      <p class="how" id="how">Hold while you speak, or tap once to start and again to stop.</p>
+      <p class="how" id="how">Hold while you speak, or tap once to start and again to stop. Up to a minute.</p>
+      <button class="btn" id="cancel" type="button" hidden>Cancel - do not send</button>
+      <button class="btn ok" id="resend" type="button" hidden>Send again</button>
     </div>
     <p id="state" role="status" aria-live="polite">Getting ready...</p>
   </section>
@@ -186,10 +188,11 @@ function micProblem(err){
 // a phone shows that a page is listening, and nothing should be (the owner's iPhone, 2026-12-17).
 let idleRelease=0;
 // Limits; a test may shorten them (window.HIDFI_VOICE_MAX_S, window.HIDFI_MIC_IDLE_MS), nothing else does.
-const MAX_S=window.HIDFI_VOICE_MAX_S||30,MIC_IDLE_MS=window.HIDFI_MIC_IDLE_MS||20000;
+// 60 s: what the Companion takes (2 MB of 16 kHz speech), so someone who speaks slowly is not cut short.
+const MAX_S=window.HIDFI_VOICE_MAX_S||60,MIC_IDLE_MS=window.HIDFI_MIC_IDLE_MS||20000;
 function releaseMic(){clearTimeout(idleRelease);if(stream){try{stream.getTracks().forEach(t=>t.stop());}catch(e){}stream=null;}}
 function abortRecording(why){
-  if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);chunks=[];$('timer').textContent='';
+  if(!rec)return;$('cancel').hidden=true;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);chunks=[];$('timer').textContent='';
   talk.classList.remove('on');$('meter').classList.remove('on');try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
   talk.setAttribute('aria-label','Hold to talk, or tap to start');step('ready');say(why);
 }
@@ -210,33 +213,54 @@ async function begin(){
   src.connect(an);src.connect(proc);proc.connect(ctx.destination);
   rec=true;t0=performance.now();talk.classList.add('on');$('meter').classList.add('on');
   talk.setAttribute('aria-label','Listening - let go, or tap, to finish');$('result').hidden=true;
-  step('listen');say('Listening...');if(navigator.vibrate)navigator.vibrate(10);
+  step('listen');say('Listening...');$('cancel').hidden=false;$('resend').hidden=true;lastWav=null;if(navigator.vibrate)navigator.vibrate(10);
   // Safari before 14.1 has no getFloatTimeDomainData: the byte version works everywhere.
   const bars=[...document.querySelectorAll('#meter i')],buf=new Uint8Array(an.fftSize);
   const draw=()=>{if(!rec)return;an.getByteTimeDomainData(buf);let s=0;for(const b of buf){const v=(b-128)/128;s+=v*v;}const lvl=Math.min(1,Math.sqrt(s/buf.length)*8);
     bars.forEach((b,i)=>{b.style.height=(4+Math.max(0,lvl-Math.abs(i-3)*0.12)*22)+'px';});raf=requestAnimationFrame(draw);};draw();
-  tick=setInterval(()=>{const s=(performance.now()-t0)/1000;$('timer').textContent='0:'+String(Math.floor(s)).padStart(2,'0');if(s>=MAX_S)finish();},200);
+  tick=setInterval(()=>{const s=(performance.now()-t0)/1000,left=Math.max(0,Math.ceil(MAX_S-s)),mmss=x=>Math.floor(x/60)+':'+String(Math.floor(x%60)).padStart(2,'0');
+    $('timer').textContent=mmss(s)+(left<=15?' - '+left+' s left':'');if(s>=MAX_S)finish();},200);
 }
 async function finish(){
-  if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);$('timer').textContent='';
+  if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);$('timer').textContent='';$('cancel').hidden=true;
   talk.classList.remove('on');$('meter').classList.remove('on');document.querySelectorAll('#meter i').forEach(b=>b.style.height='4px');
   talk.setAttribute('aria-label','Hold to talk, or tap to start');
   try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
   idleRelease=setTimeout(releaseMic,MIC_IDLE_MS);
   if(performance.now()-t0<400){step('ready');say('That was very short. Hold the button while you speak.');return;}
-  const wav=toWav(chunks,rate);chunks=[];step('think');say('Understanding what you said...');talk.disabled=true;
+  lastWav=toWav(chunks,rate);chunks=[];
+  await sendWav();
+}
+// The recording is kept until it is understood: a session that ran out is renewed and the same recording sent
+// again; a dropped connection or a busy computer offers "Send again" - nothing has to be said twice.
+let lastWav=null;
+async function sendWav(){
+  if(!lastWav)return;
+  $('resend').hidden=true;step('think');say('Understanding what you said...');talk.disabled=true;
+  const post=()=>fetch('/voice/stt?s='+encodeURIComponent(session),{method:'POST',headers:{'Content-Type':'audio/wav'},body:lastWav});
   try{
-    const r=await fetch('/voice/stt?s='+encodeURIComponent(session),{method:'POST',headers:{'Content-Type':'audio/wav'},body:wav});
+    let r=await post();
+    if(r.status===403){                          // the session ran out (15 min) or the Companion restarted
+      say('Renewing the voice link...');
+      const t=await freshTicket(),j=t?await openSession(t):null;
+      if(!j||!j.session){talk.disabled=false;step('think',true);
+        say('This voice link has run out. Go back to the dashboard and tap the microphone again.','bad');return;}
+      session=j.session;say('Understanding what you said...');r=await post();
+    }
     const j=await r.json();
-    if(r.status===403){step('think',true);say('This voice link has run out. Open voice again from the dashboard.','bad');return;}
     talk.disabled=false;
-    if(j.error){step('think',true);say(j.error,'bad');return;}
+    if(r.status===429||j.error){step('think',true);say(j.error||'The computer is busy.','bad');$('resend').hidden=false;return;}
+    lastWav=null;
     if(!j.text){step('ready');say('Nothing was heard. Hold the button and speak a little closer to the phone.','bad');return;}
     $('heard').textContent=j.text;$('result').hidden=false;
     if(auto.getAttribute('aria-checked')==='true')deliver(j.text);
     else{step('think');say('Check it, then Use it - or Say again.','ok');$('use').focus();}
-  }catch(e){talk.disabled=false;step('think',true);say('Could not reach HID-Fi Companion on the computer. Is it running?','bad');}
+  }catch(e){talk.disabled=false;step('think',true);
+    say('Could not reach HID-Fi Companion on the computer - the WiFi, or the app is not running. Your recording is kept.','bad');
+    $('resend').hidden=false;}
 }
+$('resend').onclick=()=>sendWav();
+$('cancel').onclick=()=>{abortRecording('Cancelled - nothing was sent.');$('cancel').hidden=true;};
 $('use').onclick=()=>deliver($('heard').textContent);
 $('again').onclick=()=>{$('result').hidden=true;step('ready');say('Ready. Hold the button and speak.');};
 function toWav(parts,from){
@@ -255,6 +279,6 @@ talk.addEventListener('pointerup',()=>{if(!rec)return;if(performance.now()-downA
 talk.addEventListener('pointercancel',()=>{if(rec&&!toggled)finish();});
 talk.addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();rec?finish():begin();}});
 talk.addEventListener('contextmenu',e=>e.preventDefault());
-function how(t){$('how').textContent=t;setTimeout(()=>{$('how').textContent='Hold while you speak, or tap once to start and again to stop.';},4000);}
+function how(t){$('how').textContent=t;setTimeout(()=>{$('how').textContent='Hold while you speak, or tap once to start and again to stop. Up to a minute.';},4000);}
 start();
 </script></body></html>
