@@ -428,3 +428,38 @@ def test_S7_two_presses_while_it_opens_never_start_two_recordings(pw, server, sp
         time.sleep(1.5)
         assert pg.evaluate("window.__mic.opened") == 1, "one microphone, one recording"
         b.close()
+
+
+IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+          "Version/15.6 Mobile/15E148 Safari/604.1")
+
+
+def test_M6_iphone_is_told_once_how_to_stop_safari_asking(pw, server, speech, engine_name):
+    """Owner 2026-12-17: every mic tap opened a new tab that asked for the microphone again. Safari asks per page
+    load unless the website is set to Allow; the page says how, once, and waits for it to be read."""
+    port, _ = server
+    with _shared(pw) as p:
+        b = getattr(p, engine_name).launch()
+        ctx = b.new_context(ignore_https_errors=True, user_agent=IPHONE)
+        ctx.add_init_script(script=f"({FAKE_MIC})({json.dumps([speech, 'speech', False, {}])})")
+        dash = ctx.new_page()
+        dash.goto(f"https://127.0.0.1:{port}/voice")
+        dash.evaluate("window.__got=[];addEventListener('message',e=>{if(e.data&&e.data.type==='hidfi-voice')window.__got.push(e.data)})")
+        with ctx.expect_page() as w:
+            dash.evaluate(f"window.__w=window.open('https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b','hidfi-voice')")
+        pg = w.value
+        _until(pg, "!document.getElementById('talk').disabled", 15000)
+        pg.locator("#talk").focus(); pg.keyboard.press("Space"); time.sleep(2.4); pg.keyboard.press("Space")
+        dash.wait_for_function("window.__got.length>0", timeout=60000)
+        time.sleep(1.2)
+        assert not dash.evaluate("window.__w.closed"), "waits for the tip to be read"
+        assert "Website Settings" in pg.inner_text("#askOnce")
+        pg.locator("#onceOk").click()
+        dash.wait_for_function("window.__w.closed", timeout=5000)
+        # the next time: no tip
+        pg2 = ctx.new_page()
+        pg2.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")
+        _until(pg2, "!document.getElementById('talk').disabled", 15000)
+        pg2.locator("#talk").focus(); pg2.keyboard.press("Space"); time.sleep(0.8)
+        assert pg2.locator("#askOnce").is_hidden(), "said once"
+        b.close()

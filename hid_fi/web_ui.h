@@ -904,10 +904,14 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
   background:var(--surface2);border:1px solid var(--line)}
 .taskfind:focus-within{border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,210,255,.18)}
 .taskfind .ic{flex:0 0 auto;width:20px;height:20px;color:var(--fg3)}
-.taskfind .taskmic{flex:0 0 auto;width:44px;height:44px;margin-right:-8px}.taskfind .taskmic .ic{color:var(--acc)}
+.taskfind .taskmic{flex:0 0 auto;width:36px;height:36px;margin-right:-6px;background:transparent;border-color:transparent}.taskfind .taskmic .ic{color:var(--acc)}
+body:not(.gpon) .tabbar [data-v=game]{display:none}
 .taskfind input{flex:1;min-width:0;height:48px;padding:0;background:none;border:0;outline:none;box-shadow:none;
   font-size:16px;color:var(--fg)}
-.taskaskbtn{min-height:50px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* a long request (voice brings whole sentences) wraps to two lines and ends in ..., never cut at both ends */
+.taskaskbtn{min-height:50px;font-size:15px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;line-height:1.3;padding:10px 16px;text-align:center}
+#askReplyRow[hidden]{display:none}
+.taskfull{margin:8px 4px 0;font-size:14px;line-height:1.4;color:var(--fg2);overflow-wrap:anywhere}.taskfull[hidden]{display:none}
 .askout{margin-top:12px;padding:14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
 .taskaskrow{margin-top:10px}
 .taskaskrow[hidden]{display:none}
@@ -2166,9 +2170,13 @@ L.ms=Date.now()-t0;
             <input id="taskAsk" type="search" placeholder="Find a task, or ask Claude" aria-label="Find a task, or ask Claude in your own words" autocomplete="off" enterkeyhint="search">
             <button class="iconbtn taskmic" id="btnVoice" type="button" aria-label="Say it instead - voice, turned into text on your computer"><svg class="ic"><use href="#i-mic"/></svg></button>
           </div>
+          <p class="taskfull" id="taskFull" hidden></p>
           <div class="taskout askout" id="askOut" hidden role="region" aria-label="Claude's answer">
             <p class="hint" id="askWhy" role="status" aria-live="polite"></p>
             <pre class="tasklines" id="askCmd"></pre>
+            <div class="pwrow" id="askReplyRow" hidden>
+              <input id="askReply" placeholder="Your answer" aria-label="Your answer to the question" autocomplete="off" enterkeyhint="send">
+              <button class="btn ok" id="btnAskReply">Send</button></div>
             <div class="taskbtns"><button class="btn ok" id="btnAskRun" hidden>Run it</button>
               <button class="btn" id="btnAskNext" hidden>Continue</button>
               <button class="btn bad" id="btnAskStop">Stop</button></div>
@@ -2503,6 +2511,11 @@ L.ms=Date.now()-t0;
           <p class="hint" style="margin-top:10px">The access PIN lets a phone use this board. Without one, anyone who joins the board's own WiFi can type on this PC. Wrong PINs lock out only the phone that typed them, for longer each time, up to five minutes a try. The board's own WiFi and the USB cable are never locked out, so you can always get back in. The vault can have its own, separate vault PIN on the Keys tab.</p>
         </div>
 
+        <div class="card">
+          <div class="ch"><svg class="ic"><use href="#i-gamepad"/></svg><h2>Gamepad <em class="beta">beta</em></h2></div>
+          <p class="hint">A game controller for the computer. It stays out of the tab bar on a phone until you switch it on.</p>
+          <button class="btn blk" id="btnOpenGame" style="margin-top:10px">Open the gamepad</button>
+        </div>
         <div class="card">
           <div class="ch"><svg class="ic"><use href="#i-cursor"/></svg><h2>Pointer mode</h2></div>
           <div class="item"><svg class="ic"><use href="#i-cursor"/></svg>
@@ -3379,6 +3392,7 @@ function buildNav(){
   $('tabbar').innerHTML=VIEWS.map(v=>
     '<button data-v="'+v.id+'"'+(v.beta?' class="hasbeta"':'')+'>'+ico(v.i)+'<i>'+(v.s||v.t)+'</i></button>').join('');
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
+  if($('btnOpenGame'))$('btnOpenGame').onclick=()=>go('game');
 }
 function go(id){
   curView=id;
@@ -4257,6 +4271,7 @@ function bindGpButtons(){
   });
 }
 function gpSync(){
+  document.body.classList.toggle('gpon',!!GP.enabled);   // the phone's tab bar shows Gamepad only while it is on
   const c=$('gpCard');
   c.classList.toggle('gpoff',!GP.enabled);
   let msg=c.querySelector('.gpmsg');
@@ -5060,6 +5075,9 @@ function taskMatches(words){
 }
 function renderTasks(){
   const list=$('taskChips'),tabs=$('taskTabs');if(!list)return;
+  // What is in the search, whole, when the box cannot show it (a sentence said by voice).
+  const inp=$('taskAsk'),full=$('taskFull');
+  if(full){const over=inp.value.length>0&&inp.scrollWidth>inp.clientWidth+2;full.hidden=!over;full.textContent=over?inp.value:'';}
   const q=taskQuery(),words=q.split(/\s+/).filter(Boolean);
   if(!TASK_GROUPS.some(g=>g[0]===TASK_TAB))TASK_TAB='Network';
   tabs.hidden=!!q;
@@ -5082,7 +5100,7 @@ function renderTasks(){
     b.onclick=()=>pickTask(t,b);list.appendChild(b);});
   $('taskNone').hidden=!(q&&!shown.length);
   const ask=$('btnTaskAsk');$('taskAskRow').hidden=!q&&$('askOut').hidden;
-  if(q){ask.textContent=(shown.length?'Or ask Claude: "':'Ask Claude: "')+$('taskAsk').value.trim().slice(0,40)+'"';
+  if(q){const qv=$('taskAsk').value.trim();ask.textContent=(shown.length?'Or ask Claude: "':'Ask Claude: "')+qv.slice(0,40)+(qv.length>40?'\u2026':'')+'"';
     ask.className='btn blk taskaskbtn'+(shown.length?'':' ok');}
 }
 function pickTask(t,row){
@@ -5609,6 +5627,8 @@ function askPrompt(){
     (os==='mac'?'GUI+CTRL+Q':'GUI+L')+'","explain":"..."} | {"question":"..."} if you must ask | {"done":true,'+
     '"summary":"what was done, in plain words"} when the steps below did it. Request: '+ASK.request;
   ASK.steps.forEach((st,i)=>{p+=' | Step '+(i+1)+': '+st.command+' -> exit '+st.code+': '+(st.output||'(nothing)').replace(/\s+/g,' ').slice(-240);});
+  // The conversation so far: what was asked back, and what the person answered (a follow-up keeps the context).
+  (ASK.chat||[]).forEach(c=>{p+=' | You asked: '+c.q+' -> the person answered: '+c.a;});
   return p;
 }
 // The prompt as one quoted argument for this computer's shell, piped into Claude Code.
@@ -5617,7 +5637,16 @@ function askLine(){
   if(taskOsName()==='windows')return "'"+p.replace(/'/g,"''")+"' | claude -p --model sonnet --tools=";
   return "printf '%s' '"+p.replace(/'/g,"'\\''")+"' | claude -p --model sonnet --tools=";
 }
+function askReply(){
+  const v=($('askReply').value||'').trim();
+  if(!ASK||!ASK.pending)return;
+  if(!v)return toast('Type your answer','bad');
+  if((ASK.chat||[]).length>=6)return toast('That is a long conversation - start a new request with all the details','bad');
+  ASK.chat=(ASK.chat||[]).concat([{q:ASK.pending,a:v.slice(0,400)}]);ASK.pending=null;
+  $('askReplyRow').hidden=true;askAI();
+}
 function askShow(why,cmd,run,next){
+  $('askReplyRow').hidden=true;
   $('askOut').hidden=false;$('askWhy').textContent=why||'';$('askCmd').textContent=cmd||'';
   $('btnAskRun').hidden=!run;$('btnAskNext').hidden=!next;
   $('taskAskRow').hidden=false;
@@ -5684,7 +5713,12 @@ function askAnswered(m,out){
   if(m.phase!=='done')return askShow(aiName()+' did not answer in time. Is the computer awake and online? Try again.','',false,false);
   let a=null;try{a=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1));}catch(e){}
   if(!a)return askShow(aiName()+'\'s answer was not a command. Try asking another way.','',false,false);
-  if(a.question)return askShow(aiName()+' asks: '+a.question+' Answer by asking again with more detail.','',false,false);
+  if(a.question){
+    // Answered right here: the conversation goes on, with every step so far.
+    ASK.pending=String(a.question).slice(0,400);
+    askShow(aiName()+' asks: '+ASK.pending,'',false,false);
+    $('askReplyRow').hidden=false;$('askReply').value='';$('askReply').focus();return;
+  }
   if(a.done)return askShow('Finished. '+(a.summary||''),'',false,false);
   if(a.action==='media'||a.action==='press'){
     const key=String(a.key||''),keys=String(a.keys||'');
@@ -5706,7 +5740,7 @@ function askAutoOn(){try{return localStorage.getItem('askAuto')==='1';}catch(e){
 function askStart(){
   const q=($('taskAsk').value||'').trim();
   if(!q)return toast('Type what you want done','bad');
-  ASK={request:q,steps:[],proposal:null,pc:null,stopped:false};askAI();
+  ASK={request:q,steps:[],chat:[],proposal:null,pc:null,stopped:false};askAI();
 }
 const ASK_MAX_STEPS=8;
 function askRun(auto){
@@ -6968,6 +7002,8 @@ function bindAll(){
   $('btnTaskBannerStop').onclick=taskStop;
   $('btnAiHold').onclick=aiHoldToggle;
   $('btnTaskAsk').onclick=askStart;
+  $('btnAskReply').onclick=askReply;
+  $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});
   $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer
     if(e.key!=='Enter')return;e.preventDefault();
     const first=$('taskChips').querySelector('.taskrow');if(first&&taskQuery())first.focus();else askStart();});

@@ -766,3 +766,18 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And I tap the voice button expecting no voice tab
     And I tap the "#voiceOk" control
     Then the sheet is closed
+
+  Scenario: Claude asks something back: the person answers right there and the conversation goes on
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{\"question\":\"Which folder should I clean?\"}"
+    When I open the "AI" tab
+    And I type "clean up my old files" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then "#askWhy" contains "asks: Which folder should I clean?"
+    And "#askReplyRow" is shown
+    When I type "Downloads" into "#askReply"
+    And I tap the "#btnAskReply" control
+    Then the Companion on "Studio" was asked "the person answered: Downloads"
+    And the Companion on "Studio" was asked "Which folder should I clean?"

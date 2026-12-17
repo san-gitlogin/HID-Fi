@@ -225,7 +225,12 @@ class Dashboard:
 
     def tab(self, name):
         vid = TABS[name]
-        self.page.locator(f'[data-v="{vid}"]:visible').first.click()
+        if vid == "game" and not self.page.locator('[data-v="game"]:visible').count():
+            # On a phone the Gamepad is off the tab bar until it is switched on: a person opens it from Settings
+            self.page.locator('[data-v="setup"]:visible').first.click()
+            self.page.locator("#btnOpenGame").click()
+        else:
+            self.page.locator(f'[data-v="{vid}"]:visible').first.click()
         self.page.wait_for_function(f"() => curView === '{vid}'")
         self.idle(150)
 
