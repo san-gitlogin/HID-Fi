@@ -113,7 +113,11 @@ def test_the_watcher_tool_logs_temperatures_end_to_end(board, request, tmp_path)
     assert len(logs) == 1
     recs = [json.loads(x) for x in logs[0].read_text(encoding="utf-8").splitlines()]
     temps = [x["temp_c"] for x in recs if x.get("temp_c") is not None and x.get("source") != "board_log"]
-    assert len(temps) >= 3, f"too few samples: {recs[-3:]}"
+    # The watcher is polite by design (next_interval, unit tested): while a dashboard is open it reads once a
+    # minute, so 35 s gives one reading. 2026-12-17: the owner's Chrome had three dashboard tabs on this board
+    # all night and this failed although the tool was right. Three readings only when nobody was using it.
+    busy = any((x.get("ws_clients") or 0) > 0 for x in recs)
+    assert len(temps) >= (1 if busy else 3), f"too few samples (dashboard open: {busy}): {recs[-3:]}"
     assert all(10 <= t <= 100 for t in temps)
     personal = {"wifi_ssid", "wifi_ip", "mac", "ap_ssid", "sta_target"}
     assert not any(personal & set(x) for x in recs), "a log line carries a network name or address"

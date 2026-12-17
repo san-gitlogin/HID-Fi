@@ -9,6 +9,7 @@ silence comes back as nothing (no made-up "thank you"), a bad ticket never reach
 Needs the model (HIDFI_STT_MODEL_DIR, holding models/ggml-base.en.bin) and macOS's `say`; skips
 saying which is missing.
 """
+import contextlib
 import os
 import pathlib
 import shutil
@@ -23,6 +24,13 @@ from support import paths
 pytestmark = pytest.mark.ui
 ROOT = paths.REPO / "companion"
 EXE = ROOT / "target" / "release" / "examples" / "voice_check"
+
+
+@contextlib.contextmanager
+def _shared(pw):
+    """The ui tier's one Playwright (tests/ui/conftest.py): a second sync_playwright() in the same process
+    fails once another test has started one ("Sync API inside the asyncio loop" - the 2026-12-17 board run)."""
+    yield pw
 
 
 def _model_dir():
@@ -80,10 +88,9 @@ def _hold(browser_type, port, wav, ticket="6f6b", hold_s=2.4):
         b.close()
 
 
-def test_a_spoken_command_comes_back_as_its_words(server):
-    from playwright.sync_api import sync_playwright
+def test_a_spoken_command_comes_back_as_its_words(pw, server):
     port, audio = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         r = _hold(p.chromium, port, audio / "ip.wav")
     assert r["secure"], "the Companion's certificate makes the page secure: the microphone is allowed"
     assert "ip address" in r["heard"].lower(), r
@@ -91,18 +98,16 @@ def test_a_spoken_command_comes_back_as_its_words(server):
     assert not r["errors"], r["errors"]
 
 
-def test_silence_comes_back_as_nothing(server):
-    from playwright.sync_api import sync_playwright
+def test_silence_comes_back_as_nothing(pw, server):
     port, audio = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         r = _hold(p.chromium, port, audio / "silence.wav")
     assert r["heard"] == "" and "Nothing was heard" in r["state"], r
 
 
-def test_a_bad_ticket_never_reaches_the_engine(server):
-    from playwright.sync_api import sync_playwright
+def test_a_bad_ticket_never_reaches_the_engine(pw, server):
     port, audio = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         r = _hold(p.chromium, port, audio / "ip.wav", ticket="6e6f")
     assert r["heard"] == "" and "Open voice again" in r["state"], r
 
@@ -112,12 +117,11 @@ def _browser(p, wav):
                                    f"--use-file-for-fake-audio-capture={wav}"])
 
 
-def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes(server):
+def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes(pw, server):
     """The whole round trip a person makes: tap the mic on the dashboard, hold, let go - the words land in the
     dashboard and voice gets out of the way by itself (the default)."""
-    from playwright.sync_api import sync_playwright
     port, audio = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         b = _browser(p, audio / "ip.wav")
         ctx = b.new_context(ignore_https_errors=True, permissions=["microphone"])
         dash = ctx.new_page()
@@ -141,10 +145,9 @@ def test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes(se
         b.close()
 
 
-def test_tap_to_start_and_tap_to_stop_works_as_well_as_holding(server):
-    from playwright.sync_api import sync_playwright
+def test_tap_to_start_and_tap_to_stop_works_as_well_as_holding(pw, server):
     port, audio = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         b = _browser(p, audio / "ip.wav")
         v = b.new_context(ignore_https_errors=True, permissions=["microphone"]).new_page()
         v.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")
@@ -160,10 +163,9 @@ def test_tap_to_start_and_tap_to_stop_works_as_well_as_holding(server):
         b.close()
 
 
-def test_the_dashboard_button_goes_back_even_without_an_opener(server):
-    from playwright.sync_api import sync_playwright
+def test_the_dashboard_button_goes_back_even_without_an_opener(pw, server):
     port, _ = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         b = p.chromium.launch()
         ctx = b.new_context(ignore_https_errors=True)
         ctx.route("http://192.168.77.7/**", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>dashboard</p>"))
@@ -176,7 +178,7 @@ def test_the_dashboard_button_goes_back_even_without_an_opener(server):
 
 
 @pytest.mark.perf
-def test_recognition_is_fast_enough_to_feel_instant(server):
+def test_recognition_is_fast_enough_to_feel_instant(pw, server):
     """D-36 performance: base.en on this computer, through the real HTTPS endpoint. Measured on the M3 Pro
     (2026-12-17): ~130 ms per spoken command. Fails when the median passes 1 s or any one 2.5 s - a
     person holding a phone notices that (the first, which loads the model, is not counted)."""
@@ -212,12 +214,11 @@ def test_recognition_is_fast_enough_to_feel_instant(server):
 
 
 @pytest.mark.parametrize("w,h", [(320, 568), (390, 844), (844, 390), (568, 320), (820, 1180), (1440, 900)])
-def test_the_button_and_what_is_happening_are_both_in_view_at_every_size(server, w, h):
+def test_the_button_and_what_is_happening_are_both_in_view_at_every_size(pw, server, w, h):
     """A phone of any size, upright or on its side: no sideways scroll, and the talk button, the status line and the
     way back all on the first screen - a person must never scroll to see that it is listening."""
-    from playwright.sync_api import sync_playwright
     port, _ = server
-    with sync_playwright() as p:
+    with _shared(pw) as p:
         b = p.chromium.launch()
         pg = b.new_context(ignore_https_errors=True, viewport={"width": w, "height": h}, has_touch=True).new_page()
         pg.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")

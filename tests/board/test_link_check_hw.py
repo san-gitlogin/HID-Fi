@@ -33,6 +33,24 @@ def until(board, what, ok, timeout):
                          f"log={list(board.net_log)[-5:]}")
 
 
+def nobody_connected(board, quiet=20, wait=90):
+    """A restart rightly waits while a dashboard is open (D-29). The 2026-12-17 board run failed here although the
+    board was right: the owner's own Chrome had dashboard tabs open on this board, and they reconnect a few
+    seconds after each restart - one reading of zero is not enough. Needs `quiet` seconds in a row with no
+    socket; when a dashboard keeps coming back, skip and say so (close it and run again)."""
+    end, since = time.time() + wait, None
+    while time.time() < end:
+        if board.status().get("ws_clients", 0) == 0:
+            since = since or time.time()
+            if time.time() - since >= quiet:
+                return
+        else:
+            since = None
+        time.sleep(1)
+    pytest.skip("a dashboard is open on this board (a browser tab keeps reconnecting) - the restart would "
+                "rightly wait for it; close the board's dashboard tabs and run again")
+
+
 @pytest.fixture
 def online(board):
     st = until(board, "the board joined a network", lambda s: s.get("wifi_connected"), 60)
@@ -78,6 +96,7 @@ def test_the_knobs_are_usb_only_and_the_reply_has_its_shape(board, online):
 
 def test_a_rejoin_that_does_not_help_restarts_the_board(board, online):
     """The driver stuck for good: a rejoin, still no answer, then a restart (no phone is connected)."""
+    nobody_connected(board)
     until(board, "the router answered a ping (armed)", lambda s: s.get("link_armed"), 15)
     up = board.status()["uptime_sec"]
     board.net_log.clear()
@@ -100,6 +119,7 @@ def test_a_rejoin_that_does_not_help_restarts_the_board(board, online):
 def test_a_rejoin_that_cannot_get_back_on_restarts_the_board(board, online):
     """2026-12-11: after the rejoin the board could not associate, over and over. Staged: right after the
     rejoin starts, the network vanishes (net_fault) - with "fast", 20 s later the board restarts."""
+    nobody_connected(board)
     until(board, "the router answered a ping (armed)", lambda s: s.get("link_armed"), 15)
     board.net_log.clear()
     lc(board, deaf_s=8)
@@ -143,10 +163,14 @@ def test_a_phone_connected_holds_the_restart_until_it_leaves(board, online):
             except Exception:
                 time.sleep(0.5)
     phones = [threading.Thread(target=phone, args=(d,), daemon=True) for d in (0, 2)]   # always one open
+    nobody_connected(board)
     until(board, "the router answered a ping (armed)", lambda s: s.get("link_armed"), 15)
     try:
         board.net_log.clear()
-        lc(board, deaf_s=150)
+        # deaf long enough to outlast the whole story: rejoin -> phones -> they leave -> restart (measured
+        # 2026-12-17: ~106 s from the rejoin to "waits while a phone is connected"; 150 s ran out before the
+        # phones left, the router answered again and no restart was needed). A restart clears it.
+        lc(board, deaf_s=300)
         end = time.time() + 30
         while time.time() < end and not any("joining it again" in x for x in board.net_log):
             board.status()
