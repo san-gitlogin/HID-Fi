@@ -933,3 +933,6 @@ happening, make going back to the dashboard easy; the Companion updated too; a t
 **For the morning:** close the dashboard tabs on 4C39EC in Chrome, then `pytest -m board --board --port
 /dev/cu.usbmodem5CE60448111 tests/board/test_link_check_hw.py` proves the two restart tests (skipped tonight because of
 them). Try voice from the phone (accept the certificate once). v4.8.1 still held - nothing pushed.
+
+- **Morning, tabs closed:** tests/board/test_link_check_hw.py on 4C39EC - **6 passed** (5 min 41 s), the two restart
+  tests and the phone test with its 300 s window included.
