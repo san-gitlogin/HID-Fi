@@ -148,6 +148,14 @@ body.rail-slim .railtoggle .ic{transform:rotate(180deg)}
   border-bottom:1px solid var(--line);background:rgba(8,11,17,.55);backdrop-filter:blur(14px);
 }
 .topbar h1{font-size:17px;font-weight:620;letter-spacing:.2px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Phones: the top bar holds the title, the round trip, the voice mic, help and refresh - the title must never be cut
+   (measured 2026-12-17: with the mic, 8 of 9 titles were cut at 360-390 px). The compact pills of the smallest
+   phones, and the dashboard count only when it says something (more than one). */
+@media(max-width:430px){.topbar{gap:6px}.pill{height:27px;padding:0 9px;font-size:11px}
+  .pill.conn{display:none}.pill.conn.multi{display:inline-flex}}
+/* Narrower still: the round trip as its colour alone (the number stays in its title), then tighter spacing. */
+@media(max-width:400px){#trtt{display:none}.topbar .pill:not(.conn){padding:0 9px}}
+@media(max-width:359px){.topbar{gap:4px}.topbar .iconbtn{width:34px;height:34px}.topbar h1{font-size:14px}.topbar .pill{padding:0 7px}}
 /* The rail carries the mark wherever the rail exists, so this is the stand-in
    for the widths where it does not - the phone layout switches it on below.
    Showing both put the same logo on screen twice. flex:0 0 auto for the same
@@ -276,12 +284,12 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp);
 /* ---------------- fields ---------------- */
 .fld{margin:11px 0}
 .fld label{display:block;font-size:11px;font-weight:620;letter-spacing:.5px;text-transform:uppercase;color:var(--fg3);margin-bottom:6px}
-.fld input,.fld select,.fld textarea{
+.fld input,.fld select,.fld textarea,.pwrow input{
   width:100%;min-height:44px;padding:11px 12px;border-radius:var(--r2);
   background:rgba(0,0,0,.32);border:1px solid var(--line);font-size:16px;transition:border-color .16s,box-shadow .16s;
 }
 .fld textarea{min-height:110px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;resize:vertical}
-.fld input:focus,.fld select:focus,.fld textarea:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,210,255,.13)}
+.fld input:focus,.fld select:focus,.fld textarea:focus,.pwrow input:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(0,210,255,.13)}
 .slider{display:flex;align-items:center;gap:12px;margin:12px 0}
 .slider label{flex:0 0 66px;font-size:12px;color:var(--fg2)}
 /* min-width:0 because a range input reports an intrinsic width of about 130px,
@@ -981,7 +989,7 @@ body.termfs{overflow:hidden}
 .taskrow.danger .tico{background:rgba(255,90,90,.12);color:var(--bad)}
 .taskrow .tx{flex:1;min-width:0}
 .taskrow .tx b{display:block;font-size:15px;font-weight:600;line-height:1.3}
-.taskrow .tx span{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:var(--fg2)}
+.taskrow .tx span{display:block;margin-top:3px;font-size:13px;line-height:1.4;color:var(--fg2)}.item .tx b span.tag{display:inline-block;margin-top:0;font-size:10px;line-height:1.5;color:var(--ok)}
 .taskrow .tx em{font-style:normal;font-weight:600;color:var(--fg2)}
 .taskrow .go{flex:0 0 auto;color:var(--fg2);display:grid}
 .taskrow .go .ic{width:18px;height:18px}
@@ -1088,7 +1096,7 @@ body.termfs{overflow:hidden}
 .log .e{color:#ff8080}
 .kv2{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
 .kv2 dt{color:var(--fg3)}
-.kv2 dd{text-align:right;font-variant-numeric:tabular-nums;word-break:break-all}
+.kv2 dd{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}  /* words wrap whole; only a long address breaks */
 
 /* ---------------- sheet / toast ---------------- */
 .sheet{position:fixed;inset:0;z-index:800;display:none;align-items:flex-end;justify-content:center;
@@ -2731,7 +2739,7 @@ function connect(){
       const d=new DataView(ev.data);
       if(d.getUint8(0)===0x81){const id=d.getUint32(1,true),t=pings.get(id);
         if(t){const r=Math.round(performance.now()-t);pings.delete(id);
-          $('trtt').textContent=r+' ms';$('tdot').className='dot '+(r<40?'ok':r<120?'warn':'bad');}}
+          $('trtt').textContent=r+' ms';$('tdot').className='dot '+(r<40?'ok':r<120?'warn':'bad');$('tdot').parentNode.title='Round trip over the socket: '+r+' ms';$('tdot').parentNode.setAttribute('aria-label','Round trip '+r+' ms');}}
       return;
     }
     let m;try{m=JSON.parse(ev.data);}catch(e){return;}
@@ -3515,6 +3523,7 @@ function blip(id,x,y){
 }
 function unblip(id){const el=$('b'+id);if(el)el.remove();}
 function spread(){const a=[...pts.values()];return a.length<2?0:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);}
+let GRAB_DROPPED=false;
 function setGrab(on){
   grabLock=on;
   if(on&&!dragging){txBtn(1,1,1);dragging=true;}
@@ -5524,6 +5533,9 @@ window.addEventListener('message',ev=>{
 function voiceHeard(text){
   const a=$('taskAsk');a.value=text;renderTasks();
   if(VOICE_FROM==='ai'||curView==='ai'){if(curView!=='ai')go('ai');a.focus();return;}
+  // A card already open (a PIN prompt, a task asking to be tapped twice, a form half filled) is never replaced:
+  // the words wait in the AI tab's search, and the person is told.
+  if($('sheet').classList.contains('on')){toast('Heard: '+text+' - it is in the AI tab','ok');return;}
   const hits=taskMatches(taskQuery().split(/\s+/).filter(Boolean)).slice(0,5),running=!$('taskBanner').hidden;
   sheet('You said','<p class="tsd voicesaid">"'+esc(text)+'"</p>'+
     (running?'<div class="item warnbox" role="alert">'+ico('term')+'<div class="tx"><b>Something is running on the computer: '+
@@ -8641,6 +8653,11 @@ function zoomWatch(){
 zoomWatch();
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)aswClose(true);   // never leave the PC with Alt stuck down
+  // ...nor the left button: Grab / drag (or a drag in progress) is let go when the page is left - a phone locking
+  // or switching apps would otherwise leave the computer dragging whatever is clicked (found by the monkey test).
+  if(document.hidden&&(dragging||grabLock)){const was=grabLock;if(grabLock)setGrab(false);else endDrag();
+    if(was)GRAB_DROPPED=true;}
+  if(!document.hidden&&GRAB_DROPPED){GRAB_DROPPED=false;toast('Grab / drag was let go while you were away','ok');}
   else refresh();
   scrSync();                           // a hidden page watches nothing
 });

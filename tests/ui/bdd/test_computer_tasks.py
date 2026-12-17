@@ -475,3 +475,10 @@ def tap_voice_twice(ctx):
 def one_ticket(ctx):
     got = [g for g in ctx["sim"].received("screen_ticket") if g.get("for") == "voice"]
     assert len(got) == 1, got
+
+
+@then(parsers.parse('the sheet does not say "{text}"'))
+def sheet_not_says(ctx, text):
+    ui = _ui(ctx)
+    assert ui.page.evaluate("document.getElementById('sheet').classList.contains('on')"), "the open card stays"
+    assert text not in ui.page.inner_text("#sheetin")

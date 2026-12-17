@@ -717,3 +717,16 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Then the "AI" tab is shown
     And "#taskAsk" holds "what is my ip address"
     And the board does not receive "term_run"
+
+  Scenario: Words arriving while another card is open never replace it
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "Media" tab
+    And I tap the top bar's mic
+    And I tap the "#btnQuickNew" control
+    And the voice page says "show me my IP address"
+    Then the sheet does not say "You said"
+    And I see the message "Heard: show me my IP address"
+    And "#taskAsk" holds "show me my IP address"
