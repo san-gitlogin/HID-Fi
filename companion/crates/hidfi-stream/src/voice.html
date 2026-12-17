@@ -86,12 +86,6 @@ main{max-width:560px;margin:0 auto;padding:16px 16px calc(28px + var(--sab))}
     </div>
     <p id="state" role="status" aria-live="polite">Getting ready...</p>
   </section>
-  <section class="card" id="askOnce" hidden aria-labelledby="h-once">
-    <h2 id="h-once" style="font-size:15px;margin:0 0 6px">Stop your iPhone asking every time</h2>
-    <p class="how" style="text-align:left;margin:0 0 12px">Safari asks for the microphone each time this page opens. To allow it for good: tap
-      <b>aA</b> in the address bar, then <b>Website Settings</b>, then <b>Microphone: Allow</b>. It only applies to your own computer's page.</p>
-    <button class="btn" id="onceOk" type="button">Got it</button>
-  </section>
   <section class="card said" id="result" hidden aria-labelledby="h-said">
     <h2 id="h-said">You said</h2>
     <p id="heard" aria-live="polite"></p>
@@ -124,10 +118,24 @@ const store={get(k,d){try{const v=localStorage.getItem('hidfiVoice.'+k);return v
 const say=(t,k)=>{state.textContent=t;state.className=k||'';};
 function step(s,bad){const order=['ready','listen','think','sent'],n=order.indexOf(s);
   document.querySelectorAll('#steps li').forEach((li,i)=>{li.className=i<n?'done':i===n?(bad?'bad':'now'):'';});}
+// Messages go only to the dashboard's own address (known from the link that opened this page).
+const DASH_ORIGIN=(()=>{try{return BACK?new URL(BACK).origin:'*';}catch(e){return '*';}})();
+const toDash=m=>{try{window.opener.postMessage(m,DASH_ORIGIN);}catch(e){}};
+// Back to the dashboard WITHOUT closing this page: Safari asks for the microphone once per page that is open
+// (owner's iPhone 18.7, 2026-12-17: every new voice page asked again, even with Website Settings: Allow). So
+// this page stays open and ready; the dashboard's mic switches back to it. Tabs are switched by name - the
+// dashboard's tab is called "hidfi-dash".
 function goBack(){
-  if(window.opener&&!window.opener.closed){try{window.opener.focus();}catch(e){}window.close();}
-  setTimeout(()=>{if(BACK)location.href=BACK;},250);     // a tab the dashboard did not open (or close refused)
+  if(window.opener&&!window.opener.closed){toDash({type:'hidfi-voice-away'});try{window.open('','hidfi-dash');}catch(e){}return;}
+  if(BACK)location.href=BACK;                          // a tab the dashboard did not open
 }
+addEventListener('message',ev=>{
+  if(ev.source!==window.opener||!ev.data)return;
+  if(ev.data.type==='hidfi-voice-again'){         // the mic tapped again on the dashboard: ready, same page, no prompt
+    if(rec)return;$('result').hidden=true;$('resend').hidden=!lastWav;step('ready');say('Ready. Hold the button and speak.');}
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&session)toDash({type:'hidfi-voice-alive'});});
+addEventListener('pagehide',()=>toDash({type:'hidfi-voice-gone'}));
 $('back').onclick=goBack;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')goBack();});
 const auto=$('auto');auto.setAttribute('aria-checked',store.get('auto',true));
@@ -139,13 +147,10 @@ function deliver(text){
   remember(text);step('sent');
   if(window.opener&&!window.opener.closed){
     const back=auto.getAttribute('aria-checked')==='true';
-    window.opener.postMessage({type:'hidfi-voice',text,back},'*');   // back: the dashboard closes this tab too (iOS refuses a tab closing itself)
+    toDash({type:'hidfi-voice',text,back,keep:true});   // keep: this page stays open, ready for next time
     say('Sent to the dashboard: it is in "Find a task". Nothing runs until you tap it there.','ok');
     if(navigator.vibrate)navigator.vibrate(15);
-    // The one-time iPhone tip is read first: going back by itself waits until "Got it".
-    if(!$('askOnce').hidden){say('Sent to the dashboard. One thing first, so your iPhone stops asking:','ok');
-      $('onceOk').onclick=()=>{store.set('micTipDone',true);$('askOnce').hidden=true;if(auto.getAttribute('aria-checked')==='true')goBack();};}
-    else if(auto.getAttribute('aria-checked')==='true')setTimeout(goBack,700);
+    if(auto.getAttribute('aria-checked')==='true')setTimeout(goBack,700);
   }else if(BACK){
     // The dashboard tab that opened this page is gone (closed, reloaded): open the dashboard with the words.
     say('Opening the dashboard with what you said...','ok');
@@ -163,7 +168,7 @@ function freshTicket(){
       clearTimeout(t);removeEventListener('message',on);ok(ev.data);
     }
     addEventListener('message',on);
-    window.opener.postMessage({type:'hidfi-voice-ticket'},'*');
+    toDash({type:'hidfi-voice-ticket'});
   });
 }
 async function openSession(t){
@@ -184,6 +189,7 @@ async function start(){
     if(!j.session){say(j.error==='not_here'?'The board is not plugged into this computer. Plug its USB port in, then open voice again from the dashboard.':
       'This voice link has run out. Go back to the dashboard and tap the microphone again.','bad');step('ready',true);return;}
     session=j.session;if(j.name)$('who').textContent='on '+j.name;
+    toDash({type:'hidfi-voice-alive'});
     history.replaceState(null,'',location.pathname+(BACK?'#back='+encodeURIComponent(BACK):''));   // the ticket is used up
   }catch(e){say('Could not reach HID-Fi Companion on the computer. Is it running?','bad');step('ready',true);return;}
   talk.disabled=false;say('Ready. Hold the button and speak.');
@@ -231,7 +237,6 @@ async function beginInner(){
   try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();}catch(e){}
   try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
   catch(err){say(micProblem(err),'bad');step('ready',true);return;}
-  askOnceTip();
   if(!ctx){say('This browser cannot record sound. Try Safari or Chrome.','bad');return;}
   try{await ctx.resume();}catch(e){}rate=ctx.sampleRate;
   src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);an=ctx.createAnalyser();an.fftSize=512;chunks=[];
@@ -288,12 +293,7 @@ async function sendWav(){
 $('resend').onclick=()=>sendWav();
 $('cancel').onclick=()=>{abortRecording('Cancelled - nothing was sent.');$('cancel').hidden=true;};
 $('use').onclick=()=>deliver($('heard').textContent);
-// iPhone: after the first time the microphone was allowed, how to make Safari stop asking (once, until "Got it").
-function askOnceTip(){
-  if(!/iPhone|iPad|iPod/.test(navigator.userAgent)||store.get('micTipDone',false))return;
-  $('askOnce').hidden=false;
-}
-$('onceOk').onclick=()=>{store.set('micTipDone',true);$('askOnce').hidden=true;};
+
 $('again').onclick=()=>{$('result').hidden=true;step('ready');say('Ready. Hold the button and speak.');};
 function toWav(parts,from){
   const n=parts.reduce((a,p)=>a+p.length,0),x=new Float32Array(n);let o=0;for(const p of parts){x.set(p,o);o+=p.length;}

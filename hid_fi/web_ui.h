@@ -5488,8 +5488,18 @@ function certHelp(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macin
   'tap Show Details, then visit this website':'choose Advanced, then Proceed';}
 // D-36: voice from any tab (the mic in the top bar) - the person stays where they are; what was said comes
 // back there. A second tap while one is starting does nothing.
-let VOICE_FROM='ai',VOICE_STARTING=0;
+let VOICE_FROM='ai',VOICE_STARTING=0,VOICE_ALIVE=false;
+// The voice page switches back here by this tab's name; and stays open, so Safari does not ask for the
+// microphone again (it asks once per open page - owner's iPhone 18.7, 2026-12-17).
+try{if(!window.name)window.name='hidfi-dash';}catch(e){}
 function voiceStart(){
+  // The voice page is still open and ready: go back to it - no new page, no new ticket, no new prompt.
+  if(VOICE_ALIVE&&VOICE_WIN&&!VOICE_WIN.closed){
+    VOICE_FROM=curView;
+    try{window.open('','hidfi-voice');}catch(e){}
+    try{VOICE_WIN.postMessage({type:'hidfi-voice-again'},VOICE_ORIGIN);}catch(e){}
+    return;
+  }
   if(Date.now()-VOICE_STARTING<4000)return;
   VOICE_STARTING=Date.now();VOICE_FROM=curView;
   const w=VOICE_WIN=window.open('','hidfi-voice');
@@ -5529,6 +5539,9 @@ function voiceBlocked(url){
     'style="margin-top:12px">Open voice</button>',()=>{$('voiceGo').onclick=()=>{VOICE_WIN=window.open(url,'hidfi-voice');closeSheet();};});
 }
 window.addEventListener('message',ev=>{
+  if(VOICE_ORIGIN&&ev.origin===VOICE_ORIGIN&&ev.data&&/^hidfi-voice-(alive|gone|away)$/.test(ev.data.type)){
+    VOICE_ALIVE=ev.data.type!=='gone';VOICE_STARTING=0;return;
+  }
   // The voice page's ticket was refused (accepting the certificate the first time can outlast it): a fresh
   // one, sent only to that Companion's page.
   if(VOICE_ORIGIN&&ev.origin===VOICE_ORIGIN&&ev.data&&ev.data.type==='hidfi-voice-ticket'&&VOICE_PC&&ev.source){
@@ -5542,8 +5555,9 @@ window.addEventListener('message',ev=>{
   const text=String(ev.data.text||'').slice(0,300).trim();if(!text)return;
   VOICE_STARTING=0;
   voiceHeard(text);
-  // Back from voice by itself: this page opened it, so this page may close it (Safari will not let it close itself).
-  if(ev.data.back&&VOICE_WIN&&!VOICE_WIN.closed){try{VOICE_WIN.close();}catch(e){}try{window.focus();}catch(e){}}
+  // Back from voice by itself. A voice page that stays open (keep) switched back here itself; an older one is
+  // closed by this page (Safari will not let a tab close itself).
+  if(ev.data.back&&!ev.data.keep&&VOICE_WIN&&!VOICE_WIN.closed){try{VOICE_WIN.close();}catch(e){}try{window.focus();}catch(e){}}
   toast('Heard: '+text,'ok');buzz(8);
 });
 // What was said: in the AI tab's search, and - when the person started from another tab - a card right there

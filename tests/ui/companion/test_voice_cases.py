@@ -31,12 +31,18 @@ FAKE_MIC = """([b64, mode, legacy, limits]) => {
     window.__mic.opened++;
     const m = window.__mic.mode;
     if (m !== 'speech' && m !== 'silence') throw new DOMException('fake', m);
-    const ac = new AC(); try { await ac.resume(); } catch (e) {}
+    // One audio engine and one decoded recording for every open: browsers cap how many engines a page may make,
+    // and a failed decode must never look like the person refusing the microphone.
+    const ac = window.__micAc || (window.__micAc = new AC()); try { await ac.resume(); } catch (e) {}
     const dest = ac.createMediaStreamDestination();
     if (m === 'speech') {
-      const bin = atob(b64), u = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      const buf = await new Promise((ok, no) => ac.decodeAudioData(u.buffer, ok, no));
+      if (!window.__micBuf) {
+        const bin = atob(b64), u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        try { window.__micBuf = await new Promise((ok, no) => ac.decodeAudioData(u.buffer, ok, no)); }
+        catch (e) { throw new Error('FAKE MIC: the test recording did not decode: ' + e); }
+      }
+      const buf = window.__micBuf;
       const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(dest); s.start();
     }
     const st = dest.stream; st.getTracks().forEach(t => window.__mic.tracks.push(t)); return st;
@@ -430,36 +436,21 @@ def test_S7_two_presses_while_it_opens_never_start_two_recordings(pw, server, sp
         b.close()
 
 
-IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 15_8 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-          "Version/15.6 Mobile/15E148 Safari/604.1")
 
-
-def test_M6_iphone_is_told_once_how_to_stop_safari_asking(pw, server, speech, engine_name):
-    """Owner 2026-12-17: every mic tap opened a new tab that asked for the microphone again. Safari asks per page
-    load unless the website is set to Allow; the page says how, once, and waits for it to be read."""
+def test_M6_the_mic_again_reuses_the_open_voice_page_no_new_microphone_prompt(pw, server, speech, engine_name):
+    """Owner's iPhone 18.7, 2026-12-17: every mic tap opened a new page and Safari asked for the microphone
+    again (it asks once per open page; Website Settings: Allow did not stop it). The page stays open; the
+    dashboard's next tap only says 'again' to it: the microphone is opened in the same page, no reload."""
     port, _ = server
     with _shared(pw) as p:
-        b = getattr(p, engine_name).launch()
-        ctx = b.new_context(ignore_https_errors=True, user_agent=IPHONE)
-        ctx.add_init_script(script=f"({FAKE_MIC})({json.dumps([speech, 'speech', False, {}])})")
-        dash = ctx.new_page()
-        dash.goto(f"https://127.0.0.1:{port}/voice")
-        dash.evaluate("window.__got=[];addEventListener('message',e=>{if(e.data&&e.data.type==='hidfi-voice')window.__got.push(e.data)})")
-        with ctx.expect_page() as w:
-            dash.evaluate(f"window.__w=window.open('https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b','hidfi-voice')")
-        pg = w.value
-        _until(pg, "!document.getElementById('talk').disabled", 15000)
+        b, ctx, pg, dash, _ = _page(p, engine_name, port, speech, opener=True)
         pg.locator("#talk").focus(); pg.keyboard.press("Space"); time.sleep(2.4); pg.keyboard.press("Space")
         dash.wait_for_function("window.__got.length>0", timeout=60000)
-        time.sleep(1.2)
-        assert not dash.evaluate("window.__w.closed"), "waits for the tip to be read"
-        assert "Website Settings" in pg.inner_text("#askOnce")
-        pg.locator("#onceOk").click()
-        dash.wait_for_function("window.__w.closed", timeout=5000)
-        # the next time: no tip
-        pg2 = ctx.new_page()
-        pg2.goto(f"https://127.0.0.1:{port}/voice#tn=aa&vn=bb&ticket=6f6b")
-        _until(pg2, "!document.getElementById('talk').disabled", 15000)
-        pg2.locator("#talk").focus(); pg2.keyboard.press("Space"); time.sleep(0.8)
-        assert pg2.locator("#askOnce").is_hidden(), "said once"
+        loads = pg.evaluate("performance.getEntriesByType('navigation').length")
+        url = pg.url
+        dash.evaluate(f"window.__w.postMessage({{type:'hidfi-voice-again'}}, 'https://127.0.0.1:{port}')")
+        _until(pg, "/^Ready/.test(document.getElementById('state').textContent)", 5000)
+        assert pg.url == url and pg.evaluate("performance.getEntriesByType('navigation').length") == loads, "not reloaded"
+        pg.locator("#talk").focus(); pg.keyboard.press("Space"); time.sleep(2.4); pg.keyboard.press("Space")
+        dash.wait_for_function("window.__got.length>1", timeout=60000)
         b.close()
