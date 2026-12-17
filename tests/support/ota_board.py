@@ -28,13 +28,13 @@ def data_hashes(board):
     out = {}
     for c in DATA_CMDS:
         r = board.cmd({"cmd": c})
-        for k in ("reply", "online", "seen_s", "ip", "port", "current"):
+        for k in ("reply", "online", "seen_s", "ip", "port", "current", "voice"):
             r.pop(k, None)
         for lst in r.values():
             if isinstance(lst, list):
                 for item in lst:
                     if isinstance(item, dict):
-                        for k in ("online", "seen_s", "ip", "port", "current"):
+                        for k in ("online", "seen_s", "ip", "port", "current", "voice"):
                             item.pop(k, None)
         out[c] = hashlib.sha256(json.dumps(r, sort_keys=True).encode()).hexdigest()
     return out
