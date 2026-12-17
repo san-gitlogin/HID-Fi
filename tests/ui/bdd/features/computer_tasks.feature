@@ -529,3 +529,10 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Then the sheet says "choose Advanced, then Proceed"
     When I tap "Open voice" and the voice tab opens
     Then a voice window opens at the Companion's secure address with a ticket
+
+  Scenario: The certificate hint uses the phone's own words (Safari on an iPhone, Chrome elsewhere)
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    When the voice tab is blocked on an iPhone
+    Then the sheet says "tap Show Details, then visit this website"

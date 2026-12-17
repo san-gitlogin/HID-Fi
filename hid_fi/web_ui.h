@@ -5443,6 +5443,9 @@ function wolSend(id,name){
 // per phone). The window is opened on the tap itself (a popup opened later is blocked), then pointed at the
 // Companion with a board-signed ticket. What comes back is text in the search box - nothing runs by itself.
 let VOICE_ORIGIN='',VOICE_WIN=null;
+// What a phone's browser shows for the computer's own certificate, in its words (Safari differs from Chrome).
+function certHelp(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?
+  'tap Show Details, then visit this website':'choose Advanced, then Proceed';}
 function voiceStart(){
   const w=VOICE_WIN=window.open('','hidfi-voice');
   const fail=m=>{try{w&&w.close();}catch(e){}toast(m,'bad');};
@@ -5455,7 +5458,7 @@ function voiceStart(){
       VOICE_ORIGIN='https://'+t.ip+':'+t.port;
       const url=VOICE_ORIGIN+'/voice#'+new URLSearchParams({tn:t.tn,vn:t.vn,ticket:t.ticket,back:location.origin+'/#ai'}).toString();
       if(w&&!w.closed){w.location=url;
-        toast('First time on this phone? Choose Advanced, then Proceed - it is your own computer.','ok');return;}
+        toast('First time on this phone? '+certHelp().replace(/^./,c=>c.toUpperCase())+' - it is your own computer.','ok');return;}
       voiceBlocked(url);
     });
   });
@@ -5463,7 +5466,7 @@ function voiceStart(){
 // The browser blocked the new tab: one more tap opens it (a tap is always allowed to).
 function voiceBlocked(url){
   sheet('Voice','<p class="hint">Voice opens in its own tab, served by HID-Fi Companion on your computer. The first time, '+
-    'your phone asks about its certificate: choose Advanced, then Proceed.</p><button class="btn ok blk" id="voiceGo" '+
+    'your phone asks about its certificate: '+certHelp()+'.</p><button class="btn ok blk" id="voiceGo" '+
     'style="margin-top:12px">Open voice</button>',()=>{$('voiceGo').onclick=()=>{VOICE_WIN=window.open(url,'hidfi-voice');closeSheet();};});
 }
 window.addEventListener('message',ev=>{

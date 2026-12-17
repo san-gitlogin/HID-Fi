@@ -333,3 +333,12 @@ def tap_open_voice(ctx):
     ui.idle(250)
     assert not ui.page.evaluate("document.getElementById('sheet').classList.contains('on')"), "the sheet goes away"
     assert ui.page.evaluate("!!VOICE_WIN"), "the dashboard holds the tab, so it can close it on the way back"
+
+
+@when("the voice tab is blocked on an iPhone")
+def blocked_on_iphone(ctx):
+    ui = _ui(ctx)
+    ui.page.evaluate("""() => { Object.defineProperty(navigator, 'userAgent', {get: () =>
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
+        voiceBlocked('https://192.168.0.5:8787/voice#x'); }""")
+    ui.idle(250)
