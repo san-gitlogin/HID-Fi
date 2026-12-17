@@ -30,6 +30,11 @@ impl std::fmt::Display for SttError {
     }
 }
 
+/// The words of computer tasks, given to the model as context (never shown, never returned).
+pub const VOCABULARY: &str = "Commands for my computer: open Safari, open Terminal, Wi-Fi, IP address, disk space, \
+DNS servers, port 8080, lock the computer, put the computer to sleep, empty the trash, take a screenshot, \
+check for updates, battery, volume, mute.";
+
 pub struct Stt {
     ctx: WhisperContext,
 }
@@ -64,6 +69,9 @@ impl Stt {
         p.set_print_special(false);
         p.set_suppress_blank(true);
         p.set_no_speech_thold(0.6);
+        // What people ask a computer for, as a hint to the model (whisper's initial prompt): measured on 80 commands
+        // in four accents (docs/TEST_PLAN_VOICE.md, U9) - "Wi-Fi" stopped being "wife", "open" stopped being "hope".
+        p.set_initial_prompt(VOCABULARY);
         // Half the cores, at most 4: the screen stream and the computer's own work keep the rest (the voice
         // flow map, U6). Measured on the M3 Pro: base.en stays ~130 ms per command.
         p.set_n_threads(
