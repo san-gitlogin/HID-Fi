@@ -55,6 +55,12 @@ pub enum Request {
         /// out, as Companions before it sent nothing. Not secret, so outside the MAC.
         #[serde(skip_serializing_if = "is_zero")]
         rt: u32,
+        /// D-36: this computer's voice page is serving (its HTTPS started). Left out when not, so the
+        /// board reads an older Companion - which has no voice page - the same as "no": the dashboard
+        /// then says to update the Companion instead of opening a page that cannot connect (seen on
+        /// the owner's iPhone, 2026-12-17). Not secret, so outside the MAC.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        voice: bool,
     },
     /// An update action for the board this computer is paired with
     /// (hid_fi/ota.h, compOta): check, from (relay), install, cancel, apply,
@@ -300,6 +306,26 @@ mod tests {
     }
 
     #[test]
+    fn a_heartbeat_says_voice_only_when_the_voice_page_serves() {
+        let beat = |voice| Request::Beat {
+            id: "a".into(),
+            port: 47800,
+            fp: "f".into(),
+            tn: "t".into(),
+            chal: "c".into(),
+            mac: "m".into(),
+            via: String::new(),
+            rt: 0,
+            voice,
+        };
+        assert!(beat(true).to_body().contains(r#""voice":true"#));
+        assert!(
+            !beat(false).to_body().contains("voice"),
+            "reads like a Companion from before voice"
+        );
+    }
+
+    #[test]
     fn the_largest_request_fits() {
         let r = Request::Beat {
             id: "a".repeat(32),
@@ -310,6 +336,7 @@ mod tests {
             mac: "d".repeat(64),
             via: "255.255.255.255".into(),
             rt: u32::MAX,
+            voice: true,
         };
         assert!(r.to_body().len() <= MAX_BODY);
         let h = Request::Hello {

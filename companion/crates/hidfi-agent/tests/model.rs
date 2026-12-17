@@ -90,6 +90,7 @@ fn listener() -> Listener {
     Listener {
         port: 47800,
         fp: "ab".repeat(32),
+        voice: false,
     }
 }
 

@@ -35,10 +35,10 @@ function watchScreen(t, video, on, opts){
     if(m.t==='stats'){ on('stats:'+(m.fps|0)); return; }
     if(m.t==='displays'){ on('displays:'+JSON.stringify({displays:m.displays||[],display:m.display})); return; }
     if(m.t==='display'){ on('display:'+JSON.stringify({id:m.id,fallback:!!m.fallback})); return; }
-    if(m.t==='audio'){ on('audio:'+JSON.stringify({system:m.system,mic:m.mic,why:m.why||{}})); return; }
+    if(m.t==='audio'){ on('audio:'+JSON.stringify({system:m.system,mic:m.mic,why:m.why||{},here:!!m.here})); return; }
     if(m.t==='ready'){
       on('displays:'+JSON.stringify({displays:m.displays||[],display:m.display}));
-      if(m.audio) on('audio:'+JSON.stringify({system:m.audio.system,mic:m.audio.mic,why:m.audio.why||{}}));
+      if(m.audio) on('audio:'+JSON.stringify({system:m.audio.system,mic:m.audio.mic,why:m.audio.why||{},here:!!m.audio.here}));
       pc=new RTCPeerConnection({iceServers:[]});
       const tr=pc.addTransceiver('video',{direction:'recvonly'});
       // The sound, when asked for and the computer can share it (an app from

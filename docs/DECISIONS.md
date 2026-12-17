@@ -1105,7 +1105,14 @@ Antigravity (an AI) 15 s.
   dashboard offers one tap to open it. The Companion's window says whether voice is ready, getting ready (the model
   downloading once) or why not.
 
+- *Only a Companion that has voice is offered it* (the owner's iPhone, 2026-12-17: the mic opened Safari's
+  "can't establish a secure connection" - the Mac ran Companion 4.8.0, from before voice, which has no HTTPS). The
+  heartbeat says `voice: true` when the voice page serves; the board keeps it in memory and `companion_list` reports
+  it; a Companion that does not say so gets "update HID-Fi Companion on <computer>: Check for updates", never a page.
+
 **Guarded by:**
+- `companion/crates/hidfi-core/src/proto.rs::a_heartbeat_says_voice_only_when_the_voice_page_serves`
+- `tests/ui/bdd/features/computer_tasks.feature: A Companion from before voice: the mic says to update it, and never opens a page that cannot connect`
 - `tests/ui/companion/test_voice_page.py::test_opened_from_the_dashboard_the_words_go_back_and_the_voice_tab_closes`
 - `tests/ui/companion/test_voice_page.py::test_tap_to_start_and_tap_to_stop_works_as_well_as_holding`
 - `tests/ui/companion/test_voice_page.py::test_the_dashboard_button_goes_back_even_without_an_opener`
@@ -1144,3 +1151,23 @@ What an AI proposes still runs only on the person's tap, as D-26..D-28.
 - `companion/crates/hidfi-stream/src/ask.rs::every_ai_answers_only_and_never_acts`
 - `companion/crates/hidfi-stream/src/ask.rs::antigravity_is_found_where_it_installs_and_runs_answer_only`
 - `tests/ui/bdd/features/ask_ai.feature: Claude Code is not installed on the computer`
+
+## D-38 · 2026-12-17 · A dashboard on the computer itself starts its sound muted - and can still unmute
+
+**Asked:** the owner: "when the dashboard of the same mac is open and screen tab, any sound from mac repeats itself,
+until I mute the screen view in the dashboard. Is that something expected?" - and on a first fix that sent no sound
+there: "If needed user should be able to unmute and hear the sound. Don't just block the sound transmission entirely."
+
+**Measured:** the Companion captures everything the computer plays; a browser on that same computer plays the shared
+sound through its speakers, which is captured again - an echo with no end. Muting was the only way out.
+
+**Decision:** the sound is always sent. The Companion tells a viewer whose connection comes from the address it
+reached (or loopback) that it is on this computer (`"here": true` with the sound state). That dashboard starts the
+sound muted and says why once ("Sound starts muted: this dashboard is on the computer itself, so its sound would
+echo. Tap the speaker to hear it anyway."); the speaker's label and hover say it too. One tap on the speaker plays
+it, and it stays on for that page. Not saved as the person's mute choice. A phone or another computer: as before.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/server.rs::a_dashboard_on_this_computer_is_told_so_and_still_gets_the_sound`
+- `tests/ui/bdd/features/screen.feature: On the computer it shows, the sound starts muted to avoid an echo, and a tap still plays it`
+- `tests/ui/bdd/features/screen.feature: From a phone, the sound plays as always`

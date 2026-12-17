@@ -1067,3 +1067,9 @@ def ios_separate(ctx):
                 tracks: w.out.srcObject ? w.out.srcObject.getAudioTracks().length : 0}; }""")
     assert r == {"separate": True, "outTag": "AUDIO", "outMuted": False, "outPaused": False,
                  "videoMuted": True, "videoPaused": False, "tracks": 1}, r
+
+
+@given(parsers.parse('a computer "{name}" is paired and running, and this dashboard is on it'))
+def paired_here(ctx, browser, name):
+    pc = _paired_with(ctx, browser, name)
+    pc.sound["here"] = True       # D-38: the Companion saw this viewer come from its own address

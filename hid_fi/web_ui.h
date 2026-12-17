@@ -5451,8 +5451,11 @@ function voiceStart(){
   const fail=m=>{try{w&&w.close();}catch(e){}toast(m,'bad');};
   toast('Opening voice on your computer...','ok');
   send({cmd:'companion_list'},r=>{
-    const pc=((r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[]).find(p=>p.online);
-    if(!pc)return fail('Voice needs HID-Fi Companion running on the computer this board is plugged into.');
+    const on=((r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[]).filter(p=>p.online),pc=on.find(p=>p.voice);
+    if(!on.length)return fail('Voice needs HID-Fi Companion running on the computer this board is plugged into.');
+    // D-36: a Companion from before voice has no voice page - opening it only says "cannot connect"
+    // (the owner's iPhone, 2026-12-17). Say what to do instead.
+    if(!pc){try{w&&w.close();}catch(e){}VOICE_WIN=null;return voiceNeedsUpdate(on[0].name);}
     send({cmd:'screen_ticket',id:pc.id},t=>{
       if(!t||t.status!=='ok')return fail((t&&t.message)||'The board did not give a voice ticket.');
       VOICE_ORIGIN='https://'+t.ip+':'+t.port;
@@ -5462,6 +5465,14 @@ function voiceStart(){
       voiceBlocked(url);
     });
   });
+}
+// The computer's Companion is from before voice (or its voice page could not start).
+function voiceNeedsUpdate(name){
+  sheet('Voice','<p>Voice is turned into text by HID-Fi Companion on <b>'+esc(name)+'</b>, and the version there '+
+    'does not have it yet.</p><p class="hint">On that computer: click the HID-Fi Companion icon in the menu bar '+
+    '(the system tray on Windows), choose <b>Check for updates</b>, then install. Its window then says '+
+    '"Voice is ready".</p><button class="btn ok blk" id="voiceOk" style="margin-top:12px">OK</button>',
+    ()=>{$('voiceOk').onclick=closeSheet;});
 }
 // The browser blocked the new tab: one more tap opens it (a tap is always allowed to).
 function voiceBlocked(url){
@@ -7956,7 +7967,7 @@ function sndMake(el,video,pcId){
 function sndOn(w,s){
   if(!w)return;
   if(s==='audiotrack'){w.track=true;sndStart(w);}
-  else if(s.indexOf('audio:')===0){try{w.comp=JSON.parse(s.slice(6));}catch(e){}}
+  else if(s.indexOf('audio:')===0){try{w.comp=JSON.parse(s.slice(6));}catch(e){}if(w.track)sndHere(w);}
   else if(s.indexOf('ended')===0||s.indexOf('refused')===0){w.track=false;w.blocked=false;w.elsewhere=false;}
   sndPaint(w);
 }
@@ -7970,6 +7981,7 @@ function sndStart(w){
   }
   const p=sndPrefs(w.pcId()),v=w.out;
   try{v.volume=typeof p.vol==='number'?Math.min(1,Math.max(0,p.vol)):1;}catch(e){}
+  if(sndHere(w))return;
   if(p.mute===true){v.muted=true;return;}
   // Browsers refuse to start sound before the person has touched the page:
   // say "Tap for sound" rather than fail quietly.
@@ -7977,7 +7989,16 @@ function sndStart(w){
   if(ua&&!ua.hasBeenActive){w.blocked=true;return;}
   sndUnmute(w,false);
 }
+// D-38: this dashboard is on the computer it shows. Its sound played here is captured again - an echo with no
+// end - so it starts muted, says why once, and a tap on the speaker still turns it on (the person's choice).
+function sndHere(w){
+  if(!(w.comp&&w.comp.here)||w.hereOk)return false;
+  if(w.out)w.out.muted=true;
+  if(!w.hereTold){w.hereTold=true;toast('Sound starts muted: this dashboard is on the computer itself, so its sound would echo. Tap the speaker to hear it anyway.','ok');}
+  return true;
+}
 function sndUnmute(w,byTap){
+  if(byTap)w.hereOk=true;
   if(w.out!==w.video&&!w.out.srcObject)sndStart(w);
   const v=w.out,seq=++w.seq;
   v.muted=false;
@@ -8031,6 +8052,9 @@ function sndPaint(w){
   q('btn').querySelector('use').setAttribute('href',muted?'#i-volx':'#i-vol');
   q('btn').setAttribute('aria-label',off?(sndWhy(w)||'No sound from this computer'):muted?'Unmute':'Mute');
   q('btn').setAttribute('aria-pressed',String(!muted));
+  const hereMuted=!off&&muted&&w.comp.here&&!w.hereOk;
+  if(hereMuted)q('btn').setAttribute('aria-label','Muted: this dashboard is on the computer itself, so its sound would echo. Unmute anyway');
+  q('btn').title=off?(sndWhy(w)||'No sound from this computer'):hereMuted?'Muted here to avoid an echo - click to hear it anyway':'';
   q('btn').classList.toggle('dim',off);
   q('vol').hidden=off||sndVolFixed();
   q('vol').value=String(Math.round(v.volume*100));
@@ -8445,10 +8469,10 @@ function watchScreen(t, video, on, opts){
     if(m.t==='stats'){ on('stats:'+(m.fps|0)); return; }
     if(m.t==='displays'){ on('displays:'+JSON.stringify({displays:m.displays||[],display:m.display})); return; }
     if(m.t==='display'){ on('display:'+JSON.stringify({id:m.id,fallback:!!m.fallback})); return; }
-    if(m.t==='audio'){ on('audio:'+JSON.stringify({system:m.system,mic:m.mic,why:m.why||{}})); return; }
+    if(m.t==='audio'){ on('audio:'+JSON.stringify({system:m.system,mic:m.mic,why:m.why||{},here:!!m.here})); return; }
     if(m.t==='ready'){
       on('displays:'+JSON.stringify({displays:m.displays||[],display:m.display}));
-      if(m.audio) on('audio:'+JSON.stringify({system:m.audio.system,mic:m.audio.mic,why:m.audio.why||{}}));
+      if(m.audio) on('audio:'+JSON.stringify({system:m.audio.system,mic:m.audio.mic,why:m.audio.why||{},here:!!m.audio.here}));
       pc=new RTCPeerConnection({iceServers:[]});
       const tr=pc.addTransceiver('video',{direction:'recvonly'});
       // The sound, when asked for and the computer can share it (an app from

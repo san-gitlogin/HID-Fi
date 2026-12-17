@@ -723,7 +723,7 @@ def nothing_back(ctx):
 
 
 # ---- a paired HID-Fi Companion on the computer (D-27/D-28 Ask, D-31 tasks run hidden) -----------------------------
-def _companion(ctx, browser, name, behaviour, reply):
+def _companion(ctx, browser, name, behaviour, reply, voice=True):
     sim = ctx["sim"]
     app = cs.FakeApp(sim.comp, name=name, ip="192.168.1.%d" % (40 + len(ctx["notes"].get("ask_pcs", {}))))
     pc = FakePc(browser, app, behaviour)
@@ -734,13 +734,18 @@ def _companion(ctx, browser, name, behaviour, reply):
         sim.comp.command("companion_pair", {"id": app.id}, "serial")
         app.advance()
         sim.comp.command("companion_pair", {"id": app.id, "code": app.code}, "serial")
-        app.beat()
+        app.beat(voice=voice)
     pc.serve(ctx["ui"].page)
 
 
 @given(parsers.parse('a computer "{name}" is paired and running with Claude answering "{text}"'))
 def companion_answering(ctx, browser, name, text):
     _companion(ctx, browser, name, "live", {"text": text.replace('\\"', '"'), "code": 0})
+
+
+@given(parsers.parse('a computer "{name}" is paired and running a Companion from before voice'))
+def companion_before_voice(ctx, browser, name):
+    _companion(ctx, browser, name, "live", {"text": "{}", "code": 0}, voice=False)
 
 
 @given(parsers.parse('a computer "{name}" is paired and running with Claude missing'))

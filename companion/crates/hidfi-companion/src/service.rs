@@ -343,11 +343,18 @@ pub fn start(store: Store, env: Env) -> Handle {
                 Box::new(move || displays()),
             ) {
                 Ok(s) => {
-                    let l = Listener { port: s.port, fp };
+                    let mut l = Listener {
+                        port: s.port,
+                        fp,
+                        voice: false,
+                    };
                     // D-36: the same port answers HTTPS for the voice page; the speech model is fetched
                     // once in the background (checked against its SHA-256) the first time.
                     match crate::voice::setup(store.dir(), &state.name) {
-                        Ok(v) => s.set_voice(v),
+                        Ok(v) => {
+                            s.set_voice(v);
+                            l.voice = true;
+                        }
                         Err(e) => {
                             log::warn!("voice is not available: {e}");
                             view.lock().unwrap_or_else(|e| e.into_inner()).voice =

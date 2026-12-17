@@ -69,6 +69,7 @@ struct CompPaired {
     char     fp[65];
     char     tn[33];
     uint32_t seenAt;
+    bool     voice;           // D-36: its voice page is serving (a Companion before 4.8.1 never says so)
     bool     onLink;          // the computer is right on the board's network (D-10): the address
                               // it says it used is the one the request came from
     // Live challenges: a few at once, because one Companion asks from more than
@@ -421,6 +422,7 @@ static void compBeat(const JsonDocument& in, uint32_t ip) {
     strncpy(c.fp, fp, 64); c.fp[64] = 0;
     strncpy(c.tn, tn, 32); c.tn[32] = 0;
     c.seenAt = millis();
+    c.voice = in["voice"] | false;
     // D-02/D-10: the paired computer anchors the network - but only when it is right
     // on it. The Companion says which local address it used; a request that came from
     // another address was routed in from another network (a router in between), and a
@@ -579,6 +581,7 @@ void handleCompanionList() {
         o["name"] = c.name;
         o["online"] = compOnline(c);
         o["wake"] = c.wmacKnown;          // D-35: the board can send it a Wake-on-LAN packet
+        o["voice"] = compOnline(c) && c.voice;   // D-36: its voice page is serving
         if (c.seenAt) {
             o["ip"] = IPAddress(c.ip).toString();
             o["port"] = c.port;

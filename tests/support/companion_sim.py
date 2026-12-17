@@ -313,7 +313,8 @@ class CompanionBoard:
         if not hmac.compare_digest(want, b["mac"]):
             return self._refuse(401, "bad_mac", "The heartbeat proof is wrong")
         was = self.online(c)
-        c.update(ip=ip, port=port, fp=b["fp"], tn=b["tn"], seen=self._now())
+        c.update(ip=ip, port=port, fp=b["fp"], tn=b["tn"], seen=self._now(),
+                 voice=b.get("voice") is True)          # D-36: a Companion before 4.8.1 never says so
         # D-02/D-10: it anchors the network only when right on it - the address it says
         # it used is the one the request came from (older Companions send none).
         via = b.get("via", "")
@@ -454,7 +455,8 @@ class CompanionBoard:
         if c == "companion_list":
             out = {"status": "ok", "reply": "companion_list", "pin_set": bool(self.sim.pin), "paired": [], "pending": []}
             for x in self.paired:
-                o = {"id": x["id"], "name": x["name"], "online": self.online(x), "wake": bool(x.get("wmac"))}
+                o = {"id": x["id"], "name": x["name"], "online": self.online(x), "wake": bool(x.get("wmac")),
+                     "voice": self.online(x) and bool(x.get("voice"))}
                 if x.get("seen") is not None:
                     o.update(ip=x["ip"], port=x["port"], seen_s=int(self._now() - x["seen"]))
                 out["paired"].append(o)
@@ -628,9 +630,9 @@ class FakeApp:
         extra = {} if rt is None else {"rt": rt}
         return self._call(op="bring", id=self.id, via=via, force=force, chal=r["chal"], mac=m, **extra)[1]
 
-    def beat(self, via=None, rt=None):
-        """via: this computer's own address toward the board (D-10); rt: its router id (D-33).
-        None sends none, as Companions before them did."""
+    def beat(self, via=None, rt=None, voice=False):
+        """via: this computer's own address toward the board (D-10); rt: its router id (D-33); voice: its voice
+        page is serving (D-36). None/False sends none, as Companions before them did."""
         _, r = self._call(op="chal", id=self.id)
         if r.get("status") != "ok":
             return r
@@ -639,4 +641,6 @@ class FakeApp:
         extra = {} if via is None else {"via": via}
         if rt is not None:
             extra["rt"] = rt
+        if voice:
+            extra["voice"] = True
         return self._call(op="beat", id=self.id, port=self.port, fp=self.fp, tn=self.tn, chal=r["chal"], mac=m, **extra)[1]

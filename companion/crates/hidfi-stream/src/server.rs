@@ -326,8 +326,16 @@ impl Ctx {
     }
 }
 
-/// The sound state as the viewer reads it.
-fn audio_json(s: &crate::audio::State) -> serde_json::Value {
+/// A viewer on this computer itself: the dashboard open in a browser here. Its connection comes from the
+/// very address it reached (a browser on another device comes from its own), or from loopback.
+pub fn on_this_computer(peer: IpAddr, local: IpAddr) -> bool {
+    peer.is_loopback() || peer == local
+}
+
+/// The sound state as the viewer reads it. `here`: the viewer is on this computer itself (D-38) - its
+/// dashboard starts the sound muted, because playing it there feeds it back into the capture (an echo with
+/// no end); the person can still unmute.
+fn audio_json(s: &crate::audio::State, here: bool) -> serde_json::Value {
     use crate::audio::Share;
     let word = |x: &Share| match x {
         Share::On => "on",
@@ -339,7 +347,7 @@ fn audio_json(s: &crate::audio::State) -> serde_json::Value {
         _ => serde_json::Value::Null,
     };
     serde_json::json!({"t":"audio","system":word(&s.system),"mic":word(&s.mic),
-                       "why":{"system":why(&s.system),"mic":why(&s.mic)}})
+                       "why":{"system":why(&s.system),"mic":why(&s.mic)},"here":here})
 }
 
 /// The displays viewers may choose from, asked when one connects and every
@@ -484,6 +492,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
         };
     }
     let local_ip = stream.local_addr().map_err(|e| e.to_string())?.ip();
+    let here = on_this_computer(peer.ip(), local_ip);
     stream
         .set_read_timeout(Some(HELLO_DEADLINE))
         .map_err(|e| e.to_string())?;
@@ -533,7 +542,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
         let mut r =
             serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown)});
         if let Some(h) = &c.audio {
-            r["audio"] = audio_json(&h.state());
+            r["audio"] = audio_json(&h.state(), here);
         }
         r
     })
@@ -756,7 +765,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
         if let Some(h) = &c.audio {
             let now = h.state();
             if told_audio.as_ref() != Some(&now) {
-                if send(&mut ws, audio_json(&now)).is_err() {
+                if send(&mut ws, audio_json(&now, here)).is_err() {
                     break;
                 }
                 told_audio = Some(now);
@@ -811,6 +820,34 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
     let _ = send(&mut ws, serde_json::json!({"t":"end","reason":reason}));
     let _ = ws.close(None);
     Ok(())
+}
+
+#[cfg(test)]
+mod here_tests {
+    use super::*;
+    use crate::audio::{Share, State};
+
+    #[test]
+    fn a_dashboard_on_this_computer_is_told_so_and_still_gets_the_sound() {
+        let (mac, phone): (IpAddr, IpAddr) = (
+            "192.168.0.100".parse().unwrap(),
+            "192.168.0.23".parse().unwrap(),
+        );
+        assert!(on_this_computer(mac, mac), "the Mac's own browser");
+        assert!(on_this_computer("127.0.0.1".parse().unwrap(), mac));
+        assert!(!on_this_computer(phone, mac), "a phone");
+        let on = State {
+            system: Share::On,
+            mic: Share::Off,
+        };
+        let j = audio_json(&on, true);
+        assert_eq!(
+            (j["system"].as_str(), j["here"].as_bool()),
+            (Some("on"), Some(true)),
+            "shared, and said to be here"
+        );
+        assert_eq!(audio_json(&on, false)["here"], false);
+    }
 }
 
 #[cfg(test)]

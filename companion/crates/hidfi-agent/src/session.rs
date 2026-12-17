@@ -80,6 +80,8 @@ pub struct Identity {
 pub struct Listener {
     pub port: u16,
     pub fp: String,
+    /// D-36: the voice page is served on this port.
+    pub voice: bool,
 }
 
 enum Phase {
@@ -521,6 +523,7 @@ impl Session {
                 mac,
                 via: local_addr_toward(&self.base),
                 rt: crate::router::router_id(),
+                voice: l.voice,
             },
         )?;
         self.net = r.net;

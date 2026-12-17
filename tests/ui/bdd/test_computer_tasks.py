@@ -342,3 +342,13 @@ def blocked_on_iphone(ctx):
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'});
         voiceBlocked('https://192.168.0.5:8787/voice#x'); }""")
     ui.idle(250)
+
+
+@when("I tap the voice button expecting no voice tab")
+def tap_voice_no_tab(ctx):
+    ui = _ui(ctx)
+    ui.page.context.route("https://**/voice*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>voice</p>"))
+    ui.page.locator("#btnVoice").click()
+    ui.idle(600)
+    opened = [p for p in ui.page.context.pages if p is not ui.page and not p.is_closed()]
+    assert not any("/voice" in (p.url or "") for p in opened), [p.url for p in opened]

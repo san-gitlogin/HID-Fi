@@ -886,3 +886,22 @@ Feature: Screen - seeing the computer's own picture
       | speed                 |
       | starts playing slowly |
       | plays at once         |
+
+  # D-38 (owner, 2026-12-17): on the computer it shows, the dashboard's sound echoes - it starts muted, says why,
+  # and the person can still unmute ("If needed user should be able to unmute and hear the sound").
+  Scenario: On the computer it shows, the sound starts muted to avoid an echo, and a tap still plays it
+    Given the dashboard is open and signed in with "4826"
+    And a computer "Studio PC" is paired and running, and this dashboard is on it
+    When I open the "Screen" tab
+    Then the screen shows "Studio PC" live
+    And the computer's sound is muted
+    And I see the message "Sound starts muted: this dashboard is on the computer itself"
+    When I tap the "#scrSnd [data-snd=btn]" control
+    Then the computer's sound is playing
+
+  Scenario: From a phone, the sound plays as always
+    Given the dashboard is open and signed in with "4826"
+    And a computer "Studio PC" is paired and running
+    When I open the "Screen" tab
+    Then the screen shows "Studio PC" live
+    And the computer's sound is playing
