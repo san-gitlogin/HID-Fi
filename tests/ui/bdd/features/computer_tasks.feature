@@ -558,3 +558,99 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     Then the dashboard sent a fresh ticket to the voice page only
     When another page asks for a fresh ticket
     Then the dashboard sent nothing to it
+
+  # ---- Voice alongside the rest of the dashboard (docs/TEST_PLAN_VOICE.md, section E) ----
+
+  Scenario: E1 - Voice finds the task and nothing runs until it is tapped
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And the voice page says "lock the computer"
+    Then the task "Lock the computer" is listed
+    And the board does not receive "term_run"
+
+  Scenario: E2 - A dangerous task found by voice still asks twice
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And the voice page says "empty the trash"
+    And I tap the task "Empty the trash"
+    Then the sheet says "Deletes everything in the trash"
+    When I tap the "#btnTaskGo" control
+    Then "#btnTaskGo" reads "Tap again to run it"
+    And the board does not receive "term_run"
+
+  Scenario: E3 - Nothing matches what was said: asking the AI is offered, never sent by itself
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And the voice page says "rename my photos by date"
+    Then "#taskNone" is shown
+    And "#btnTaskAsk" contains "rename my photos by date"
+    And the Companion on "Studio" was not asked anything
+
+  Scenario: E4 - What was said is shown as text, never as page markup
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And the voice page says "<img src=x onerror=window.__pwned=1> lock"
+    Then "#taskAsk" holds "<img src=x onerror=window.__pwned=1> lock"
+    And no markup from the voice text ran
+
+  Scenario: E5 - Words arriving while another tab is open bring the AI tab forward
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    And I open the "Screen" tab
+    And the voice page says "show me my IP address"
+    Then the "AI" tab is shown
+    And the task "My IP address" is listed
+
+  Scenario: E6 - Two computers, only one has voice: that one is used
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Old" is paired and running a Companion from before voice
+    And a computer "Studio" is paired and running with Claude answering "{}"
+    When I open the "AI" tab
+    And I tap the voice button
+    Then a voice window opens at the Companion's secure address with a ticket
+    And voice is on "Studio"
+
+  Scenario: E7 - Signed out: a closed PIN prompt comes back for the next tap, and the mic never blames the Companion
+    # Found by these tests, 2026-12-17: closing the PIN prompt left it "open" inside the page, so nothing that
+    # needed the PIN ever asked again until a reload.
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open
+    When I close the sheet
+    Then the sheet is closed
+    When I open the "AI" tab
+    Then the sheet says "Enter its 4 digit PIN"
+    When I close the sheet
+    And the mic is tapped while signed out
+    Then the sheet says "Enter its 4 digit PIN"
+    And I do not see the message "Voice needs HID-Fi Companion running"
+
+  Scenario: E8 - No Companion running: says so and opens nothing
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    When I open the "AI" tab
+    And I tap the voice button expecting no voice tab
+    Then I see the message "Voice needs HID-Fi Companion running on the computer this board is plugged into"

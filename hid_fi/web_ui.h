@@ -2761,7 +2761,7 @@ function connect(){
       if(!sessionStorage.getItem('pin'))askPin();   // a kept PIN is already on its way
       return;
     }
-    if(m.reply==='auth_required'){authOK=false;askPin();return settle(m);}
+    if(m.reply==='auth_required'){authOK=false;askPinFor();return settle(m);}
     if(m.reply==='lan_locked'){lanLocked();return settle(m);}
     // loadCfg here, once: on a PIN-locked board the layout asked for at connect
     // was refused, so after signing in a person saw the default tiles - and an
@@ -3041,6 +3041,15 @@ function bindPin(rowId,onFull){
 
 // The board asks for a PIN when it wants one. Only ever show one prompt.
 let pinAsking=false;
+// After the person closed the PIN prompt, it comes back for what they do next - a tap or key that needs the PIN,
+// after the close - not for the page's own background refreshes (which would reopen it at once).
+let pinDismissed=0,lastUserAt=0;
+['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{lastUserAt=Date.now();},true));
+function askPinFor(){
+  const now=Date.now();
+  if(pinDismissed&&!(lastUserAt>pinDismissed&&now-lastUserAt<3000))return;
+  askPin();
+}
 function askPin(){
   if(pinAsking)return;
   pinAsking=true;
@@ -3116,7 +3125,7 @@ function secInfo(){
 }
 function pinAskDone(ok,msg){
   if(!pinAsking)return;
-  if(ok){pinAsking=false;PIN_ASK=null;closeSheet();return;}
+  if(ok){pinAsking=false;PIN_ASK=null;pinDismissed=0;closeSheet();return;}
   if(PIN_ASK)PIN_ASK.reject();
   const m=$('pinAskMsg');if(m)m.textContent=msg||'That PIN was not right.';
 }
@@ -3240,6 +3249,9 @@ function sheet(title,html,onOpen){
   if(onOpen)onOpen();
 }
 function closeSheet(){
+  // The PIN prompt closed without a PIN: the next action that needs one asks again (it never did - found
+  // by the voice tests, 2026-12-17: after closing it, a locked action asked for nothing until a reload).
+  if(pinAsking&&$('pinAsk')){pinAsking=false;PIN_ASK=null;pinDismissed=Date.now();}
   if(typeof taskSheetClosed==='function')taskSheetClosed();   // D-31: the task's panel goes back to its card
   if(typeof frStop==='function'&&frStop())toast('Cancelled - nothing was changed');
   $('sheet').classList.remove('on');
@@ -5451,6 +5463,8 @@ function voiceStart(){
   const fail=m=>{try{w&&w.close();}catch(e){}toast(m,'bad');};
   toast('Opening voice on your computer...','ok');
   send({cmd:'companion_list'},r=>{
+    // Signed out: the board asks for the PIN itself (askPin); not "no Companion".
+    if(r&&r.reply==='auth_required'){try{w&&w.close();}catch(e){}VOICE_WIN=null;return;}
     const on=((r&&r.status==='ok'&&Array.isArray(r.paired))?r.paired:[]).filter(p=>p.online),pc=on.find(p=>p.voice);
     if(!on.length)return fail('Voice needs HID-Fi Companion running on the computer this board is plugged into.');
     // D-36: a Companion from before voice has no voice page - opening it only says "cannot connect"

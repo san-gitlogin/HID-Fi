@@ -182,3 +182,58 @@ def win(engine, states):
     # said "the app was not asked", far from the cause.
     assert not errors, f"the window's script failed: {errors[:3]}"
 
+
+
+# ---- the Companion's voice server (D-36), shared by test_voice_page.py and test_voice_cases.py ----
+import contextlib  # noqa: E402
+import os  # noqa: E402
+import pathlib  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import wave  # noqa: E402
+
+from support import paths as _paths  # noqa: E402
+
+ROOT = _paths.REPO / "companion"
+EXE = ROOT / "target" / "release" / "examples" / "voice_check"
+
+
+@contextlib.contextmanager
+def _shared(pw):
+    """The ui tier's one Playwright (tests/ui/conftest.py): a second sync_playwright() in the same process
+    fails once another test has started one ("Sync API inside the asyncio loop" - the 2026-12-17 board run)."""
+    yield pw
+
+
+def _model_dir():
+    for d in [os.environ.get("HIDFI_STT_MODEL_DIR", ""), "/Volumes/HIDFi-Build/voice-e2e",
+              str(pathlib.Path.home() / "Library/Application Support/HID-Fi Companion")]:
+        if d and (pathlib.Path(d) / "models" / "ggml-base.en.bin").exists():
+            return d
+    return None
+
+
+@pytest.fixture(scope="module")
+def server(tmp_path_factory):
+    if not shutil.which("say"):
+        pytest.skip("needs macOS's say to make the speech")
+    d = _model_dir()
+    if not d:
+        pytest.skip("needs the speech model: set HIDFI_STT_MODEL_DIR to a folder holding models/ggml-base.en.bin")
+    r = subprocess.run(["cargo", "build", "--release", "-q", "-p", "hidfi-companion", "--example", "voice_check"],
+                       cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    assert r.returncode == 0, r.stderr[-800:]
+    # the server's own folder: the model linked in, a fresh certificate
+    home = tmp_path_factory.mktemp("voice")
+    (home / "models").mkdir()
+    (home / "models" / "ggml-base.en.bin").symlink_to(pathlib.Path(d) / "models" / "ggml-base.en.bin")
+    p = subprocess.Popen([str(EXE), str(home)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    port = int(p.stdout.readline().split()[1])
+    audio = tmp_path_factory.mktemp("audio")
+    subprocess.run(["say", "-o", str(audio / "ip.wav"), "--data-format=LEI16@44100", "show me my IP address"], check=True)
+    with wave.open(str(audio / "silence.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000), w.writeframes(b"\0\0" * 48000)
+    yield port, audio
+    p.kill()
+
+

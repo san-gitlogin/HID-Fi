@@ -173,28 +173,56 @@ async function start(){
   }catch(e){say('Could not reach HID-Fi Companion on the computer. Is it running?','bad');step('ready',true);return;}
   talk.disabled=false;say('Ready. Hold the button and speak.');
 }
+// Why the microphone could not be opened, in what the person can do about it.
+function micProblem(err){
+  const n=(err&&err.name)||'',ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+  if(n==='NotFoundError'||n==='OverconstrainedError'||n==='DevicesNotFoundError')return 'No microphone was found on this device.';
+  if(n==='NotReadableError'||n==='AbortError'||n==='TrackStartError')
+    return 'The microphone is busy - another app (a call, a voice memo) is using it. Finish there, then try again.';
+  return ios?'The microphone was not allowed. In Safari: tap aA in the address bar, Website Settings, Microphone: Allow - then try again.':
+    'The microphone was not allowed. Tap the lock or tune icon by the address, allow Microphone, then try again.';
+}
+// The microphone is let go when not in use: 20 s after the last recording, and at once when the page is left -
+// a phone shows that a page is listening, and nothing should be (the owner's iPhone, 2026-12-17).
+let idleRelease=0;
+// Limits; a test may shorten them (window.HIDFI_VOICE_MAX_S, window.HIDFI_MIC_IDLE_MS), nothing else does.
+const MAX_S=window.HIDFI_VOICE_MAX_S||30,MIC_IDLE_MS=window.HIDFI_MIC_IDLE_MS||20000;
+function releaseMic(){clearTimeout(idleRelease);if(stream){try{stream.getTracks().forEach(t=>t.stop());}catch(e){}stream=null;}}
+function abortRecording(why){
+  if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);chunks=[];$('timer').textContent='';
+  talk.classList.remove('on');$('meter').classList.remove('on');try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
+  talk.setAttribute('aria-label','Hold to talk, or tap to start');step('ready');say(why);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){abortRecording('Stopped: the page was left while listening. Hold the button to try again.');releaseMic();}});
+addEventListener('pagehide',()=>{abortRecording('');releaseMic();});
 async function begin(){
   if(rec||talk.disabled)return;
+  clearTimeout(idleRelease);
+  // The sound engine starts inside the tap itself: iOS lets audio start only there, and after the
+  // permission prompt the tap is over (the first recording would be silence).
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();ctx.resume();}catch(e){}
   try{stream=stream||await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}
-  catch(err){say(/iPhone|iPad/.test(navigator.userAgent)?'The microphone was not allowed. In Safari: tap aA in the address bar, Website Settings, Microphone: Allow - then try again.':
-    'The microphone was not allowed. Tap the lock or tune icon by the address, allow Microphone, then try again.','bad');step('ready',true);return;}
-  ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();rate=ctx.sampleRate;
+  catch(err){say(micProblem(err),'bad');step('ready',true);return;}
+  if(!ctx){say('This browser cannot record sound. Try Safari or Chrome.','bad');return;}
+  try{await ctx.resume();}catch(e){}rate=ctx.sampleRate;
   src=ctx.createMediaStreamSource(stream);proc=ctx.createScriptProcessor(4096,1,1);an=ctx.createAnalyser();an.fftSize=512;chunks=[];
   proc.onaudioprocess=ev=>{if(rec)chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));};
   src.connect(an);src.connect(proc);proc.connect(ctx.destination);
   rec=true;t0=performance.now();talk.classList.add('on');$('meter').classList.add('on');
   talk.setAttribute('aria-label','Listening - let go, or tap, to finish');$('result').hidden=true;
   step('listen');say('Listening...');if(navigator.vibrate)navigator.vibrate(10);
-  const bars=[...document.querySelectorAll('#meter i')],buf=new Float32Array(an.fftSize);
-  const draw=()=>{if(!rec)return;an.getFloatTimeDomainData(buf);let s=0;for(const v of buf)s+=v*v;const lvl=Math.min(1,Math.sqrt(s/buf.length)*8);
+  // Safari before 14.1 has no getFloatTimeDomainData: the byte version works everywhere.
+  const bars=[...document.querySelectorAll('#meter i')],buf=new Uint8Array(an.fftSize);
+  const draw=()=>{if(!rec)return;an.getByteTimeDomainData(buf);let s=0;for(const b of buf){const v=(b-128)/128;s+=v*v;}const lvl=Math.min(1,Math.sqrt(s/buf.length)*8);
     bars.forEach((b,i)=>{b.style.height=(4+Math.max(0,lvl-Math.abs(i-3)*0.12)*22)+'px';});raf=requestAnimationFrame(draw);};draw();
-  tick=setInterval(()=>{const s=(performance.now()-t0)/1000;$('timer').textContent='0:'+String(Math.floor(s)).padStart(2,'0');if(s>=30)finish();},200);
+  tick=setInterval(()=>{const s=(performance.now()-t0)/1000;$('timer').textContent='0:'+String(Math.floor(s)).padStart(2,'0');if(s>=MAX_S)finish();},200);
 }
 async function finish(){
   if(!rec)return;rec=false;toggled=false;clearInterval(tick);cancelAnimationFrame(raf);$('timer').textContent='';
   talk.classList.remove('on');$('meter').classList.remove('on');document.querySelectorAll('#meter i').forEach(b=>b.style.height='4px');
   talk.setAttribute('aria-label','Hold to talk, or tap to start');
   try{src&&src.disconnect();proc&&proc.disconnect();}catch(e){}
+  idleRelease=setTimeout(releaseMic,MIC_IDLE_MS);
   if(performance.now()-t0<400){step('ready');say('That was very short. Hold the button while you speak.');return;}
   const wav=toWav(chunks,rate);chunks=[];step('think');say('Understanding what you said...');talk.disabled=true;
   try{

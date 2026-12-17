@@ -19,11 +19,10 @@ import wave
 
 import pytest
 
-from support import paths
+from support import paths  # noqa: F401
 
-pytestmark = pytest.mark.ui
-ROOT = paths.REPO / "companion"
-EXE = ROOT / "target" / "release" / "examples" / "voice_check"
+
+# The voice server fixture (`server`) lives in conftest.py, shared with test_voice_cases.py.
 
 
 @contextlib.contextmanager
@@ -32,37 +31,7 @@ def _shared(pw):
     fails once another test has started one ("Sync API inside the asyncio loop" - the 2026-12-17 board run)."""
     yield pw
 
-
-def _model_dir():
-    for d in [os.environ.get("HIDFI_STT_MODEL_DIR", ""), "/Volumes/HIDFi-Build/voice-e2e",
-              str(pathlib.Path.home() / "Library/Application Support/HID-Fi Companion")]:
-        if d and (pathlib.Path(d) / "models" / "ggml-base.en.bin").exists():
-            return d
-    return None
-
-
-@pytest.fixture(scope="module")
-def server(tmp_path_factory):
-    if not shutil.which("say"):
-        pytest.skip("needs macOS's say to make the speech")
-    d = _model_dir()
-    if not d:
-        pytest.skip("needs the speech model: set HIDFI_STT_MODEL_DIR to a folder holding models/ggml-base.en.bin")
-    r = subprocess.run(["cargo", "build", "--release", "-q", "-p", "hidfi-companion", "--example", "voice_check"],
-                       cwd=ROOT, capture_output=True, text=True, timeout=1800)
-    assert r.returncode == 0, r.stderr[-800:]
-    # the server's own folder: the model linked in, a fresh certificate
-    home = tmp_path_factory.mktemp("voice")
-    (home / "models").mkdir()
-    (home / "models" / "ggml-base.en.bin").symlink_to(pathlib.Path(d) / "models" / "ggml-base.en.bin")
-    p = subprocess.Popen([str(EXE), str(home)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-    port = int(p.stdout.readline().split()[1])
-    audio = tmp_path_factory.mktemp("audio")
-    subprocess.run(["say", "-o", str(audio / "ip.wav"), "--data-format=LEI16@44100", "show me my IP address"], check=True)
-    with wave.open(str(audio / "silence.wav"), "wb") as w:
-        w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000), w.writeframes(b"\0\0" * 48000)
-    yield port, audio
-    p.kill()
+pytestmark = pytest.mark.ui
 
 
 def _hold(browser_type, port, wav, ticket="6f6b", hold_s=2.4):

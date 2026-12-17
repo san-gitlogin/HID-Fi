@@ -383,3 +383,37 @@ def sent_fresh(ctx):
 @then("the dashboard sent nothing to it")
 def sent_nothing(ctx):
     assert _ui(ctx).page.evaluate("window.__sent") == []
+
+
+@then(parsers.parse('the Companion on "{name}" was not asked anything'))
+def companion_not_asked(ctx, name):
+    _ui(ctx).idle(400)
+    assert ctx["notes"]["ask_pcs"][name].prompts == [], "voice text is never sent to the AI by itself"
+
+
+@then("no markup from the voice text ran")
+def no_markup(ctx):
+    ui = _ui(ctx)
+    assert not ui.page.evaluate("window.__pwned"), "the text ran as page markup"
+    assert ui.page.locator("#taskChips img, #taskNone img").count() == 0
+
+
+@then(parsers.parse('voice is on "{name}"'))
+def voice_on(ctx, name):
+    ui = _ui(ctx)
+    assert ui.page.evaluate("VOICE_PC") == ctx["notes"]["ask_pcs"][name].app.id
+
+
+@then(parsers.parse('I do not see the message "{text}"'))
+def no_toast(ctx, text):
+    ui = _ui(ctx)
+    ui.idle(300)
+    assert not any(text in t for t in ui.toasts()), ui.toasts()
+
+
+@when("the mic is tapped while signed out")
+def mic_signed_out(ctx):
+    # The mic button sits under the PIN prompt on a locked board; the tap reaches voiceStart as a press would.
+    ui = _ui(ctx)
+    ui.page.evaluate("() => { document.getElementById('btnVoice').dispatchEvent(new PointerEvent('pointerdown', {bubbles: true})); voiceStart(); }")
+    ui.idle(600)

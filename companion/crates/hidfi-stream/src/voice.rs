@@ -74,6 +74,8 @@ pub struct Req {
     pub method: String,
     pub path: String,
     pub body: Vec<u8>,
+    /// The browser, for the log (which phone and version a problem came from); at most 200 characters.
+    pub ua: String,
 }
 
 pub fn read_request<R: Read>(r: &mut R) -> Result<Req, String> {
@@ -95,10 +97,18 @@ pub fn read_request<R: Read>(r: &mut R) -> Result<Req, String> {
         return Err("not HTTP".into());
     }
     let mut len = 0usize;
+    let mut ua = String::new();
     for l in lines {
         if let Some((k, v)) = l.split_once(':') {
             if k.trim().eq_ignore_ascii_case("content-length") {
                 len = v.trim().parse().map_err(|_| "bad length".to_string())?;
+            } else if k.trim().eq_ignore_ascii_case("user-agent") {
+                ua = v
+                    .trim()
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(200)
+                    .collect();
             }
         }
     }
@@ -111,6 +121,7 @@ pub fn read_request<R: Read>(r: &mut R) -> Result<Req, String> {
         method: first[0].to_string(),
         path: first[1].to_string(),
         body,
+        ua,
     })
 }
 
@@ -164,7 +175,9 @@ pub fn route(
             let why = gate.why_not(tn, vn, &ticket);
             let admit = gate.admit(tn, vn, &ticket);
             if !matches!(admit, Admit::Yes(_)) {
-                log::info!("voice: a ticket was refused - {why}");
+                log::info!("voice: a ticket was refused - {why} ({})", req.ua);
+            } else {
+                log::info!("voice: a session opened ({})", req.ua);
             }
             match admit {
                 Admit::Yes(_) => {
@@ -247,6 +260,7 @@ mod tests {
             method: m.into(),
             path: p.into(),
             body: b.to_vec(),
+            ua: String::new(),
         }
     }
 
@@ -257,6 +271,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r, req("POST", "/voice/stt?s=ab", b"abc"));
+        let r = read_request(
+            &mut &b"GET /voice HTTP/1.1\r\nUser-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 15_8 like Mac OS X)\x07\r\n\r\n"[..],
+        )
+        .unwrap();
+        assert_eq!(
+            r.ua, "Mozilla/5.0 (iPhone; CPU iPhone OS 15_8 like Mac OS X)",
+            "kept for the log, no control bytes"
+        );
         assert!(read_request(&mut &b"GARBAGE\r\n\r\n"[..]).is_err());
         let big = format!(
             "POST /voice/stt HTTP/1.1\r\nContent-Length: {}\r\n\r\n",
