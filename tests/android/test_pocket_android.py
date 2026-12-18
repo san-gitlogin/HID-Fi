@@ -26,7 +26,7 @@ ENV = dict(os.environ, ANDROID_HOME=SDK, ANDROID_SDK_ROOT=SDK,
            ANDROID_USER_HOME=str(os.path.dirname(SDK)) + "/user", ANDROID_AVD_HOME=str(os.path.dirname(SDK)) + "/avd")
 ADB = f"{SDK}/platform-tools/adb"
 PKG = "in.hidfi.pocket"
-APIS = [26, 36]
+APIS = [26, 29, 33, 36]
 
 
 def sh(*a, timeout=120, check=True):
