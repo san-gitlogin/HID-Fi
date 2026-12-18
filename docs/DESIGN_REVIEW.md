@@ -73,3 +73,12 @@ designer would, against HID-Fi's own look (the `:root` tokens and the SVG sprite
 | 15 | Card details, name | "Use this computer's name: ..." and "Clear name" as big bold accent links | fixed - small quiet links; the full sentence kept for screen readers |
 | 16 | Card details | "Last answer 72154 min ago" | fixed - "50 days ago" |
 | 17 | Card corner | The select box read as a stray dark square | fixed - visible edge and a faint tick |
+
+## iPhone / Android setup page (2026-12-18)
+
+| # | What a person saw | Status |
+|---|---|---|
+| 18 | No HID-Fi mark - a generic page, unlike the dashboard and the app | fixed - the mark on its gradient, as the dashboard draws it |
+| 19 | "This code is not the one..." as a bare sentence on black, at the moment someone needs reassurance | fixed - the same page style, a titled card that says what to do |
+| 20 | Light mode: the main button dark blue with dark text | fixed - white text; `pocket::the_setup_page_reads_in_dark_and_light` checks every text colour in both modes |
+| 21 | "· 2 boards" breaking across lines | fixed - kept together |

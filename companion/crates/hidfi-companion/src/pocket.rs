@@ -734,8 +734,8 @@ pub fn page_html(st: &Setup, phone: Phone, signed: &Result<(), String>) -> Strin
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
          content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"dark light\">\
-         <title>HID-Fi on this phone</title><style>{CSS}</style></head><body><main><header><h1>HID-Fi on this \
-         phone</h1><p class=\"sub\">From <b>{}</b> &middot; {} board{}</p></header>{}<h2 class=\"lst\">Your boards</h2><ul class=\"boards\">{}</ul>\
+         <title>HID-Fi on this phone</title><style>{CSS}</style></head><body><main><header>{MARK}<div><h1>HID-Fi on \
+         this phone</h1><p class=\"sub\">From <b>{}</b> <span class=\"nw\">&middot; {} board{}</span></p></div></header>{}<h2 class=\"lst\">Your boards</h2><ul class=\"boards\">{}</ul>\
          <p class=\"note\">No PIN or password is put on this phone. The dashboard asks for the PIN as \
          always. This page works for 10 minutes and only on this network.</p></main></body></html>",
         esc(&st.computer),
@@ -746,18 +746,26 @@ pub fn page_html(st: &Setup, phone: Phone, signed: &Result<(), String>) -> Strin
     )
 }
 
+/// HID-Fi's mark as the dashboard draws it (hid_fi/web_ui.h's i-logo on the accent gradient).
+const MARK: &str = "<span class=\"mark\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\" width=\"26\" height=\"26\" \
+    fill=\"none\" stroke=\"#04121a\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path stroke-width=\"2.2\" \
+    d=\"M11.67 21.45A8.9 8.9 0 1 1 21.45 11.67\"/><path fill=\"#04121a\" stroke-width=\"1.5\" \
+    d=\"M8.64 8.64 14.96 20.66 15.7 15.7 20.66 14.96Z\"/></svg></span>";
+
 const CSS: &str = ":root{--bg:#07090f;--card:#111722;--fg:#eaf2f7;--fg2:#a9b6c3;--acc:#00d2ff;--line:#223042;--bad:#ff8a8a}\
-@media (prefers-color-scheme:light){:root{--bg:#f4f7fa;--card:#fff;--fg:#0b1520;--fg2:#4a5866;--acc:#0077b6;--line:#d6dee6;--bad:#b3261e}}\
+@media (prefers-color-scheme:light){:root{--bg:#f4f7fa;--card:#ffffff;--fg:#0b1520;--fg2:#4a5866;--acc:#0077b6;--line:#d6dee6;--bad:#b3261e;--on-acc:#ffffff}}\
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,system-ui,sans-serif}\
-main{max-width:560px;margin:0 auto;padding:20px 16px 40px}h1{font-size:1.5em;margin:0 0 4px}h2{font-size:1.1em;margin:0 0 6px}\
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}h1{font-size:1.35em;margin:0 0 2px}\
+header{display:flex;gap:14px;align-items:center}.mark{flex:0 0 48px;height:48px;border-radius:13px;display:grid;\
+place-items:center;background:linear-gradient(135deg,#3a7bd5,#00d2ff)}.sub{margin:0}h2{font-size:1.1em;margin:0 0 6px}\
 .sub,.note{color:var(--fg2)}.note{font-size:.9em;margin-top:24px}section{background:var(--card);border:1px solid var(--line);\
 border-radius:14px;padding:16px;margin-top:14px}.boards{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}\
 .boards li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px}\
 .boards .t{flex:1;min-width:0;display:grid}.lst{margin-top:22px}\
 .boards span{color:var(--fg2);font-size:.9em;overflow-wrap:anywhere}.btn{display:block;text-align:center;margin-top:10px;\
-padding:13px;border-radius:12px;background:var(--acc);color:#001018;font-weight:600;text-decoration:none;min-height:44px}\
+padding:13px;border-radius:12px;background:var(--acc);color:var(--on-acc,#001018);font-weight:600;text-decoration:none;min-height:44px}\
 .btn.ghost{background:none;border:1px solid var(--line);color:var(--fg);padding:10px 16px;margin:0;font-weight:500;white-space:nowrap}\
-.steps{padding-left:20px;margin:10px 0 0;color:var(--fg2)}.steps li{margin:4px 0}.bad{color:var(--bad)}";
+.nw{white-space:nowrap}.steps{padding-left:20px;margin:10px 0 0;color:var(--fg2)}.steps li{margin:4px 0}.bad{color:var(--bad)}";
 
 // ---- serving it -----------------------------------------------------------------------------------------------------
 
@@ -792,8 +800,11 @@ pub fn respond(
             "text/html; charset=utf-8",
             vec![],
             format!(
-                "<!doctype html><meta name=viewport content=\"width=device-width\"><body style=\"font:17px \
-                 -apple-system,system-ui;padding:24px;background:#07090f;color:#eaf2f7\"><h1>HID-Fi</h1><p>{why}</p>"
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" \
+                 content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"dark light\">\
+                 <title>HID-Fi</title><style>{CSS}</style></head><body><main><header>{MARK}<div><h1>HID-Fi</h1>\
+                 <p class=\"sub\">Adding boards to this phone</p></div></header><section><h2>This code cannot be used\
+                 </h2><p>{why}</p></section></main></body></html>"
             )
             .into_bytes(),
         )
@@ -977,6 +988,52 @@ mod tests {
         assert!(l.ends_with(";S.browser_fallback_url=https%3A%2F%2Fgithub.com%2Fsan-gitlogin%2FHID-Fi%2Freleases%2Flatest;end"));
         assert!(!setup(false, 1).ai.is_some() && !android_link(&setup(false, 1)).contains("&ai="));
         assert_eq!(pct("a-b_c.d~e f/é"), "a-b_c.d~e%20f%2F%C3%A9");
+    }
+
+    /// WCAG contrast of two #rrggbb colours.
+    fn contrast(a: &str, b: &str) -> f64 {
+        let lum = |h: &str| {
+            let c = |i: usize| {
+                let v = u8::from_str_radix(&h[i..i + 2], 16).unwrap() as f64 / 255.0;
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * c(1) + 0.7152 * c(3) + 0.0722 * c(5)
+        };
+        let (x, y) = (lum(a), lum(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    #[test]
+    fn the_setup_page_reads_in_dark_and_light() {
+        // Found 2026-12-18: in light mode the main button was dark blue with dark text.
+        let tok = |scope: &str, name: &str| -> String {
+            let s = &CSS[CSS.find(scope).unwrap()..];
+            let i = s.find(&format!("--{name}:")).unwrap() + name.len() + 3;
+            s[i..i + 7].to_string()
+        };
+        for scope in [":root{", "prefers-color-scheme:light"] {
+            let on = if scope.starts_with(":root") {
+                "#001018".to_string()
+            } else {
+                tok(scope, "on-acc")
+            };
+            for (fg, bg) in [
+                (tok(scope, "fg"), tok(scope, "bg")),
+                (tok(scope, "fg"), tok(scope, "card")),
+                (tok(scope, "fg2"), tok(scope, "card")),
+                (on.clone(), tok(scope, "acc")),
+            ] {
+                let c = contrast(&fg, &bg);
+                assert!(
+                    c >= 4.5,
+                    "{scope}: {fg} on {bg} is {c:.2}:1 (WCAG AA needs 4.5)"
+                );
+            }
+        }
     }
 
     #[test]
