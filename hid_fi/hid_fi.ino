@@ -647,7 +647,9 @@ volatile uint8_t  usbStrSeq[USB_STR_SEQ_LEN] = {0};  // the last few indices ask
 volatile uint8_t  usbStrSeqHead = 0;
 volatile uint16_t usbStrSeen   = 0;     // string indices (1..15) asked for since detectArm()
 volatile uint16_t usbStrPaired = 0;     // ...that were asked for twice in a row
-extern "C" uint16_t const* tud_descriptor_string_cb(uint8_t index, uint16_t /*langid*/) {
+// "const uint16_t*", not "uint16_t const*": the same type, but Arduino's sketch preprocessing on Linux turned the
+// latter into "uint16_tconst" and CI could not build (2026-12-18).
+extern "C" const uint16_t* tud_descriptor_string_cb(uint8_t index, uint16_t /*langid*/) {
     static uint16_t desc[127];
     static uint8_t  lastIndex = 0xFF;   // only ever touched from the USB task
 
