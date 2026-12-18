@@ -349,11 +349,9 @@ pub fn model(v: &View) -> Window {
         let given = b
             .wifi
             .as_ref()
-            .map(|w| w.name.clone())
+            .map(|w| w.name.trim().to_string())
             .filter(|n| !n.is_empty());
-        let name = given
-            .clone()
-            .unwrap_or_else(|| format!("HID-Fi {}", short_mac(&b.mac)));
+        let name = crate::service::board_label(b);
         // This board alone, as the tray would show it. Screen Recording and
         // problems of the app are the computer's: banners, not every card.
         let one = View {

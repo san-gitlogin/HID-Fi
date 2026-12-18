@@ -90,6 +90,7 @@ class CompanionBoard:
         self.paired = []           # dicts, at most PAIRED_MAX
         self.rate = {}             # ip -> [window_at, count]
         self.random = os.urandom   # a test may make it deterministic
+        self.ops_off = set()       # ops an older firmware does not know (it answers them "Unknown op")
 
     # time and expiry, as compTick() and compOnline() see it
     def _now(self):
@@ -161,6 +162,8 @@ class CompanionBoard:
         except ValueError:
             return self._refuse(400, "bad_request", "Invalid JSON")
         op = b.get("op", "")
+        if op in self.ops_off:
+            return self._refuse(400, "bad_request", "Unknown op")
         if op == "hello":
             return self._hello(b, ip)
         if op == "state":

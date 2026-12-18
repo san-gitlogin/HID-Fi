@@ -33,6 +33,10 @@ MODEL_MAC = os.environ.get("MAC", "02:00:5E:10:00:0A")
 if not int(MODEL_MAC.split(":")[0], 16) & 0x02:
     sys.exit(f"model_board: {MODEL_MAC} could be a real board's MAC - use a locally administered one (02:...)")
 sim = BoardSim(pin=sys.argv[1] if len(sys.argv) > 1 else "4826", mac=MODEL_MAC)
+# WITHOUT=name,bring: an older firmware that answers those ops "Unknown op" (as v4.8.1 answers "name" - measured on
+# esp-hid-4c39ec 2026-12-18: 400 {"reply":"bad_request","message":"Unknown op"}).
+if os.environ.get("WITHOUT"):
+    sim.comp.ops_off = set(os.environ["WITHOUT"].split(","))
 lock = threading.Lock()
 # /__restart: like a real board restarting (a flash, a power blip) - it answers
 # nothing for a few seconds, then comes back with its pairings (they are in NVS).

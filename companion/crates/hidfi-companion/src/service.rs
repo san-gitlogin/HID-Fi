@@ -1319,6 +1319,16 @@ fn mac_tag(m: &Mac) -> u64 {
 
 /// The last six hex digits: what the board's WiFi and dashboard are named by
 /// (ESP32-HID-09F7C8, esp-hid-09f7c8.local).
+/// What a person calls the board: the name it was given (status "name"), else "HID-Fi 4C39EC".
+pub fn board_label(b: &BoardView) -> String {
+    b.wifi
+        .as_ref()
+        .map(|w| w.name.trim())
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("HID-Fi {}", short_mac(&b.mac)))
+}
+
 pub fn short_mac(mac: &str) -> String {
     mac.get(mac.len().saturating_sub(6)..)
         .unwrap_or(mac)

@@ -1180,3 +1180,35 @@ it, and it stays on for that page. Not saved as the person's mute choice. A phon
 - `companion/crates/hidfi-stream/src/server.rs::a_dashboard_on_this_computer_is_told_so_and_still_gets_the_sound`
 - `tests/ui/bdd/features/screen.feature: On the computer it shows, the sound starts muted to avoid an echo, and a tap still plays it`
 - `tests/ui/bdd/features/screen.feature: From a phone, the sound plays as always`
+
+## D-39 · 2026-12-18 · A board has a name people recognise, kept on the board
+
+**Asked:** the owner: "people cant remember MAC much, so if its possible to edit the name ... so that they can know
+by name of the PC its connected to or something like that, then it can be handy and more user friendly."
+
+**Measured:** every place showed "HID-Fi 4C39EC" (the end of the MAC) - the dashboard, the Companion's cards and tray,
+and (next) phones. A name kept only in one app would differ between them.
+
+**Decision:** the name lives on the board (`hid_cfg` `bname`) and is in its status as `"name"` (`""` until named), so
+every dashboard, computer and phone shows the same one. Up to 32 bytes of UTF-8, one line, trimmed; `""` clears it; a
+factory reset clears it. The WiFi network name and the `.local` address do not change - a name is for people, the
+address is for finding it. Set from the dashboard's Settings ("This board", PIN-gated like every setting) or from a
+paired computer through its own signed channel (op `name`, proved over the name as hex so a `|` cannot change what is
+signed) - the same trust as moving the board to the computer's network (D-14). The Companion offers "Use this
+computer's name" in one tap. A name the board would refuse is caught before it is sent, and a board on firmware from
+before names says to update it (it answers the op "Unknown op", measured on v4.8.1). Anywhere a name is not known yet,
+"HID-Fi 4C39EC" as before. Markup in a name is shown as text.
+
+**Guarded by:**
+- `companion/crates/hidfi-agent/tests/model.rs::a_paired_computer_names_the_board_and_any_character_is_proved_exactly`
+- `companion/crates/hidfi-agent/tests/model.rs::an_unpaired_computer_cannot_name_the_board`
+- `companion/crates/hidfi-agent/tests/model.rs::a_board_on_firmware_from_before_names_says_to_update_it`
+- `companion/crates/hidfi-core/src/pairing.rs::a_name_is_proved_as_hex_so_a_pipe_cannot_change_what_is_signed`
+- `companion/crates/hidfi-companion/src/menu.rs::the_tray_calls_a_named_board_by_its_name`
+- `tests/ui/companion/features/window.feature: Naming a board sends the name to the board, and a name it would refuse is caught first`
+- `tests/ui/bdd/features/settings.feature: Naming the board shows the name in Settings, the sidebar and the browser tab, and it is kept`
+- `tests/ui/bdd/features/settings.feature: A name with page markup is shown as text everywhere`
+- `tests/board/test_board_name_hw.py::test_firmware_from_before_names_refuses_the_op_as_the_companion_expects` (passed on
+  both test boards at v4.8.1, 2026-12-18)
+- `tests/board/test_board_name_hw.py::test_a_name_set_over_usb_shows_in_status_is_cleaned_and_the_old_one_comes_back`
+  (runs once a board has firmware with names - not yet: the test boards' COM cables are out)

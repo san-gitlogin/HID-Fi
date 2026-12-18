@@ -268,7 +268,7 @@ fn model_boards(v: &View) -> Model {
             ..v.clone()
         };
         let m = model_one(&one, Some(&b.mac));
-        let name = crate::service::short_mac(&b.mac);
+        let name = crate::service::board_label(b);
         if rank(m.icon) > rank(out.icon) {
             out.icon = m.icon;
         }
@@ -282,13 +282,13 @@ fn model_boards(v: &View) -> Model {
                     out.lines.push(l);
                 }
             } else {
-                out.lines.push(format!("HID-Fi {name}: {l}"));
+                out.lines.push(format!("{name}: {l}"));
             }
         }
         for (label, a) in m.actions {
             let label = match &a {
                 Action::AllowScreenRecording | Action::OpenNetworkSettings => label,
-                _ => format!("{label} (HID-Fi {name})"),
+                _ => format!("{label} ({name})"),
             };
             if !out.actions.iter().any(|(l, _)| *l == label) {
                 out.actions.push((label, a));
@@ -766,7 +766,7 @@ pub fn steps(v: &View) -> Steps {
                 boards: vec![b.clone()],
                 ..v.clone()
             };
-            (crate::service::short_mac(&b.mac), steps_one(&one))
+            (crate::service::board_label(b), steps_one(&one))
         })
         .collect();
     let mut out = steps_one(v);
@@ -780,7 +780,7 @@ pub fn steps(v: &View) -> Steps {
         };
         step.2 = per
             .iter()
-            .map(|(n, s)| format!("HID-Fi {n}: {}", s[i].2))
+            .map(|(n, s)| format!("{n}: {}", s[i].2))
             .collect::<Vec<_>>()
             .join("\n");
     }
@@ -948,6 +948,29 @@ fn short_url(u: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_tray_calls_a_named_board_by_its_name() {
+        let mut v = crate::window::samples::all()
+            .into_iter()
+            .find(|(n, _)| *n == "board-names")
+            .unwrap()
+            .1;
+        v.boards
+            .retain(|b| b.wifi.as_ref().is_some_and(|w| w.name == "Studio"));
+        assert_eq!(crate::service::board_label(&v.boards[0]), "Studio");
+        v.boards[0].wifi.as_mut().unwrap().name = "  ".into();
+        assert!(
+            crate::service::board_label(&v.boards[0]).starts_with("HID-Fi "),
+            "blank is no name"
+        );
+        v.boards[0].wifi = None;
+        assert!(
+            crate::service::board_label(&v.boards[0]).starts_with("HID-Fi "),
+            "not heard from yet"
+        );
+    }
+
     use super::*;
 
     #[test]

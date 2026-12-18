@@ -21,8 +21,14 @@ struct Model {
 
 impl Model {
     fn start(pin: &str) -> Model {
+        Model::start_without(pin, "")
+    }
+
+    /// A board on older firmware: `without` lists the ops it answers "Unknown op".
+    fn start_without(pin: &str, without: &str) -> Model {
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/model_board.py");
         let mut child = Command::new("python3")
+            .env("WITHOUT", without)
             .arg(script)
             .arg(pin)
             .stdout(Stdio::piped())
@@ -400,4 +406,21 @@ fn an_unpaired_computer_cannot_name_the_board() {
         .unwrap_err()
         .contains("not paired"));
     assert_eq!(m.dash(json!({"cmd": "status"}))["name"], "");
+}
+
+#[test]
+fn a_board_on_firmware_from_before_names_says_to_update_it() {
+    // v4.8.1 answers the op with 400 bad_request "Unknown op" (measured on a real board 2026-12-18).
+    let m = Model::start_without("4826", "name");
+    let mut s = session(&m, "Test PC");
+    pair(&m, &mut s);
+    s.set_listener(listener());
+    run_until(&mut s, &m, 3, |st| *st == Status::Online);
+    let e = s.rename(&m.http, "Studio").unwrap_err();
+    assert!(e.contains("too old") && e.contains("update"), "{e}");
+    assert_eq!(
+        run_until(&mut s, &m, 2, |st| *st == Status::Online),
+        Status::Online,
+        "the pairing is untouched by a refused rename"
+    );
 }
