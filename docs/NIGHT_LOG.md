@@ -951,3 +951,21 @@ them). Try voice from the phone (accept the certificate once). v4.8.1 still held
 - Not proven: real iPhone (permission prompt, certificate, mic indicator); two computers both with voice;
   headset unplugged mid-recording; screen frame rate during recognition; one WebKit screenshot-script stall
   not explained (the page itself behaved in every trace).
+
+## 2026-12-17/18 - v4.8.1 released (the owner remote; "take ownership, test with my phone, release if satisfied")
+- **Phone (iPhone SE, iOS 18.7, via iPhone Mirroring):** Safari asks for the mic on every new page while Website
+  Settings -> Microphone = Ask; with Allow, new pages did not ask (proven twice) - set to Allow for 192.168.0.100 on the
+  owner's phone. Safari does not switch tabs by name: "keep the voice page open" reverted; the dashboard closes the
+  voice tab (proven: Dashboard button and a sent command both came back to the Screen tab with "You said"). Mirroring
+  mutes the iPhone mic, so real speech was not tested on the phone (it is end to end on the Mac).
+- **Found before release:** a latched Alt left held on the computer when the page is left (monkey seed 4, fixed);
+  the rollback test's data check needed to ignore the live voice flag; **the firmware did not build on Linux CI**
+  ('uint16_t const*' mangled by Arduino's preprocessing - written 'const uint16_t*', proven on 4C39EC: Mac detection,
+  14/14 commands); the compile test now shows errors first. A mistake of mine: an install step removed the owner's
+  Companion before checking the new one (restored in minutes; tools/install_companion_mac.sh now does it safely).
+- **Gates:** no-board suite 2087 pass (5 failures answered); board tier 2567 pass (1 answered, rollback 5/5); Windows
+  cross-build; Linux VM 129/129 for the CI layout failures (load flakes, gone on the rerun); CI tests + installers
+  green on 62ea609; every binary has the primary+backup keys and no test key; manifest signed fa48e032c618628f.
+- **Published:** github.com/san-gitlogin/HID-Fi/releases/tag/v4.8.1 - 12 assets, 11/11 checksums, releases/latest
+  serves it, signature valid; 4C39EC ota_check: idle, no error, up to date. Known: "Open Photos app" matched "Apps that
+  start with the computer" (search quality); support_until 2027-12-18 in the manifest vs 2027-12-17 in the README.
