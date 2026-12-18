@@ -13,6 +13,8 @@ import urllib.request
 
 import pytest
 
+from support import paths
+
 pytestmark = pytest.mark.board
 
 
@@ -64,3 +66,31 @@ def test_a_name_set_over_usb_shows_in_status_is_cleaned_and_the_old_one_comes_ba
     finally:
         board.cmd({"cmd": "board_name", "name": before}, want="board_name")
         assert _h(board.status()["name"]) == _h(before), "the board's own name is back"
+
+
+def test_this_computers_companion_names_the_board_through_its_signed_channel():
+    """The Companion's own code (examples/rename_live.rs = Session::rename) with this computer's real pairing: a
+    name with a non-ASCII letter is proved and kept, a too-long one refused with the reason, and clearing it works.
+    Skips when this computer is not paired with the board on the network."""
+    import subprocess
+    host = "esp-hid-4c39ec.local"
+    st = _status(host)
+    if "name" not in st:
+        pytest.skip(f"{host} runs {st.get('firmware')}, from before names")
+    r = subprocess.run(["cargo", "build", "-q", "-p", "hidfi-companion", "--example", "rename_live"],
+                       cwd=paths.REPO / "companion", capture_output=True, text=True, timeout=1800)
+    assert r.returncode == 0, r.stderr[-500:]
+    exe = str(paths.REPO / "companion" / "target" / "debug" / "examples" / "rename_live")
+    mac = st["mac"].replace(":", "")
+    run = lambda n: subprocess.run([exe, mac, f"http://{host}", n], capture_output=True, text=True, timeout=30).stdout.strip()
+    before = st["name"]
+    first = run("HID-Fi test ✓")
+    if first == "NOT PAIRED":
+        pytest.skip("this computer is not paired with the board")
+    try:
+        assert first == "OK HID-Fi test ✓", first
+        assert _h(_status(host)["name"]) == _h("HID-Fi test ✓")
+        assert run("x" * 33).startswith("ERR a name is up to 32 letters")
+        assert _h(_status(host)["name"]) == _h("HID-Fi test ✓"), "a refused name changes nothing"
+    finally:
+        assert run(before).startswith("OK"), "the board's own name is back"

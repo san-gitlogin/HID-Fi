@@ -7,6 +7,25 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v4.9 - 2026-12-19
+
+- **HID-Fi Pocket - your boards on your phone** (D-40): in HID-Fi Companion tap **Add to your phone** and point the
+  phone's camera at the code. **iPhone**: the HID-Fi Shortcut - open a board, see how it is, and ask your
+  computer's AI (Claude or Antigravity) by typing or speaking - from Shortcuts, Siri, the Home Screen or the
+  Shortcuts widget; plus a Home Screen icon per board that opens its dashboard full screen. **Android**: the new
+  HID-Fi app (`HID-Fi-Pocket-4.9.0.apk` below) - your boards with their state, a Home screen widget, long-press
+  shortcuts and a Quick Settings tile. Nothing secret goes to the phone: the dashboard still asks for the PIN, and
+  the code works for 10 minutes.
+- **Board names** (D-39): give a board a name you will recognise - in Settings, "This board", or from HID-Fi
+  Companion ("Use this computer's name" in one tap). The dashboard, its browser tab, the Companion and phones all
+  show it. The board's WiFi name does not change.
+- **The board's WiFi in HID-Fi Companion**: which network each board is on and how strong its signal is.
+- **A calmer dashboard** (docs/DESIGN_REVIEW.md): one main action per card; red only for what cannot be undone;
+  long help shows two lines and "More"; names wrap instead of losing their ends; the phone keyboard's function keys
+  as an even block; Mac shortcuts as the symbols macOS uses (⌘ ⌥ ⇧); notices above the tab bar, never over the
+  header or a popup; each macro marked with its initials; icon pickers in words.
+- **Fixes**: an unknown microphone error no longer says the microphone "was not allowed".
+
 ## v4.8.1 - 2026-12-17
 
 - **Voice** (D-36): tap the mic in the top bar - on any tab - and say what you want done. Your speech is turned into
