@@ -1211,7 +1211,9 @@ before names says to update it (it answers the op "Unknown op", measured on v4.8
 - `tests/board/test_board_name_hw.py::test_firmware_from_before_names_refuses_the_op_as_the_companion_expects` (passed on
   both test boards at v4.8.1, 2026-12-18)
 - `tests/board/test_board_name_hw.py::test_a_name_set_over_usb_shows_in_status_is_cleaned_and_the_old_one_comes_back`
-  (runs once a board has firmware with names - not yet: the test boards' COM cables are out)
+  (passed on 4C39EC flashed to v4.9 over its COM cable, 2026-12-19)
+- `tests/board/test_board_name_hw.py::test_this_computers_companion_names_the_board_through_its_signed_channel`
+  (the Companion's own code with this computer's real pairing - passed on 4C39EC, 2026-12-19)
 
 ## D-40 · 2026-12-18 · HID-Fi Pocket: a phone learns the boards from one code, and carries no secret
 
@@ -1242,3 +1244,11 @@ calls - never parsed markup.
 - `companion/crates/hidfi-companion/src/panel.rs::the_page_builds_text_never_markup_from_data`
 - `tests/ui/companion/features/window.feature: A ready code shows the code, how long it works, and what the phone gets - and can be closed`
 - `tests/ui/companion/features/window.feature: A code that ran out says so and makes a new one in one click`
+- `tests/android/test_pocket_android.py::test_the_companions_link_adds_the_boards_after_saying_what_it_adds` (with the
+  rest of that file: Android 8, 10, 13, 16 - refusals, reachability by name or address, fit, approved looks)
+- `tests/android/test_pocket_android.py::test_from_the_companions_setup_page_in_chrome_to_the_boards_in_the_app`
+
+**Revised 2026-12-19 (on the owner's iPhone and in emulators):** the Shortcut wears a keyboard icon (glyph 59446);
+one board's menu says "Ask Claude"; a Mac not signed in to iCloud (Apple signs shared Shortcuts through it) says so
+and the phone gets the icons; Android's widget shows each board as a row with a coloured dot, name and state, and the
+app has an adaptive icon; the APK is signed with HID-Fi's own key (`tools/release_keys.json` "android_signing").
