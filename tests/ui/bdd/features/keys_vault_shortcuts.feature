@@ -329,7 +329,7 @@ Feature: The Keys tab - the password vault and the shortcuts
   Scenario: A new text shortcut types its text, from the Keys tab
     Given the dashboard is open and signed in with "4826"
     And I am on the "Keys" tab
-    When I tap the "#btnSnipNew" control
+    When I tap the "#snipAdd" control
     Then the dialog "New text shortcut" is open
     When I enter "Person 1 ID" in "Label"
     And I enter "123412341234" in "Text it types"
@@ -339,6 +339,7 @@ Feature: The Keys tab - the password vault and the shortcuts
     Then the board receives {"cmd": "type", "text": "123412341234"}
 
   Scenario: With no text shortcuts yet, Add opens one, and Test types it without saving
+    # Empty, the Add tile is the only way in: no pencil, no second "+".
     Given the dashboard is open and signed in with "4826"
     And I am on the "Keys" tab
     When I tap the "#snipAdd" control
@@ -414,7 +415,7 @@ Feature: The Keys tab - the password vault and the shortcuts
   Scenario: A shortcut with nothing to type is refused before it reaches the board
     Given the dashboard is open and signed in with "4826"
     And I am on the "Keys" tab
-    When I tap the "#btnSnipNew" control
+    When I tap the "#snipAdd" control
     And I tap the "#s_ok" control
     Then I see the message "Nothing to type"
     And the board does not receive "ui_save"

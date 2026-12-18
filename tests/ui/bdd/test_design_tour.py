@@ -61,3 +61,60 @@ def _tour(ui, device):
 def tour(ctx, a, b):
     for device in (a, b):
         _tour(ctx["ui"], device)
+
+
+# Each popup as people open it - the same functions the buttons call, with content a week of use gives.
+POPUPS = [
+    ("pin", "askPin()"),
+    ("forgot-pin", "forgotPin(true)"),
+    ("security-info", "secInfo()"),
+    ("help", "go('pad');showHelp()"),
+    ("you-said", "go('ai');voiceHeard('what is my ip address')"),
+    ("task", "go('ai');taskSheet({t:'My IP address',d:\"This computer's address on your network\",line:'ipconfig getifaddr en0'})"),
+    ("task-danger", "go('ai');taskSheet({t:'Restart the computer',d:'Closes everything and starts again',danger:1,line:'sudo shutdown -r now'})"),
+    ("macro-edit", "go('keys');macroEditor(2)"),
+    ("macro-new", "go('keys');macroEditor()"),
+    ("text-shortcut-new", "go('short');quickEditor(-1,'text')"),
+    ("vault-new", "go('short');vaultEditor()"),
+    ("vault-pin", "go('short');vaultPinEditor()"),
+    ("knob-edit", "go('media');knobEditor(0)"),
+    ("quick-action-new", "go('media');quickEditor(-1)"),
+    ("pc-edit", "go('power');pcEditor(PCS[1])"),
+    ("pc-new", "go('power');pcEditor()"),
+    ("join-wifi", "go('setup');joinWifi('HomeNet')"),
+    ("update", "go('setup');otaSheetShow({version:'v4.9.0',size:1843200,security:true,"
+               "risk:'Fixes a PIN check that could be skipped on the board\\'s own WiFi.',"
+               "changelog:[{version:'v4.9.0',text:'- Board names you choose, shown everywhere\\n- HID-Fi Pocket: your boards on your phone\\n- A calmer dashboard'},"
+               "{version:'v4.8.2',text:'- Voice: clearer messages when the microphone does not start'}]})"),
+    ("factory-reset", "go('setup');frSheet(false)"),
+    ("lost", "lostHelp()"),
+]
+
+
+@then(parsers.parse('I take the popup tour on an "{device}"'))
+def popup_tour(ctx, device):
+    ui = ctx["ui"]
+    d = DEVICES[device]
+    ui.page.set_viewport_size({"width": d["width"], "height": d["height"]})
+    out = OUT / (device.replace(" ", "-") + "-popups")
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    failed = []
+    for name, js in POPUPS:
+        try:
+            ui.page.evaluate(f"(() => {{ {js}; }})()")
+        except Exception as e:                     # say which, keep touring
+            failed.append(f"{name}: {str(e)[:120]}")
+            continue
+        ui.idle(500)
+        ui.page.screenshot(path=str(out / f"{name}.png"))
+        # the rest of a tall popup, scrolled
+        more = ui.page.evaluate("(() => {const s = document.querySelector('#sheet.on .sheetin') || document.querySelector('#sheet.on');"
+                                " if (!s || s.scrollHeight <= s.clientHeight + 24) return false; s.scrollTop = s.scrollHeight; return true})()")
+        if more:
+            ui.idle(250)
+            ui.page.screenshot(path=str(out / f"{name}-end.png"))
+        ui.page.evaluate("typeof closeSheet === 'function' ? closeSheet() : document.getElementById('sheet').classList.remove('on')")
+        ui.idle(300)
+    assert not failed, "popups that would not open: " + "; ".join(failed)

@@ -146,7 +146,7 @@ Feature: The Media tab - knobs, playback and quick actions
     When I tap the "#knobAdd" control
     Then the dialog "New knob" is open
     When I enter "Tracks" in "Name"
-    And I choose "media" for "Icon"
+    And I choose "Music" for "Icon"
     And I choose "Next track" for "Turn right"
     And I choose "Previous track" for "Turn left"
     And I set "#kn_s" to 20
@@ -159,7 +159,7 @@ Feature: The Media tab - knobs, playback and quick actions
     When I tap the "#btnQuickNew" control
     Then the dialog "New action" is open
     When I enter "Play it" in "Label"
-    And I choose "play" for "Icon"
+    And I choose "Play" for "Icon"
     And I choose "Media key" for "Type"
     And I enter "play_pause" in "Value"
     And I tap the "#q_ok" control

@@ -99,7 +99,7 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .card.enter{animation:enter .28s var(--ease)}
 @keyframes enter{from{opacity:0;transform:translateY(6px) scale(.985)}}
 .top{display:flex;align-items:flex-start;gap:10px;min-width:0}
-.sel{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:7px;border:1.5px solid var(--line2);display:grid;place-items:center;
+.sel{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:7px;border:1.5px solid rgba(147,164,179,.55);display:grid;place-items:center;color:rgba(147,164,179,.45);
   background:#111824;box-shadow:0 2px 8px rgba(0,0,0,.45);transition:background .15s,border-color .15s,opacity .15s;opacity:0;z-index:1}
 .card:hover .sel,.card:focus-within .sel,body.selecting .sel,.card[aria-selected="true"] .sel{opacity:1}
 .card[data-groupable="0"] .sel{display:none}
@@ -145,7 +145,8 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ren label{font-size:.8em;color:var(--fg3);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .rrow{display:flex;gap:8px}.rrow input{flex:1;min-width:0;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--fg);font:inherit}
 .rrow input:focus{outline:none;border-color:var(--acc)}.rrow input:disabled{opacity:.55}
-.rlinks{display:flex;gap:14px;flex-wrap:wrap}.rlinks [hidden]{display:none}
+.rlinks{display:flex;gap:4px 16px;flex-wrap:wrap}.rlinks [hidden]{display:none}
+.rlinks .link{min-height:30px;padding:0;font-size:.85em;font-weight:500;white-space:normal;text-align:left}
 .rmsg{font-size:.85em;color:var(--fg2);min-height:1.2em}.rmsg.bad{color:#ff8a8a}.rmsg.ok{color:#6ee7bd}
 .chip .ic{width:13px;height:13px;flex:0 0 13px}.chip .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.chip.wifi{background:rgba(255,255,255,.06);color:var(--fg2);max-width:220px}
 .chip.wifi.warn{background:rgba(255,176,46,.14);color:#ffc966}
@@ -340,7 +341,10 @@ const inFilter=(c,f)=>f==="all"||(f==="online"?(c.state==="online"||c.state==="l
 
 function latClass(l){if(!l||l.ms==null)return "none";if(l.failing>=2)return "poor";return l.ms<50?"good":l.ms<150?"fair":"poor";}
 function latText(l){if(!l)return "-";if(l.failing>=2)return "No reply";if(l.ms==null)return "Measuring";return l.ms+" ms";}
-function ago(ms){if(!ms)return "-";const s=Math.max(0,Math.round((Date.now()-ms)/1000));return s<2?"just now":s<60?s+" s ago":Math.round(s/60)+" min ago";}
+// As people say it: "3 h ago", "2 days ago" - never "72154 min ago".
+function ago(ms){if(!ms)return "-";const s=Math.max(0,Math.round((Date.now()-ms)/1000));
+  if(s<2)return "just now";if(s<60)return s+" s ago";const m=Math.round(s/60);if(m<60)return m+" min ago";
+  const h=Math.round(m/60);if(h<48)return h+" h ago";const d=Math.round(h/24);return d<60?d+" days ago":"over "+Math.floor(d/30)+" months ago";}
 
 const allActs=c=>c.actions.concat(c.update?c.update.actions:[],c.forget?[c.forget]:[]);
 function makeBtn(a,extra){const b=el("button","btn"+(a.kind?" "+a.kind:"")+(extra?" "+extra:""),a.label);
@@ -380,7 +384,7 @@ function makeCard(c){
   const rin=el("input");rin.maxLength=64;rin.placeholder="e.g. Studio, Office PC";rin.autocomplete="off";rin.spellcheck=false;
   const rid="rn-"+Math.random().toString(36).slice(2,8);rin.id=rid;rl.htmlFor=rid;
   const rsave=el("button","btn","Save");rsave.dataset.role="rensave";rrow.append(rin,rsave);
-  const rsug=el("button","link","Use this computer's name");rsug.dataset.role="rensug";const rclr=el("button","link","Clear name");rclr.dataset.role="renclr";
+  const rsug=el("button","link","Use this computer's name");rsug.title="Name the board after this computer";rsug.dataset.role="rensug";const rclr=el("button","link","Clear name");rclr.dataset.role="renclr";
   const rlinks=el("div","rlinks");rlinks.append(rsug,rclr);const rmsg=el("div","rmsg");rmsg.setAttribute("role","status");rmsg.setAttribute("aria-live","polite");
   ren.append(rl,rrow,rlinks,rmsg);
   rin.addEventListener("input",()=>{rin.dataset.dirty="1";renCheck(r);});
@@ -435,7 +439,7 @@ function renSave(r,v){
 function updateRename(r,c){
   const n=c.rename;if(!n){r.ren.hidden=true;return;}r.ren.hidden=false;
   const pc=(S.m&&S.m.computer&&S.m.computer.name)||"";
-  r.rsug.hidden=!pc||!n.can||n.name===pc;r.rsug.textContent="Use this computer's name: "+pc;r.rclr.hidden=!n.name||!n.can;
+  r.rsug.hidden=!pc||!n.can||n.name===pc;r.rsug.textContent="Use \u201c"+pc+"\u201d";r.rsug.setAttribute("aria-label","Use this computer's name: "+pc);r.rclr.hidden=!n.name||!n.can;
   r.rin.disabled=!n.can;
   if(document.activeElement!==r.rin&&!r.rin.dataset.dirty)r.rin.value=n.name;
   const doneSig=n.done?n.done.text:"";

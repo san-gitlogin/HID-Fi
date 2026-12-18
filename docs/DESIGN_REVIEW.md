@@ -36,8 +36,8 @@ designer would, against HID-Fi's own look (the `:root` tokens and the SVG sprite
 | 5 | Keyboard | F1-F12 as 7 + 5; a full-width green Enter louder than the keyboard | 1, 5 | fixed |
 | 6 | Keys > shortcuts | Combos split mid-way ("Cmd + Shift +" / "G"); chips sit high in one tile, low in the next | 5 | fixed |
 | 7 | Trackpad | "...wants to share its screen" sits over the header for seconds, with a success tick | 6 | fixed |
-| 8 | Keyboard > Macros | The same terminal icon on every tile; a lone tile on the last row | 5 | open |
-| 9 | Keys > Text shortcuts (empty) | A big "+ Add" box and a "+" in the header: two ways to say one thing | 2 | open |
+| 8 | Keyboard > Macros | The same terminal icon on every tile | 5 | fixed - each macro shows its initials in a tint from its name |
+| 9 | Keys > Text shortcuts (empty) | A big "+ Add" box and a "+" in the header: two ways to say one thing | 2 | fixed - empty, one dashed "Add a text shortcut" |
 | 10 | Settings > Pointer mode | A lowercase internal word ("relative") as a title | 3 | fixed |
 
 ## What changed (2026-12-18)
@@ -56,3 +56,20 @@ designer would, against HID-Fi's own look (the `:root` tokens and the SVG sprite
   checked in static tests), one primary per card, Remove behind the card's menu, status as dot + word + quiet hint,
   snackbar feedback; contrast of every text colour checked (WCAG AA); approved looks per Android version and width
   (`tests/golden/android`).
+
+## Popups (2026-12-18, `design_tour.feature`: 20 popups opened with real content)
+
+| # | Popup | What a person saw | Status |
+|---|---|---|---|
+| 11 | Knob, quick action | Icon picker listing internal ids ("vol", "bolt") | fixed - names ("Volume", "Lightning") and the chosen icon shown beside |
+| 12 | Macro, knob, action, text, vault editors | Delete as a filled red button as loud as Save | fixed - quiet; filled red stays for the confirming popups (factory reset, a dangerous task) |
+| 13 | Any popup | A notice already up sat over the popup's buttons | fixed - notices move above an open popup |
+| 14 | Dangerous task | A non-text warning would show raw ("1", "true") | fixed - any non-text warning reads as the standard sentence |
+
+## Companion window (2026-12-18)
+
+| # | Where | What a person saw | Status |
+|---|---|---|---|
+| 15 | Card details, name | "Use this computer's name: ..." and "Clear name" as big bold accent links | fixed - small quiet links; the full sentence kept for screen readers |
+| 16 | Card details | "Last answer 72154 min ago" | fixed - "50 days ago" |
+| 17 | Card corner | The select box read as a stray dark square | fixed - visible edge and a faint tick |

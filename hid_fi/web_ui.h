@@ -259,6 +259,15 @@ details.tech[open] summary::before{transform:rotate(45deg)}
 .btn.bad{background:rgba(255,90,90,.07);border-color:rgba(255,90,90,.32);color:#ff8f8f;font-weight:600}
 .btn.bad:hover{border-color:rgba(255,90,90,.55)}
 #sheet .btn.bad{background:var(--bad);border-color:transparent;color:#fff;font-weight:650}
+/* Deleting from an editor is not the confirmation: quiet beside Save (rule 1). */
+#sheet .btn.bad[id$="_del"]{background:rgba(255,90,90,.07);border-color:rgba(255,90,90,.32);color:#ff8f8f;font-weight:600}
+.tile.tileadd{border-style:dashed;background:none;color:var(--fg2);grid-column:1/-1;flex-direction:row;gap:10px;min-height:64px}
+.tile .mono,.mono{width:30px;height:30px;flex:0 0 auto;opacity:1;border-radius:9px;display:grid;place-items:center;font-size:12.5px;font-weight:650;
+  letter-spacing:.02em;line-height:1;color:hsl(var(--mh) 90% 78%)!important;background:hsl(var(--mh) 70% 55% / .14);border:1px solid hsl(var(--mh) 70% 60% / .28)}
+.icpick{display:flex;gap:8px;align-items:center}.icpick select{flex:1;min-width:0}
+.icprev{flex:0 0 44px;height:44px;display:grid;place-items:center;border-radius:10px;background:var(--surface2);border:1px solid var(--line);color:var(--acc)}
+/* Notices move to the top while a popup is open, so they never cover its buttons (rule 6). */
+.toasts.top{bottom:auto;top:calc(12px + env(safe-area-inset-top))}
 .btn.on{background:rgba(0,210,255,.2);border-color:var(--acc)}
 .btn.sm{min-height:38px;font-size:13px;padding:0 12px}
 /* Under 310px (a Galaxy Fold's cover screen) a row of three or four choices -
@@ -3029,6 +3038,7 @@ function toast(msg,kind){
   const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');
   t.setAttribute('role',kind==='bad'?'alert':'status');
   t.innerHTML=ico(kind==='bad'?'x':kind==='info'||kind==='warn'?'info':'check','ic-sm')+'<span>'+esc(msg)+'</span>';
+  $('toasts').classList.toggle('top',$('sheet').classList.contains('on'));
   $('toasts').appendChild(t);
   // Long enough to read: about 1 s per 15 characters, 2.3 s at least, 6 s at most.
   setTimeout(()=>{t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),220);},
@@ -3303,9 +3313,12 @@ function sheet(title,html,onOpen){
   $('sheetin').innerHTML='<div class="sheeth"><h3 id="sheetTitle">'+esc(title)+'</h3>'+
     '<button class="iconbtn" onclick="closeSheet()" aria-label="Close">'+ico('x')+'</button></div>'+html;
   $('sheet').classList.add('on');
+  ['kn_i','q_i'].forEach(iconPickWire);      // an icon picker shows the icon it picks
+  $('toasts').classList.add('top');          // notices already up move clear of the popup
   if(onOpen)onOpen();
 }
 function closeSheet(){
+  $('toasts').classList.remove('top');
   // The PIN prompt closed without a PIN: the next action that needs one asks again (it never did - found
   // by the voice tests, 2026-12-17: after closing it, a locked action asked for nothing until a reload).
   if(pinAsking&&$('pinAsk')){pinAsking=false;PIN_ASK=null;pinDismissed=Date.now();}
@@ -4071,8 +4084,8 @@ function knobEditor(idx){
   const opt=(v,l,sel)=>'<option value="'+v+'"'+(sel?' selected':'')+'>'+esc(l)+'</option>';
   sheet(isNew?'New knob':'Edit knob',
     '<div class="fld"><label>Name</label><input id="kn_n" value="'+esc(k.n)+'"></div>'+
-    '<div class="fld"><label>Icon</label><select id="kn_i">'+
-      ICON_CHOICES.map(n=>opt(n,n,n===k.i)).join('')+'</select></div>'+
+    '<div class="fld"><label>Icon</label><div class="icpick"><span class="icprev" id="kn_i_pv">'+ico(k.i||'bolt')+'</span>'+
+      '<select id="kn_i">'+iconOpts(k.i)+'</select></div></div>'+
     '<div class="fld"><label>Action type</label><select id="kn_t">'+
       opt('media','Media key',k.t==='media')+opt('key','Keyboard combo',k.t==='key')+'</select></div>'+
     '<div class="fld"><label>Turn right</label><select id="kn_up_m">'+
@@ -4119,6 +4132,16 @@ function knobEditor(idx){
 const ICON_CHOICES=['bolt','mic','micoff','phone','phoneoff','monitor','vol','volx','sun','sundim',
   'lock','unlock','power','layers','present','search','home','copy','term','clock','knob','media',
   'command','keycap','appswitch','play','shield','cpu'];
+// What each icon is called in the picker (docs/DESIGN_REVIEW.md rule 3: words, not internal ids).
+const ICON_NAMES={bolt:'Lightning',mic:'Microphone',micoff:'Microphone off',phone:'Phone',phoneoff:'Hang up',monitor:'Screen',
+  vol:'Volume',volx:'Mute',sun:'Brightness',sundim:'Dimmer',lock:'Lock',unlock:'Unlock',power:'Power',layers:'Windows',
+  present:'Presentation',search:'Search',home:'Home',copy:'Copy',term:'Terminal',clock:'Clock',knob:'Knob',media:'Music',
+  command:'Command key',keycap:'Key',appswitch:'App switcher',play:'Play',shield:'Shield',cpu:'Chip'};
+// The picker with the chosen icon shown beside it, kept in step as it changes.
+function iconOpts(cur){
+  return ICON_CHOICES.map(n=>'<option value="'+n+'"'+(n===cur?' selected':'')+'>'+esc(ICON_NAMES[n]||n)+'</option>').join('');
+}
+function iconPickWire(id){const s=$(id);if(s)s.addEventListener('change',()=>{$(id+'_pv').innerHTML=ico(s.value);});}
 // Edit mode, per card: a tile opens its editor (with Delete) instead of running.
 // Seen live: a long press was the only way in, nothing said so, and nobody
 // found it - so a person could not delete a macro or a tile at all.
@@ -4148,7 +4171,9 @@ function renderSnips(){
   const list=CFG.quick.map((q,i)=>[q,i]).filter(([q])=>q.t==='text');
   host.innerHTML=list.map(([q,i])=>
     '<button class="tile'+(EDIT.snip?' editing':'')+'" data-snip="'+i+'">'+ico(EDIT.snip?'edit':(q.i||'keycap'))+'<span>'+esc(q.n)+'</span></button>').join('')+
-    (list.length?'':'<button class="tile" id="snipAdd" style="color:var(--fg3)">'+ico('plus')+'<span>Add</span></button>');
+    (list.length?'':'<button class="tile tileadd" id="snipAdd">'+ico('plus')+'<span>Add a text shortcut</span></button>');
+  // Empty: the Add tile is the one way in - no pencil with nothing to edit, no second "+" (DESIGN_REVIEW finding 9).
+  $('btnSnipEdit').hidden=!list.length;$('btnSnipNew').hidden=!list.length;
   host.querySelectorAll('[data-snip]').forEach(b=>{
     const i=+b.dataset.snip;
     b.onclick=()=>{if(EDIT.snip)quickEditor(i,'text');else runQuick(CFG.quick[i],b);};
@@ -4206,7 +4231,8 @@ function quickEditor(idx,mode){
   const opt=(v,l,sel)=>'<option value="'+v+'"'+(sel?' selected':'')+'>'+esc(l)+'</option>';
   sheet(isNew?'New action':'Edit action',
     '<div class="fld"><label>Label</label><input id="q_n" value="'+esc(q.n)+'"></div>'+
-    '<div class="fld"><label>Icon</label><select id="q_i">'+ICON_CHOICES.map(n=>opt(n,n,n===q.i)).join('')+'</select></div>'+
+    '<div class="fld"><label>Icon</label><div class="icpick"><span class="icprev" id="q_i_pv">'+ico(q.i||'bolt')+'</span>'+
+      '<select id="q_i">'+iconOpts(q.i)+'</select></div></div>'+
     '<div class="fld"><label>Type</label><select id="q_t">'+
       opt('key','Keyboard combo',q.t==='key')+opt('media','Media key',q.t==='media')+
       opt('gesture','Gesture',q.t==='gesture')+opt('cmd','Board command',q.t==='cmd')+'</select></div>'+
@@ -5176,7 +5202,7 @@ function pickTask(t,row){
 let TASK_OPENER=null;                  // the row (or button) a task sheet came from: focus goes back to it
 function taskSheet(t){
   TASK_OPENER=document.activeElement;
-  const danger=t.danger||(t.custom&&DANGER.test(t.line)?'This command changes or deletes things on the computer.':'');
+  const danger=(typeof t.danger==='string'&&t.danger)||(t.danger||t.custom&&DANGER.test(t.line)?'This command changes or deletes things on the computer.':'');
   sheet(t.t,
     '<p class="tsd">'+esc(t.d||'')+'</p>'+
     (danger?'<div class="item warnbox tswarn" role="alert">'+ico('shield')+'<div class="tx"><b>'+esc(danger)+'</b><span>You will be asked twice.</span></div></div>':'')+
@@ -6071,6 +6097,14 @@ let MACROS=[];
 function loadMacros(){
   send({cmd:'macro_list'},r=>{MACROS=(r&&r.macros)||[];renderMacros();});
 }
+// A macro has no icon of its own: its initials, in a tint picked from its name, tell tiles apart at a glance
+// (DESIGN_REVIEW finding 8 - every tile wore the same terminal icon). Letters and digits only; the name stays below.
+function monogram(name){
+  const w=String(name||'').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const t=((w[0]||'?')[0]+(w[1]?w[1][0]:'')).toUpperCase();
+  let h=0;for(const c of String(name))h=(h*31+c.charCodeAt(0))>>>0;
+  return '<span class="mono" style="--mh:'+[190,160,215,265,30,330][h%6]+'" aria-hidden="true">'+esc(t)+'</span>';
+}
 function renderMacros(){
   const host=$('macroTiles');
   // The saved macros, in slot order - not a grid of empty slots. Up to
@@ -6078,8 +6112,8 @@ function renderMacros(){
   const saved=MACROS.slice().sort((a,b)=>a.slot-b.slot);
   host.innerHTML=saved.map(m=>
     '<button class="tile'+(EDIT.macro?' editing':'')+'" data-ms="'+m.slot+'">'+
-       ico(EDIT.macro?'edit':'term')+'<span>'+esc(m.name)+'</span></button>').join('')+
-    (saved.length?'':'<button class="tile" id="macroAdd" style="color:var(--fg3)">'+ico('plus')+'<span>Add</span></button>');
+       (EDIT.macro?ico('edit'):monogram(m.name))+'<span>'+esc(m.name)+'</span></button>').join('')+
+    (saved.length?'':'<button class="tile tileadd" id="macroAdd">'+ico('plus')+'<span>Add a macro</span></button>');
   const add=$('macroAdd');if(add)add.onclick=newMacro;
   host.querySelectorAll('[data-ms]').forEach(b=>{
     const i=+b.dataset.ms, m=MACROS.find(x=>x.slot===i);

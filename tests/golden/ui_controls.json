@@ -69,7 +69,7 @@
    "J{\"cmd\":\"type_stop\"}"
   ]
  ],
- "1400|v-keys|macroAdd||Add": [
+ "1400|v-keys|macroAdd||Add a macro": [
   [
    "J{\"cmd\":\"macro_get\",\"slot\":0}"
   ]
@@ -1996,7 +1996,7 @@
    "J{\"cmd\":\"type_stop\"}"
   ]
  ],
- "390|v-keys|macroAdd||Add": [
+ "390|v-keys|macroAdd||Add a macro": [
   [
    "J{\"cmd\":\"macro_get\",\"slot\":0}"
   ]
@@ -3923,7 +3923,7 @@
    "J{\"cmd\":\"type_stop\"}"
   ]
  ],
- "820|v-keys|macroAdd||Add": [
+ "820|v-keys|macroAdd||Add a macro": [
   [
    "J{\"cmd\":\"macro_get\",\"slot\":0}"
   ]
