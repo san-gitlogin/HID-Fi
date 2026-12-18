@@ -29,6 +29,7 @@ DEVICES = {
     "iPhone": {"width": 390, "height": 844, "touch": True, "ua": IPHONE_UA},
     "Android phone": {"width": 412, "height": 915, "touch": True, "ua": ANDROID_UA},
     "small phone": {"width": 320, "height": 568, "touch": True},
+    "iPhone SE": {"width": 375, "height": 667, "touch": True, "ua": IPHONE_UA},   # the owner's phone
     "tablet": {"width": 820, "height": 1180, "touch": True},
     "desktop": {"width": 1400, "height": 900, "touch": False},
     "wide desktop": {"width": 1920, "height": 1080, "touch": False},

@@ -8,7 +8,7 @@
     <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
   </queries>
   <application android:label="HID-Fi" android:icon="@drawable/icon" android:roundIcon="@drawable/icon"
-      android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false"
+      android:theme="@style/HidFi" android:allowBackup="false"
       android:networkSecurityConfig="@xml/network" android:supportsRtl="true">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
         android:windowSoftInputMode="adjustResize">

@@ -134,6 +134,7 @@ def fresh(device):
     adb("shell", "pm", "clear", PKG)
     adb("shell", "wm", "size", "reset")
     adb("shell", "wm", "density", "reset")
+    adb("shell", "settings", "put", "system", "font_scale", "1.0")
     return device
 
 
@@ -143,7 +144,8 @@ def screen():
     xml = adb("shell", "cat", "/sdcard/ui.xml")
     out = []
     for n in ET.fromstring(xml[xml.index("<"):]).iter("node"):
-        t = n.get("text") or n.get("content-desc") or ""
+        # A button's icon travels in its label (an image span on U+2060): read what a person reads.
+        t = (n.get("text") or n.get("content-desc") or "").replace("\u2060", "").replace("\ufffc", "").strip()
         b = list(map(int, re.findall(r"\d+", n.get("bounds", "[0,0][0,0]"))))
         if t:
             out.append((t, tuple(b)))
@@ -195,9 +197,9 @@ def link(computer="Santhu’s MacBook", ai="Claude", boards=(("68EE8F4C39EC", "D
 
 def test_with_no_boards_it_says_how_to_add_them(fresh):
     launch()
+    wait_for("Add your boards")
     wait_for("Add to your phone")
-    wait_for("No boards yet")
-    wait_for("Nothing here unlocks a board")
+    wait_for("Each dashboard still asks for its PIN")
 
 
 def test_the_companions_link_adds_the_boards_after_saying_what_it_adds(fresh):
@@ -208,7 +210,7 @@ def test_the_companions_link_adds_the_boards_after_saying_what_it_adds(fresh):
     tap("Add")
     wait_for("2 boards")
     wait_for("Desk")
-    wait_for("esp-hid-4c39ec.local")
+    wait_for("More for Desk")                       # the address is behind the card's menu (Copy address)
     wait_for("Ask Claude")
 
 
@@ -216,7 +218,8 @@ def test_a_board_the_phone_cannot_reach_says_so_in_seconds_and_never_hangs(fresh
     launch(link(boards=(("68EE8F4C39EC", "Desk"),)))
     tap("Add")
     t0 = time.time()
-    wait_for("Not reachable - is this phone on the board's WiFi?", timeout=20)
+    wait_for("Not reachable", timeout=20)
+    wait_for("Is this phone on the board's WiFi?")
     # 3 s to connect + 3 s to read at most, plus the screen dump itself.
     assert time.time() - t0 < 15
 
@@ -244,20 +247,24 @@ def test_a_link_with_nothing_usable_adds_nothing_and_says_what_to_do(fresh, bad)
     wait_for("Nothing to add")
     wait_for("Add to your phone")
     tap("OK")
-    wait_for("No boards yet")
+    wait_for("Add your boards")
 
 
 def test_removing_a_board_asks_first_and_keep_keeps_it(fresh):
     launch(link(boards=(("68EE8F4C39EC", "Desk"),)))
     tap("Add")
-    tap("Remove")
+    assert not [t for t, _ in screen() if t.lower() == "remove"], "Remove is behind the card's menu, not beside Open"
+    tap("More for Desk")
+    tap("Remove from this phone")
     wait_for("Remove Desk?")
     wait_for("Only from this phone")
     tap("Keep")
     wait_for("1 board")
-    tap("Remove")
+    tap("More for Desk")
+    tap("Remove from this phone")
     tap("Remove", timeout=5)          # the dialog's button
-    wait_for("No boards yet")
+    wait_for("Desk removed from this phone")
+    wait_for("Add your boards")
 
 
 def test_ask_needs_words_and_says_nothing_runs_until_run(fresh):
@@ -271,31 +278,80 @@ def test_ask_needs_words_and_says_nothing_runs_until_run(fresh):
     wait_for("Type or say what you want first")
 
 
-@pytest.mark.parametrize("size", ["720x1280", "1080x2400"])
-def test_everything_fits_across_a_small_and_a_tall_phone(fresh, size):
-    adb("shell", "wm", "size", size)
-    launch(link())
-    tap("Add")
-    wait_for("2 boards")
-    w = int(size.split("x")[0])
-    off = [(t, b) for t, b in screen() if b[2] > w or b[0] < 0]
-    assert not off, f"past the screen's edge at {size}: {off}"
-    shots = paths.TESTS / ".reports" / "android"
-    shots.mkdir(parents=True, exist_ok=True)
-    (shots / f"api{fresh}-{size}.png").write_bytes(
-        subprocess.run([ADB, "-s", Device.serial, "exec-out", "screencap", "-p"], capture_output=True, env=ENV).stdout)
-    h = int(size.split("x")[1])
-    # Nothing under the status bar (Android 15+ draws apps edge to edge): the title starts below 24 dp.
-    dens = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1])
-    title = [b for t, b in screen() if t == "HID-Fi"]
-    assert title and title[0][1] >= 24 * dens / 160, f"the title is under the status bar at {size}: {title}"
-    for label in ("Open", "Remove"):
-        hits = [b for t, b in screen() if t.lower() == label.lower()]
-        # A button cut by the bottom edge is scrolled to, not small: measure those fully on screen.
-        whole = [b for b in hits if b[3] < h - 150]
-        assert whole, f"no whole {label} button on screen at {size}: {hits}"
-        for (x1, y1, x2, y2) in whole:
-            assert y2 - y1 >= 40, f"{label} is {y2 - y1} px tall at {size}: too small for a finger"
+# Phone widths people have: the emulator's own (Pixel 5, 393 dp), 360 dp and 320 dp (the smallest current phones),
+# and 393 dp with text at 130 % (Settings, Font size) - each with the look approved below.
+LOOKS = {"393dp": (None, None, 1.0), "360dp": ("720x1280", 320, 1.0), "320dp": ("480x854", 240, 1.0),
+         "large-text": (None, None, 1.3)}
+GOLDEN = paths.TESTS / "golden" / "android"
+
+
+def _approved(img_png, name):
+    """The screen against its approved look (tests/golden/android): the reviewed design, held. Status bar and gesture
+    bar left out (a clock). A new or changed look fails until a person looks at it and sets HIDFI_APPROVE=1."""
+    import io
+    from PIL import Image, ImageChops, ImageStat
+    img = Image.open(io.BytesIO(img_png)).convert("L")
+    w, h = img.size
+    body = img.crop((0, int(h * 0.06), w, int(h * 0.94))).resize((w // 4, int(h * 0.88) // 4))
+    GOLDEN.mkdir(parents=True, exist_ok=True)
+    gold = GOLDEN / f"{name}.png"
+    if os.environ.get("HIDFI_APPROVE") == "1" or not gold.exists():
+        body.save(gold)
+        if os.environ.get("HIDFI_APPROVE") != "1":
+            pytest.fail(f"no approved look for {name} yet: look at {gold}, then commit it (or HIDFI_APPROVE=1)")
+        return
+    want = Image.open(gold).convert("L")
+    assert want.size == body.size, f"{name}: the screen's shape changed {want.size} -> {body.size}"
+    diff = ImageStat.Stat(ImageChops.difference(want, body)).mean[0]
+    assert diff < 2.5, (f"{name} looks different from its approved look (mean change {diff:.1f}/255) - if this is a "
+                        f"design change, review it and approve with HIDFI_APPROVE=1")
+
+
+@pytest.mark.parametrize("look", list(LOOKS))
+def test_the_look_holds_at_every_width_and_text_size(fresh, look):
+    size, dens, scale = LOOKS[look]
+    if size:
+        adb("shell", "wm", "size", size)
+        adb("shell", "wm", "density", str(dens))
+    adb("shell", "settings", "put", "system", "font_scale", str(scale))
+    try:
+        launch(link())
+        # A tap during the re-layout after a size change can miss: tap until the dialog is gone, then read the page.
+        wait_for("Not now", timeout=20)             # the dialog is up before it is answered
+        end = time.time() + 20
+        while time.time() < end and any(t == "Not now" for t, _ in screen()):
+            tap("Add")
+        wait_for("2 boards \u00b7")
+        end = time.time() + 20                    # both checked, the snackbar gone: a still picture
+        while time.time() < end and sum(t == "Not reachable" for t, _ in screen()) < 2:
+            time.sleep(1)
+        time.sleep(7)
+        seen = screen()
+        w = int((size or adb("shell", "wm", "size").split()[-1]).split("x")[0])
+        off = [(t, b) for t, b in seen if b[2] > w or b[0] < 0]
+        assert not off, f"past the screen's edge ({look}): {off}"
+        # One filled primary per card; buttons in a row the same height and at least 48 dp; nothing destructive on the face.
+        assert not [t for t, _ in seen if t.lower() == "remove"]
+        d = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1])
+        opens = [b for t, b in seen if t == "Open"]
+        asks = [b for t, b in seen if t == "Ask Claude"]
+        assert opens and asks, f"no Open / Ask Claude ({look}): {[t for t, _ in seen]}"
+        for (x1, y1, x2, y2) in opens + asks:
+            if y2 < int(adb("shell", "wm", "size").split()[-1].split("x")[1]) - 200:
+                assert y2 - y1 >= 48 * d / 160 - 2, f"a {y2 - y1} px button ({look}): under 48 dp"
+        # Side margins: nothing in the page touches the screen's edges (at least 12 dp each side).
+        edge = [(t, b) for t, b in seen if t not in ("", ) and (b[0] < 12 * d / 160 or b[2] > w - 12 * d / 160)
+                and t not in ("Not now",)]
+        assert not edge, f"against the screen's edge ({look}): {edge[:4]}"
+        title = [b for t, b in seen if t == "HID-Fi"]
+        assert title and title[0][1] >= 24 * d / 160, f"the title is under the status bar ({look}): {title}"
+        png = subprocess.run([ADB, "-s", Device.serial, "exec-out", "screencap", "-p"], capture_output=True, env=ENV).stdout
+        shots = paths.TESTS / ".reports" / "android"
+        shots.mkdir(parents=True, exist_ok=True)
+        (shots / f"api{fresh}-{look}.png").write_bytes(png)
+        _approved(png, f"api{fresh}-{look}")
+    finally:
+        adb("shell", "settings", "put", "system", "font_scale", "1.0")
 
 
 @pytest.fixture
@@ -379,3 +435,16 @@ def test_from_the_companions_setup_page_in_chrome_to_the_boards_in_the_app(fresh
     tap("Add")
     wait_for("2 boards")
     wait_for("Studio")
+
+
+def test_turning_the_phone_while_asking_to_add_keeps_the_question(fresh):
+    """A rotation or text-size change recreates the page: the boards must still be offered (found 2026-12-18)."""
+    launch(link(boards=(("68EE8F4C39EC", "Desk"),)))
+    wait_for("Add 1 board")
+    adb("shell", "settings", "put", "system", "font_scale", "1.15")     # a configuration change, as a rotation is
+    try:
+        wait_for("Add 1 board", timeout=15)
+        tap("Add")
+        wait_for("1 board ·")
+    finally:
+        adb("shell", "settings", "put", "system", "font_scale", "1.0")

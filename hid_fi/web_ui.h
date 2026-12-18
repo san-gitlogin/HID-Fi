@@ -233,6 +233,15 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp);
 .ch h2{font-size:14px;font-weight:620;letter-spacing:.3px;text-transform:uppercase;flex:1;min-width:0;color:var(--fg)}
 .ch .ic{color:var(--acc)}
 .hint{font-size:12px;line-height:1.55;color:var(--fg3)}
+details.tech{margin-top:8px}details.tech summary{font-size:12px;color:var(--fg3);cursor:pointer;list-style:none;min-height:32px;display:flex;align-items:center}
+details.tech summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-right:9px;transition:transform .2s}
+details.tech[open] summary::before{transform:rotate(45deg)}
+/* Rule 2: one short line of help; the rest behind More (clampHints). */
+.hint.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.hintmore{background:none;border:0;padding:2px 0;min-height:28px;font:inherit;font-size:12px;font-weight:500;color:var(--fg2);cursor:pointer;display:block;margin-top:-2px}
+.hintmore::after{content:'';display:inline-block;width:5px;height:5px;margin-left:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+.hintmore[aria-expanded="true"]::after{transform:translateY(1px) rotate(-135deg)}
+.hintmore[hidden]{display:none}
 .sep{height:1px;background:var(--line);margin:14px 0}
 
 /* ---------------- buttons ---------------- */
@@ -243,9 +252,13 @@ main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp);
 }
 .btn:hover{border-color:var(--line2)}
 .btn:active{transform:scale(.965)}
-.btn.pri{background:linear-gradient(135deg,var(--acc2),var(--acc));border-color:transparent;color:#04121a;font-weight:650}
-.btn.ok{background:linear-gradient(135deg,#0f9b6c,var(--ok));border-color:transparent;color:#04121a;font-weight:650}
-.btn.bad{background:linear-gradient(135deg,#c0392b,var(--bad));border-color:transparent;color:#fff;font-weight:650}
+/* docs/DESIGN_REVIEW.md rule 1: the accent is the one action colour (pri and ok are the same primary); green is a
+   status, never a button; red is quiet until the sheet that confirms what cannot be undone. */
+.btn.pri,.btn.ok{background:var(--acc);border-color:transparent;color:#04121a;font-weight:650}
+.btn.pri:hover,.btn.ok:hover{border-color:transparent;filter:brightness(1.08)}
+.btn.bad{background:rgba(255,90,90,.07);border-color:rgba(255,90,90,.32);color:#ff8f8f;font-weight:600}
+.btn.bad:hover{border-color:rgba(255,90,90,.55)}
+#sheet .btn.bad{background:var(--bad);border-color:transparent;color:#fff;font-weight:650}
 .btn.on{background:rgba(0,210,255,.2);border-color:var(--acc)}
 .btn.sm{min-height:38px;font-size:13px;padding:0 12px}
 /* Under 310px (a Galaxy Fold's cover screen) a row of three or four choices -
@@ -634,6 +647,10 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
    the slash, a right Shift and a real inverted-T arrow cluster, which ten could
    not hold at once. */
 .kmain.c12 .krow{grid-template-columns:repeat(12,1fr)}
+/* Rule 5 (docs/DESIGN_REVIEW.md): Esc + F1-F12 is 13 keys - on a phone it was 8 + 5. Esc spans two rows on the left,
+   F1-F6 over F7-F12: two even rows, Esc where hands expect it. */
+.kmain.c12 .krow.fn{grid-template-columns:repeat(7,1fr)}
+.kmain.c12 .krow.fn>:first-child{grid-row:span 2;height:auto;max-height:none;align-self:stretch}
 /* ANSI is exactly 15u wide, so sixty columns makes 1u four columns and every
    real key width - 1.25u, 1.5u, 1.75u, 2u, 2.25u, 2.75u, 6.25u - lands on a
    whole number. That is what makes these rows authentic rather than guessed. */
@@ -643,7 +660,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 /* On the compact layout the function and navigation rows carry long labels and
    leave the twelve column grid rather than truncate them. Neither holds an
    arrow, so nothing depends on their alignment. */
-.kmain.c12 .krow.fn{grid-template-columns:repeat(auto-fit,minmax(36px,1fr))}
+.kmain.c12 .krow.fn{grid-template-columns:repeat(7,1fr)}
 .kmain.c12 .krow.nav{grid-template-columns:repeat(auto-fit,minmax(58px,1fr))}
 .kgap{height:var(--kh)}
 .krow button,.kpad button{
@@ -683,7 +700,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
      23px key, and the widest modifier cap needs every pixel back that the
      padding was taking. */
   .krow button{font-size:12px;border-radius:8px;padding:0 1px}
-  .kmain.c12 .krow.fn{grid-template-columns:repeat(auto-fit,minmax(34px,1fr))}
+  .kmain.c12 .krow.fn{grid-template-columns:repeat(7,1fr)}
   .kmain.c12 .krow.nav{grid-template-columns:repeat(auto-fit,minmax(54px,1fr))}
   /* A phone keyboard buys its key size from the page margin, not by shrinking
      the keys. Same trade: the keys card gives up side padding and the keyboard
@@ -710,7 +727,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
   .krow,.kblock{gap:4px}
   .krow button{font-size:10.5px;border-radius:7px;padding:0 1px}
   .krow button .ic{width:15px;height:15px}
-  .kmain.c12 .krow.fn{grid-template-columns:repeat(auto-fit,minmax(30px,1fr))}
+  .kmain.c12 .krow.fn{grid-template-columns:repeat(7,1fr)}
   .kmain.c12 .krow.nav{grid-template-columns:repeat(auto-fit,minmax(48px,1fr))}
   #v-keys .card{padding-left:7px;padding-right:7px}
   .kbd{margin-left:-5px;margin-right:-5px}
@@ -769,7 +786,8 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .sck b{font-size:12.5px;font-weight:520;line-height:1.3;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .sck:active{transform:scale(.96);background:rgba(0,210,255,.18);border-color:var(--acc)}
-.sck .keys{max-width:100%;justify-content:flex-start}
+.sck .keys{max-width:100%;justify-content:flex-start;flex-wrap:nowrap}
+.keys.mac{gap:4px}.keys.mac .kcap.m{font-size:13px;min-width:25px;padding:0 5px}
 .keys{display:flex;align-items:center;gap:3px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;max-width:56%}
 /* a key cap, not a code span - the thicker bottom border is the whole illusion */
 .kcap{display:inline-flex;align-items:center;justify-content:center;min-width:23px;height:23px;padding:0 6px;
@@ -1076,8 +1094,9 @@ body.termfs{overflow:hidden}
 .netawaybtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .warnbox{background:color-mix(in srgb,var(--bad) 12%,var(--surface2));border-color:color-mix(in srgb,var(--bad) 38%,var(--line));margin-bottom:12px}
 .item .tx{flex:1;min-width:0}
-.item .tx b{display:block;font-size:13.5px;font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.item .tx span{display:block;font-size:11.5px;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Rule 4 (docs/DESIGN_REVIEW.md): a name or description wraps rather than losing its end. */
+.item .tx b{display:block;font-size:13.5px;font-weight:560;overflow-wrap:anywhere}
+.item .tx span{display:block;font-size:11.5px;color:var(--fg3);overflow-wrap:anywhere}
 /* A saved email address is a long label next to three or four controls. The text
    is what gives way, never the buttons - they used to be squeezed into each
    other on a 375px phone. */
@@ -1114,7 +1133,8 @@ body.termfs{overflow:hidden}
 @keyframes pop{from{transform:scale(.95);opacity:0}to{transform:none;opacity:1}}
 .sheeth{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .sheeth h3{flex:1;font-size:16px;font-weight:620}
-.toasts{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);z-index:900;
+/* Rule 6 (docs/DESIGN_REVIEW.md): notices sit low, above the tab bar - never over the header or the title. */
+.toasts{position:fixed;left:50%;bottom:calc(var(--tab) + 14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:900;
   display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:92vw}
 /* reboot takes the USB device away and drops the socket - say so, and show the
    reconnect attempts, rather than looking dead */
@@ -1157,8 +1177,13 @@ body.termfs{overflow:hidden}
 .toast{display:flex;align-items:center;gap:9px;padding:11px 15px;border-radius:12px;font-size:13.5px;
   background:rgba(13,17,25,.97);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);
   animation:tin .22s var(--ease)}
-.toast.ok{border-color:rgba(34,211,154,.5)}.toast.bad{border-color:rgba(255,90,90,.5)}
-@keyframes tin{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.toast{border-left-width:3px}.toast .ic{flex:0 0 auto}
+.toast.ok{border-left-color:var(--ok)}.toast.ok .ic{color:var(--ok)}
+.toast.bad{border-left-color:var(--bad)}.toast.bad .ic{color:var(--bad)}
+.toast.info{border-left-color:var(--acc)}.toast.info .ic{color:var(--acc)}
+.toast.warn{border-left-color:var(--warn)}.toast.warn .ic{color:var(--warn)}
+@media (min-width:900px){.toasts{bottom:24px}}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
 /* ---------------- screen: the computer's picture (companion app) ----------------
    Docked, the picture sits above the trackpad on a phone held upright and beside
@@ -2063,8 +2088,8 @@ L.ms=Date.now()-t0;
           <div class="ch"><svg class="ic"><use href="#i-keyboard"/></svg><h2>Type</h2></div>
           <div class="row">
             <input id="typeText" class="fldin" placeholder="Text to type on the PC" style="flex:3 1 200px;min-height:44px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid var(--line);font-size:16px">
-            <button class="btn" style="flex:1 1 90px" id="btnType">Send</button>
-            <button class="btn ok" style="flex:1 1 100px" id="btnTypeEnter"><svg class="ic ic-sm"><use href="#i-enter"/></svg>Enter</button>
+            <button class="btn pri" style="flex:1 1 90px" id="btnType">Send</button>
+            <button class="btn" style="flex:1 1 100px" id="btnTypeEnter"><svg class="ic ic-sm"><use href="#i-enter"/></svg>Enter</button>
           </div>
           <div class="row typeprog" id="typeProg" hidden>
             <p class="hint" id="typeProgTx" aria-live="polite"></p>
@@ -2073,7 +2098,7 @@ L.ms=Date.now()-t0;
           </div>
           <div class="kbd" id="kbd"></div>
           <div class="row" style="margin-top:11px">
-            <input id="customKeys" placeholder="Custom combo e.g. CTRL+SHIFT+ESC" style="flex:3 1 200px;min-height:44px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid var(--line);font-size:16px">
+            <input id="customKeys" placeholder="e.g. Ctrl+Shift+Esc" style="flex:3 1 200px;min-height:44px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid var(--line);font-size:16px">
             <button class="btn" style="flex:1 1 90px" id="btnCombo">Press</button>
           </div>
         </div>
@@ -2135,7 +2160,7 @@ L.ms=Date.now()-t0;
         <div class="card span">
           <div class="ch"><svg class="ic"><use href="#i-bolt"/></svg><h2>Open an app</h2></div>
           <div class="pwrow">
-            <input id="appName" placeholder="Name, as the computer's search shows it" autocomplete="off" spellcheck="false" enterkeyhint="go">
+            <input id="appName" placeholder="App name" autocomplete="off" spellcheck="false" enterkeyhint="go">
             <button class="btn ok" id="btnOpenApp">Open</button>
           </div>
           <div class="chips" id="appChips" style="margin-top:12px"></div>
@@ -2232,7 +2257,7 @@ L.ms=Date.now()-t0;
             <div class="termlog" id="termLog" tabindex="0" role="log" aria-live="polite" aria-label="Commands and what the computer printed">
               <div class="termempty" id="termEmpty">
                 <p><b>Run a command on the computer this board is plugged into.</b></p>
-                <p>Type it below, or pick a task above. What it prints shows here, with how it ended. One command at a time; programs that wait for typing (top, vim, a password) do not suit it.</p>
+                <p>Type it below or pick a task above - its output shows here. One at a time; not for programs that wait for typing (top, vim).</p>
               </div>
             </div>
             <button class="termjump" id="btnTermJump" hidden>Jump to latest<svg class="ic ic-sm"><use href="#i-down"/></svg></button>
@@ -2350,7 +2375,7 @@ L.ms=Date.now()-t0;
           <div class="chips"><button class="chip" id="tCad">Use Ctrl+Alt+Del</button></div>
           <button class="btn pri blk" id="btnUnlock" style="margin-top:12px"><svg class="ic ic-sm"><use href="#i-unlock"/></svg>Unlock PC</button>
           <div class="row" style="margin-top:9px">
-            <button class="btn sm bad" id="btnLock"><svg class="ic ic-sm"><use href="#i-lock"/></svg>Lock</button>
+            <button class="btn sm" id="btnLock"><svg class="ic ic-sm"><use href="#i-lock"/></svg>Lock</button>
             <button class="btn sm" id="btnLockUnlock">Lock then unlock</button>
           </div>
           <div class="sep"></div>
@@ -2378,7 +2403,7 @@ L.ms=Date.now()-t0;
             <button class="btn sm ok" data-pr="start">Start</button>
             <button class="btn sm" data-pr="black">Black</button>
             <button class="btn sm" data-pr="white">White</button>
-            <button class="btn sm bad" data-pr="end">End</button>
+            <button class="btn sm" data-pr="end">End</button>
           </div>
           <div class="sep"></div>
           <div class="item">
@@ -2396,7 +2421,7 @@ L.ms=Date.now()-t0;
           </div>
           <div class="row" style="margin-top:10px">
             <button class="btn sm ok" id="btnWigStart">Start</button>
-            <button class="btn sm bad" id="btnWigStop">Stop</button>
+            <button class="btn sm" id="btnWigStop">Stop</button>
           </div>
           <div class="slider"><label>Every</label><input type="range" id="wigInt" min="1" max="60" step="1"><span class="v" id="wigIntV"></span></div>
         </div>
@@ -2411,7 +2436,7 @@ L.ms=Date.now()-t0;
           <label class="lbl" for="boardName">Its name</label>
           <div class="pwrow"><input id="boardName" maxlength="64" placeholder="e.g. Studio, Office PC" autocomplete="off" spellcheck="false" enterkeyhint="done">
             <button class="btn ok" id="btnBoardName">Save</button></div>
-          <p class="hint" id="boardNameHint">A name you will recognise on every phone, dashboard and computer - such as the computer it serves. Its WiFi name stays <b id="boardNameWifi">-</b>.</p>
+          <p class="hint" id="boardNameHint">Shown on every phone and computer. Its WiFi stays <b id="boardNameWifi">-</b>.</p>
         </div>
         <div class="card">
           <div class="ch"><svg class="ic"><use href="#i-cpu"/></svg><h2>Computer</h2></div>
@@ -2424,7 +2449,7 @@ L.ms=Date.now()-t0;
             <button class="btn sm" data-os-set="win">Windows</button>
             <button class="btn sm" data-os-set="linux">Linux</button>
           </div>
-          <p class="hint" id="osDiag" style="margin-top:8px;font-variant-numeric:tabular-nums"></p>
+          <details class="tech"><summary>Technical details</summary><p class="hint" id="osDiag" style="margin-top:8px;font-variant-numeric:tabular-nums"></p></details>
           <p class="hint" style="margin-top:10px">The board works out whether it is plugged into a Mac or a PC from the way the computer reads its USB descriptors &mdash; it never types anything to find out &mdash; and picks the matching lock shortcut, gestures, app switcher and keyboard. Auto lets it decide and re-checks whenever you move the board to another computer; the others pin it, which you need if it called a Linux box Windows, because it cannot tell those two apart on its own.</p>
 
           <div class="sep"></div>
@@ -2475,7 +2500,7 @@ L.ms=Date.now()-t0;
           <div class="sep"></div>
           <div class="ch"><svg class="ic"><use href="#i-shield"/></svg><h2>Access point</h2></div>
           <div class="fld"><label>Network name <span id="apBytes" style="float:right;font-weight:500;letter-spacing:0;text-transform:none"></span></label><input id="apSsid" autocomplete="off" data-nofill maxlength="32" placeholder="ESP32-HID-XXXXXX"></div>
-          <div class="fld"><label>Password</label><input type="password" id="apPass" autocomplete="off" data-nofill placeholder="leave blank to keep the current password"></div>
+          <div class="fld"><label>Password</label><input type="password" id="apPass" autocomplete="off" data-nofill placeholder="Blank keeps the current one"></div>
           <div class="chips" style="margin-bottom:12px"><button class="chip" id="tApOpen">No password (open network)</button>
             <button class="chip" id="tShare">Share the home internet</button></div>
           <p class="hint" id="shareHint" style="margin:-4px 0 12px"></p>
@@ -2526,7 +2551,7 @@ L.ms=Date.now()-t0;
         <div class="card">
           <div class="ch"><svg class="ic"><use href="#i-cursor"/></svg><h2>Pointer mode</h2></div>
           <div class="item"><svg class="ic"><use href="#i-cursor"/></svg>
-            <div class="tx"><b id="ptrMode">relative</b><span>Both pointers are always there: switching is instant</span></div>
+            <div class="tx"><b id="ptrMode">Relative</b><span>Both pointers are always there: switching is instant</span></div>
           </div>
           <div class="row" style="margin-top:10px">
             <button class="btn sm" data-ptr="relative">Relative</button>
@@ -2772,7 +2797,7 @@ function connect(){
       // home network is on it, so this reaches pages on its own WiFi.
       else if(m.event==='type_done')showTyping(0,false);
       else if(m.event==='wifi_moving')toast((m.why==='looking'?'Nobody used the board on '+(m.from||'')+' - trying ':'Moving to the network it is used over: ')+(m.to||''),'ok');
-      else if(m.event==='companion_pending'){toast((m.name||'A computer')+' wants to share its screen','ok');scrList();}
+      else if(m.event==='companion_pending'){toast((m.name||'A computer')+' wants to share its screen','info');scrList();}
       else if(m.event==='companion_online')scrList();
       else if(m.event==='ota_progress'||m.event==='ota')otaEvent(m);
       else if(m.event==='term')termEvent(m);
@@ -3002,9 +3027,12 @@ function buzz(ms){
 }
 function toast(msg,kind){
   const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');
-  t.innerHTML=ico(kind==='bad'?'x':'check','ic-sm')+'<span>'+esc(msg)+'</span>';
+  t.setAttribute('role',kind==='bad'?'alert':'status');
+  t.innerHTML=ico(kind==='bad'?'x':kind==='info'||kind==='warn'?'info':'check','ic-sm')+'<span>'+esc(msg)+'</span>';
   $('toasts').appendChild(t);
-  setTimeout(()=>{t.style.opacity='0';t.style.transform='translateY(-8px)';setTimeout(()=>t.remove(),220);},2300);
+  // Long enough to read: about 1 s per 15 characters, 2.3 s at least, 6 s at most.
+  setTimeout(()=>{t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),220);},
+    Math.min(6000,Math.max(2300,msg.length*65)));
 }
 function logline(m,bad){
   const b=$('log');if(!b)return;
@@ -3401,8 +3429,32 @@ function buildNav(){
   document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>go(b.dataset.v));
   if($('btnOpenGame'))$('btnOpenGame').onclick=()=>go('game');
 }
+// docs/DESIGN_REVIEW.md rule 2: a help line longer than three lines shows two, and "More" opens the rest.
+// Any .hint in a tab, now or added later; the full text stays in the page for screen readers.
+let hintTimer=0;
+function clampHints(){
+  const v=document.querySelector('.view.on');if(!v)return;
+  v.querySelectorAll('.hint').forEach(h=>{
+    if(h.closest('#sheet')||h.dataset.open==='1'||!h.offsetParent)return;
+    h.classList.remove('clamp');
+    const lh=parseFloat(getComputedStyle(h).lineHeight)||18,long=h.scrollHeight>lh*3.4;
+    let m=h.nextElementSibling&&h.nextElementSibling.classList.contains('hintmore')?h.nextElementSibling:null;
+    if(!long){if(m)m.hidden=true;return;}
+    h.classList.add('clamp');
+    if(!h.id)h.id='hint'+Math.random().toString(36).slice(2,8);
+    if(!m){m=document.createElement('button');m.type='button';m.className='hintmore';m.setAttribute('aria-controls',h.id);h.after(m);
+      m.addEventListener('click',()=>{const open=h.dataset.open!=='1';h.dataset.open=open?'1':'';h.classList.toggle('clamp',!open);
+        m.textContent=open?'Less':'More';m.setAttribute('aria-expanded',open);});}
+    m.hidden=false;m.textContent='More';m.setAttribute('aria-expanded','false');
+  });
+}
+function clampSoon(){clearTimeout(hintTimer);hintTimer=setTimeout(clampHints,60);}
+new MutationObserver(ms=>{if(ms.some(x=>!(x.target.classList&&x.target.classList.contains('hintmore'))))clampSoon();})
+  .observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+addEventListener('resize',clampSoon);
 function go(id){
   curView=id;
+  clampSoon();
   VIEWS.forEach(v=>$('v-'+v.id).classList.toggle('on',v.id===id));
   document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
   const v=VIEWS.find(x=>x.id===id);
@@ -5859,12 +5911,18 @@ let SC_OPEN={0:1};
 try{const o=JSON.parse(localStorage.getItem('scopen')||'null');if(o)SC_OPEN=o;}catch(e){}
 const saveSCOpen=()=>{try{localStorage.setItem('scopen',JSON.stringify(SC_OPEN));}catch(e){}};
 
+// Rule 5 (docs/DESIGN_REVIEW.md): a combination never splits across lines. On a Mac the modifiers are the symbols
+// macOS's own menus use (⌘ ⌥ ⇧ ⌃), with no "+" between keys - as a Mac person reads them; the full names are read
+// aloud. "Cmd + Option + Shift + V" was wider than a phone's tile and broke mid-way.
+const SC_SYM={GUI:'\u2318',ALT:'\u2325',SHIFT:'\u21e7',CTRL:'\u2303'};
 function caps(combo){
-  return '<span class="keys">'+combo.split('+').map((t,i)=>{
+  const parts=combo.split('+'),mac=SC_OS==='mac';
+  const said=parts.map(t=>{const k=t.toUpperCase(),m=SC_MOD[k];return m?m[SC_OS]:(SC_KEY[k]||k);}).join(' ');
+  return '<span class="keys'+(mac?' mac':'')+'" role="img" aria-label="'+esc(said)+'">'+parts.map((t,i)=>{
     const k=t.toUpperCase(), m=SC_MOD[k];
-    const lbl=m?m[SC_OS]:(SC_KEY[k]||k);
-    return (i?'<span class="kjoin">+</span>':'')+
-           '<span class="kcap'+(m?' m':'')+'">'+esc(lbl)+'</span>';
+    const lbl=m?(mac?SC_SYM[k]:m[SC_OS]):(SC_KEY[k]||k);
+    return (i&&!mac?'<span class="kjoin">+</span>':'')+
+           '<span class="kcap'+(m?' m':'')+'" aria-hidden="true">'+esc(lbl)+'</span>';
   }).join('')+'</span>';
 }
 function renderSC(){
@@ -6107,7 +6165,7 @@ function renderVault(){
   $('vaultList').innerHTML=VAULT.length
     ? VAULT.map(v=>'<div class="item">'+ico('key')+
         '<div class="tx"><b>'+esc(v.label)+'</b><span>'+(V_KIND[v.type]||'Password')+'</span></div>'+
-        '<button class="btn sm ok" data-vtype="'+v.slot+'">Type</button>'+
+        '<button class="btn sm" data-vtype="'+v.slot+'">Type</button>'+
         '<button class="iconbtn" data-vshow="'+v.slot+'" aria-label="Show">'+ico('eye','ic-sm')+'</button>'+
         '<button class="iconbtn" data-ved="'+v.slot+'" aria-label="Edit">'+ico('edit','ic-sm')+'</button>'+
         '</div>').join('')
@@ -6397,7 +6455,7 @@ function renderPcs(){
     ? PCS.map(p=>'<div class="item">'+ico('cpu')+
         '<div class="tx"><b>'+esc(p.name)+'</b><span>'+
           (PC_OSN[p.os]||'Follows this computer')+'</span></div>'+
-        '<button class="btn sm ok" data-pcgo="'+p.slot+'">Unlock</button>'+
+        '<button class="btn sm" data-pcgo="'+p.slot+'">Unlock</button>'+
         '<button class="iconbtn" data-pced="'+p.slot+'" aria-label="Edit">'+ico('edit','ic-sm')+'</button>'+
         '<button class="iconbtn" data-pcdel="'+p.slot+'" aria-label="Forget">'+ico('trash','ic-sm')+'</button>'+
         '</div>').join('')
@@ -6631,6 +6689,8 @@ function boardNameSave(){
     else if(r&&r.reply!=='auth_required')toast((r&&r.message)||'The board did not save the name','bad');
   });
 }
+// A mode as a person reads it: "relative" -> "Relative" (the board's word stays in the protocol).
+function modeWord(m){m=String(m||'');return m.charAt(0).toUpperCase()+m.slice(1);}
 function applyStatus(d){
   if('name' in d)applyBoardName(d.name);
   if(d.ap_ssid&&$('boardNameWifi'))$('boardNameWifi').textContent=d.ap_ssid;
@@ -6667,7 +6727,7 @@ function applyStatus(d){
   }
   if(d.reset_request)frAsk(d.reset_request);
   if(d.unicode_mac!==undefined)paintUni(d);
-  if(d.pointer_mode)$('ptrMode').textContent=d.pointer_mode;
+  if(d.pointer_mode)$('ptrMode').textContent=modeWord(d.pointer_mode);
   if(d.agent_link!==undefined&&$('tAgentLink'))$('tAgentLink').classList.toggle('on',!!d.agent_link);
   taskBanner(d.term?d.term.title:null);   // D-24: a task another phone started shows here too
   // A task typed from here that the board no longer runs, whose end this page never heard (the socket
@@ -6955,7 +7015,7 @@ function bindAll(){
   // D-19: both pointers always exist, so the mode is a saved preference that applies at once.
   document.querySelectorAll('[data-ptr]').forEach(b=>b.onclick=()=>{
     send({cmd:'pointer_mode',mode:b.dataset.ptr},r=>{
-      if(r&&r.status==='ok'){$('ptrMode').textContent=r.mode;toast('Pointer: '+r.mode,'ok');buzz(8);}
+      if(r&&r.status==='ok'){$('ptrMode').textContent=modeWord(r.mode);toast('Pointer: '+modeWord(r.mode),'ok');buzz(8);}
       syncAll();
     });});
 
@@ -7170,7 +7230,7 @@ function bindAll(){
     $('tApOpen').classList.toggle('on',on);
     $('apPass').disabled=on;
     $('apPass').placeholder=on?'not used - the network will be open'
-                              :'leave blank to keep the current password';
+                              :'Blank keeps the current one';
   };
   $('btnClients').onclick=loadClients;
   $('connPill').onclick=showDashboards;

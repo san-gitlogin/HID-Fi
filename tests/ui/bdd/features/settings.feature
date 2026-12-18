@@ -315,14 +315,14 @@ Feature: The Settings tab
   Scenario: Switching the pointer mode is instant and never restarts the board
     Given the dashboard is open
     When I open the "Settings" tab
-    Then "#ptrMode" reads "relative"
+    Then "#ptrMode" reads "Relative"
     When I tap "Absolute"
     Then the board receives {"cmd": "pointer_mode", "mode": "absolute"}
     And I see the message "Pointer: absolute"
-    And "#ptrMode" reads "absolute"
+    And "#ptrMode" reads "Absolute"
     And the board does not restart
     When I tap "Relative"
-    Then "#ptrMode" reads "relative"
+    Then "#ptrMode" reads "Relative"
 
   # ---- AI agent link (D-21) -------------------------------------------------------
 
