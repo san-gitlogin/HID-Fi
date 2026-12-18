@@ -27,6 +27,7 @@ fix lands a minute later: that fix is the next version.
 | 5 | Commit, then tag the commit that passed | `git tag -a vX.Y -m "HID-Fi vX.Y: <one line>"` |
 | 6 | Push the branch and the tag | `git push origin main vX.Y` |
 | 7 | The firmware zip | `tools/make_release.sh vX.Y` - the four flash files, `FLASH.md`, `SHA256SUMS`, the license |
+| 7b | The Android app | `HIDFI_APK_KEYSTORE=~/.hidfi-release/hidfi-android.keystore HIDFI_APK_KS_PASS_FILE=~/.hidfi-release/hidfi-android.pw android/build.sh`, then copy `android/out/hidfi-pocket.apk` to `HID-Fi-Pocket-<companion version>.apk`; `apksigner verify --print-certs` must show `tools/release_keys.json` "android_signing" |
 | 8 | The GitHub Release | `gh release create vX.Y --verify-tag --latest --notes-file <changelog section> <zip>` |
 | 9 | Check it | download the zip from the release page and `shasum -a 256 -c SHA256SUMS` |
 

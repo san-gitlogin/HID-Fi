@@ -213,6 +213,7 @@ account, and nothing secret goes to the phone - each dashboard still asks for it
 - **Android (8 and later):** the **HID-Fi app** - each board and its state, Open, Ask, a **Home screen widget**,
   long-press shortcuts and a Quick Settings tile. Get `HID-Fi-Pocket-<version>.apk` from the
   [latest release](https://github.com/san-gitlogin/HID-Fi/releases/latest); the setup page links it.
+- **How it works and how it is tested:** [docs/POCKET.md](docs/POCKET.md).
 - **Board names:** name a board in the dashboard (Settings, This board) or in the Companion ("Use this computer's
   name" in one tap). Its WiFi name does not change.
 
