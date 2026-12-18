@@ -27,7 +27,7 @@ FAKE_MIC = """([b64, mode, legacy, limits]) => {
   const AC = window.AudioContext || window.webkitAudioContext;
   window.__mic = {mode, opened: 0, tracks: [], posted: []};
   if (!navigator.mediaDevices) Object.defineProperty(navigator, 'mediaDevices', {value: {}, configurable: true});
-  navigator.mediaDevices.getUserMedia = async () => {
+  const fake = async () => {
     window.__mic.opened++;
     const m = window.__mic.mode;
     if (m !== 'speech' && m !== 'silence') throw new DOMException('fake', m);
@@ -47,6 +47,11 @@ FAKE_MIC = """([b64, mode, legacy, limits]) => {
     }
     const st = dest.stream; st.getTracks().forEach(t => window.__mic.tracks.push(t)); return st;
   };
+  // On the prototype as well as the object: WebKit gives a same-origin popup an about:blank document first, and the
+  // page that loads into it can get a fresh mediaDevices object - the real microphone, which refuses (2026-12-18).
+  fake.__hidfiFake = true;
+  navigator.mediaDevices.getUserMedia = fake;
+  if (window.MediaDevices) MediaDevices.prototype.getUserMedia = fake;
   // Safari's permission state for the microphone: 'prompt' until the site is set to Allow ('granted')
   try { Object.defineProperty(navigator, 'permissions', {configurable: true,
         value: {query: async () => ({state: window.__perm || 'prompt'})}}); } catch (e) {}
@@ -86,6 +91,8 @@ def _page(p, engine_name, port, speech, mode="speech", legacy=False, limits=None
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.wait_for_function("!document.getElementById('talk').disabled || document.getElementById('state').className==='bad'",
                          timeout=15000)
+    assert pg.evaluate("!navigator.mediaDevices || !!navigator.mediaDevices.getUserMedia.__hidfiFake"), \
+        "the test's microphone is not the one the page will use - a result here would be the browser's, not the page's"
     return b, ctx, pg, dash, errs
 
 
@@ -98,7 +105,15 @@ def _tap(pg):
 
 
 def _until(pg, js, timeout=60000):
-    pg.wait_for_function(js, timeout=timeout)
+    try:
+        pg.wait_for_function(js, timeout=timeout)
+    except Exception as e:   # say what the person would have seen, not just "timeout"
+        seen = pg.evaluate("""() => ['state','heard','err','talk'].map(i => {const e = document.getElementById(i);
+            return i + '=' + (e ? JSON.stringify((e.textContent || '').trim().slice(0, 120)) + (e.disabled ? ' (disabled)' : '') : '-')}).join(' | ')
+            + ' | fake mic ' + (window.__mic ? 'installed, opened ' + window.__mic.opened : 'NOT installed')
+            + ' | getUserMedia ' + String(navigator.mediaDevices && navigator.mediaDevices.getUserMedia).slice(0, 40).replace(/\\s+/g, ' ')
+            + ' | page loaded ' + Math.round(performance.now()) + ' ms ago, ' + performance.getEntriesByType('navigation').length + ' nav'""")
+        raise AssertionError(f"waited {timeout} ms for {js!r}; the page showed: {seen}") from e
 
 
 HEARD = "document.getElementById('heard').textContent.length>0"
@@ -133,6 +148,10 @@ def test_O1_old_safari_still_records_and_sends(pw, server, speech, engine_name):
     ("NotAllowedError", "not allowed"),
     ("NotFoundError", "No microphone was found"),
     ("NotReadableError", "busy"),
+    ("SecurityError", "not allowed"),
+    # Anything else is not a refusal: saying "not allowed" sent the person to a setting that was already right
+    ("TypeError", "did not start (TypeError)"),
+    ("InvalidStateError", "did not start (InvalidStateError)"),
 ])
 def test_M1_M3_each_microphone_problem_says_what_to_do(pw, server, speech, engine_name, mode, says):
     port, _ = server
@@ -141,6 +160,8 @@ def test_M1_M3_each_microphone_problem_says_what_to_do(pw, server, speech, engin
         _tap(pg)
         _until(pg, "document.getElementById('state').className==='bad'", 5000)
         assert says in _state(pg)
+        if "did not start" in says:
+            assert "not allowed" not in _state(pg)
         assert not pg.evaluate("document.getElementById('talk').classList.contains('on')"), "never 'listening'"
         b.close()
 

@@ -200,8 +200,11 @@ function micProblem(err){
   if(n==='NotFoundError'||n==='OverconstrainedError'||n==='DevicesNotFoundError')return 'No microphone was found on this device.';
   if(n==='NotReadableError'||n==='AbortError'||n==='TrackStartError')
     return 'The microphone is busy - another app (a call, a voice memo) is using it. Finish there, then try again.';
-  return ios?'The microphone was not allowed. In Safari: tap aA in the address bar, Website Settings, Microphone: Allow - then try again.':
-    'The microphone was not allowed. Tap the lock or tune icon by the address, allow Microphone, then try again.';
+  // Only a refusal says "not allowed" - anything else sent the person to change a setting that was already right.
+  if(n==='NotAllowedError'||n==='SecurityError'||n==='PermissionDeniedError')
+    return ios?'The microphone was not allowed. In Safari: tap aA in the address bar, Website Settings, Microphone: Allow - then try again.':
+      'The microphone was not allowed. Tap the lock or tune icon by the address, allow Microphone, then try again.';
+  return 'The microphone did not start ('+(n||'unknown problem')+'). Tap the microphone to try again; if it keeps happening, reload this page.';
 }
 // The microphone is let go when not in use: 20 s after the last recording, and at once when the page is left -
 // a phone shows that a page is listening, and nothing should be (the owner's iPhone, 2026-12-17).

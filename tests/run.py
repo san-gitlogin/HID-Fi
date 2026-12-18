@@ -295,6 +295,19 @@ def report(rows, tiers, secs, code=0):
     if skips:
         lines += ["", "## Skipped", ""] + [f"- {len(v)} x {k}" for k, v in skips.items()]
     (rep / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # A failure that does not come back alone is only diagnosable from the run it happened in, and the next run
+    # overwrites junit.xml (2026-12-18: five night failures lost their messages). Keep every failing run's
+    # summary and junit, newest 20.
+    if verdict == "FAILED":
+        import shutil, time as _t
+        keep = rep / "failed_runs"
+        keep.mkdir(exist_ok=True)
+        stamp = _t.strftime("%Y%m%d-%H%M%S")
+        shutil.copy(rep / "summary.md", keep / f"{stamp}-summary.md")
+        if (rep / "junit.xml").exists():
+            shutil.copy(rep / "junit.xml", keep / f"{stamp}-junit.xml")
+        for old in sorted(keep.iterdir())[:-40]:
+            old.unlink()
 
 
 if __name__ == "__main__":
