@@ -969,3 +969,28 @@ them). Try voice from the phone (accept the certificate once). v4.8.1 still held
 - **Published:** github.com/san-gitlogin/HID-Fi/releases/tag/v4.8.1 - 12 assets, 11/11 checksums, releases/latest
   serves it, signature valid; 4C39EC ota_check: idle, no error, up to date. Known: "Open Photos app" matched "Apps that
   start with the computer" (search quality); support_until 2027-12-18 in the manifest vs 2027-12-17 in the README.
+
+## 2026-12-18 day - board names, the Companion's WiFi view finished, HID-Fi Pocket for iPhone (local, NOT pushed)
+
+The owner at the office, phone handed over. Commits on main: 59fbed4, ae2650f, 45a103c, ce69bc7, 365abe9.
+
+- **Board names (D-39).** A name on the board (`board_name`, status `name`), shown by the dashboard (Settings "This
+  board", sidebar, browser tab), the Companion's cards and tray. A paired computer names it through its own signed
+  channel; "Use this computer's name" in one tap. Old firmware answers "Unknown op" - measured live on both test
+  boards (v4.8.1) and modelled; the Companion says "update it first". **Not yet on a real board:** both test
+  boards' COM cables are out and a dev build cannot go over native USB. `tests/board/test_board_name_hw.py`
+  has the serial round trip ready.
+- **HID-Fi Pocket for iPhone (D-40).** "Add to your phone" shows a code; the phone gets a signed Shortcut (Open,
+  How is it?, Ask Claude) and Home Screen icons. Proven on the owner's iPhone SE: the Companion-built Shortcut
+  imported, read Desk's live status, and "Ask Claude through Desk" put "What is my ip address" in the AI tab
+  with the matching task. Two phone-only bugs found and fixed there (an unwired URL Encode; text fields need a
+  text token). Facts that shaped it are in D-40 (a board that does not answer stops a Shortcut after 40-75 s).
+- **Voice:** an unknown microphone error no longer says "not allowed". The flaky WebKit voice test was the test's
+  fake microphone not being the one in use (WebKit popup quirk) - fixed and guarded; 12/12.
+- **tests/run.py** keeps every failing run's reports (`tests/.reports/failed_runs`): four night failures lost their
+  messages and do not reproduce alone or under load.
+
+**For the owner:** on the iPhone, Shortcuts now holds test items from today - "HID-Fi test signed", "HID-Fi 4C39EC",
+"HID-Fi probe" and "HID-Fi" (the first build). Delete those four; keep "HID-Fi 2" (the finished one, works without
+the Companion running) or rename it "HID-Fi". Safari's Downloads list has the same files (Clear).
+**Next:** Android (emulators on the SSD, the app with widgets), then the release with board names on a flashed board.
