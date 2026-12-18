@@ -1001,3 +1001,11 @@ emulator reaches this Mac and fails saying so otherwise (a harness fault never r
 chain test: the Companion's real setup page in Chrome -> "Add to the HID-Fi app" -> the boards in the app - passes on
 10, 13, 16 (the Android 8 image has no Chrome: skipped, said why). Still open: board names on a flashed board (no COM
 cable plugged in), a real Android phone, the release.
+
+**Later 2026-12-18 - design pass** (owner: "visually appealing ... doesn't look like AI slop. Check all our screens
+and tabs ... add values"). docs/DESIGN_REVIEW.md has the rules and 21 findings, all fixed: every dashboard tab
+scrolled with a week of use, 20 popups, the Companion window, the phone setup page, Pocket for Android. New:
+the design tour (tests/ui/bdd/features/design_tour.feature, screenshots in tests/.reports/tour/), the design-rule
+guard (tests/ui/test_design_rules.py), Android approved looks + contrast + icons-from-the-sprite, setup-page
+contrast in both modes. Full UI tier: 1264 passed; the one coverage gap it found (the Companion's name Save) has
+its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chrome in the Android 8 image).

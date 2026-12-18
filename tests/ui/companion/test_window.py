@@ -807,3 +807,9 @@ def _pk_decodes(win):
     img = cv2.copyMakeBorder(img, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
     got, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
     assert got and got == win.page.inner_text("#pkurl").strip(), (got, win.page.inner_text("#pkurl"))
+
+
+@when(parsers.parse('I tap Save in the name box on "{name}"'))
+def _ren_save(win, name):
+    _ren(win, name).get_by_role("button", name="Save").click()
+    win.page.wait_for_timeout(100)

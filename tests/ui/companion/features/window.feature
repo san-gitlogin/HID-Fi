@@ -732,3 +732,11 @@ Feature: The Companion's window - a card per board
     And the window reads "Let a board join your WiFi"
     When I click "Try again"
     Then the app is sent "pocket:on"
+
+  Scenario: Typing a name and tapping Save sends it; Save stays off until the name changed
+    When the app shows "board-names"
+    And I open the details of "HID-Fi 09F7C8"
+    Then the name box on "HID-Fi 09F7C8" cannot be saved
+    When I type "Desk" into "e.g. Studio, Office PC" on "HID-Fi 09F7C8"
+    And I tap Save in the name box on "HID-Fi 09F7C8"
+    Then the app is sent the name "Desk" for "DCB4D909F7C8"
