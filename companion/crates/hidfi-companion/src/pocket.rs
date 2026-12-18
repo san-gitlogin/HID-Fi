@@ -488,14 +488,29 @@ pub fn sign(unsigned_xml: &str) -> Result<Vec<u8>, String> {
         let r = r.map_err(|e| format!("macOS's shortcuts tool did not run: {e}"))?;
         match got {
             Ok(b) if b.starts_with(b"AEA1") => Ok(b),
-            _ => Err(format!(
-                "macOS did not sign the Shortcut ({}). Is this Mac signed in to iCloud?",
-                String::from_utf8_lossy(&r.stderr)
+            _ => {
+                let why = String::from_utf8_lossy(&r.stderr)
                     .lines()
                     .rfind(|l| !l.contains("Unrecognized attribute"))
-                    .unwrap_or("no reason given")
+                    .unwrap_or("")
                     .trim()
-            )),
+                    .to_string();
+                // Apple signs a shared Shortcut through iCloud (measured on a CI Mac, 2026-12-19).
+                Err(if why.contains("iCloud") {
+                    "This Mac is not signed in to iCloud, which Apple needs to share a Shortcut. Sign in \
+                     (System Settings, your name) and make a new code - the Home Screen icons work now."
+                        .to_string()
+                } else {
+                    format!(
+                        "macOS did not make the Shortcut ({}) - the Home Screen icons work.",
+                        if why.is_empty() {
+                            "no reason given"
+                        } else {
+                            &why
+                        }
+                    )
+                })
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
