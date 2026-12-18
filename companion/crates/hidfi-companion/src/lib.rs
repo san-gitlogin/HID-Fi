@@ -11,6 +11,7 @@ pub mod opener;
 pub mod panel;
 #[cfg(target_os = "macos")]
 pub mod permissions;
+pub mod pocket;
 pub mod recovery;
 pub mod service;
 pub mod soundcheck;
