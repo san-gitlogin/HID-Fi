@@ -420,7 +420,7 @@ function renderPocket(p){
     pa.setAttribute("fill","#000");sv.appendChild(pa);q.appendChild(sv);}
   const li=[p.shortcut?"iPhone: the HID-Fi Shortcut - open "+(p.boards===1?"the board":"a board")+", see how it is"+(p.ai?", ask "+p.ai:"")
       :"iPhone: no Shortcut from here - "+p.why,
-    "iPhone: an icon on the Home Screen for each board","Android and others: each board's dashboard, to add to the Home screen"];
+    "iPhone: an icon on the Home Screen for each board","Android: the HID-Fi app - your boards, a Home screen widget","Other phones: each board's dashboard"];
   if(gets.dataset.sig!==li.join("|")){gets.dataset.sig=li.join("|");gets.replaceChildren(...li.map(t=>el("li",null,t)));}
   set(url,p.url);
 }
