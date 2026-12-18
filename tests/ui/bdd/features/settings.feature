@@ -11,7 +11,8 @@ Feature: The Settings tab
     When I open the "Settings" tab
     Then "#osName" reads "Windows"
     And "Auto" is switched on
-    And "#osDiag" contains "Signals seen"
+    When I tap the "#osTechSum" control
+    Then "#osDiag" contains "Signals seen"
     And "#osDiag" contains "windows"
 
   Scenario: Pinning the computer by hand, and handing back to detection
@@ -318,7 +319,7 @@ Feature: The Settings tab
     Then "#ptrMode" reads "Relative"
     When I tap "Absolute"
     Then the board receives {"cmd": "pointer_mode", "mode": "absolute"}
-    And I see the message "Pointer: absolute"
+    And I see the message "Pointer: Absolute"
     And "#ptrMode" reads "Absolute"
     And the board does not restart
     When I tap "Relative"

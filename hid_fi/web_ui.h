@@ -238,7 +238,7 @@ details.tech summary::before{content:'';width:6px;height:6px;border-right:1.5px 
 details.tech[open] summary::before{transform:rotate(45deg)}
 /* Rule 2: one short line of help; the rest behind More (clampHints). */
 .hint.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.hintmore{background:none;border:0;padding:2px 0;min-height:28px;font:inherit;font-size:12px;font-weight:500;color:var(--fg2);cursor:pointer;display:block;margin-top:-2px}
+.hintmore{background:none;border:0;padding:2px 4px 2px 0;min-height:28px;font:inherit;font-size:12px;font-weight:500;color:var(--fg2);cursor:pointer;display:flex;align-items:center;width:max-content;max-width:none;white-space:nowrap;flex:0 0 auto;margin-top:-2px}
 .hintmore::after{content:'';display:inline-block;width:5px;height:5px;margin-left:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
 .hintmore[aria-expanded="true"]::after{transform:translateY(1px) rotate(-135deg)}
 .hintmore[hidden]{display:none}
@@ -2449,7 +2449,7 @@ L.ms=Date.now()-t0;
             <button class="btn sm" data-os-set="win">Windows</button>
             <button class="btn sm" data-os-set="linux">Linux</button>
           </div>
-          <details class="tech"><summary>Technical details</summary><p class="hint" id="osDiag" style="margin-top:8px;font-variant-numeric:tabular-nums"></p></details>
+          <details class="tech" id="osTech"><summary id="osTechSum">Technical details</summary><p class="hint" id="osDiag" style="margin-top:8px;font-variant-numeric:tabular-nums"></p></details>
           <p class="hint" style="margin-top:10px">The board works out whether it is plugged into a Mac or a PC from the way the computer reads its USB descriptors &mdash; it never types anything to find out &mdash; and picks the matching lock shortcut, gestures, app switcher and keyboard. Auto lets it decide and re-checks whenever you move the board to another computer; the others pin it, which you need if it called a Linux box Windows, because it cannot tell those two apart on its own.</p>
 
           <div class="sep"></div>
@@ -3431,21 +3431,23 @@ function buildNav(){
 }
 // docs/DESIGN_REVIEW.md rule 2: a help line longer than three lines shows two, and "More" opens the rest.
 // Any .hint in a tab, now or added later; the full text stays in the page for screen readers.
-let hintTimer=0;
+let hintTimer=0,hintN=0;
 function clampHints(){
   const v=document.querySelector('.view.on');if(!v)return;
   v.querySelectorAll('.hint').forEach(h=>{
     if(h.closest('#sheet')||h.dataset.open==='1'||!h.offsetParent)return;
-    h.classList.remove('clamp');
-    const lh=parseFloat(getComputedStyle(h).lineHeight)||18,long=h.scrollHeight>lh*3.4;
+    // Measured as it stands - nothing is toggled to measure, and a short hint is never touched: the old-browser gap
+    // layer re-reads every element that changes, and touching them all moved rows (tests/ui/legacy).
+    const lh=parseFloat(getComputedStyle(h).lineHeight)||18,clamped=h.classList.contains('clamp');
+    const long=h.scrollHeight>lh*3.4;
     let m=h.nextElementSibling&&h.nextElementSibling.classList.contains('hintmore')?h.nextElementSibling:null;
-    if(!long){if(m)m.hidden=true;return;}
-    h.classList.add('clamp');
-    if(!h.id)h.id='hint'+Math.random().toString(36).slice(2,8);
-    if(!m){m=document.createElement('button');m.type='button';m.className='hintmore';m.setAttribute('aria-controls',h.id);h.after(m);
+    if(!long){if(clamped)h.classList.remove('clamp');if(m)m.remove();return;}
+    if(!clamped)h.classList.add('clamp');
+    if(!h.id)h.id='hint'+(++hintN);     // in page order: the same on every load
+    if(!m){m=document.createElement('button');m.type='button';m.className='hintmore';m.setAttribute('aria-controls',h.id);
+      m.textContent='More';m.setAttribute('aria-expanded','false');h.after(m);
       m.addEventListener('click',()=>{const open=h.dataset.open!=='1';h.dataset.open=open?'1':'';h.classList.toggle('clamp',!open);
         m.textContent=open?'Less':'More';m.setAttribute('aria-expanded',open);});}
-    m.hidden=false;m.textContent='More';m.setAttribute('aria-expanded','false');
   });
 }
 function clampSoon(){clearTimeout(hintTimer);hintTimer=setTimeout(clampHints,60);}
