@@ -26,7 +26,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-TIERS = ["static", "unit", "ui", "build", "hostsim", "board", "e2e", "linux", "perf"]
+TIERS = ["static", "unit", "ui", "build", "hostsim", "board", "e2e", "linux", "perf", "android"]
 DEFAULT_TIERS = ["static", "unit", "ui", "build", "hostsim"]
 
 

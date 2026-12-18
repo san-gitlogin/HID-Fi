@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A board serves its dashboard and status over plain HTTP on the home network (esp-hid-xxxx.local, 192.168.x.y):
+     that is where this app talks. -->
+<network-security-config>
+  <base-config cleartextTrafficPermitted="true"/>
+</network-security-config>

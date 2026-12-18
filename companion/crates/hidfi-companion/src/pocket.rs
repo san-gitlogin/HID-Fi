@@ -607,6 +607,41 @@ pub fn phone_of(ua: &str) -> Phone {
     Phone::Other
 }
 
+/// Percent-encoding for a URL's query value (RFC 3986 unreserved characters kept).
+pub fn pct(t: &str) -> String {
+    t.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+/// Where the Android app is got from when it is not on the phone yet.
+pub const ANDROID_APP_PAGE: &str = "https://github.com/san-gitlogin/HID-Fi/releases/latest";
+
+/// The Android hand-off: opens the HID-Fi app with the board list (hidfi://add, read by android/.../Boards.parse),
+/// or the page to get the app when it is not installed. Names, addresses, the computer - nothing secret.
+pub fn android_link(st: &Setup) -> String {
+    let mut q = format!("v=1&c={}", pct(&st.computer));
+    if let Some(ai) = &st.ai {
+        q.push_str(&format!("&ai={}", pct(ai)));
+    }
+    for b in &st.boards {
+        q.push_str(&format!(
+            "&b={}",
+            pct(&format!("{}|{}|{}", b.mac, b.label, b.host))
+        ));
+    }
+    format!(
+        "intent://add?{q}#Intent;scheme=hidfi;package=in.hidfi.pocket;S.browser_fallback_url={};end",
+        pct(ANDROID_APP_PAGE)
+    )
+}
+
 pub fn esc(t: &str) -> String {
     xml_escape(t)
 }
@@ -665,10 +700,20 @@ pub fn page_html(st: &Setup, phone: Phone, signed: &Result<(), String>) -> Strin
                 if n == 1 { "" } else { "s" }
             )
         }
-        Phone::Android => "<section><h2>On this phone</h2><p>Open a board below, then in Chrome tap <b>&#8942;</b> and \
-             <b>Add to Home screen</b> - an icon that opens it. The HID-Fi app for Android, with widgets, is on \
-             its way.</p></section>"
-            .to_string(),
+        Phone::Android => format!(
+            "<section><h2>The HID-Fi app</h2><p>Your boards with their state, a Home screen widget, and one tap to \
+             each dashboard{}.</p><a class=\"btn\" id=\"getApp\" href=\"{}\">Add to the HID-Fi app</a><ol \
+             class=\"steps\"><li>Not installed yet? The button opens its download page: install it, come back \
+             here and tap the button again.</li><li>The app shows the boards it is adding - tap <b>Add</b>.</li></ol>\
+             </section><section><h2>Without the app</h2><p>Open a board below, then in Chrome tap <b>&#8942;</b> and \
+             <b>Add to Home screen</b>.</p></section>",
+            if st.ai.is_some() {
+                format!(", and ask {}", esc(st.ai.as_deref().unwrap_or("")))
+            } else {
+                String::new()
+            },
+            esc(&android_link(st))
+        ),
         Phone::Other => "<section><h2>On this device</h2><p>Open a board below and add it to your bookmarks or Home \
              screen from the browser's menu.</p></section>"
             .to_string(),
@@ -903,6 +948,24 @@ mod tests {
     }
 
     #[test]
+    fn the_android_link_carries_each_board_exactly_and_nothing_else() {
+        let l = android_link(&setup(true, 2));
+        assert!(
+            l.starts_with("intent://add?v=1&c=Santhu%E2%80%99s%20MacBook&ai=Claude&b="),
+            "{l}"
+        );
+        // "Studio & <Desk>" survives as one value: & and | are encoded inside it.
+        assert!(
+            l.contains("&b=DCB4D90A0B00%7CStudio%20%26%20%3CDesk%3E%7Cesp-hid-0a0b00.local"),
+            "{l}"
+        );
+        assert_eq!(l.matches("&b=").count(), 2);
+        assert!(l.ends_with(";S.browser_fallback_url=https%3A%2F%2Fgithub.com%2Fsan-gitlogin%2FHID-Fi%2Freleases%2Flatest;end"));
+        assert!(!setup(false, 1).ai.is_some() && !android_link(&setup(false, 1)).contains("&ai="));
+        assert_eq!(pct("a-b_c.d~e f/é"), "a-b_c.d~e%20f%2F%C3%A9");
+    }
+
+    #[test]
     fn base64_matches_the_standard_vectors() {
         for (i, o) in [
             ("", ""),
@@ -1071,6 +1134,9 @@ mod tests {
         assert!(no.contains("Only a Mac can sign") && !no.contains("href=\"HID-Fi.shortcut\""));
         let and = page_html(&st, Phone::Android, &Ok(()));
         assert!(and.contains("Add to Home screen") && !and.contains("mobileconfig"));
+        assert!(
+            and.contains("href=\"intent://add?v=1&amp;c=") && and.contains("Add to the HID-Fi app")
+        );
         assert!(and.contains("href=\"http://esp-hid-0a0b00.local/\""));
     }
 

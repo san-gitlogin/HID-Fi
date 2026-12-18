@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HID-Fi Pocket for Android (docs/DECISIONS.md D-40): the boards a computer's HID-Fi Companion showed a code for.
+     No camera, no account, no secret: the phone's own camera scans the code, the setup page hands the board list over. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="in.hidfi.pocket">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <queries>
+    <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
+    <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
+  </queries>
+  <application android:label="HID-Fi" android:icon="@drawable/icon" android:roundIcon="@drawable/icon"
+      android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false"
+      android:networkSecurityConfig="@xml/network" android:supportsRtl="true">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+        android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="hidfi" android:host="add"/>
+      </intent-filter>
+    </activity>
+    <receiver android:name=".BoardWidget" android:exported="true" android:label="HID-Fi boards">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
+    </receiver>
+    <receiver android:name=".BoardWidget$Refresh" android:exported="false"/>
+    <service android:name=".BoardTile" android:exported="true" android:label="HID-Fi"
+        android:icon="@drawable/icon" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+    </service>
+  </application>
+</manifest>

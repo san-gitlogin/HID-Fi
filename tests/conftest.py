@@ -47,6 +47,14 @@ def pytest_addoption(parser):
 
 
 # ---- what each tier needs ----------------------------------------------------------
+def _have_android():
+    """The SDK and emulators live on the SSD's APFS build volume (android/build.sh)."""
+    home = os.environ.get("ANDROID_HOME") or "/Volumes/HIDFi-Build/Android/sdk"
+    if not (Path(home) / "emulator" / "emulator").exists():
+        return "no Android SDK with an emulator (. /Volumes/HIDFi-Build/Android/env.sh; see android/build.sh)"
+    return None
+
+
 def _have_playwright():
     if importlib.util.find_spec("playwright") is None:
         return "playwright not installed (pip install -r tests/requirements.txt && python -m playwright install chromium)"
@@ -61,7 +69,7 @@ def _have_cxx():
     return None if (shutil.which("clang++") or shutil.which("g++")) else "no C++ compiler (install Xcode CLT, build-essential, or MinGW)"
 
 
-TIER_ORDER = ("perf", "linux", "e2e", "board", "hostsim", "build", "ui", "unit", "static", "manual")
+TIER_ORDER = ("android", "perf", "linux", "e2e", "board", "hostsim", "build", "ui", "unit", "static", "manual")
 
 
 # tryfirst: pytest-xdist turns the xdist_group marker into the item's group in its
@@ -73,6 +81,7 @@ def pytest_collection_modifyitems(config, items):
         "ui": _have_playwright(),
         "build": _have_cli(),
         "unit": _have_cxx(),
+        "android": _have_android(),
     }
     # A test with no tier is never selected by run.py (it runs `-m <tiers>`):
     # unit/test_companion.py's 36 pairing tests and unit/test_host_detect.py
