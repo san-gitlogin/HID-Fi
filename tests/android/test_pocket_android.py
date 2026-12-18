@@ -393,10 +393,11 @@ def test_a_public_address_in_the_link_is_never_used(fresh, model_board):
     wait_for("Not reachable", timeout=20)
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def setup_server():
     """The Companion's own setup server (examples/pocket_serve.rs = pocket::serve), the emulator reaches it at
-    10.0.2.2. Yields the page's path; stops when the test module ends."""
+    10.0.2.2. One per test: a code works for 10 minutes and then the server stops, as it should - a whole run across
+    four Android versions takes longer than that."""
     r = subprocess.run(["cargo", "build", "-q", "-p", "hidfi-companion", "--example", "pocket_serve"],
                        cwd=paths.REPO / "companion", capture_output=True, text=True, timeout=1800)
     assert r.returncode == 0, r.stderr[-600:]
