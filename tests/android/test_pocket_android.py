@@ -80,6 +80,7 @@ def device(request, apk):
             time.sleep(3)
         else:
             pytest.fail(f"Android {api} did not boot in 5 minutes")
+        _network_up(api)
         adb("shell", "settings", "put", "global", "window_animation_scale", "0")
         adb("shell", "settings", "put", "global", "transition_animation_scale", "0")
         adb("shell", "input", "keyevent", "82")          # unlock
@@ -91,6 +92,41 @@ def device(request, apk):
             emu.wait(60)
         except subprocess.TimeoutExpired:
             emu.kill()
+
+
+def _network_up(api, timeout=90):
+    """"Boot completed" is not "network up": Android 13's emulator said booted while it could reach nothing
+    (2026-12-18). Wait until it opens a connection to this Mac (10.0.2.2), or fail saying so - a harness problem,
+    never reported as the app's."""
+    import socket
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(8)
+    srv.settimeout(0.5)
+    port = srv.getsockname()[1]
+    stop = []
+
+    def answer():          # accept and close at once: a connection that stays open makes nc wait forever
+        while not stop:
+            try:
+                srv.accept()[0].close()
+            except OSError:
+                pass
+    import threading
+    threading.Thread(target=answer, daemon=True).start()
+    try:
+        end = time.time() + timeout
+        while time.time() < end:
+            out = sh(ADB, "-s", Device.serial, "shell", f"toybox nc -w 2 10.0.2.2 {port} </dev/null && echo up",
+                     check=False)
+            if "up" in out:
+                return
+            sh(ADB, "-s", Device.serial, "shell", "svc wifi enable; svc data enable", check=False)
+            time.sleep(3)
+        pytest.fail(f"Android {api}'s emulator never reached this Mac (10.0.2.2) - its network did not come up")
+    finally:
+        stop.append(1)
+        srv.close()
 
 
 @pytest.fixture
@@ -299,3 +335,47 @@ def test_a_public_address_in_the_link_is_never_used(fresh, model_board):
     launch("hidfi://add?v=1&b=" + urllib.parse.quote("02005E10000A|Lab|esp-hid-10000a.local|8.8.8.8"))
     tap("Add")
     wait_for("Not reachable", timeout=20)
+
+
+@pytest.fixture(scope="module")
+def setup_server():
+    """The Companion's own setup server (examples/pocket_serve.rs = pocket::serve), the emulator reaches it at
+    10.0.2.2. Yields the page's path; stops when the test module ends."""
+    r = subprocess.run(["cargo", "build", "-q", "-p", "hidfi-companion", "--example", "pocket_serve"],
+                       cwd=paths.REPO / "companion", capture_output=True, text=True, timeout=1800)
+    assert r.returncode == 0, r.stderr[-600:]
+    exe = paths.REPO / "companion" / "target" / "debug" / "examples" / "pocket_serve"
+    p = subprocess.Popen([str(exe), "Lab Mac", "Claude", "68EE8F4C39EC=Desk", "DCB4D909F7C8=Studio"],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    line = p.stdout.readline()             # "/p/<code>/ on port N" once signed (a Mac signs in 5-8 s)
+    m = re.match(r"(/p/[0-9a-f]{32}/) on port (\d+)", line)
+    assert m, f"the setup server said {line!r}"
+    yield f"http://10.0.2.2:{m.group(2)}{m.group(1)}"
+    p.terminate()
+    p.wait(10)
+
+
+def test_from_the_companions_setup_page_in_chrome_to_the_boards_in_the_app(fresh, setup_server):
+    """The whole Android hand-off: the code's page in the phone's browser, 'Add to the HID-Fi app', the app."""
+    if "com.android.chrome" not in adb("shell", "pm", "list", "packages", "com.android.chrome"):
+        pytest.skip(f"no Chrome in the Android {fresh} image")
+    adb("shell", "pm", "clear", "com.android.chrome")
+    adb("shell", 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line')
+    adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome")
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", setup_server, "com.android.chrome")
+    # Chrome's own offers (notifications, on Android 13+) cover the page until answered: decline them as they come.
+    end = time.time() + 40
+    while time.time() < end:
+        seen = [t.strip() for t, _ in screen()]
+        if any("From Lab Mac" in t for t in seen):
+            break
+        if any(t.lower() == "no thanks" for t in seen):
+            tap("No thanks")
+        time.sleep(1)
+    else:
+        raise AssertionError(f"the setup page never showed; the screen showed: {seen[:20]}")
+    tap("Add to the HID-Fi app", timeout=20)
+    wait_for("Add 2 boards from Lab Mac?", timeout=20)
+    tap("Add")
+    wait_for("2 boards")
+    wait_for("Studio")

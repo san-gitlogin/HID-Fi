@@ -994,3 +994,10 @@ The owner at the office, phone handed over. Commits on main: 59fbed4, ae2650f, 4
 "HID-Fi probe" and "HID-Fi" (the first build). Delete those four; keep "HID-Fi 2" (the finished one, works without
 the Companion running) or rename it "HID-Fi". Safari's Downloads list has the same files (Clear).
 **Next:** Android (emulators on the SSD, the app with widgets), then the release with board names on a flashed board.
+
+**Later 2026-12-18:** Android matrix complete - 64 passed on Android 8, 10, 13, 16 (each at 720x1280 and 1080x2400 for
+the fit checks). Android 13's emulator reports "booted" before its network is up: the fixture now waits until the
+emulator reaches this Mac and fails saying so otherwise (a harness fault never reported as the app's). New automated
+chain test: the Companion's real setup page in Chrome -> "Add to the HID-Fi app" -> the boards in the app - passes on
+10, 13, 16 (the Android 8 image has no Chrome: skipped, said why). Still open: board names on a flashed board (no COM
+cable plugged in), a real Android phone, the release.
