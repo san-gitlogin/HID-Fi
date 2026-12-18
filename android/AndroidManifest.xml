@@ -7,7 +7,7 @@
     <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>
     <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
   </queries>
-  <application android:label="HID-Fi" android:icon="@drawable/icon" android:roundIcon="@drawable/icon"
+  <application android:label="HID-Fi" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
       android:theme="@style/HidFi" android:allowBackup="false"
       android:networkSecurityConfig="@xml/network" android:supportsRtl="true">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
@@ -31,7 +31,7 @@
     </receiver>
     <receiver android:name=".BoardWidget$Refresh" android:exported="false"/>
     <service android:name=".BoardTile" android:exported="true" android:label="HID-Fi"
-        android:icon="@drawable/icon" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        android:icon="@drawable/ic_logo" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
       <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
     </service>
   </application>

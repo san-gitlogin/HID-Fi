@@ -606,7 +606,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .dpad .d{left:33.3%;bottom:0;width:33.4%;height:34.7%;border-radius:0 0 10px 10px}
 .dpad .l{top:33.3%;left:0;width:34.7%;height:33.4%;border-radius:10px 0 0 10px}
 .dpad .r{top:33.3%;right:0;width:34.7%;height:33.4%;border-radius:0 10px 10px 0}
-.dpad .c{left:33.3%;top:33.3%;width:33.4%;height:33.4%;background:var(--surface);border:1px solid var(--line)}
+.dpad .c{position:absolute;left:33.3%;top:33.3%;width:33.4%;height:33.4%;background:var(--surface);border:1px solid var(--line)}
 .dpad button:active,.dpad button.on{background:rgba(0,210,255,.25);border-color:var(--acc);color:var(--fg)}
 .faces{width:clamp(102px,29vw,150px);aspect-ratio:1;position:relative;margin:0 auto}
 .faces button{position:absolute;width:34.7%;height:34.7%;border-radius:50%;font-weight:700;font-size:clamp(12px,3.4vw,15px);

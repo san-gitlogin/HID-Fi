@@ -17,7 +17,14 @@ fn main() {
         println!("NOT PAIRED");
         return;
     }
-    let mut s = Session::new(Identity { id, name: st.name.clone(), key }, a[1].clone());
+    let mut s = Session::new(
+        Identity {
+            id,
+            name: st.name.clone(),
+            key,
+        },
+        a[1].clone(),
+    );
     let http = hidfi_agent::real::UreqHttp::new(std::time::Duration::from_secs(5));
     match s.rename(&http, &a[2]) {
         Ok(n) => println!("OK {n}"),

@@ -15,7 +15,8 @@ import java.util.List;
 
 /** Home Screen widget: each board (up to 4), online or not, one tap to its dashboard; Refresh checks them now. */
 public class BoardWidget extends AppWidgetProvider {
-    static final int[] ROWS = {R.id.b0, R.id.b1, R.id.b2, R.id.b3};
+    static final int[] ROWS = {R.id.r0, R.id.r1, R.id.r2, R.id.r3}, DOTS = {R.id.d0, R.id.d1, R.id.d2, R.id.d3},
+            NAMES = {R.id.n0, R.id.n1, R.id.n2, R.id.n3}, STATES = {R.id.s0, R.id.s1, R.id.s2, R.id.s3};
     static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -36,14 +37,18 @@ public class BoardWidget extends AppWidgetProvider {
         for (int i = 0; i < ROWS.length; i++) {
             if (i >= boards.size()) { v.setViewVisibility(ROWS[i], View.GONE); continue; }
             Boards.Board b = boards.get(i);
-            String state = b.state == null ? "not checked yet" : b.online ? "online" : "not reachable";
+            int col = b.state == null ? Ui.FG3 : b.online ? Ui.OK : Ui.WARN;
+            String state = b.state == null ? "Checking\u2026" : b.online ? "Online" : "Not reachable";
             v.setViewVisibility(ROWS[i], View.VISIBLE);
-            v.setTextViewText(ROWS[i], (b.online ? "● " : "○ ") + b.label + " · " + state);
-            v.setTextColor(ROWS[i], b.online ? MainActivity.FG : MainActivity.FG2);
+            v.setInt(DOTS[i], "setColorFilter", col);
+            v.setTextViewText(NAMES[i], b.label);
+            v.setTextViewText(STATES[i], state);
+            v.setTextColor(STATES[i], col);
+            v.setContentDescription(ROWS[i], b.label + ", " + state + ". Opens its dashboard.");
             v.setOnClickPendingIntent(ROWS[i], PendingIntent.getActivity(c, i,
                     new Intent(Intent.ACTION_VIEW, Uri.parse(b.url())), FLAGS));
         }
-        v.setOnClickPendingIntent(R.id.title, PendingIntent.getActivity(c, 100, new Intent(c, MainActivity.class), FLAGS));
+        v.setOnClickPendingIntent(R.id.head, PendingIntent.getActivity(c, 100, new Intent(c, MainActivity.class), FLAGS));
         v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 101, new Intent(c, Refresh.class), FLAGS));
         m.updateAppWidget(ids, v);
     }

@@ -62,6 +62,7 @@ tour of the dashboard.
 - [What it does](#what-it-does)
 - [The dashboard](#the-dashboard)
 - [See the computer's screen](#see-the-computers-screen)
+- [Your boards on your phone](#your-boards-on-your-phone)
 - [What you need](#what-you-need) (and [a case you can print](#a-case-you-can-print-hid-fi-core))
 - [The two USB ports are not interchangeable](#the-two-usb-ports-are-not-interchangeable)
 - [Quick start](#quick-start)
@@ -183,6 +184,39 @@ Windows, Linux). Its screen then shows live on the dashboard's **Screen** tab:
 **Install, pair, and what each OS will ask: [docs/COMPANION.md](docs/COMPANION.md).**
 The dashboard's Screen tab walks you through it too, with the install line for
 the computer's OS.
+
+## Your boards on your phone
+
+In HID-Fi Companion, tap **Add to your phone** and point the phone's camera at the code. Nothing to type, no
+account, and nothing secret goes to the phone - each dashboard still asks for its PIN.
+
+<table>
+<tr>
+<td align="center" width="25%"><img src="docs/assets/screens/19-companion-add-to-phone.png" width="180" alt="The code in HID-Fi Companion"><br><b>Scan</b><br><sub>A code in the Companion, good for 10 minutes</sub></td>
+<td align="center" width="25%"><img src="docs/assets/screens/21-iphone-setup-page.png" width="180" alt="The setup page on an iPhone"><br><b>Set up</b><br><sub>A page made for the phone it opens on, step by step</sub></td>
+<td align="center" width="25%"><img src="docs/assets/screens/23-iphone-widget.png" width="180" alt="The HID-Fi widget on an iPhone"><br><b>iPhone widget</b><br><sub>The HID-Fi Shortcut on the Home Screen</sub></td>
+<td align="center" width="25%"><img src="docs/assets/screens/22-iphone-shortcut-menu.png" width="180" alt="The HID-Fi Shortcut's menu"><br><b>One tap</b><br><sub>Open a board, see how it is, ask your AI</sub></td>
+</tr>
+<tr>
+<td align="center" width="25%"><img src="docs/assets/screens/24-android-app.png" width="180" alt="HID-Fi for Android"><br><b>Android app</b><br><sub>Your boards and how each is, live</sub></td>
+<td align="center" width="25%"><img src="docs/assets/screens/25-android-widget.png" width="180" alt="The HID-Fi widget on Android"><br><b>Android widget</b><br><sub>Online or not at a glance; tap to open</sub></td>
+<td align="center" width="25%"><img src="docs/assets/screens/18-companion-board-names.png" width="180" alt="Naming a board in HID-Fi Companion"><br><b>Board names</b><br><sub>"Desk", not "HID-Fi 4C39EC" - everywhere</sub></td>
+<td align="center" width="25%"><img src="docs/assets/screens/07-settings.png" width="180" alt="Settings with the board's name"><br><b>Named on the board</b><br><sub>Every phone and computer shows it</sub></td>
+</tr>
+</table>
+
+- **iPhone (iOS 15 and later):** the **HID-Fi Shortcut** - open a board, see how it is (firmware, WiFi, address),
+  and **ask your computer's AI** (Claude or Antigravity) by typing or speaking; your words open in the dashboard's
+  AI tab and nothing runs until you tap Run. Put it on the Home Screen with Apple's Shortcuts widget, or say
+  "Hey Siri, HID-Fi". A **Home Screen icon** per board opens its dashboard full screen (iOS 12 and later). The
+  Shortcut is signed by HID-Fi Companion on a Mac; from Windows and Linux the phone gets the icons.
+- **Android (8 and later):** the **HID-Fi app** - each board and its state, Open, Ask, a **Home screen widget**,
+  long-press shortcuts and a Quick Settings tile. Get `HID-Fi-Pocket-<version>.apk` from the
+  [latest release](https://github.com/san-gitlogin/HID-Fi/releases/latest); the setup page links it.
+- **Board names:** name a board in the dashboard (Settings, This board) or in the Companion ("Use this computer's
+  name" in one tap). Its WiFi name does not change.
+
+---
 
 ## What you need
 

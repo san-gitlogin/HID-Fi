@@ -35,6 +35,9 @@ if not int(MODEL_MAC.split(":")[0], 16) & 0x02:
 sim = BoardSim(pin=sys.argv[1] if len(sys.argv) > 1 else "4826", mac=MODEL_MAC)
 # WITHOUT=name,bring: an older firmware that answers those ops "Unknown op" (as v4.8.1 answers "name" - measured on
 # esp-hid-4c39ec 2026-12-18: 400 {"reply":"bad_request","message":"Unknown op"}).
+# FIRMWARE=hid_fi_v4.9: what it says it runs (screenshots of the phone app).
+if os.environ.get("FIRMWARE"):
+    sim.firmware = os.environ["FIRMWARE"]
 if os.environ.get("WITHOUT"):
     sim.comp.ops_off = set(os.environ["WITHOUT"].split(","))
 lock = threading.Lock()

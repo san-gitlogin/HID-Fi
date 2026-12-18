@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HID-Fi widget (docs/DESIGN_REVIEW.md): the mark, each board as a row - a coloured dot, its name, its state -
+     and a refresh icon. Colours are Ui.java's tokens. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:padding="12dp" android:background="@drawable/widget_bg">
+  <LinearLayout android:id="@+id/head" android:layout_width="match_parent" android:layout_height="36dp"
+      android:orientation="horizontal" android:gravity="center_vertical">
+    <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/mark"
+        android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="9dp" android:text="HID-Fi" android:textColor="#EAF2F7" android:textSize="15sp"
+        android:fontFamily="sans-serif-medium"/>
+    <ImageView android:id="@+id/refresh" android:layout_width="36dp" android:layout_height="36dp" android:padding="8dp"
+        android:src="@drawable/ic_refresh" android:tint="#93A4B3" android:contentDescription="Check every board now"
+        android:background="@drawable/widget_row"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/r0" android:layout_width="match_parent" android:layout_height="40dp"
+      android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_row"
+      android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginTop="4dp">
+    <ImageView android:id="@+id/d0" android:layout_width="9dp" android:layout_height="9dp" android:src="@drawable/dot" android:tint="#22D39A"
+        android:importantForAccessibility="no"/>
+    <TextView android:text="Desk" android:id="@+id/n0" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:textColor="#EAF2F7" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+        android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:text="Online" android:textColor="#22D39A" android:id="@+id/s0" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:textSize="13sp" android:maxLines="1"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="40dp"
+      android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_row"
+      android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginTop="4dp">
+    <ImageView android:id="@+id/d1" android:layout_width="9dp" android:layout_height="9dp" android:src="@drawable/dot" android:tint="#FFB02E"
+        android:importantForAccessibility="no"/>
+    <TextView android:text="Studio" android:id="@+id/n1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:textColor="#EAF2F7" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+        android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:text="Not reachable" android:textColor="#FFB02E" android:id="@+id/s1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:textSize="13sp" android:maxLines="1"/>
+  </LinearLayout>
+  <LinearLayout android:visibility="gone" android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="40dp"
+      android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_row"
+      android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginTop="4dp">
+    <ImageView android:id="@+id/d2" android:layout_width="9dp" android:layout_height="9dp" android:src="@drawable/dot"
+        android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/n2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:textColor="#EAF2F7" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+        android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/s2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:textSize="13sp" android:maxLines="1"/>
+  </LinearLayout>
+  <LinearLayout android:visibility="gone" android:id="@+id/r3" android:layout_width="match_parent" android:layout_height="40dp"
+      android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_row"
+      android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginTop="4dp">
+    <ImageView android:id="@+id/d3" android:layout_width="9dp" android:layout_height="9dp" android:src="@drawable/dot"
+        android:importantForAccessibility="no"/>
+    <TextView android:id="@+id/n3" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginStart="10dp" android:textColor="#EAF2F7" android:textSize="14sp" android:fontFamily="sans-serif-medium"
+        android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/s3" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:textSize="13sp" android:maxLines="1"/>
+  </LinearLayout>
+  <TextView android:visibility="gone" android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:layout_marginTop="6dp" android:text="No boards yet - open HID-Fi to add them" android:textColor="#93A4B3"
+      android:textSize="13sp"/>
+</LinearLayout>

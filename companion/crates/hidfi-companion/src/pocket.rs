@@ -278,8 +278,10 @@ pub fn menu_items(st: &Setup) -> Vec<String> {
     }
     if let Some(ai) = &st.ai {
         for b in &st.boards {
+            // One board: just "Ask Claude" - the question names the computer; a phone's menu cut
+            // "Ask Claude on SANTHOSH'..." (seen on the iPhone, 2026-12-19).
             v.push(if st.boards.len() == 1 {
-                format!("Ask {ai} on {}", st.computer)
+                format!("Ask {ai}")
             } else {
                 format!("Ask {ai} through {}", b.label)
             });
@@ -287,6 +289,10 @@ pub fn menu_items(st: &Setup) -> Vec<String> {
     }
     v
 }
+
+/// The Shortcut's icon: a keyboard. Measured on iOS 18.7 (2026-12-18): 59446 shows a keyboard on the blue tile;
+/// 59511 (used before) is not a glyph, and iOS fell back to a wand or the Safari icon of its first app action.
+pub const GLYPH_KEYBOARD: i64 = 59446;
 
 /// The Shortcut, unsigned (an XML plist); `sign` makes it one a phone will take.
 pub fn shortcut_xml(st: &Setup) -> String {
@@ -450,7 +456,7 @@ pub fn shortcut_xml(st: &Setup) -> String {
             "WFWorkflowIcon",
             d(vec![
                 ("WFWorkflowIconStartColor", P::I(463140863)),
-                ("WFWorkflowIconGlyphNumber", P::I(59511)),
+                ("WFWorkflowIconGlyphNumber", P::I(GLYPH_KEYBOARD)),
             ]),
         ),
         ("WFWorkflowImportQuestions", P::A(vec![])),
@@ -691,11 +697,11 @@ pub fn page_html(st: &Setup, phone: Phone, signed: &Result<(), String>) -> Strin
                 (Ok(()), _) => format!(
                     "<section><h2>1. The HID-Fi Shortcut</h2><p>Open a board, see how it is{}, from Shortcuts, Siri \
                      or the Home Screen.</p><a class=\"btn\" id=\"getShortcut\" href=\"HID-Fi.shortcut\">Get the \
-                     Shortcut</a><ol class=\"steps\"><li>Tap <b>Download</b>.</li><li>Tap the blue arrow at the top \
-                     left, then the <b>HID-Fi</b> at the top of the list.</li><li>Tap <b>Add Shortcut</b>.</li><li>The first time it talks to a \
+                     Shortcut</a><ol class=\"steps\"><li>Tap <b>Download</b>.</li><li>Tap the blue arrow at the left \
+                     of the address bar, then <b>Downloads</b>, then <b>HID-Fi</b>.</li><li>Tap <b>Add Shortcut</b>.</li><li>The first time it talks to a \
                      board, iOS asks to <b>Allow</b> it to connect - allow it.</li></ol><p class=\"note\">Setting up \
-                     again? It comes in as <b>HID-Fi 2</b>: in Shortcuts, touch and hold the old <b>HID-Fi</b>, tap \
-                     <b>Delete</b>, then rename the new one if you like.</p></section>",
+                     again? It may come in as <b>HID-Fi 2</b>. In Shortcuts, touch and hold the old <b>HID-Fi</b>, tap \
+                     <b>Delete</b>; then touch and hold the new one and tap <b>Rename</b>.</p></section>",
                     if st.ai.is_some() {
                         format!(", and ask {}", esc(st.ai.as_deref().unwrap_or("")))
                     } else {
@@ -1081,7 +1087,7 @@ mod tests {
             [
                 "Open Studio & <Desk>",
                 "How is Studio & <Desk>?",
-                "Ask Claude on Santhu\u{2019}s MacBook"
+                "Ask Claude"
             ]
         );
         let m = menu_items(&setup(true, 2));
