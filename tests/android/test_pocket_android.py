@@ -260,3 +260,42 @@ def test_everything_fits_across_a_small_and_a_tall_phone(fresh, size):
         assert whole, f"no whole {label} button on screen at {size}: {hits}"
         for (x1, y1, x2, y2) in whole:
             assert y2 - y1 >= 40, f"{label} is {y2 - y1} px tall at {size}: too small for a finger"
+
+
+@pytest.fixture
+def model_board():
+    """The board model (companion/tests/model_board.py) on this Mac - the emulator reaches it at 10.0.2.2."""
+    def start(mac):
+        p = subprocess.Popen(["python3", str(paths.REPO / "companion" / "tests" / "model_board.py"), "4826"],
+                             stdout=subprocess.PIPE, text=True, env=dict(os.environ, MAC=mac))
+        port = int(p.stdout.readline().strip())
+        procs.append(p)
+        return port
+    procs = []
+    yield start
+    for p in procs:
+        p.terminate()
+        p.wait(10)
+
+
+def test_a_board_that_answers_by_its_address_shows_online_with_its_firmware_and_wifi(fresh, model_board):
+    # Android before 12 cannot resolve esp-hid-xxxxxx.local: the address handed over with it is asked next.
+    port = model_board("02:00:5E:10:00:0A")
+    launch("hidfi://add?v=1&c=Lab%20Mac&b=" + urllib.parse.quote(f"02005E10000A|Lab|esp-hid-10000a.local|10.0.2.2:{port}"))
+    tap("Add")
+    t, _ = wait_for("Online", timeout=20)
+    assert "WiFi" in t or "v" in t, t
+
+
+def test_another_device_at_the_boards_address_is_never_shown_as_the_board(fresh, model_board):
+    port = model_board("02:00:5E:10:00:0B")          # answers, but it is not this board
+    launch("hidfi://add?v=1&b=" + urllib.parse.quote(f"02005E10000A|Lab|esp-hid-10000a.local|10.0.2.2:{port}"))
+    tap("Add")
+    wait_for("Another device answers at its address", timeout=20)
+    assert not [t for t, _ in screen() if t.startswith("Online")]
+
+
+def test_a_public_address_in_the_link_is_never_used(fresh, model_board):
+    launch("hidfi://add?v=1&b=" + urllib.parse.quote("02005E10000A|Lab|esp-hid-10000a.local|8.8.8.8"))
+    tap("Add")
+    wait_for("Not reachable", timeout=20)

@@ -15,6 +15,7 @@ fn main() {
                 mac: mac.to_uppercase(),
                 label: label.into(),
                 host: host_of(mac),
+                ip: String::new(),
                 firmware: String::new(),
             }
         })

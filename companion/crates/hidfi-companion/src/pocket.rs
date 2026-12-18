@@ -36,6 +36,9 @@ pub struct PocketBoard {
     pub label: String,
     /// Its name on the network: esp-hid-4c39ec.local (it does not change when its address does).
     pub host: String,
+    /// Its address on the home network when found ("" if not): Android before 12 cannot resolve a .local name, so
+    /// the app tries this too (the board's MAC in its answer is checked either way).
+    pub ip: String,
     pub firmware: String,
 }
 
@@ -63,6 +66,16 @@ pub fn boards_of(v: &View) -> Vec<PocketBoard> {
             mac: b.mac.to_ascii_uppercase(),
             label: board_label(b),
             host: host_of(&b.mac),
+            ip: match &b.board {
+                BoardState::Found { url, .. } => url
+                    .trim_start_matches("http://")
+                    .split('/')
+                    .next()
+                    .filter(|h| h.parse::<std::net::Ipv4Addr>().is_ok())
+                    .unwrap_or("")
+                    .to_string(),
+                _ => String::new(),
+            },
             firmware: match &b.board {
                 BoardState::Found { firmware, .. } => firmware.replace("hid_fi_", ""),
                 _ => String::new(),
@@ -633,7 +646,7 @@ pub fn android_link(st: &Setup) -> String {
     for b in &st.boards {
         q.push_str(&format!(
             "&b={}",
-            pct(&format!("{}|{}|{}", b.mac, b.label, b.host))
+            pct(&format!("{}|{}|{}|{}", b.mac, b.label, b.host, b.ip))
         ));
     }
     format!(
@@ -939,6 +952,7 @@ mod tests {
                         format!("HID-Fi 0A0B{:02X}", i)
                     },
                     host: host_of(&format!("DCB4D90A0B{:02X}", i)),
+                    ip: format!("192.168.0.{}", 110 + i),
                     firmware: "v4.8.1".into(),
                 })
                 .collect(),
@@ -956,7 +970,7 @@ mod tests {
         );
         // "Studio & <Desk>" survives as one value: & and | are encoded inside it.
         assert!(
-            l.contains("&b=DCB4D90A0B00%7CStudio%20%26%20%3CDesk%3E%7Cesp-hid-0a0b00.local"),
+            l.contains("&b=DCB4D90A0B00%7CStudio%20%26%20%3CDesk%3E%7Cesp-hid-0a0b00.local%7C192.168.0.110"),
             "{l}"
         );
         assert_eq!(l.matches("&b=").count(), 2);
