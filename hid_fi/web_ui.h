@@ -1873,7 +1873,7 @@ L.ms=Date.now()-t0;
   <aside class="rail" id="rail">
     <div class="brand">
       <div class="mark"><svg class="ic"><use href="#i-logo"/></svg></div>
-      <div class="txt"><b>HID-Fi</b><span id="brandsub">connecting</span></div>
+      <div class="txt"><b id="brandname">HID-Fi</b><span id="brandsub">connecting</span></div>
     </div>
     <div id="navlist"></div>
     <div class="linkstat"><span class="dot" id="ldot"></span><span id="ltext">offline</span></div>
@@ -2406,6 +2406,13 @@ L.ms=Date.now()-t0;
     <!-- ============ SETTINGS ============ -->
     <section class="view" id="v-setup">
       <div class="grid">
+        <div class="card">
+          <div class="ch"><svg class="ic"><use href="#i-devices"/></svg><h2>This board</h2></div>
+          <label class="lbl" for="boardName">Its name</label>
+          <div class="pwrow"><input id="boardName" maxlength="64" placeholder="e.g. Studio, Office PC" autocomplete="off" spellcheck="false" enterkeyhint="done">
+            <button class="btn ok" id="btnBoardName">Save</button></div>
+          <p class="hint" id="boardNameHint">A name you will recognise on every phone, dashboard and computer - such as the computer it serves. Its WiFi name stays <b id="boardNameWifi">-</b>.</p>
+        </div>
         <div class="card">
           <div class="ch"><svg class="ic"><use href="#i-cpu"/></svg><h2>Computer</h2></div>
           <div class="item"><svg class="ic"><use href="#i-cpu"/></svg>
@@ -6603,7 +6610,30 @@ function otaSheetShow(a){
     });
 }
 
+// The board's name (hid_cfg "bname"): in the sidebar, the browser tab, and Settings.
+let BOARD_NAME='';
+function applyBoardName(n){
+  BOARD_NAME=n||'';
+  $('brandname').textContent=BOARD_NAME||'HID-Fi';
+  document.title=BOARD_NAME?BOARD_NAME+' - HID-Fi':'HID-Fi';
+  const i=$('boardName');if(i&&document.activeElement!==i&&!i.dataset.dirty)i.value=BOARD_NAME;
+}
+function boardNameProblem(v){
+  const t=v.trim();if(/[\u0000-\u001f\u007f]/.test(t))return 'A name is one line, without line breaks';
+  const n=new TextEncoder().encode(t).length;
+  return n>32?'Too long by '+(n-32)+' byte'+(n-32===1?'':'s')+' - up to 32 letters (emoji and accents count as more)':'';
+}
+function boardNameSave(){
+  const i=$('boardName'),v=i.value.trim(),bad=boardNameProblem(v);
+  if(bad)return toast(bad,'bad');
+  send({cmd:'board_name',name:v},r=>{
+    if(r&&r.status==='ok'){i.dataset.dirty='';applyBoardName(r.name);toast(r.name?'Named \u201c'+r.name+'\u201d':'Name cleared','ok');buzz(8);}
+    else if(r&&r.reply!=='auth_required')toast((r&&r.message)||'The board did not save the name','bad');
+  });
+}
 function applyStatus(d){
+  if('name' in d)applyBoardName(d.name);
+  if(d.ap_ssid&&$('boardNameWifi'))$('boardNameWifi').textContent=d.ap_ssid;
   if('type_cps' in d){applyTypePace(d.type_cps,d.type_rhythm);if(TYPE_CPS||!d.typing)showTyping(d.typing?d.type_left:0,d.type_paused);}
   if(d.ap_share!==undefined)paintShare(d.ap_share,d.ap_share_active,d.wifi_connected?'the access point':'the home network');
   if(d.mdns)MDNS_NAME=d.mdns;
@@ -7007,6 +7037,9 @@ function bindAll(){
   $('btnTaskBannerStop').onclick=taskStop;
   $('btnAiHold').onclick=aiHoldToggle;
   $('btnTaskAsk').onclick=askStart;
+  $('btnBoardName').onclick=boardNameSave;
+  $('boardName').addEventListener('input',e=>{e.target.dataset.dirty='1';});
+  $('boardName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();boardNameSave();}});
   $('btnAskReply').onclick=askReply;
   $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});
   $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer

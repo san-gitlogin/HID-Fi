@@ -1559,6 +1559,7 @@ mod tests {
             bring: None,
             last_net: None,
             wifi: None,
+            renamed: None,
         }];
         v.updates.boards = vec![BoardUpd {
             mac: "B81F3FDA1A2C".into(),
@@ -1729,6 +1730,7 @@ mod tests {
             bring: None,
             last_net: None,
             wifi: None,
+            renamed: None,
         });
         v.updates.companion = CompUpd::Available {
             to: "4.1.0".into(),
@@ -1774,6 +1776,7 @@ mod tests {
             bring: None,
             last_net: None,
             wifi: None,
+            renamed: None,
         });
         let m = model(&v);
         assert!(

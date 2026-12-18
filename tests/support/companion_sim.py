@@ -180,6 +180,8 @@ class CompanionBoard:
             return self._ota(b, ip)
         if op == "bring":
             return self._bring(b, ip)
+        if op == "name":
+            return self._name(b)
         if op == "reset":
             return self._reset(b)
         if op == "reset_request":
@@ -187,6 +189,26 @@ class CompanionBoard:
         if op == "reset_request_status":
             return self._reset_request_status(b, ip)
         return self._refuse(400, "bad_request", "Unknown op")
+
+    # ---- a paired computer names the board (companion.h compName) ----
+    def _name(self, b):
+        nh = b.get("name_hex", "")
+        if not (hex_ok(b.get("id"), 16) and hex_ok(b.get("chal"), 16) and hex_ok(b.get("mac"), 32)) \
+                or not isinstance(nh, str) or len(nh) % 2 or len(nh) > 2 * 32 + 64 \
+                or any(ch not in "0123456789abcdefABCDEF" for ch in nh):
+            return self._refuse(400, "bad_request", "Malformed request")
+        c = self._find_paired(b["id"])
+        if not c:
+            return self._refuse(404, "unknown_pc", "This computer is not paired")
+        if not self._take_chal(c, b["chal"]):
+            return self._refuse(401, "stale_chal", "Ask for a new challenge")
+        if not hmac.compare_digest(mac(c["key"], f'name|{b["id"]}|{nh}|{b["chal"]}'), b["mac"]):
+            return self._refuse(401, "bad_mac", "The request proof is wrong")
+        ok, n = self.sim.board_name_clean(bytes.fromhex(nh).decode("utf-8", "replace"))
+        if not ok:
+            return self._refuse(400, "bad_name", "A name is up to 32 letters (fewer for emoji and accents), without line breaks")
+        self.sim.board_name = n
+        return 200, {"status": "ok", "name": n}
 
     # ---- factory reset (hid_fi.ino compReset / compResetRequest) ----
     def _reset(self, b):

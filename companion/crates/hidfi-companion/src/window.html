@@ -135,6 +135,12 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .chip.info{background:rgba(0,210,255,.12);color:#7fe6ff}.chip.accent{background:rgba(58,123,213,.2);color:#a9c8ff}
 .chip.warn{background:rgba(255,176,46,.14);color:#ffc966}.chip.ok{background:rgba(34,211,154,.13);color:#6ee7bd}
 .chip.live{background:rgba(0,210,255,.12);color:#7fe6ff}
+.ren{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.ren[hidden]{display:none}
+.ren label{font-size:.8em;color:var(--fg3);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.rrow{display:flex;gap:8px}.rrow input{flex:1;min-width:0;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--fg);font:inherit}
+.rrow input:focus{outline:none;border-color:var(--acc)}.rrow input:disabled{opacity:.55}
+.rlinks{display:flex;gap:14px;flex-wrap:wrap}.rlinks [hidden]{display:none}
+.rmsg{font-size:.85em;color:var(--fg2);min-height:1.2em}.rmsg.bad{color:#ff8a8a}.rmsg.ok{color:#6ee7bd}
 .chip .ic{width:13px;height:13px;flex:0 0 13px}.chip .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.chip.wifi{background:rgba(255,255,255,.06);color:var(--fg2);max-width:220px}
 .chip.wifi.warn{background:rgba(255,176,46,.14);color:#ffc966}
 .line{color:var(--fg);font-size:.95em;overflow-wrap:anywhere}
@@ -352,19 +358,55 @@ function makeCard(c){
   const det=el("div","details");const inner=el("div");const dl=el("dl");const zone=el("div","zone");
   const frz=el("div","zone");frz.hidden=true;const frb=el("button","btn danger","Factory reset\u2026");frb.dataset.role="frstart";
   frz.append(el("span",null,"Puts the board back as new."),frb);
-  inner.append(dl,zone,frz);det.appendChild(inner);
+  // Naming the board (as a paired computer): a name people recognise, shown everywhere.
+  const ren=el("div","ren");const rl=el("label",null,"Name");const rrow=el("div","rrow");
+  const rin=el("input");rin.maxLength=64;rin.placeholder="e.g. Studio, Office PC";rin.autocomplete="off";rin.spellcheck=false;
+  const rid="rn-"+Math.random().toString(36).slice(2,8);rin.id=rid;rl.htmlFor=rid;
+  const rsave=el("button","btn","Save");rsave.dataset.role="rensave";rrow.append(rin,rsave);
+  const rsug=el("button","link","Use this computer's name");rsug.dataset.role="rensug";const rclr=el("button","link","Clear name");rclr.dataset.role="renclr";
+  const rlinks=el("div","rlinks");rlinks.append(rsug,rclr);const rmsg=el("div","rmsg");rmsg.setAttribute("role","status");rmsg.setAttribute("aria-live","polite");
+  ren.append(rl,rrow,rlinks,rmsg);
+  rin.addEventListener("input",()=>{rin.dataset.dirty="1";renCheck(r);});
+  rin.addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();renSave(r);}});
+  inner.append(ren,dl,zone,frz);det.appendChild(inner);
   e.append(top,chips,line,code,notes,upd,rec,frl,acts,det);
-  const r={e,dot,nm,st,sep,ip,lat,lt,chips,line,code,digits,prog,bar,notes,upd,ut,us,ux,uacts,acts,more,dl,zone,
+  const r={e,dot,nm,st,sep,ip,lat,lt,chips,line,code,digits,prog,bar,notes,upd,ut,us,ux,uacts,acts,more,dl,zone,ren,rin,rsave,rsug,rclr,rmsg,
     rec,rt,rs,rx,rn,rshow,rform,racts,frl,frz,sig:{}};
   e.addEventListener("animationend",()=>e.classList.remove("enter"),{once:true});
   return r;
+}
+
+// The board's own rule (hid_fi.ino boardNameClean): up to 32 bytes of UTF-8, no line breaks or control characters.
+function renProblem(v){
+  const t=v.trim();if(/[\u0000-\u001f\u007f]/.test(t))return "A name is one line, without line breaks";
+  const n=new TextEncoder().encode(t).length;if(n>32)return "Too long by "+(n-32)+" byte"+(n-32===1?"":"s")+" - up to 32 letters (emoji and accents count as more)";
+  return "";}
+function renCheck(r){const p=renProblem(r.rin.value);r.rmsg.className="rmsg"+(p?" bad":"");r.rmsg.textContent=p;r.rsave.disabled=!!p||!r.data.rename.can;return !p;}
+function renSave(r,v){
+  if(v!==undefined)r.rin.value=v;if(!renCheck(r)||!r.data.rename.can)return;
+  const name=r.rin.value.trim();r.rin.dataset.dirty="";r.rin.dataset.pending="1";
+  r.rmsg.className="rmsg";r.rmsg.textContent="Saving on the board...";r.rsave.disabled=true;
+  send("name:"+r.data.mac+":"+JSON.stringify(name));}
+function updateRename(r,c){
+  const n=c.rename;if(!n){r.ren.hidden=true;return;}r.ren.hidden=false;
+  const pc=(S.m&&S.m.computer&&S.m.computer.name)||"";
+  r.rsug.hidden=!pc||!n.can||n.name===pc;r.rsug.textContent="Use this computer's name: "+pc;r.rclr.hidden=!n.name||!n.can;
+  r.rin.disabled=!n.can;
+  if(document.activeElement!==r.rin&&!r.rin.dataset.dirty)r.rin.value=n.name;
+  const doneSig=n.done?n.done.text:"";
+  // The last rename's outcome (from here, or seen when the window opens within 30 s of it).
+  if(n.done&&r.sig.rdone!==doneSig&&!r.rin.dataset.dirty){r.rin.dataset.pending="";r.rmsg.className="rmsg "+(n.done.ok?"ok":"bad");r.rmsg.textContent=n.done.text;
+    if(n.done.ok)r.rin.value=n.name;}
+  r.sig.rdone=doneSig;
+  if(!n.can&&!r.rin.dataset.pending){r.rmsg.className="rmsg";r.rmsg.textContent=n.why;}
+  if(!r.rin.dataset.pending)r.rsave.disabled=!n.can||!!renProblem(r.rin.value)||(!r.rin.dataset.dirty&&r.rin.value===n.name);
 }
 
 function updateCard(r,c){
   const e=r.e;
   if(e.dataset.state!==c.state)e.dataset.state=c.state;
   r.dot.className="dot "+c.state;
-  set(r.nm,c.name);set(r.st,c.label);
+  set(r.nm,c.name);set(r.st,c.label);r.data=c;updateRename(r,c);
   set(r.ip,c.ip||"");r.sep.hidden=!c.ip;
   e.setAttribute("aria-label",c.name+", "+c.label);
   // latency
@@ -663,6 +705,8 @@ document.addEventListener("click",e=>{
   const bk=t.closest("[data-bulk]");if(bk){doBulk(bk.dataset.bulk,bk);return;}
   if(t.closest("#bclear")){clearSel();return;}
   const card=t.closest(".card");const mac=card&&card.dataset.mac;
+  const rnb=t.closest("[data-role^=ren]");if(rnb&&mac){const rc=S.cards.get(mac);if(rc){
+    if(rnb.dataset.role==="rensave")renSave(rc);else if(rnb.dataset.role==="rensug")renSave(rc,(S.m.computer.name||"").slice(0,64));else if(rnb.dataset.role==="renclr")renSave(rc,"");}return;}
   const mo=t.closest("[data-role=more]");if(mo&&mac){S.open.has(mac)?S.open.delete(mac):S.open.add(mac);updateCard(S.cards.get(mac),S.cards.get(mac).data);return;}
   const sb=t.closest("[data-role=sel]");if(sb&&mac){select(mac,e.shiftKey?"range":"toggle");return;}
   const fs=t.closest("[data-role=frstart]");if(fs&&mac){frOpen(mac);return;}

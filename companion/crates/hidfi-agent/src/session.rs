@@ -231,6 +231,59 @@ impl Session {
         }
     }
 
+    /// A name people recognise for the board (companion.h compName), as a paired computer: the same trust as
+    /// "bring". Ok: the name the board now has ("" when cleared). Err: what to tell the person.
+    pub fn rename(&mut self, http: &dyn Http, name: &str) -> Result<String, String> {
+        let Some(key) = self.identity.key.clone() else {
+            return Err("this computer is not paired with the board - pair it first".into());
+        };
+        let id = self.id_hex();
+        let chal = match self
+            .call(http, &Request::Chal { id: id.clone() })
+            .map(|r| r.challenge())
+        {
+            Ok(Ok(c)) => hex::encode(c),
+            Ok(Err(e)) => return Err(format!("the board refused: {e}")),
+            Err(CallError::Net(_)) => {
+                return Err("the board did not answer - is it on the network?".into())
+            }
+            Err(e) => return Err(format!("{e:?}")),
+        };
+        let mac = hex::encode(pairing::name_mac(&key, &id, name, &chal));
+        match self.call(
+            http,
+            &Request::Name {
+                id,
+                name_hex: hex::encode(name.as_bytes()),
+                chal,
+                mac,
+            },
+        ) {
+            Ok(r) => Ok(r.name.unwrap_or_else(|| name.trim().to_string())),
+            Err(CallError::Reply(ReplyError::Refused(Refusal::Other(why))))
+                if why == "bad_name" =>
+            {
+                Err(
+                    "a name is up to 32 letters (fewer for emoji and accents), without line breaks"
+                        .into(),
+                )
+            }
+            // A board from before names answers an op it does not know with bad_request.
+            Err(CallError::Reply(ReplyError::Refused(Refusal::Other(why))))
+                if why == "bad_request" =>
+            {
+                Err(
+                    "the board's firmware is too old to be named from here - update it first"
+                        .into(),
+                )
+            }
+            Err(CallError::Net(_)) => {
+                Err("the board did not answer - is it on the network?".into())
+            }
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+
     pub fn status(&self) -> &Status {
         &self.status
     }

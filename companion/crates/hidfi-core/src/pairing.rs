@@ -129,6 +129,16 @@ pub fn bring_message(id: &str, via: &str, force: bool, chal: &str) -> String {
     format!("bring|{id}|{via}|{}|{chal}", u8::from(force))
 }
 
+/// The exact ASCII a board-name request's proof covers (companion.h compName): the name as lowercase hex of its
+/// UTF-8, so any character - "|" too - is unambiguous.
+pub fn name_message(id: &str, name: &str, chal: &str) -> String {
+    format!("name|{id}|{}|{chal}", hex::encode(name.as_bytes()))
+}
+
+pub fn name_mac(k: &PairKey, id: &str, name: &str, chal: &str) -> [u8; 32] {
+    hmac(k, name_message(id, name, chal).as_bytes())
+}
+
 pub fn bring_mac(k: &PairKey, id: &str, via: &str, force: bool, chal: &str) -> [u8; 32] {
     hmac(k, bring_message(id, via, force, chal).as_bytes())
 }
@@ -260,6 +270,16 @@ impl Responder {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_name_is_proved_as_hex_so_a_pipe_cannot_change_what_is_signed() {
+        assert_eq!(name_message("id", "a|b", "ch"), "name|id|617c62|ch");
+        assert_eq!(name_message("id", "", "ch"), "name|id||ch");
+        assert_ne!(
+            name_message("id", "a|b", "ch"),
+            name_message("id", "a", "b|ch")
+        );
+    }
 
     #[test]
     fn a_bring_proof_covers_exactly_what_the_board_checks() {

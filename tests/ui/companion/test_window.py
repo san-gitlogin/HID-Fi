@@ -727,3 +727,56 @@ def _wifi_chip_text(win, name):
 @then(parsers.parse('the card "{name}" has no WiFi chip'))
 def _wifi_chip_none(win, name):
     assert _wifi_chip(win, name).count() == 0
+
+
+def _ren(win, name):
+    return card(win, name).locator(".ren")
+
+
+@when(parsers.parse('I give "{name}" the name "{text}"'))
+def _give_name(win, name, text):
+    f = _ren(win, name).locator("input")
+    f.fill(text)
+    f.press("Enter")
+    win.page.wait_for_timeout(100)
+
+
+@then(parsers.parse('the app is sent the name "{text}" for "{mac}"'))
+def _sent_name(win, text, mac):
+    want = "name:" + mac + ":" + json.dumps(text, ensure_ascii=False)   # as JSON.stringify writes it
+    assert want in win.sent, win.sent
+
+
+@then(parsers.parse('the app is sent the computer\'s name for "{mac}"'))
+def _sent_pc_name(win, mac):
+    pc = win.page.evaluate("S.m.computer.name")
+    assert pc and ("name:" + mac + ":" + json.dumps(pc[:64], ensure_ascii=False)) in win.sent, win.sent
+
+
+@then(parsers.parse('the name box on "{name}" says "{text}"'))
+def _ren_says(win, name, text):
+    t = _ren(win, name).locator(".rmsg").text_content()   # the details may be folded
+    assert text in t, t
+
+
+@then(parsers.parse('the name box on "{name}" cannot be saved'))
+def _ren_no_save(win, name):
+    assert _ren(win, name).get_by_role("button", name="Save").is_disabled()
+
+
+@then(parsers.parse('the name box on "{name}" cannot be used and says "{text}"'))
+def _ren_disabled(win, name, text):
+    r = _ren(win, name)
+    assert r.locator("input").is_disabled() and r.get_by_role("button", name="Save").is_disabled()
+    assert text in r.locator(".rmsg").text_content()
+
+
+@when(parsers.parse('I tap the name link "{label}" on "{name}"'))
+def _ren_link(win, label, name):
+    _ren(win, name).get_by_role("button", name=re.compile("^" + re.escape(label))).click()
+    win.page.wait_for_timeout(100)
+
+
+@then(parsers.parse('the app is sent a cleared name for "{mac}"'))
+def _sent_cleared(win, mac):
+    assert f'name:{mac}:""' in win.sent, win.sent

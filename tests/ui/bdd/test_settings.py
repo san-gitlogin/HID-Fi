@@ -230,3 +230,56 @@ def pin_paste(ctx, text):
 def pin_holds(ctx, digits):
     got = ctx["ui"].page.evaluate("[...document.querySelectorAll('#pinSet .pinbox')].map(b => b.value).join('')")
     assert got == digits, got
+
+
+@then(parsers.parse('the board\'s name is "{name}"'))
+def board_name_is(ctx, name):
+    assert ctx["sim"].board_name == name, ctx["sim"].board_name
+
+
+@then(parsers.parse('the board\'s name is ""'))
+def board_name_empty(ctx):
+    assert ctx["sim"].board_name == ""
+
+
+@then(parsers.parse('the board is called "{name}" in the sidebar and the browser tab'))
+def board_called(ctx, name):
+    ui = ctx["ui"]
+    _wait(ui, lambda: ui.page.evaluate("document.getElementById('brandname').textContent") == name,
+          f"sidebar shows {ui.page.evaluate('document.getElementById(\"brandname\").textContent')!r}")
+    want = name + " - HID-Fi" if name != "HID-Fi" else "HID-Fi"
+    assert ui.page.title() == want, ui.page.title()
+
+
+@given(parsers.parse('the board is already named "{name}"'))
+def already_named(ctx, name):
+    ctx["sim"].board_name = name
+
+
+@then("nothing from the name ran")
+def name_inert(ctx):
+    ui = ctx["ui"]
+    assert not ui.page.evaluate("window.__pwned"), "the name ran as page markup"
+    assert ui.page.locator("#brandname img").count() == 0
+
+
+@when(parsers.parse('the board is named "{name}" by a paired computer'))
+def named_by_pc(ctx, name):
+    ctx["sim"].board_name = name
+    ctx["ui"].page.evaluate("refresh()")
+    ctx["ui"].idle(300)
+
+
+@when(parsers.parse('the dashboard is reloaded and signed in again with "{pin}"'))
+def reloaded_signed(ctx, pin):
+    ui = ctx["ui"]
+    ui.reload()
+    ui.idle(600)
+
+
+@when(parsers.parse('I empty "#{el_id}"'))
+def empty_field(ctx, el_id):
+    ui = ctx["ui"]
+    ui.page.locator("#" + el_id).fill("")
+    ui.page.locator("#" + el_id).dispatch_event("input")
+    ui.idle(100)

@@ -349,3 +349,55 @@ fn firmware_without_the_endpoint_is_named() {
         Status::Problem("Update the board's firmware to use screen sharing".into())
     );
 }
+
+#[test]
+fn a_paired_computer_names_the_board_and_any_character_is_proved_exactly() {
+    // The Companion signs "name|<id>|<name as hex>|<chal>" (hidfi_core::pairing::name_message); the board model
+    // (tests/support/companion_sim.py, as companion.h compName) checks the proof, cleans the name and keeps it.
+    let m = Model::start("4826");
+    let mut s = session(&m, "Test PC");
+    pair(&m, &mut s);
+    s.set_listener(listener());
+    run_until(&mut s, &m, 3, |st| *st == Status::Online);
+    assert_eq!(
+        s.rename(&m.http, "  Studio  ").unwrap(),
+        "Studio",
+        "trimmed by the board"
+    );
+    assert_eq!(m.dash(json!({"cmd": "status"}))["name"], "Studio");
+    let odd = "Desk | 2 \u{2713} caf\u{e9}";
+    assert_eq!(
+        s.rename(&m.http, odd).unwrap(),
+        odd,
+        "a | and non-ASCII are proved exactly"
+    );
+    let long = "x".repeat(33);
+    let e = s.rename(&m.http, &long).unwrap_err();
+    assert!(e.contains("32 letters"), "{e}");
+    assert_eq!(
+        m.dash(json!({"cmd": "status"}))["name"],
+        odd,
+        "a refused name changes nothing"
+    );
+    assert!(s
+        .rename(&m.http, "line\nbreak")
+        .unwrap_err()
+        .contains("32 letters"));
+    assert_eq!(
+        s.rename(&m.http, "").unwrap(),
+        "",
+        "an empty name clears it"
+    );
+    assert_eq!(m.dash(json!({"cmd": "status"}))["name"], "");
+}
+
+#[test]
+fn an_unpaired_computer_cannot_name_the_board() {
+    let m = Model::start("4826");
+    let mut s = session(&m, "Stranger");
+    assert!(s
+        .rename(&m.http, "Mine")
+        .unwrap_err()
+        .contains("not paired"));
+    assert_eq!(m.dash(json!({"cmd": "status"}))["name"], "");
+}

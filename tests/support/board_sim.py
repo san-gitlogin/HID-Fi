@@ -194,6 +194,7 @@ class BoardSim:
         self.usb_mounted = True       # False: the USB port is in no computer (only COM, or a charger)
         self.unicode = {"mac": False, "linux": False}
         self.power_mode, self.ap_auto_off = "balanced", False
+        self.board_name = ""                       # hid_cfg "bname" (a factory reset clears it)
         self.type_cps, self.type_rhythm = 0, False            # typing pace (type_settings)
         self.typing = None                                    # text still typing: total/bytes/paused
         # v3.10: a board that was never given a password makes its own at first start.
@@ -298,6 +299,21 @@ class BoardSim:
     def host_os(self):
         return self.host_manual or self.host_detected
 
+    @staticmethod
+
+    def board_name_clean(raw):
+
+        """hid_fi.ino boardNameClean: trimmed (Arduino String.trim: ASCII whitespace), <= 32 bytes, no controls."""
+
+        t = raw.strip(" \t\r\n\v\f")
+
+        if len(t.encode()) > 32 or any(ord(ch) < 0x20 or ord(ch) == 0x7f for ch in t):
+
+            return False, ""
+
+        return True, t
+
+
     def status(self):
         up = int(self.now() - self.t0)
         online = self.sta["phase"] == "online"
@@ -332,7 +348,7 @@ class BoardSim:
             "ws_devices": len({k.get("ip") or AP_IP for k in self.sockets if k["open"]}),
             "ws_onlink": sum(1 for k in self.sockets if k["open"] and k.get("authed") and k.get("on_link")),
             "ws_max": self.ws_max,
-            "mdns": self.MDNS, "pc_state": self.pc_state, "host_os": self.host_os(),
+            "mdns": self.MDNS, "name": self.board_name, "pc_state": self.pc_state, "host_os": self.host_os(),
             "host_os_source": "manual" if self.host_manual else "auto", "host_os_detected": self.host_detected,
             "detect_phase": "settled", "unicode_mac": self.unicode["mac"], "unicode_linux": self.unicode["linux"],
             "usb_set_idle": 1, "usb_ctrl_reqs": 2, "usb_led_reports": 0, "usb_str_reqs": 10, "usb_str_rereads": 5, "usb_protocol": "report", "usb_idle_rate": 0, "usb_proto_log": "812:r",
@@ -690,6 +706,7 @@ class BoardSim:
         self.host_manual = None
         self.unicode = {"mac": False, "linux": False}
         self.power_mode, self.ap_auto_off = "balanced", False
+        self.board_name = ""                       # hid_cfg "bname" (a factory reset clears it)
         self.type_cps, self.type_rhythm = 0, False            # typing pace (type_settings)
         self.typing = None                                    # text still typing: total/bytes/paused
         self.pointer_mode, self.gamepad, self.verbose, self.ap_share = "relative", False, False, False
@@ -1746,6 +1763,14 @@ class BoardSim:
                 self.ap_pass, self.ap_open = pw, False
             self._ap_restart_pending = True
             return None                                   # the firmware sends no reply here (see docs)
+        if c == "board_name":                       # hid_fi.ino boardNameClean / setBoardName
+            if b.get("name") is None:
+                return OK("board_name", name=self.board_name)
+            ok, n = self.board_name_clean(str(b.get("name")))
+            if not ok:
+                return dict(E("A name is up to 32 letters (fewer for emoji and accents), without line breaks"), reply="bad_name")
+            self.board_name = n
+            return OK("board_name", name=n)
         if c == "power_mode":
             m = b.get("mode")
             if m is not None and m not in ("performance", "balanced", "saver"):

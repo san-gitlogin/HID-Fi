@@ -229,6 +229,34 @@ bool wifiEnabled = false;       // STA attempted / in use
 String wifiIP = "";             // STA IP
 String apIP = "192.168.4.1";   // AP IP (always this)
 String apSSID = "ESP32-HID";   // AP SSID (configurable)
+// A name people recognise ("Studio", "Office PC"), shown by the dashboard, HID-Fi Companion and phones; "" until
+// one is given (owner 2026-12-18: "people can't remember MAC much"). Saved in hid_cfg "bname". Not the WiFi or
+// mDNS name: those stay as they are, so nothing a phone already joined changes.
+String boardName = "";
+const size_t BOARD_NAME_MAX = 32;            // bytes of UTF-8
+
+// A name as given, cleaned: trimmed, no control characters, at most BOARD_NAME_MAX bytes (cut on a character
+// boundary). False when it is not acceptable as written; "" clears the name.
+bool boardNameClean(const String& in, String& out) {
+    String t = in; t.trim();
+    if (t.length() > BOARD_NAME_MAX) return false;
+    for (size_t i = 0; i < t.length(); i++) {
+        uint8_t c = (uint8_t)t[i];
+        if (c < 0x20 || c == 0x7f) return false;
+    }
+    out = t;
+    return true;
+}
+bool setBoardName(const String& raw, String& why) {
+    String n;
+    if (!boardNameClean(raw, n)) { why = "A name is up to 32 letters (fewer for emoji and accents), without line breaks"; return false; }
+    boardName = n;
+    preferences.begin("hid_cfg", false);
+    if (n.length()) preferences.putString("bname", n); else preferences.remove("bname");
+    preferences.end();
+    COM_SERIAL.printf("[NAME] Board name %s\n", n.length() ? "set" : "cleared");
+    return true;
+}
 String apPassword = "hid12345"; // AP password (min 8 chars for WPA2); replaced at first start
 bool   apPassGenerated = false;  // still the password this board made for itself
 String apGenPassword;            // the one it made, so that is a fact, not a flag
@@ -1455,6 +1483,7 @@ void setup() {
     unicodeHosts   = preferences.getUChar("uni", 0);
     typeCps        = preferences.getUChar("tcps", 0);
     typeRhythm     = preferences.getBool("trhy", false);
+    { String n; if (boardNameClean(preferences.getString("bname", ""), n)) boardName = n; }
     preferences.end();
     if (powerMode > PWR_SAVER) powerMode = PWR_BALANCED;   // guard against a bad stored value
     if (typeCps > typer::CPS_MAX) typeCps = 0;
@@ -3589,6 +3618,14 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "mouse_abs") == 0) {
         handleMouseAbs(inDoc);
     }
+    // {"cmd":"board_name","name":"Studio"} - "" clears it. Over WiFi it needs the PIN like every setting.
+    else if (strcmp(cmd, "board_name") == 0) {
+        String why;
+        JsonDocument d;
+        if (inDoc["name"].isNull()) { d["status"] = "ok"; d["reply"] = "board_name"; d["name"] = boardName; sendJson(d); }
+        else if (setBoardName(String(inDoc["name"] | ""), why)) { d["status"] = "ok"; d["reply"] = "board_name"; d["name"] = boardName; sendJson(d); }
+        else { d["status"] = "error"; d["reply"] = "bad_name"; d["message"] = why; sendJson(d); }
+    }
     else if (strcmp(cmd, "pointer_mode") == 0) {
         handlePointerMode(inDoc);
     }
@@ -4888,6 +4925,7 @@ void buildStatusDoc(JsonDocument& doc) {
     doc["ws_onlink"] = onLink;
     doc["ws_max"]     = WS_MAX_CLIENTS;
     doc["mdns"] = mdnsName;
+    doc["name"] = boardName;                 // "" until named
     doc["pc_state"] = lockStateStr();
     // What the board believes it is plugged into, and whether that was probed or
     // set by hand. The dashboard uses it to pick Mac vs PC shortcuts and layout.

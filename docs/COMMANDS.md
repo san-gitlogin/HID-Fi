@@ -725,6 +725,25 @@ only: a restart ends it, except the one it asks for itself.
 With no field it only answers how things stand: `on`, `carrier`, `network` (the
 saved network the board thinks it is on), and the fields above.
 
+### Board name
+
+```json
+{"cmd":"board_name","name":"Studio"}
+{"cmd":"board_name","name":""}
+{"cmd":"board_name"}
+```
+
+A name people recognise, shown by the dashboard (sidebar and browser tab), HID-Fi Companion and phones.
+Up to 32 bytes of UTF-8 (fewer letters with emoji or accents), one line, no control characters; leading and
+trailing spaces are dropped; `""` clears it. Saved in `hid_cfg` (`bname`); a factory reset clears it. The WiFi and
+`.local` names do not change. Over WiFi it needs the PIN like every setting. Without `name` it only reports it.
+Reply: `{"status":"ok","reply":"board_name","name":"Studio"}`; a name it cannot take:
+`{"status":"error","reply":"bad_name","message":"..."}`. `status` carries it as `"name"` (`""` until named).
+
+A paired computer names it without the PIN through its own channel (`op":"name"`, `name_hex` = the name's UTF-8 as
+hex, proved with `name|<id>|<name_hex>|<chal>` under the pairing key) - the same trust as moving the board to the
+computer's network.
+
 ### Power
 
 ```json

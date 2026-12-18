@@ -659,3 +659,33 @@ Feature: The Companion's window - a card per board
     And the WiFi chip on "HID-Fi 09F7C8" shows its name as text and fits the card
     And the card "HID-Fi DA1A2C" has no WiFi chip
     And the details of "HID-Fi DA1A2C" read "WiFi" as "Checking..."
+
+  # ---- A name people recognise (owner 2026-12-18: "people can't remember MAC much") ----
+  Scenario: A named board is shown by its name, with its WiFi name kept in the details
+    When the app shows "board-names"
+    Then the card "Studio" shows "Online"
+    And the details of "Studio" read "Board" as "HID-Fi 0A0BB8"
+    And the name box on "Studio" says "Named “Studio” - every dashboard and phone shows it"
+
+  Scenario: Naming a board sends the name to the board, and a name it would refuse is caught first
+    When the app shows "board-names"
+    And I open the details of "HID-Fi 09F7C8"
+    And I give "HID-Fi 09F7C8" the name "Office PC"
+    Then the app is sent the name "Office PC" for "DCB4D909F7C8"
+    And the name box on "HID-Fi 09F7C8" says "Saving on the board..."
+    When I type "My office desk computer with emojis 😀😀" into "e.g. Studio, Office PC" on "HID-Fi 09F7C8"
+    Then the name box on "HID-Fi 09F7C8" says "Too long by"
+    And the name box on "HID-Fi 09F7C8" cannot be saved
+
+  Scenario: One tap names the board after this computer, another clears the name
+    When the app shows "board-names"
+    And I open the details of "Studio"
+    And I tap the name link "Use this computer's name" on "Studio"
+    Then the app is sent the computer's name for "DCB4D90A0BB8"
+    When I tap the name link "Clear name" on "Studio"
+    Then the app is sent a cleared name for "DCB4D90A0BB8"
+
+  Scenario: A rename the board refused says why; a board not paired here cannot be named from here
+    When the app shows "board-names"
+    Then the details of "HID-Fi DA1A2C" read "Pairing" as "Pairing: waiting for Pair on the dashboard"
+    And the name box on "HID-Fi DA1A2C" cannot be used and says "Pair this computer with the board to name it from here."

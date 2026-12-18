@@ -218,6 +218,7 @@ pub fn all() -> Vec<(&'static str, View)> {
         rssi,
         own: "ESP32-HID-4C39EC".into(),
         ip: "192.168.0.114".into(),
+        name: String::new(),
     };
     let net = |board: &str, here: bool| hidfi_core::proto::NetFacts {
         board: board.into(),
@@ -245,6 +246,29 @@ pub fn all() -> Vec<(&'static str, View)> {
     ));
     let s5 = b(c, found("192.168.0.130"), Status::Online, Some(15), 0);
     states.push(("wifi-own-long-unknown", view(vec![s3, s4, s5])));
+
+    // A name people recognise (owner: "people can't remember MAC"): named and just renamed; a rename the board
+    // refused; one this computer is not paired with (cannot name it from here).
+    let mut n1 = b(a, found("192.168.0.114"), Status::Online, Some(12), 0);
+    n1.wifi = Some(crate::service::BoardWifi {
+        name: "Studio".into(),
+        ..wifi("ARVISANTU", -50)
+    });
+    n1.renamed = Some(Ok("Studio".into()));
+    let mut n2 = b(bb, found("192.168.0.115"), Status::Online, Some(14), 0);
+    n2.wifi = Some(wifi("ARVISANTU", -58));
+    n2.renamed = Some(Err(
+        "the board's firmware is too old to be named from here - update it first".into(),
+    ));
+    let mut n3 = b(
+        c,
+        found("192.168.0.130"),
+        Status::WaitingForApproval,
+        None,
+        0,
+    );
+    n3.wifi = Some(wifi("ARVISANTU", -62));
+    states.push(("board-names", view(vec![n1, n2, n3])));
 
     // Everything at once: updates, a slow link, one not answering, one not on
     // the network, a paired board elsewhere, and the Companion's own update.

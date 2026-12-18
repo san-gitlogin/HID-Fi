@@ -233,6 +233,11 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                     auto.dismissed(&view);
                 }
                 Click::Copy(t) => act::copy(&t),
+                Click::Rename { mac, name } => {
+                    let _ = handle
+                        .tx
+                        .send(hidfi_companion::service::Cmd::Rename { mac, name });
+                }
                 // Only for a board in recovery mode now, that answered and is idle.
                 Click::Recovery(m) => match &handle.recovery {
                     Some(w) if hidfi_companion::recovery::admit(&view.recovery, &m) => {

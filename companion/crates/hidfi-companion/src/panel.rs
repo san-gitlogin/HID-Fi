@@ -15,6 +15,11 @@ pub enum Click {
     Action(String),
     /// Put this on the clipboard (a MAC, an address).
     Copy(String),
+    /// Name a board on this computer (MAC, the name as typed; "" clears it).
+    Rename {
+        mac: String,
+        name: String,
+    },
     /// A recovery-mode action (docs/RECOVERY_MODE.md): checked by recovery::admit.
     Recovery(crate::recovery::RecMsg),
     Close,
@@ -32,6 +37,18 @@ pub fn parse(msg: &str) -> Option<Click> {
         // What the page copies is a MAC or an address: short, plain.
         return (!t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_graphic()))
             .then(|| Click::Copy(t.to_string()));
+    }
+    if let Some(rest) = msg.strip_prefix("name:") {
+        // "name:<12 hex>:<the name as a JSON string>" - checked again by the board.
+        let (mac, js) = rest.split_once(':')?;
+        if mac.len() != 12 || !mac.bytes().all(|b| b.is_ascii_hexdigit()) || js.len() > 400 {
+            return None;
+        }
+        let name: String = serde_json::from_str(js).ok()?;
+        return (name.len() <= 128).then(|| Click::Rename {
+            mac: mac.to_ascii_uppercase(),
+            name,
+        });
     }
     let id = msg.strip_prefix("act:")?;
     // Ids are short, plain ASCII (`open:DCB4D90A0BB8`).
@@ -187,6 +204,34 @@ pub fn show<'a, T: 'static>(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_rename_from_the_page_is_read_strictly() {
+        assert_eq!(
+            parse(r#"name:dcb4d90a0bb8:"Studio""#),
+            Some(Click::Rename {
+                mac: "DCB4D90A0BB8".into(),
+                name: "Studio".into()
+            })
+        );
+        assert_eq!(
+            parse(r#"name:DCB4D90A0BB8:"a\"b|c ✓""#),
+            Some(Click::Rename {
+                mac: "DCB4D90A0BB8".into(),
+                name: "a\"b|c ✓".into()
+            }),
+            "any character, as JSON"
+        );
+        assert_eq!(parse(r#"name:DCB4D90A0BB:"x""#), None, "11 hex digits");
+        assert_eq!(parse(r#"name:DCB4D90A0BBZ:"x""#), None);
+        assert_eq!(parse("name:DCB4D90A0BB8:Studio"), None, "not a JSON string");
+        assert_eq!(
+            parse(&format!(r#"name:DCB4D90A0BB8:"{}""#, "x".repeat(200))),
+            None,
+            "far too long"
+        );
+    }
+
     use super::*;
 
     #[test]

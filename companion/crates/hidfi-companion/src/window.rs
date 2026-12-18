@@ -345,7 +345,15 @@ pub fn model(v: &View) -> Window {
     // ---- the boards ----
     let mut cards: Vec<(u8, String, Value)> = Vec::new();
     for b in &v.boards {
-        let name = format!("HID-Fi {}", short_mac(&b.mac));
+        // The name people gave it on the board; else its WiFi suffix (owner: "people can't remember MAC").
+        let given = b
+            .wifi
+            .as_ref()
+            .map(|w| w.name.clone())
+            .filter(|n| !n.is_empty());
+        let name = given
+            .clone()
+            .unwrap_or_else(|| format!("HID-Fi {}", short_mac(&b.mac)));
         // This board alone, as the tray would show it. Screen Recording and
         // problems of the app are the computer's: banners, not every card.
         let one = View {
@@ -451,7 +459,15 @@ pub fn model(v: &View) -> Window {
         };
         // The board's WiFi, as it says itself: the network, the signal, and whether it is this computer's.
         let wifi = wifi_words(b);
-        let mut details = vec![
+        let mut details = vec![];
+        if given.is_some() {
+            details.push(json!([
+                "Board",
+                format!("HID-Fi {}", short_mac(&b.mac)),
+                false
+            ]));
+        }
+        details.extend([
             json!(["MAC", colons(&b.mac), true]),
             json!([
                 "WiFi",
@@ -474,7 +490,7 @@ pub fn model(v: &View) -> Window {
                 firmware.clone().unwrap_or_else(|| "-".into()),
                 false
             ]),
-        ];
+        ]);
         if let Some(l) = &v.updates.latest {
             details.push(json!(["Newest release", l, false]));
         }
@@ -502,6 +518,19 @@ pub fn model(v: &View) -> Window {
             "line": line, "notes": lines, "update_notes": upd_lines,
             "code": code, "url": url, "ip": url.as_deref().map(host), "firmware": firmware,
             "wifi": wifi.map(|(chip, long, tone)| json!({"chip": chip, "text": long, "tone": tone})),
+            // Naming it: only as a paired computer (the board checks the pairing proof).
+            "rename": json!({
+                "name": given.clone().unwrap_or_default(),
+                "can": matches!(b.session, Status::Online) && b.wifi.is_some(),
+                "why": if !matches!(b.session, Status::Online | Status::Reconnecting) {
+                    "Pair this computer with the board to name it from here."
+                } else if b.wifi.is_none() { "Waiting for the board to answer..." } else { "" },
+                "done": b.renamed.as_ref().map(|r| match r {
+                    Ok(n) if n.is_empty() => json!({"ok": true, "text": "Name cleared - it shows as its WiFi name again"}),
+                    Ok(n) => json!({"ok": true, "text": format!("Named \u{201c}{n}\u{201d} - every dashboard and phone shows it")}),
+                    Err(e) => json!({"ok": false, "text": format!("Not renamed: {e}")}),
+                }),
+            }),
             "badge": upd.and_then(badge).map(|(t, tone, p)| json!({"text": t, "tone": tone, "progress": p})),
             "update": update, "forget": forget,
             "latency": if url.is_some() { json!({

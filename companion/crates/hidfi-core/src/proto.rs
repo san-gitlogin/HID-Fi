@@ -92,6 +92,13 @@ pub enum Request {
     /// D-14 (docs/DECISIONS.md): move the board to the saved network this computer's
     /// address is on. Proven like an update; `force` moves it even while someone is
     /// using it right on its network (the board asks first otherwise: `busy`).
+    /// A name people recognise for the board (compName): `name_hex` is the name's UTF-8 as hex.
+    Name {
+        id: String,
+        name_hex: String,
+        chal: String,
+        mac: String,
+    },
     Bring {
         id: String,
         via: String,
@@ -193,6 +200,9 @@ pub struct RawReply {
     /// A heartbeat's answer, from boards with D-14.
     #[serde(default)]
     pub net: Option<NetFacts>,
+    /// The board's name after a Name request.
+    #[serde(default)]
+    pub name: Option<String>,
     /// A bring's answer: the network, and whether it waited for someone using it.
     #[serde(default)]
     pub ssid: Option<String>,

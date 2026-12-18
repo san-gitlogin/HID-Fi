@@ -515,6 +515,42 @@ static void compBring(const JsonDocument& in, uint32_t ip) {
     compReply(200, d);
 }
 
+// A paired computer names the board ("name|<id>|<name as hex>|<chal>", HMAC with its pairing key): the same
+// trust as "bring". The name is hex in the proof so any character - "|" too - is unambiguous.
+bool setBoardName(const String& raw, String& why);
+static void compName(const JsonDocument& in, uint32_t ip) {
+    uint8_t id[16], chal[16], mac[32], want[32];
+    const char* ch = in["chal"] | "";
+    const char* nh = in["name_hex"] | "";
+    size_t nl = strlen(nh);
+    bool hexOnly = true;
+    for (size_t k = 0; k < nl; k++) if (!isxdigit((unsigned char)nh[k])) hexOnly = false;
+    if (!hexOnly || !comp_hex_parse(in["id"] | "", id, 16) || !comp_hex_parse(ch, chal, 16) ||
+        !comp_hex_parse(in["mac"] | "", mac, 32) || nl % 2 || nl > 2 * BOARD_NAME_MAX + 64) {
+        compRefuse(400, "bad_request", "Malformed request"); return;
+    }
+    int i = compFindPaired(id);
+    if (i < 0) { compRefuse(404, "unknown_pc", "This computer is not paired"); return; }
+    CompPaired& c = compPaired[i];
+    if (!compChalTake(c, chal)) { compRefuse(401, "stale_chal", "Ask for a new challenge"); return; }
+    char idh[33]; comp_hex(id, 16, idh);
+    String msg = String("name|") + idh + "|" + nh + "|" + ch;
+    if (comp_hmac(c.key, msg.c_str(), want) != 0 || !comp_ct_equal(want, mac, 32)) {
+        compRefuse(401, "bad_mac", "The request proof is wrong"); return;
+    }
+    String name;
+    for (size_t k = 0; k + 1 < nl; k += 2) {
+        char b[3] = {nh[k], nh[k + 1], 0};
+        name += (char)strtol(b, nullptr, 16);
+    }
+    String why;
+    JsonDocument d;
+    if (!setBoardName(name, why)) { compRefuse(400, "bad_name", why.c_str()); return; }
+    COM_SERIAL.printf("[COMP] %s named the board\n", c.name);
+    d["status"] = "ok"; d["name"] = boardName;
+    compReply(200, d);
+}
+
 static void compOta(const JsonDocument& in, uint32_t ip);   // updates, in ota.h
 static void compReset(const JsonDocument& in, uint32_t ip);              // factory reset, in hid_fi.ino
 static void compResetRequest(const JsonDocument& in, uint32_t ip);
@@ -552,6 +588,7 @@ void handleCompanionHttp() {
     else if (!strcmp(op, "beat"))   compBeat(in, ip);
     else if (!strcmp(op, "ota"))    compOta(in, ip);        // hid_fi/ota.h
     else if (!strcmp(op, "bring"))  compBring(in, ip);      // D-14: to the computer's network
+    else if (!strcmp(op, "name"))   compName(in, ip);       // a name people recognise
     else if (!strcmp(op, "reset"))  compReset(in, ip);      // docs/FACTORY_RESET.md
     else if (!strcmp(op, "reset_request")) compResetRequest(in, ip);
     else if (!strcmp(op, "reset_request_status")) compResetRequestStatus(in, ip);

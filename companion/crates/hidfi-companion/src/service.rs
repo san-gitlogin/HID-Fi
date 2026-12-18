@@ -58,6 +58,8 @@ pub struct BoardView {
     pub bring: Option<hidfi_agent::session::Bring>,
     /// D-14: the network a board this computer cannot reach was last on.
     pub last_net: Option<String>,
+    /// The last rename of it from this computer, for 30 s: Ok(the name) or Err(why not).
+    pub renamed: Option<Result<String, String>>,
     /// Its WiFi as it says itself (GET /api/status, refreshed every 20 s): the network, the signal,
     /// its own WiFi when it is on no network. None: not asked yet, or no answer (shown as unknown).
     pub wifi: Option<BoardWifi>,
@@ -76,6 +78,8 @@ pub struct BoardWifi {
     pub own: String,
     /// Its address on the home network ("" when not joined).
     pub ip: String,
+    /// The name people gave it ("" until named) - from the same status reply.
+    pub name: String,
 }
 
 impl BoardWifi {
@@ -136,6 +140,7 @@ pub fn wifi_of(body: &str, mac: &str) -> Option<BoardWifi> {
             String::new()
         },
         ip: if joined { s("wifi_ip") } else { String::new() },
+        name: s("name").chars().take(32).collect(),
     })
 }
 
@@ -197,6 +202,7 @@ impl BoardView {
             bring: None,
             last_net: None,
             wifi: None,
+            renamed: None,
         }
     }
 }
@@ -310,6 +316,11 @@ pub enum Cmd {
     BringHere {
         mac: String,
         force: bool,
+    },
+    /// Name this board (MAC) - as a paired computer; "" clears the name.
+    Rename {
+        mac: String,
+        name: String,
     },
     Quit,
 }
@@ -718,6 +729,7 @@ fn run(
     // What paired boards not on this USB said of their own USB (usb_mounted), and when asked.
     let usb_probes: UsbProbes = Arc::default();
     let board_wifi: BoardWifiMap = Arc::default();
+    let mut renamed: HashMap<Mac, (Result<String, String>, Instant)> = HashMap::new();
     // D-33: a paired board not on this USB found at a new address (it moved networks), for
     // the loop to remember: (MAC hex, URL).
     let moved: Arc<std::sync::Mutex<Vec<(String, String)>>> = Arc::default();
@@ -940,6 +952,7 @@ fn run(
                         net: h.session.net().cloned(),
                         bring: None,
                         wifi: None,
+                        renamed: None,
                         last_net: h
                             .session
                             .net()
@@ -972,6 +985,10 @@ fn run(
                             })
                             .map(|(b, _, _)| b.clone()),
                         last_net: None,
+                        renamed: renamed
+                            .get(m)
+                            .filter(|(_, at)| at.elapsed() < Duration::from_secs(30))
+                            .map(|(r, _)| r.clone()),
                         wifi: board_wifi
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
@@ -988,6 +1005,7 @@ fn run(
                     net: None,
                     bring: None,
                     wifi: None,
+                    renamed: None,
                     last_net: Store::last_net(&state, m),
                     // A fresh install has no address to try, mDNS answers within
                     // a few seconds and a lookup by name can take five on macOS:
@@ -1233,6 +1251,32 @@ fn run(
                         );
                         brought.insert(m, (r, Instant::now(), was));
                     }
+                }
+            }
+            Ok(Cmd::Rename { mac, name }) => {
+                if let Some(m) = Mac::parse(&mac) {
+                    let r = match here.get_mut(&m) {
+                        Some(h) => h.session.rename(env.http.as_ref(), &name),
+                        None => Err("the board is not on this computer's USB now".into()),
+                    };
+                    log::info!(
+                        "rename board {}: {}",
+                        short_mac(&m.hex()),
+                        if r.is_ok() { "done" } else { "refused" }
+                    );
+                    if let Ok(n) = &r {
+                        // Shown at once; the next status read confirms it from the board itself.
+                        if let Some(w) = board_wifi
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .get_mut(&m.hex())
+                        {
+                            if let Some((_, b)) = w.got.as_mut() {
+                                b.name = n.clone();
+                            }
+                        }
+                    }
+                    renamed.insert(m, (r, Instant::now()));
                 }
             }
             Ok(Cmd::FactoryClear(mac)) => {

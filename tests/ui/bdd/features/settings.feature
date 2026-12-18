@@ -634,3 +634,45 @@ Feature: The Settings tab
     And I will answer "yes" to the next question
     And I tap the "#btnAp" control
     Then I see the message "AP password must be at least 8 characters"
+
+  # ---- A name people recognise (owner 2026-12-18) ----
+  Scenario: Naming the board shows the name in Settings, the sidebar and the browser tab, and it is kept
+    Given the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    When I open the "Settings" tab
+    And I type "Studio" into "#boardName"
+    And I tap the "#btnBoardName" control
+    Then I see the message "Named “Studio”"
+    And the board's name is "Studio"
+    And the board is called "Studio" in the sidebar and the browser tab
+    When the dashboard is reloaded and signed in again with "4321"
+    Then the board is called "Studio" in the sidebar and the browser tab
+
+  Scenario: A name the board would refuse is caught before it is sent; clearing it shows the WiFi name again
+    Given the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    When I open the "Settings" tab
+    And I type "A very long name for my office desk computer" into "#boardName"
+    And I tap the "#btnBoardName" control
+    Then I see the message "Too long by"
+    And the board does not receive "board_name"
+    When I type "Desk" into "#boardName"
+    And I tap the "#btnBoardName" control
+    And I empty "#boardName"
+    And I tap the "#btnBoardName" control
+    Then I see the message "Name cleared"
+    And the board's name is ""
+    And the board is called "HID-Fi" in the sidebar and the browser tab
+
+  Scenario: A name with page markup is shown as text everywhere
+    Given the board's access PIN is "4321"
+    And the board is already named "<img src=x onerror=window.__pwned=1>"
+    And the dashboard is open and signed in with "4321"
+    Then the board is called "<img src=x onerror=window.__pwned=1>" in the sidebar and the browser tab
+    And nothing from the name ran
+
+  Scenario: A name given from a computer (HID-Fi Companion) shows on the dashboard without a reload
+    Given the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    When the board is named "Office PC" by a paired computer
+    Then the board is called "Office PC" in the sidebar and the browser tab

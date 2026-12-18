@@ -1205,6 +1205,11 @@
    "B02020201"
   ]
  ],
+ "1400|v-setup|btnBoardName||Save": [
+  [
+   "J{\"cmd\":\"board_name\",\"name\":\"\"}"
+  ]
+ ],
  "1400|v-setup|btnIdSlash||2 · Key by right Shift": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"/\"}"
@@ -3127,6 +3132,11 @@
    "B02020201"
   ]
  ],
+ "390|v-setup|btnBoardName||Save": [
+  [
+   "J{\"cmd\":\"board_name\",\"name\":\"\"}"
+  ]
+ ],
  "390|v-setup|btnIdSlash||2 · Key by right Shift": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"/\"}"
@@ -5047,6 +5057,11 @@
  "820|v-screen||mb=2|Right": [
   [
    "B02020201"
+  ]
+ ],
+ "820|v-setup|btnBoardName||Save": [
+  [
+   "J{\"cmd\":\"board_name\",\"name\":\"\"}"
   ]
  ],
  "820|v-setup|btnIdSlash||2 · Key by right Shift": [
