@@ -22,6 +22,8 @@ pub enum Click {
     },
     /// A recovery-mode action (docs/RECOVERY_MODE.md): checked by recovery::admit.
     Recovery(crate::recovery::RecMsg),
+    /// HID-Fi Pocket: show a code for a phone (true) or take it away (false).
+    Pocket(bool),
     Close,
 }
 
@@ -30,12 +32,16 @@ pub fn parse(msg: &str) -> Option<Click> {
     if msg == "close" {
         return Some(Click::Close);
     }
+    if msg == "pocket:on" || msg == "pocket:off" {
+        return Some(Click::Pocket(msg == "pocket:on"));
+    }
     if msg.starts_with("rec:") {
         return crate::recovery::parse_msg(msg).map(Click::Recovery);
     }
     if let Some(t) = msg.strip_prefix("copy:") {
-        // What the page copies is a MAC or an address: short, plain.
-        return (!t.is_empty() && t.len() <= 64 && t.bytes().all(|b| b.is_ascii_graphic()))
+        // What the page copies is a MAC or an address: short, plain. 128: a phone setup address with the longest
+        // IPv4 address and port is 64 - kept well clear of that.
+        return (!t.is_empty() && t.len() <= 128 && t.bytes().all(|b| b.is_ascii_graphic()))
             .then(|| Click::Copy(t.to_string()));
     }
     if let Some(rest) = msg.strip_prefix("name:") {
@@ -254,7 +260,9 @@ mod tests {
             parse("copy:192.168.0.104"),
             Some(Click::Copy("192.168.0.104".into()))
         );
-        let long = format!("copy:{}", "a".repeat(65));
+        let setup = "copy:http://255.255.255.255:47812/p/0123456789abcdef0123456789abcdef/";
+        assert!(parse(setup).is_some(), "the longest phone setup address");
+        let long = format!("copy:{}", "a".repeat(129));
         for bad in ["copy:", "copy:a b", "copy:$(rm -rf)\n", long.as_str()] {
             assert_eq!(parse(bad), None, "{bad}");
         }

@@ -282,6 +282,25 @@ pub struct View {
     pub com_only: usize,
     /// D-36: whether voice can turn speech into text on this computer now.
     pub voice: VoiceState,
+    /// HID-Fi Pocket: the code a phone scans (crate::pocket). None: not asked for.
+    pub pocket: Option<PocketView>,
+}
+
+/// What the window shows for "Add to your phone".
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PocketView {
+    /// Making the Shortcut (macOS signs it: 5-8 s measured).
+    Preparing,
+    Ready {
+        /// What the code says: this computer's address as the phone reaches it, with the one-time code.
+        url: String,
+        until: Instant,
+        boards: usize,
+        /// Whether the phone gets the Shortcut (Err: why not - the icon still comes).
+        shortcut: Result<(), String>,
+        ai: Option<String>,
+    },
+    Failed(String),
 }
 
 /// D-36: the voice feature on this computer, as the window says it.
@@ -322,6 +341,8 @@ pub enum Cmd {
         mac: String,
         name: String,
     },
+    /// HID-Fi Pocket: show a code for a phone (true), or take it away (false).
+    Pocket(bool),
     Quit,
 }
 
@@ -443,6 +464,7 @@ pub fn start(store: Store, env: Env) -> Handle {
         updates: Default::default(),
         com_only: 0,
         voice: VoiceState::default(),
+        pocket: None,
         remembered: Vec::new(),
         recovery: Vec::new(),
         factory: Vec::new(),
@@ -741,6 +763,7 @@ fn run(
     let mut elsewhere = 0usize;
     let mut next_find = Instant::now();
     let started = Instant::now();
+    let pocket_offer: crate::pocket::Shared = Arc::new(Mutex::new(None));
     let mut last_miss_log: Option<Instant> = None;
     let set = |f: &dyn Fn(&mut View)| {
         let mut v = view.lock().unwrap_or_else(|e| e.into_inner());
@@ -1279,6 +1302,31 @@ fn run(
                     renamed.insert(m, (r, Instant::now()));
                 }
             }
+            Ok(Cmd::Pocket(on)) => {
+                *pocket_offer.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                let busy = matches!(
+                    view.lock().unwrap_or_else(|e| e.into_inner()).pocket,
+                    Some(PocketView::Preparing)
+                );
+                if !on {
+                    set(&|v| v.pocket = None);
+                } else if !busy {
+                    let snapshot = view.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    set(&|v| v.pocket = Some(PocketView::Preparing));
+                    let (vw, shared) = (view.clone(), pocket_offer.clone());
+                    std::thread::Builder::new()
+                        .name("pocket-setup".into())
+                        .spawn(move || {
+                            let r = pocket_prepare(&snapshot, shared);
+                            if let Err(e) = &r {
+                                log::warn!("pocket: {e}");
+                            }
+                            vw.lock().unwrap_or_else(|e| e.into_inner()).pocket =
+                                Some(r.unwrap_or_else(PocketView::Failed));
+                        })
+                        .ok();
+                }
+            }
             Ok(Cmd::FactoryClear(mac)) => {
                 if let Some(f) = &factory {
                     f.clear(&mac);
@@ -1319,6 +1367,73 @@ fn mac_tag(m: &Mac) -> u64 {
 
 /// The last six hex digits: what the board's WiFi and dashboard are named by
 /// (ESP32-HID-09F7C8, esp-hid-09f7c8.local).
+/// Builds what a phone is given and starts serving it (crate::pocket). Err: why not, in the person's words.
+pub fn pocket_prepare(v: &View, shared: crate::pocket::Shared) -> Result<PocketView, String> {
+    use crate::pocket::*;
+    let boards = boards_of(v);
+    if boards.is_empty() {
+        return Err("Plug a HID-Fi board into this computer first - the phone learns the boards plugged in here.".into());
+    }
+    // The phone reaches this computer the way the boards do: this computer's address toward a board it found.
+    let ip = v
+        .boards
+        .iter()
+        .find_map(|b| match &b.board {
+            BoardState::Found { url, .. } => {
+                Some(hidfi_agent::session::local_addr_toward(url)).filter(|a| !a.is_empty())
+            }
+            _ => None,
+        })
+        .ok_or("No board here is on a WiFi network yet, so a phone could not reach it. Let a board join your \
+                WiFi (its dashboard, Setup), then try again.")?;
+    let home = dirs::home_dir();
+    let ai = [
+        hidfi_stream::ask::Ai::Claude,
+        hidfi_stream::ask::Ai::Antigravity,
+    ]
+    .into_iter()
+    .find(|a| hidfi_stream::ask::find_ai(*a, std::env::var_os("PATH"), home.clone()).is_some())
+    .map(|a| match a {
+        hidfi_stream::ask::Ai::Claude => "Claude".to_string(),
+        hidfi_stream::ask::Ai::Antigravity => "Antigravity".to_string(),
+    });
+    let setup = Setup {
+        boards,
+        computer: v.name.clone(),
+        ai: ai.clone(),
+    };
+    let shortcut = sign(&shortcut_xml(&setup));
+    let token = new_token();
+    let until = Instant::now() + LIFETIME;
+    let n = setup.boards.len();
+    let ok = shortcut.as_ref().map(|_| ()).map_err(|e| e.clone());
+    *shared.lock().unwrap_or_else(|e| e.into_inner()) = Some(Offer {
+        token: token.clone(),
+        until,
+        setup,
+        shortcut,
+    });
+    let port = serve(shared)
+        .map_err(|e| format!("Could not open the setup page on this computer: {e}"))?;
+    let url = format!("http://{ip}:{port}/p/{token}/");
+    qr_path(&url).ok_or("Could not draw the code")?;
+    log::info!(
+        "pocket: a code for {n} board(s) at {ip}:{port}, shortcut {}",
+        if ok.is_ok() {
+            "signed"
+        } else {
+            "not available"
+        }
+    );
+    Ok(PocketView::Ready {
+        url,
+        until,
+        boards: n,
+        shortcut: ok,
+        ai,
+    })
+}
+
 /// What a person calls the board: the name it was given (status "name"), else "HID-Fi 4C39EC".
 pub fn board_label(b: &BoardView) -> String {
     b.wifi
@@ -1338,6 +1453,106 @@ pub fn short_mac(mac: &str) -> String {
 #[cfg(test)]
 mod wifi_tests {
     use super::*;
+
+    fn pocket_view(boards: Vec<(&str, BoardState)>) -> View {
+        let mut v = crate::window::samples::all().into_iter().next().unwrap().1;
+        v.name = "Test Mac".into();
+        v.boards = boards
+            .into_iter()
+            .map(|(mac, board)| {
+                let mut b = crate::window::samples::all()
+                    .into_iter()
+                    .find(|(n, _)| *n == "one-online")
+                    .unwrap()
+                    .1
+                    .boards
+                    .remove(0);
+                b.mac = mac.into();
+                b.board = board;
+                b
+            })
+            .collect();
+        v
+    }
+
+    #[test]
+    fn the_phone_setup_is_prepared_served_and_says_why_when_it_cannot_be() {
+        use std::io::{Read, Write};
+        // No board: nothing to tell a phone.
+        let shared: crate::pocket::Shared = Arc::new(Mutex::new(None));
+        let e = pocket_prepare(&pocket_view(vec![]), shared.clone()).unwrap_err();
+        assert!(e.contains("Plug a HID-Fi board"), "{e}");
+        // A board on no network: a phone there could not reach it either.
+        let e = pocket_prepare(
+            &pocket_view(vec![(MAC, BoardState::NotOnNetwork)]),
+            shared.clone(),
+        )
+        .unwrap_err();
+        assert!(e.contains("join your") && e.contains("WiFi"), "{e}");
+        // A board found: served at this computer's address toward it, with the code.
+        let v = pocket_view(vec![(
+            MAC,
+            BoardState::Found {
+                url: "http://127.0.0.1".into(),
+                firmware: "hid_fi_v4.8.1".into(),
+            },
+        )]);
+        let PocketView::Ready {
+            url,
+            shortcut,
+            boards,
+            ..
+        } = pocket_prepare(&v, shared.clone()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        assert!(
+            url.starts_with("http://127.0.0.1:") && url.contains("/p/"),
+            "{url}"
+        );
+        assert_eq!(boards, 1);
+        #[cfg(target_os = "macos")]
+        assert!(shortcut.is_ok(), "this Mac signs: {shortcut:?}");
+        #[cfg(not(target_os = "macos"))]
+        assert!(shortcut.unwrap_err().contains("Only a Mac"));
+        let get = |path: &str| {
+            let hp = url
+                .trim_start_matches("http://")
+                .split('/')
+                .next()
+                .unwrap()
+                .to_string();
+            let mut c = std::net::TcpStream::connect(&hp).unwrap();
+            c.write_all(
+                format!("GET {path} HTTP/1.1\r\nHost: x\r\nUser-Agent: iPhone OS 18_7 \r\n\r\n")
+                    .as_bytes(),
+            )
+            .unwrap();
+            let mut b = Vec::new();
+            let _ = c.read_to_end(&mut b);
+            b
+        };
+        let path = url.splitn(4, '/').nth(3).map(|p| format!("/{p}")).unwrap();
+        let page = String::from_utf8_lossy(&get(&path)).to_string();
+        assert!(
+            page.starts_with("HTTP/1.1 200") && page.contains("From <b>Test Mac</b>"),
+            "{}",
+            &page[..200.min(page.len())]
+        );
+        let sc = get(&format!("{path}HID-Fi.shortcut"));
+        let body = &sc[sc.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4..];
+        #[cfg(target_os = "macos")]
+        assert!(body.starts_with(b"AEA1"), "a signed Shortcut");
+        let _ = body;
+        // Taking the code away: the next request is told it is gone.
+        *shared.lock().unwrap() = None;
+        let gone = String::from_utf8_lossy(&get(&path)).to_string();
+        assert!(
+            gone.starts_with("HTTP/1.1 410") || gone.is_empty(),
+            "{}",
+            &gone[..60.min(gone.len())]
+        );
+    }
 
     const MAC: &str = "68EE8F4C39EC";
 

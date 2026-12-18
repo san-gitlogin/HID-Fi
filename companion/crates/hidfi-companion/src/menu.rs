@@ -1076,6 +1076,7 @@ mod tests {
             factory: vec![],
             com_only: 0,
             voice: crate::service::VoiceState::Ready,
+            pocket: None,
         }
     }
     fn found() -> BoardState {

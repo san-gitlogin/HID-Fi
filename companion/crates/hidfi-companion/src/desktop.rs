@@ -238,6 +238,9 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                         .tx
                         .send(hidfi_companion::service::Cmd::Rename { mac, name });
                 }
+                Click::Pocket(on) => {
+                    let _ = handle.tx.send(hidfi_companion::service::Cmd::Pocket(on));
+                }
                 // Only for a board in recovery mode now, that answered and is idle.
                 Click::Recovery(m) => match &handle.recovery {
                     Some(w) if hidfi_companion::recovery::admit(&view.recovery, &m) => {

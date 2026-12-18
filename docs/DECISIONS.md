@@ -1212,3 +1212,33 @@ before names says to update it (it answers the op "Unknown op", measured on v4.8
   both test boards at v4.8.1, 2026-12-18)
 - `tests/board/test_board_name_hw.py::test_a_name_set_over_usb_shows_in_status_is_cleaned_and_the_old_one_comes_back`
   (runs once a board has firmware with names - not yet: the test boards' COM cables are out)
+
+## D-40 · 2026-12-18 · HID-Fi Pocket: a phone learns the boards from one code, and carries no secret
+
+**Asked:** the owner: "an easy way to be able to open dashboard and remember the boards in my mobile ... companion to
+display a QR ... shortcut should be created ... Its like companion but on a mobile!" and "Can we have AI controls too
+if configured and available?"
+
+**Measured (the owner's iPhone SE, iOS 18.7):** a Shortcut signed on the Mac imports over plain HTTP from the LAN
+(Download, Downloads, Add Shortcut); `shortcuts://import-shortcut` with a LAN address fails. A board that does not
+answer makes "Get contents of URL" wait 40-75 s and then stop the whole Shortcut. Inputs that are text fields take a
+text token (wired straight in, URL Encode stayed empty). A second setup arrives as "HID-Fi 2".
+
+**Decision:** "Add to your phone" in the Companion shows a code for 10 minutes: a random 128-bit address on this
+computer, served on plain HTTP only while shown. The page fits the phone it opens on. iPhone: the HID-Fi Shortcut
+(signed here; elsewhere than a Mac it says signing needs a Mac) - a menu built at setup, so no board is asked until
+picked: Open, How is it? (that board's public status), and Ask <AI> when this computer has one, which only puts the
+words in the dashboard's AI tab (D-36) - nothing runs until Run, after the PIN. A Home Screen icon per board (Web Clip
+profile). Android and others: each board's dashboard to add to the Home screen; the Android app is next. Nothing
+secret goes to the phone: no PIN, WiFi password or pairing key. The window draws the code from path data with DOM
+calls - never parsed markup.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/pocket.rs::only_the_right_code_in_time_gets_anything`
+- `companion/crates/hidfi-companion/src/pocket.rs::every_menu_item_has_its_case_and_every_wired_input_names_an_action_before_it`
+- `companion/crates/hidfi-companion/src/pocket.rs::the_menu_offers_ai_only_when_this_computer_has_one`
+- `companion/crates/hidfi-companion/src/pocket.rs::the_page_fits_the_phone_and_says_what_is_missing`
+- `companion/crates/hidfi-companion/src/service.rs::the_phone_setup_is_prepared_served_and_says_why_when_it_cannot_be`
+- `companion/crates/hidfi-companion/src/panel.rs::the_page_builds_text_never_markup_from_data`
+- `tests/ui/companion/features/window.feature: A ready code shows the code, how long it works, and what the phone gets - and can be closed`
+- `tests/ui/companion/features/window.feature: A code that ran out says so and makes a new one in one click`

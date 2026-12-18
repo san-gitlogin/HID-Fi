@@ -689,3 +689,46 @@ Feature: The Companion's window - a card per board
     When the app shows "board-names"
     Then the details of "HID-Fi DA1A2C" read "Pairing" as "Pairing: waiting for Pair on the dashboard"
     And the name box on "HID-Fi DA1A2C" cannot be used and says "Pair this computer with the board to name it from here."
+
+  # ---- HID-Fi Pocket: a code a phone scans (owner 2026-12-18) ----
+  Scenario: Asking for a phone code sends it to the app, and preparing says what is happening
+    When the app shows "one-online"
+    And I click "Add to your phone"
+    Then the app is sent "pocket:on"
+    When the app shows "pocket-preparing"
+    Then the window reads "Preparing the phone setup..."
+    And the window reads "Making the HID-Fi Shortcut for your boards"
+    And the phone code is not shown
+
+  Scenario: A ready code shows the code, how long it works, and what the phone gets - and can be closed
+    When the app shows "pocket-ready"
+    Then the phone code is shown, black on white, at least 160 pixels wide
+    And the phone code, as drawn, decodes to the address shown under it
+    And the window reads "Scan this with the phone's camera"
+    And the window reads "works for 10 more minutes and carries no PIN or password"
+    And the window reads "see how it is, ask Claude"
+    And the window reads "an icon on the Home Screen for each board"
+    When I click "Copy the address"
+    Then the app is sent "copy:http://192.168.0.100:47803/p/0123456789abcdef0123456789abcdef/"
+    When I click "Close"
+    Then the app is sent "pocket:off"
+
+  Scenario: Without a Shortcut from this computer the window says why, and the icons still come
+    When the app shows "pocket-ready-no-shortcut"
+    Then the window reads "no Shortcut from here - Only a Mac can sign a Shortcut"
+    And the window reads "works for 2 more minutes"
+    And the window reads "an icon on the Home Screen for each board"
+
+  Scenario: A code that ran out says so and makes a new one in one click
+    When the app shows "pocket-ran-out"
+    Then the window reads "The code ran out"
+    And the phone code is not shown
+    When I click "Make a new code"
+    Then the app is sent "pocket:on"
+
+  Scenario: A setup that could not start says why and offers to try again
+    When the app shows "pocket-failed"
+    Then the window reads "The phone setup could not start"
+    And the window reads "Let a board join your WiFi"
+    When I click "Try again"
+    Then the app is sent "pocket:on"

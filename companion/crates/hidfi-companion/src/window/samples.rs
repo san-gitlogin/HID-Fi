@@ -49,6 +49,7 @@ fn view(boards: Vec<BoardView>) -> View {
         capture_refused: false,
         port: Some(47800),
         name: "SANTHOSH\u{2019}s MacBook Pro".into(),
+        pocket: None,
         problem: None,
         sound: SoundView {
             system: true,
@@ -269,6 +270,51 @@ pub fn all() -> Vec<(&'static str, View)> {
     );
     n3.wifi = Some(wifi("ARVISANTU", -62));
     states.push(("board-names", view(vec![n1, n2, n3])));
+
+    // HID-Fi Pocket: the code for a phone, in each state a person can meet.
+    let pk = |p: Option<crate::service::PocketView>| {
+        let mut v = view(vec![b(
+            a,
+            found("192.168.0.114"),
+            Status::Online,
+            Some(12),
+            0,
+        )]);
+        v.pocket = p;
+        v
+    };
+    let url = "http://192.168.0.100:47803/p/0123456789abcdef0123456789abcdef/".to_string();
+    let ready = |shortcut: Result<(), String>, ai: Option<&str>, left: i64| {
+        crate::service::PocketView::Ready {
+            url: url.clone(),
+            until: if left >= 0 {
+                std::time::Instant::now() + std::time::Duration::from_secs(left as u64)
+            } else {
+                std::time::Instant::now() - std::time::Duration::from_secs((-left) as u64)
+            },
+            boards: 1,
+            shortcut,
+            ai: ai.map(str::to_string),
+        }
+    };
+    states.push((
+        "pocket-preparing",
+        pk(Some(crate::service::PocketView::Preparing)),
+    ));
+    states.push(("pocket-ready", pk(Some(ready(Ok(()), Some("Claude"), 600)))));
+    states.push((
+        "pocket-ready-no-shortcut",
+        pk(Some(ready(Err("Only a Mac can sign a Shortcut (Apple's rule) - the Home Screen icon works from here.".into()), None, 90))),
+    ));
+    states.push(("pocket-ran-out", pk(Some(ready(Ok(()), None, -5)))));
+    states.push((
+        "pocket-failed",
+        pk(Some(crate::service::PocketView::Failed(
+            "No board here is on a WiFi network yet, so a phone could not reach it. Let a board join your WiFi \
+             (its dashboard, Setup), then try again."
+                .into(),
+        ))),
+    ));
 
     // Everything at once: updates, a slow link, one not answering, one not on
     // the network, a paired board elsewhere, and the Companion's own update.

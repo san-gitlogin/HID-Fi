@@ -135,6 +135,12 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .chip.info{background:rgba(0,210,255,.12);color:#7fe6ff}.chip.accent{background:rgba(58,123,213,.2);color:#a9c8ff}
 .chip.warn{background:rgba(255,176,46,.14);color:#ffc966}.chip.ok{background:rgba(34,211,154,.13);color:#6ee7bd}
 .chip.live{background:rgba(0,210,255,.12);color:#7fe6ff}
+.pocket{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin:10px 0;padding:14px;border:1px solid var(--line);border-radius:12px}
+.pocket[hidden]{display:none}.pkqr{width:188px;height:188px;flex:0 0 188px;background:#fff;border-radius:8px;padding:4px}.pkqr[hidden]{display:none}
+.pkqr svg{width:100%;height:100%;display:block}.pktx{flex:1 1 220px;min-width:0}.pktx h2{margin:0 0 6px;font-size:1.05em}
+.pktx p{margin:0 0 8px}.pktx ul{margin:0 0 8px;padding-left:18px}.pktx ul[hidden],.pktx code[hidden]{display:none}
+.pktx code{display:block;font-size:.8em;color:var(--fg3);overflow-wrap:anywhere;margin-bottom:8px;user-select:all}
+.pkacts{display:flex;gap:8px;flex-wrap:wrap}.pkacts [hidden]{display:none}.pktx .bad{color:#ff8a8a}
 .ren{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}.ren[hidden]{display:none}
 .ren label{font-size:.8em;color:var(--fg3);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 .rrow{display:flex;gap:8px}.rrow input{flex:1;min-width:0;height:34px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--fg);font:inherit}
@@ -268,8 +274,19 @@ dd span{min-width:0}
     <div class="who"><svg class="ic"><use href="#i-pc"/></svg><span id="pc"></span><span class="muted" id="watching"></span></div>
     <span id="soundsw"></span>
     <button class="link" id="check" data-act="check-updates" title="Check for updates now">Check for updates</button>
+    <button class="link" id="pocketBtn" title="Show a code a phone scans to get its HID-Fi Shortcut and Home Screen icons">Add to your phone</button>
     <div class="notes" id="cnotes"></div>
     <div class="vnote" id="vnote" role="status" aria-live="polite" hidden></div>
+  </section>
+  <section class="pocket" id="pocket" aria-label="Add to your phone" hidden>
+    <div class="pkqr" id="pkqr" hidden></div>
+    <div class="pktx">
+      <h2 id="pkh">Add to your phone</h2>
+      <p id="pkmsg" role="status" aria-live="polite"></p>
+      <ul id="pkgets" hidden></ul>
+      <code id="pkurl" hidden></code>
+      <div class="pkacts"><button class="btn" id="pkAgain" hidden>Make a new code</button><button class="btn" id="pkCopy" hidden>Copy the address</button><button class="btn" id="pkDone">Close</button></div>
+    </div>
   </section>
   <div id="banners" aria-live="polite"></div>
   <div class="toolbar" id="toolbar">
@@ -376,6 +393,34 @@ function makeCard(c){
   return r;
 }
 
+// HID-Fi Pocket (src/pocket.rs): the code a phone scans, one state at a time, each saying what to do.
+let pkSvg="";
+function renderPocket(p){
+  const box=$("pocket");box.hidden=!p;if(!p)return;
+  const q=$("pkqr"),msg=$("pkmsg"),gets=$("pkgets"),url=$("pkurl");
+  q.hidden=p.state!=="ready";gets.hidden=p.state!=="ready";url.hidden=p.state!=="ready";
+  $("pkCopy").hidden=p.state!=="ready";$("pkAgain").hidden=!(p.state==="ran-out"||p.state==="failed"||p.state==="ready");
+  $("pkAgain").textContent=p.state==="failed"?"Try again":"Make a new code";msg.className="";
+  if(p.state==="preparing"){$("pkh").textContent="Preparing the phone setup...";
+    set(msg,"Making the HID-Fi Shortcut for your boards - a few seconds.");return;}
+  if(p.state==="failed"){$("pkh").textContent="The phone setup could not start";msg.className="bad";set(msg,p.why);return;}
+  if(p.state==="ran-out"){$("pkh").textContent="The code ran out";
+    set(msg,"A code works for 10 minutes. Make a new one when the phone is ready.");return;}
+  $("pkh").textContent="Scan this with the phone's camera";
+  set(msg,"The phone must be on the same WiFi as the board. This code works for "+p.minutes+" more minute"+(p.minutes===1?"":"s")+
+    " and carries no PIN or password.");
+  // The code is drawn from its path data with DOM calls - the page never parses data as markup.
+  if(p.qr.d!==pkSvg){pkSvg=p.qr.d;q.replaceChildren();const NS="http://www.w3.org/2000/svg",sv=document.createElementNS(NS,"svg");
+    sv.setAttribute("viewBox","0 0 "+p.qr.size+" "+p.qr.size);sv.setAttribute("shape-rendering","crispEdges");sv.setAttribute("role","img");
+    sv.setAttribute("aria-label","Code for the phone: "+p.url);const pa=document.createElementNS(NS,"path");pa.setAttribute("d",p.qr.d);
+    pa.setAttribute("fill","#000");sv.appendChild(pa);q.appendChild(sv);}
+  const li=[p.shortcut?"iPhone: the HID-Fi Shortcut - open "+(p.boards===1?"the board":"a board")+", see how it is"+(p.ai?", ask "+p.ai:"")
+      :"iPhone: no Shortcut from here - "+p.why,
+    "iPhone: an icon on the Home Screen for each board","Android and others: each board's dashboard, to add to the Home screen"];
+  if(gets.dataset.sig!==li.join("|")){gets.dataset.sig=li.join("|");gets.replaceChildren(...li.map(t=>el("li",null,t)));}
+  set(url,p.url);
+}
+
 // The board's own rule (hid_fi.ino boardNameClean): up to 32 bytes of UTF-8, no line breaks or control characters.
 function renProblem(v){
   const t=v.trim();if(/[\u0000-\u001f\u007f]/.test(t))return "A name is one line, without line breaks";
@@ -461,7 +506,7 @@ function updateCard(r,c){
 window.render=m=>{
   const t0=performance.now();S.m=m;
   set($("ver"),m.computer.version?"v"+m.computer.version:"");
-  set($("pc"),m.computer.name);
+  set($("pc"),m.computer.name);renderPocket(m.pocket);
   set($("watching"),m.computer.watching>0?(m.computer.watching===1?"· shown on 1 dashboard":"· shown on "+m.computer.watching+" dashboards"):"");
   // sound switches
   const sw=$("soundsw");const sk=sig(m.sound);
@@ -700,6 +745,9 @@ document.addEventListener("click",e=>{
   const t=e.target;
   if(t.closest("#scrim")){if(t.closest("#dyes"))closeAsk(true);else if(t.closest("#dno")||t.id==="scrim")closeAsk(false);return;}
   if(t.closest("#frscrim")){const fb=t.closest("[data-role^=fr]");if(fb)frClick(fb.dataset.role);else if(t.id==="frscrim")frClose();return;}
+  if(t.closest("#pocketBtn,#pkAgain")){send("pocket:on");return;}
+  if(t.closest("#pkDone")){send("pocket:off");return;}
+  if(t.closest("#pkCopy")){copy($("pkurl").textContent);return;}
   const cp=t.closest("[data-copy]");if(cp){copy(cp.dataset.copy);return;}
   const fb=t.closest("[data-filter]");if(fb){S.filter=fb.dataset.filter;window.render(S.m);return;}
   const bk=t.closest("[data-bulk]");if(bk){doBulk(bk.dataset.bulk,bk);return;}

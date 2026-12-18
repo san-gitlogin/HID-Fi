@@ -780,3 +780,30 @@ def _ren_link(win, label, name):
 @then(parsers.parse('the app is sent a cleared name for "{mac}"'))
 def _sent_cleared(win, mac):
     assert f'name:{mac}:""' in win.sent, win.sent
+
+
+@then("the phone code is not shown")
+def _pk_hidden(win):
+    assert not win.page.locator("#pkqr").is_visible()
+
+
+@then("the phone code is shown, black on white, at least 160 pixels wide")
+def _pk_shown(win):
+    q = win.page.locator("#pkqr")
+    assert q.is_visible()
+    box = q.locator("svg").bounding_box()
+    assert box and box["width"] >= 160 and abs(box["width"] - box["height"]) < 2, box
+    assert win.page.evaluate("getComputedStyle(document.getElementById('pkqr')).backgroundColor") == "rgb(255, 255, 255)"
+    assert q.locator("path[fill='#000']").count() == 1
+
+
+@then("the phone code, as drawn, decodes to the address shown under it")
+def _pk_decodes(win):
+    # Pixels, not the model: what a phone camera would see (OpenCV's decoder; macOS Vision agreed, 2026-12-18).
+    cv2 = pytest.importorskip("cv2")
+    import numpy as np
+    png = win.page.locator("#pkqr").screenshot()
+    img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
+    img = cv2.copyMakeBorder(img, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+    got, _, _ = cv2.QRCodeDetector().detectAndDecode(img)
+    assert got and got == win.page.inner_text("#pkurl").strip(), (got, win.page.inner_text("#pkurl"))

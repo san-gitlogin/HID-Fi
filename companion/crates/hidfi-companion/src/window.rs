@@ -706,6 +706,7 @@ pub fn model(v: &View) -> Window {
 
     let json = json!({
         "computer": {"name": v.name, "version": crate::handover::VERSION, "watching": v.watching},
+        "pocket": pocket_json(v.pocket.as_ref()),
         "banners": banners,
         "sound": sound,
         // D-36: one line on the computer's card - is voice ready here.
@@ -832,6 +833,35 @@ fn remembered_card(r: &Remembered, add: &mut impl FnMut(String, Action)) -> Valu
 }
 
 pub mod samples;
+
+/// HID-Fi Pocket as the window shows it. Minutes left, rounded up: what a person reads ("10 more minutes").
+pub fn pocket_json(p: Option<&crate::service::PocketView>) -> Value {
+    use crate::service::PocketView;
+    match p {
+        None => Value::Null,
+        Some(PocketView::Preparing) => json!({"state": "preparing"}),
+        Some(PocketView::Failed(why)) => json!({"state": "failed", "why": why}),
+        Some(PocketView::Ready {
+            url,
+            until,
+            boards,
+            shortcut,
+            ai,
+        }) => {
+            let left = until
+                .saturating_duration_since(std::time::Instant::now())
+                .as_secs();
+            if left == 0 {
+                return json!({"state": "ran-out"});
+            }
+            json!({
+                "state": "ready", "url": url,
+                "qr": crate::pocket::qr_path(url).map(|(size, d)| json!({"size": size, "d": d})), "minutes": left.div_ceil(60), "boards": boards,
+                "shortcut": shortcut.is_ok(), "why": shortcut.as_ref().err(), "ai": ai,
+            })
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;

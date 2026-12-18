@@ -540,6 +540,22 @@ pub fn webclip_xml(st: &Setup) -> String {
 
 // ---- the QR code ----------------------------------------------------------------------------------------------------
 
+/// The code as SVG path data and its size in modules, quiet zone (4 modules) included: the window draws it with
+/// DOM calls, never by parsing markup.
+pub fn qr_path(text: &str) -> Option<(i32, String)> {
+    let q = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;
+    let (n, quiet) = (q.size(), 4);
+    let mut path = String::new();
+    for y in 0..n {
+        for x in 0..n {
+            if q.get_module(x, y) {
+                path.push_str(&format!("M{},{}h1v1h-1z", x + quiet, y + quiet));
+            }
+        }
+    }
+    Some((n + 2 * quiet, path))
+}
+
 /// The code as an SVG, dark on light with the quiet zone the standard asks for (4 modules).
 pub fn qr_svg(text: &str) -> Option<String> {
     let q = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;

@@ -47,6 +47,7 @@ fn view(boards: Vec<BoardView>) -> View {
         factory: vec![],
         com_only: 0,
         voice: crate::service::VoiceState::Ready,
+        pocket: None,
     }
 }
 
