@@ -693,3 +693,37 @@ def _sel_titled(win, name, title):
     s = card(win, name).locator(".sel")
     assert s.get_attribute("title") == title and s.get_attribute("aria-label") == title
     assert s.is_visible() or s.evaluate("e => getComputedStyle(e).display") != "none"
+
+
+def _wifi_chip(win, name):
+    return card(win, name).locator(".chip.wifi")
+
+
+@then(parsers.parse('the card "{name}" has the WiFi chip "{text}" saying "{title}"'))
+def _wifi_chip_says(win, name, text, title):
+    c = _wifi_chip(win, name)
+    assert c.count() == 1, f"{name}: {c.count()} WiFi chips"
+    assert c.inner_text().strip() == text
+    assert title in (c.get_attribute("title") or ""), c.get_attribute("title")
+    assert title in (c.get_attribute("aria-label") or ""), "said to screen readers too"
+
+
+@then(parsers.parse('the WiFi chip on "{name}" warns'))
+def _wifi_chip_warns(win, name):
+    assert "warn" in (_wifi_chip(win, name).get_attribute("class") or "")
+
+
+@then(parsers.parse('the WiFi chip on "{name}" shows its name as text and fits the card'))
+def _wifi_chip_text(win, name):
+    c = _wifi_chip(win, name)
+    assert c.locator("b").count() == 0, "a network name is never page markup"
+    assert "<b>upstairs</b>" in c.inner_text()
+    chip = c.bounding_box()
+    box = card(win, name).bounding_box()
+    assert chip["x"] + chip["width"] <= box["x"] + box["width"] + 0.5, (chip, box)
+    assert win.page.evaluate("e => e.scrollWidth > e.clientWidth", c.locator(".t").element_handle()), "a long name is cut with ..."
+
+
+@then(parsers.parse('the card "{name}" has no WiFi chip'))
+def _wifi_chip_none(win, name):
+    assert _wifi_chip(win, name).count() == 0

@@ -209,6 +209,43 @@ pub fn all() -> Vec<(&'static str, View)> {
         ]),
     ));
 
+    // The board's WiFi, as it says itself (owner 2026-12-18: "show which wifi network the board is
+    // connected to"): this computer's network with a strong signal; the home's other network with a weak
+    // one; on its own WiFi only; a long name; and not answered yet.
+    let wifi = |ssid: &str, rssi: i32| crate::service::BoardWifi {
+        joined: true,
+        ssid: ssid.into(),
+        rssi,
+        own: "ESP32-HID-4C39EC".into(),
+        ip: "192.168.0.114".into(),
+    };
+    let net = |board: &str, here: bool| hidfi_core::proto::NetFacts {
+        board: board.into(),
+        here,
+        computer: "ARVISANTU".into(),
+        subnets: vec![],
+    };
+    let mut s1 = b(a, found("192.168.0.114"), Status::Online, Some(12), 0);
+    s1.wifi = Some(wifi("ARVISANTU", -48));
+    s1.net = Some(net("ARVISANTU", true));
+    let mut s2 = b(bb, found("192.168.1.40"), Status::Online, Some(40), 0);
+    s2.wifi = Some(wifi("ARVISANTU_EXT", -81));
+    s2.net = Some(net("ARVISANTU_EXT", false));
+    states.push(("wifi-same-and-other", view(vec![s1, s2])));
+    let mut s3 = b(a, found("192.168.4.1"), Status::Online, Some(9), 0);
+    s3.wifi = Some(crate::service::BoardWifi {
+        joined: false,
+        own: "ESP32-HID-4C39EC".into(),
+        ..Default::default()
+    });
+    let mut s4 = b(bb, found("192.168.0.115"), Status::Online, Some(15), 0);
+    s4.wifi = Some(wifi(
+        "The very long name of a guest network <b>upstairs</b> & more",
+        -60,
+    ));
+    let s5 = b(c, found("192.168.0.130"), Status::Online, Some(15), 0);
+    states.push(("wifi-own-long-unknown", view(vec![s3, s4, s5])));
+
     // Everything at once: updates, a slow link, one not answering, one not on
     // the network, a paired board elsewhere, and the Companion's own update.
     let mut slow = b(c, found("192.168.0.130"), Status::Online, Some(184), 0);

@@ -645,3 +645,17 @@ Feature: The Companion's window - a card per board
     Then this computer reads "downloading the speech model once (148 MB)"
     When the app shows "voice-unavailable"
     Then this computer reads "Voice is not available: the speech model could not be downloaded"
+
+  # ---- The board's WiFi (owner 2026-12-18: "show which wifi network the board is connected to") ----
+  Scenario: Each board shows its WiFi at a glance, the signal and whose network it is on hover
+    When the app shows "wifi-same-and-other"
+    Then the card "HID-Fi 0A0BB8" has the WiFi chip "ARVISANTU" saying "strong signal (-48 dBm) - same network as this computer"
+    And the card "HID-Fi 09F7C8" has the WiFi chip "ARVISANTU_EXT" saying "weak signal (-81 dBm) - not this computer's network"
+    And the WiFi chip on "HID-Fi 09F7C8" warns
+
+  Scenario: A board on its own WiFi only, a long or odd network name, and one not answered yet
+    When the app shows "wifi-own-long-unknown"
+    Then the card "HID-Fi 0A0BB8" has the WiFi chip "Own WiFi only" saying "on its own WiFi ESP32-HID-4C39EC"
+    And the WiFi chip on "HID-Fi 09F7C8" shows its name as text and fits the card
+    And the card "HID-Fi DA1A2C" has no WiFi chip
+    And the details of "HID-Fi DA1A2C" read "WiFi" as "Checking..."

@@ -58,7 +58,132 @@ pub struct BoardView {
     pub bring: Option<hidfi_agent::session::Bring>,
     /// D-14: the network a board this computer cannot reach was last on.
     pub last_net: Option<String>,
+    /// Its WiFi as it says itself (GET /api/status, refreshed every 20 s): the network, the signal,
+    /// its own WiFi when it is on no network. None: not asked yet, or no answer (shown as unknown).
+    pub wifi: Option<BoardWifi>,
 }
+
+/// A board's WiFi, from its own status.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct BoardWifi {
+    /// On a home network now.
+    pub joined: bool,
+    /// That network's name ("" when not joined).
+    pub ssid: String,
+    /// Signal in dBm (0 when not joined).
+    pub rssi: i32,
+    /// The board's own WiFi (its access point), "" when it is off.
+    pub own: String,
+    /// Its address on the home network ("" when not joined).
+    pub ip: String,
+}
+
+impl BoardWifi {
+    /// The signal in words, as a person reads it (thresholds as phones use them).
+    pub fn signal(&self) -> &'static str {
+        match self.rssi {
+            r if r >= -55 => "strong signal",
+            r if r >= -67 => "good signal",
+            r if r >= -75 => "fair signal",
+            _ => "weak signal",
+        }
+    }
+}
+
+/// A board's WiFi from its /api/status reply - only when it is the board asked about (`mac`, 12 hex):
+/// an old address can belong to something else now (D-33).
+pub fn wifi_of(body: &str, mac: &str) -> Option<BoardWifi> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let said = hidfi_core::discovery::Mac::parse(v.get("mac")?.as_str()?)?;
+    if !said.hex().eq_ignore_ascii_case(mac) {
+        return None;
+    }
+    let s = |k: &str| {
+        v.get(k)
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(64)
+            .collect::<String>()
+    };
+    let joined = v
+        .get("wifi_connected")
+        .and_then(|x| x.as_bool())
+        .unwrap_or(false);
+    Some(BoardWifi {
+        joined,
+        ssid: if joined {
+            s("wifi_ssid")
+        } else {
+            String::new()
+        },
+        rssi: if joined {
+            v.get("wifi_rssi")
+                .and_then(|x| x.as_i64())
+                .unwrap_or(0)
+                .clamp(-127, 0) as i32
+        } else {
+            0
+        },
+        own: if v
+            .get("ap_running")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(true)
+        {
+            s("ap_ssid")
+        } else {
+            String::new()
+        },
+        ip: if joined { s("wifi_ip") } else { String::new() },
+    })
+}
+
+/// What was asked of each board's WiFi, and its last answer.
+#[derive(Default)]
+pub struct WifiSeen {
+    asked: Option<Instant>,
+    got: Option<(Instant, BoardWifi)>,
+}
+type BoardWifiMap = Arc<std::sync::Mutex<HashMap<String, WifiSeen>>>;
+
+/// Asks a board for its WiFi in the background, at most every WIFI_EVERY - never on the service's own thread.
+fn poll_wifi(map: &BoardWifiMap, http: Option<&Arc<dyn Http>>, mac: &str, url: &str) {
+    let Some(http) = http else { return };
+    {
+        let mut m = map.lock().unwrap_or_else(|e| e.into_inner());
+        let e = m.entry(mac.to_string()).or_default();
+        if e.asked.is_some_and(|t| t.elapsed() < WIFI_EVERY) {
+            return;
+        }
+        e.asked = Some(Instant::now());
+    }
+    let (map, http, mac, base) = (
+        map.clone(),
+        http.clone(),
+        mac.to_string(),
+        url.trim_end_matches('/').to_string(),
+    );
+    let _ = std::thread::Builder::new()
+        .name("board-wifi".into())
+        .spawn(move || {
+            let got = http
+                .get(&format!("{base}/api/status"))
+                .ok()
+                .and_then(|(code, body)| (code == 200).then(|| wifi_of(&body, &mac)).flatten());
+            if let Some(w) = got {
+                map.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .entry(mac)
+                    .or_default()
+                    .got = Some((Instant::now(), w));
+            }
+        });
+}
+
+/// How often a board on this computer is asked for its WiFi, and how long an answer is shown.
+const WIFI_EVERY: Duration = Duration::from_secs(20);
+const WIFI_SHOWN: Duration = Duration::from_secs(70);
 
 impl BoardView {
     pub fn new(mac: &str, board: BoardState, session: Status) -> BoardView {
@@ -71,6 +196,7 @@ impl BoardView {
             net: None,
             bring: None,
             last_net: None,
+            wifi: None,
         }
     }
 }
@@ -591,6 +717,7 @@ fn run(
     let mut offline_since: HashMap<Mac, Instant> = HashMap::new();
     // What paired boards not on this USB said of their own USB (usb_mounted), and when asked.
     let usb_probes: UsbProbes = Arc::default();
+    let board_wifi: BoardWifiMap = Arc::default();
     // D-33: a paired board not on this USB found at a new address (it moved networks), for
     // the loop to remember: (MAC hex, URL).
     let moved: Arc<std::sync::Mutex<Vec<(String, String)>>> = Arc::default();
@@ -812,6 +939,7 @@ fn run(
                         // which one this computer's address belongs to
                         net: h.session.net().cloned(),
                         bring: None,
+                        wifi: None,
                         last_net: h
                             .session
                             .net()
@@ -822,33 +950,44 @@ fn run(
                         session: h.session.status().clone(),
                     }
                 }
-                Some(h) => BoardView {
-                    mac: m.hex(),
-                    board: BoardState::Found {
-                        url: h.url.clone(),
-                        firmware: h.firmware.clone(),
-                    },
-                    session: h.session.status().clone(),
-                    link: health.link(&m.hex()),
-                    viewers: listener
-                        .as_ref()
-                        .map_or(0, |(s, _)| s.watchers.of_board(mac_tag(m))),
-                    net: h.session.net().cloned(),
-                    bring: brought
-                        .get(m)
-                        .filter(|(_, at, was)| {
-                            at.elapsed() < BRING_SHOWN
-                                && h.session.net().is_some_and(|n| n.board == *was)
-                        })
-                        .map(|(b, _, _)| b.clone()),
-                    last_net: None,
-                },
+                Some(h) => {
+                    poll_wifi(&board_wifi, env.usb_probe.as_ref(), &m.hex(), &h.url);
+                    BoardView {
+                        mac: m.hex(),
+                        board: BoardState::Found {
+                            url: h.url.clone(),
+                            firmware: h.firmware.clone(),
+                        },
+                        session: h.session.status().clone(),
+                        link: health.link(&m.hex()),
+                        viewers: listener
+                            .as_ref()
+                            .map_or(0, |(s, _)| s.watchers.of_board(mac_tag(m))),
+                        net: h.session.net().cloned(),
+                        bring: brought
+                            .get(m)
+                            .filter(|(_, at, was)| {
+                                at.elapsed() < BRING_SHOWN
+                                    && h.session.net().is_some_and(|n| n.board == *was)
+                            })
+                            .map(|(b, _, _)| b.clone()),
+                        last_net: None,
+                        wifi: board_wifi
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .get(&m.hex())
+                            .and_then(|w| w.got.clone())
+                            .filter(|(at, _)| at.elapsed() < WIFI_SHOWN)
+                            .map(|(_, w)| w),
+                    }
+                }
                 None => BoardView {
                     mac: m.hex(),
                     link: Default::default(),
                     viewers: 0,
                     net: None,
                     bring: None,
+                    wifi: None,
                     last_net: Store::last_net(&state, m),
                     // A fresh install has no address to try, mDNS answers within
                     // a few seconds and a lookup by name can take five on macOS:
@@ -1140,6 +1279,89 @@ pub fn short_mac(mac: &str) -> String {
     mac.get(mac.len().saturating_sub(6)..)
         .unwrap_or(mac)
         .to_uppercase()
+}
+
+#[cfg(test)]
+mod wifi_tests {
+    use super::*;
+
+    const MAC: &str = "68EE8F4C39EC";
+
+    #[test]
+    fn a_boards_wifi_is_read_from_its_own_status_and_never_from_another_board() {
+        let ok = r#"{"mac":"68:EE:8F:4C:39:EC","wifi_connected":true,"wifi_ssid":"Home\u0007 Net","wifi_rssi":-48,"wifi_ip":"192.168.0.114","ap_ssid":"ESP32-HID-4C39EC","ap_running":true}"#;
+        let w = wifi_of(ok, MAC).unwrap();
+        assert_eq!(
+            (w.joined, w.ssid.as_str(), w.rssi, w.ip.as_str()),
+            (true, "Home Net", -48, "192.168.0.114"),
+            "control bytes dropped"
+        );
+        assert_eq!(w.signal(), "strong signal");
+        let other = ok.replace("68:EE:8F:4C:39:EC", "B8:1F:3F:DA:1A:2C");
+        assert!(
+            wifi_of(&other, MAC).is_none(),
+            "an address now held by another board says nothing about this one"
+        );
+        let off = r#"{"mac":"68EE8F4C39EC","wifi_connected":false,"wifi_ssid":"","wifi_rssi":0,"ap_ssid":"ESP32-HID-4C39EC","ap_running":true}"#;
+        let w = wifi_of(off, MAC).unwrap();
+        assert_eq!(
+            (w.joined, w.ssid.as_str(), w.own.as_str()),
+            (false, "", "ESP32-HID-4C39EC")
+        );
+        let ap_off = off.replace("\"ap_running\":true", "\"ap_running\":false");
+        assert_eq!(
+            wifi_of(&ap_off, MAC).unwrap().own,
+            "",
+            "its own WiFi switched off is not offered"
+        );
+        let long = ok.replace("Home\\u0007 Net", &"x".repeat(300));
+        assert_eq!(
+            wifi_of(&long, MAC).unwrap().ssid.len(),
+            64,
+            "a name is capped"
+        );
+        let silly = ok.replace("-48", "40");
+        assert_eq!(
+            wifi_of(&silly, MAC).unwrap().rssi,
+            0,
+            "an impossible signal is clamped"
+        );
+        assert!(wifi_of("not json", MAC).is_none());
+    }
+
+    #[test]
+    fn signal_words_follow_the_thresholds_phones_use() {
+        let w = |r| {
+            BoardWifi {
+                joined: true,
+                rssi: r,
+                ..Default::default()
+            }
+            .signal()
+        };
+        assert_eq!(
+            [
+                w(-40),
+                w(-55),
+                w(-56),
+                w(-67),
+                w(-68),
+                w(-75),
+                w(-76),
+                w(-95)
+            ],
+            [
+                "strong signal",
+                "strong signal",
+                "good signal",
+                "good signal",
+                "fair signal",
+                "fair signal",
+                "weak signal",
+                "weak signal"
+            ]
+        );
+    }
 }
 
 #[cfg(test)]

@@ -135,6 +135,8 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .chip.info{background:rgba(0,210,255,.12);color:#7fe6ff}.chip.accent{background:rgba(58,123,213,.2);color:#a9c8ff}
 .chip.warn{background:rgba(255,176,46,.14);color:#ffc966}.chip.ok{background:rgba(34,211,154,.13);color:#6ee7bd}
 .chip.live{background:rgba(0,210,255,.12);color:#7fe6ff}
+.chip .ic{width:13px;height:13px;flex:0 0 13px}.chip .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.chip.wifi{background:rgba(255,255,255,.06);color:var(--fg2);max-width:220px}
+.chip.wifi.warn{background:rgba(255,176,46,.14);color:#ffc966}
 .line{color:var(--fg);font-size:.95em;overflow-wrap:anywhere}
 .cnotes{display:flex;flex-direction:column;gap:3px;color:var(--fg2);font-size:.88em;overflow-wrap:anywhere}
 .cnotes:empty{display:none}
@@ -286,6 +288,7 @@ dd span{min-width:0}
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5v-2A2.5 2.5 0 0 0 13 4H6a2.5 2.5 0 0 0-2.5 2.5V13A2.5 2.5 0 0 0 6 15.5h2.5"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.4v.1"/></symbol>
 <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a15 15 0 0 1 19 0M5.8 12.7a10 10 0 0 1 12.4 0M9.2 16.4a5 5 0 0 1 5.6 0M12 20h.01"/></symbol>
 <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
 <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.2 9.7"/></symbol>
 <symbol id="i-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></symbol>
@@ -370,8 +373,10 @@ function updateCard(r,c){
     r.lat.title=c.latency.ms==null?"Measuring the round trip to the board":"Round trip to the board: "+c.latency.ms+" ms (median of the last 5)";}
   // chips: version, update, viewers
   const ch=[];if(c.firmware)ch.push(["","v"+c.firmware]);
+  if(c.wifi)ch.push(["wifi"+(c.wifi.tone?" "+c.wifi.tone:""),c.wifi.chip,c.wifi.text]);   // its WiFi, at a glance
   if(c.viewers>0)ch.push(["live",c.viewers===1?"1 watching":c.viewers+" watching"]);
-  if(sig(ch)!==r.sig.chips){r.sig.chips=sig(ch);r.chips.replaceChildren(...ch.map(([t,x])=>{const s=el("span","chip"+(t?" "+t:""),x);s.title=x;return s;}));}
+  if(sig(ch)!==r.sig.chips){r.sig.chips=sig(ch);r.chips.replaceChildren(...ch.map(([t,x,long])=>{const s=el("span","chip"+(t?" "+t:""));
+    if(t&&t.startsWith("wifi"))s.append(icon("i-wifi"),el("span","t",x));else s.append(document.createTextNode(x));s.title=long||x;if(long)s.setAttribute("aria-label","WiFi: "+long);return s;}));}
   set(r.line,c.line);r.line.hidden=!c.line;
   r.code.hidden=!c.code;if(c.code)set(r.digits,c.code);
   // the update panel

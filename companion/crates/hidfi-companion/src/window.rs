@@ -122,6 +122,37 @@ fn fw(f: &str) -> String {
 }
 
 /// A card's state: a key the page colours by, and the word it shows.
+/// A board's WiFi in words: (chip, full sentence, tone). None until the board has answered.
+pub fn wifi_words(b: &BoardView) -> Option<(String, String, &'static str)> {
+    let w = b.wifi.as_ref()?;
+    if !w.joined {
+        return Some(if w.own.is_empty() {
+            ("No WiFi".into(), "Not on any WiFi network".into(), "warn")
+        } else {
+            (
+                "Own WiFi only".into(),
+                format!("Not on a home WiFi - on its own WiFi {}", w.own),
+                "warn",
+            )
+        });
+    }
+    let whose = match b.net.as_ref() {
+        Some(n) if n.here => " - same network as this computer",
+        Some(n) if !n.board.is_empty() && !n.here => " - not this computer's network",
+        _ => "",
+    };
+    let name = if w.ssid.is_empty() {
+        "a hidden network".to_string()
+    } else {
+        w.ssid.clone()
+    };
+    Some((
+        name.clone(),
+        format!("{name} - {} ({} dBm){whose}", w.signal(), w.rssi),
+        if w.rssi < -75 { "warn" } else { "" },
+    ))
+}
+
 fn state_of(b: &BoardView) -> (&'static str, &'static str) {
     match &b.board {
         BoardState::Looking | BoardState::NotPluggedIn { .. } => ("connecting", "Looking"),
@@ -418,8 +449,21 @@ pub fn model(v: &View) -> Window {
             Status::PairingFailed | Status::PairingExpired => "Not paired",
             _ => "Not paired yet",
         };
+        // The board's WiFi, as it says itself: the network, the signal, and whether it is this computer's.
+        let wifi = wifi_words(b);
         let mut details = vec![
             json!(["MAC", colons(&b.mac), true]),
+            json!([
+                "WiFi",
+                wifi.as_ref().map(|w| w.1.clone()).unwrap_or_else(|| {
+                    if b.link.not_answering() {
+                        "Not known - the board is not answering".to_string()
+                    } else {
+                        "Checking...".to_string()
+                    }
+                }),
+                false
+            ]),
             json!([
                 "Address",
                 url.as_deref().map(host).unwrap_or_else(|| "-".into()),
@@ -457,6 +501,7 @@ pub fn model(v: &View) -> Window {
             "mac": b.mac, "name": name, "state": state, "label": label,
             "line": line, "notes": lines, "update_notes": upd_lines,
             "code": code, "url": url, "ip": url.as_deref().map(host), "firmware": firmware,
+            "wifi": wifi.map(|(chip, long, tone)| json!({"chip": chip, "text": long, "tone": tone})),
             "badge": upd.and_then(badge).map(|(t, tone, p)| json!({"text": t, "tone": tone, "progress": p})),
             "update": update, "forget": forget,
             "latency": if url.is_some() { json!({
