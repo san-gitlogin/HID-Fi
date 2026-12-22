@@ -48,7 +48,9 @@ BASE = paths.GOLDEN / f"ui_responsive_perf.{platform.system().lower()}.json"
 PAINTED = "() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))"
 TIME = """async (code) => {
   const t = performance.now();
-  (new Function(code))();
+  // As a task of the page's own: Chromium does not count script the debugger runs, so 45 ms of JavaScript added to a
+  // tab switch went unseen (2026-12-23) - only its layout was ever measured.
+  await new Promise(r => setTimeout(() => { (new Function(code))(); r(); }, 0));
   await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
   return performance.now() - t;
 }"""
@@ -65,8 +67,29 @@ def _work(m0, m1):
     return 1000 * sum(m1[k] - m0[k] for k in WORK)
 
 
+# How fast is this machine? The same fixed page, laid out under the same throttle, next to every measurement. GitHub's
+# runners differ enough that one page (what shipped as v4.8.1) took 66 ms on one and passed 60 ms on another the same
+# day. The budgets are milliseconds on the Mac these were measured on (REFERENCE_MS, by throttle); a slower machine's
+# results are divided by how much slower it laid out this page. A faster one gets nothing extra.
+REFERENCE_MS = {1: 10.3, 2: 21.0, 4: 40.0}
+CALIBRATE = """() => { const d = document.createElement('div'); d.style.cssText = 'position:absolute;left:0;top:0;width:340px';
+  let h = ''; for (let i = 0; i < 700; i++) h += '<div style="display:flex;gap:6px;padding:4px"><b>Row ' + i +
+    '</b><span>some words that wrap over a line or two on a phone</span><i>end</i></div>';
+  d.innerHTML = h; document.body.appendChild(d); const v = d.offsetHeight; d.remove(); return v; }"""
+
+
+def _slower(cdp, page, slow):
+    """1.0 on the reference Mac or a faster machine; 2.0 on one half as fast."""
+    took = []
+    for _ in range(3):
+        m0 = _metrics(cdp)
+        page.evaluate(CALIBRATE)
+        took.append(_work(m0, _metrics(cdp)))
+    return max(1.0, statistics.median(took) / REFERENCE_MS[slow]), statistics.median(took)
+
+
 def _measure(browser, vp, slow):
-    runs, wall, cls, fcp = {k: [] for k in BUDGET_MS}, {}, [], []
+    runs, wall, cls, fcp, machine = {k: [] for k in BUDGET_MS}, {}, [], [], []
     for _ in range(TRIES):
         ctx, page, sim, errs = RR.open_page(browser, vp)
         cdp = ctx.new_cdp_session(page)
@@ -113,10 +136,14 @@ def _measure(browser, vp, slow):
             page.set_viewport_size({"width": vp.h, "height": vp.w})
             page.evaluate(PAINTED)
             runs["rotate (work)"].append(_work(m0, _metrics(cdp)))
+            machine.append(_slower(cdp, page, slow))       # last: it must not disturb what it is there to judge
             page.set_viewport_size({"width": vp.w, "height": vp.h})
         finally:
             ctx.close()
-    out = {k: round(statistics.median(v), 1) for k, v in runs.items()}
+    slower = statistics.median(m[0] for m in machine)
+    out = {k: round(statistics.median(v) / slower, 1) for k, v in runs.items()}
+    out["reference page (raw)"] = round(statistics.median(m[1] for m in machine), 1)
+    out["this machine, times slower"] = round(slower, 2)
     out.update({k: round(statistics.median(v), 1) for k, v in wall.items()})
     out["first paint (wall)"] = round(statistics.median(fcp), 1) if fcp else "n/a"
     out["layout shift on load"] = round(max(cls), 3)
@@ -124,7 +151,7 @@ def _measure(browser, vp, slow):
 
 
 def _report(results):
-    keys = list(BUDGET_MS) + sorted({k for r in results.values() for k in r if "(wall)" in k}) + ["layout shift on load"]
+    keys = list(BUDGET_MS) + sorted({k for r in results.values() for k in r if "(wall)" in k}) + ["layout shift on load", "reference page (raw)", "this machine, times slower"]
     md = ["# Dashboard layout performance", "",
           f"Median of {TRIES} tries. Budgets apply to main-thread work: " +
           ", ".join(f"{k} {v} ms" for k, v in BUDGET_MS.items()) + f", layout shift {CLS_BUDGET}. "

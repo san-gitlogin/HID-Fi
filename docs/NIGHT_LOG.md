@@ -1060,3 +1060,14 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   than v4.9; "More" was the first control under it. (3) The rotation check read a task after the frame; it now reads
   at the paint, and a 30 ms late keyboard still fails it (39 of 58). `tests/ui/test_settled_page.py` holds 1 and 2;
   the layout matrix now measures the settled page on every machine.
+- **Second CI round (6efe70a): 2 failures of 2,176**, every Companion build green. (1) The old-browser comparison counted
+  the lines of the activity log, where a reply a moment later is a line more: the log's box is compared, not its
+  lines. (2) Tab switch 73 ms against 60 on GitHub's runner. Part real: v4.9 opened Settings 27 % slower than v4.8.1
+  (33 ms against 26 on this Mac, 4x throttled), because shortening 15 help texts laid the page out twice; the plainly
+  long ones are now shortened before the first layout (30 ms). Part the machine: the page shipped as v4.8.1 also
+  read 66 ms there on 2026-12-17 and passed on another runner that day. **The test changed, limits did not:** results
+  are divided by how much slower the machine lays out a fixed reference page than this Mac (never below 1). It
+  also never saw JavaScript time (run through the debugger, which Chromium does not count) - it does now; 45 ms
+  planted in a tab switch fails it.
+- **CI's Mac made 19 frames where a stream test wanted more than 20**: judged against the frames made, like its
+  neighbour; a keyframe on every frame still fails it.

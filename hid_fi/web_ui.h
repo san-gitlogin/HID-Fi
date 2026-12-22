@@ -3445,51 +3445,61 @@ function buildNav(){
 // docs/DESIGN_REVIEW.md rule 2: a help line longer than three lines shows two, and "More" opens the rest.
 // Any .hint in a tab, now or added later; the full text stays in the page for screen readers.
 let hintTimer=0,hintN=0;
+function hintClamp(h,long){
+  const clamped=h.classList.contains('clamp');
+  let m=h.nextElementSibling&&h.nextElementSibling.classList.contains('hintmore')?h.nextElementSibling:null;
+  if(!long){if(clamped)h.classList.remove('clamp');if(m)m.remove();return;}
+  if(!clamped)h.classList.add('clamp');
+  if(!h.id)h.id='hint'+(++hintN);     // in page order: the same on every load
+  if(m)return;
+  m=document.createElement('button');m.type='button';m.className='hintmore';m.setAttribute('aria-controls',h.id);
+  m.textContent='More';m.setAttribute('aria-expanded','false');h.after(m);
+  m.addEventListener('click',()=>{const open=h.dataset.open!=='1';h.dataset.open=open?'1':'';h.classList.toggle('clamp',!open);
+    m.textContent=open?'Less':'More';m.setAttribute('aria-expanded',open);});
+}
+const hintsOf=v=>[].filter.call(v.querySelectorAll('.hint'),h=>!h.closest('#sheet')&&h.dataset.open!=='1');
 function clampHints(){
   const v=document.querySelector('.view.on');if(!v)return;
   // Measured as it stands - nothing is toggled to measure, and a short hint is never touched: the old-browser gap
   // layer re-reads every element that changes, and touching them all moved rows (tests/ui/legacy). All measured first,
-  // then all changed: one layout, not one per hint (this runs inside a tab switch).
-  const all=[];
-  v.querySelectorAll('.hint').forEach(h=>{
-    if(h.closest('#sheet')||h.dataset.open==='1'||!h.offsetParent)return;
-    all.push([h,h.scrollHeight>(parseFloat(getComputedStyle(h).lineHeight)||18)*3.4]);
-  });
-  all.forEach(([h,long])=>{
-    const clamped=h.classList.contains('clamp');
-    let m=h.nextElementSibling&&h.nextElementSibling.classList.contains('hintmore')?h.nextElementSibling:null;
-    if(!long){if(clamped)h.classList.remove('clamp');if(m)m.remove();return;}
-    if(!clamped)h.classList.add('clamp');
-    if(!h.id)h.id='hint'+(++hintN);     // in page order: the same on every load
-    if(!m){m=document.createElement('button');m.type='button';m.className='hintmore';m.setAttribute('aria-controls',h.id);
-      m.textContent='More';m.setAttribute('aria-expanded','false');h.after(m);
-      m.addEventListener('click',()=>{const open=h.dataset.open!=='1';h.dataset.open=open?'1':'';h.classList.toggle('clamp',!open);
-        m.textContent=open?'Less':'More';m.setAttribute('aria-expanded',open);});}
-  });
+  // then all changed: one layout, not one per hint.
+  hintsOf(v).map(h=>[h,!!h.offsetParent&&h.scrollHeight>(parseFloat(getComputedStyle(h).lineHeight)||18)*3.4])
+    .forEach(([h,long])=>hintClamp(h,long));
+  hintObs.takeRecords();
+}
+// A tab about to be laid out: the plainly long ones at once, by their length, so the page is laid out once and not
+// twice (Settings has 15). clampHints then measures and puts right any this got wrong.
+function clampAhead(v,width){
+  if(width>0)hintsOf(v).forEach(h=>{if(!h.classList.contains('clamp')&&!h.hidden&&h.style.display!=='none'&&
+    h.textContent.length*6>(width-60)*4.5)hintClamp(h,true);});
 }
 // Text that arrives later (a reply, a list): in the frame that draws it, once per frame, and only for the tabs' own text.
 function clampSoon(){if(!hintTimer)hintTimer=requestAnimationFrame(()=>{hintTimer=0;clampHints();});}
-new MutationObserver(ms=>{if(ms.some(x=>{const e=x.target.nodeType===1?x.target:x.target.parentElement;
-  return e&&!e.classList.contains('hintmore')&&e.closest('.view.on')&&(e.closest('.hint')||x.addedNodes.length);}))clampSoon();})
-  .observe(document.documentElement,{subtree:true,childList:true,characterData:true});
+// Its own changes are dropped, and a list that brings no help text costs nothing (a Settings switch took 6 layouts, now 4).
+const hintObs=new MutationObserver(ms=>{if(ms.some(x=>{const e=x.target.nodeType===1?x.target:x.target.parentElement;
+  return e&&e.closest('.view.on')&&(e.closest('.hint')||
+    [].some.call(x.addedNodes,n=>n.nodeType===1&&(n.classList.contains('hint')||n.querySelector('.hint'))));}))clampSoon();});
+hintObs.observe(document.documentElement,{subtree:true,childList:true,characterData:true});
 addEventListener('resize',clampHints);
 function go(id){
   curView=id;
+  clampAhead($('v-'+id),$('main').clientWidth);
   VIEWS.forEach(v=>$('v-'+v.id).classList.toggle('on',v.id===id));
   document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
   const v=VIEWS.find(x=>x.id===id);
   $('vtitle').textContent=v?v.t:'';
   $('btnInfo').setAttribute('aria-label',(v?v.t:'')+' help');
   $('main').scrollTop=0;
+  // Before the tab is first drawn: 60 ms later the page jumped under the finger, and fast test machines measured it
+  // before the jump while CI's slow one measured it after (2026-12-23).
+  // Here, because the line above has just laid the page out: measuring now costs nothing more.
+  clampHints();
   if(!WATCH.on&&!WALL.on){try{location.hash=id;}catch(e){}}
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
   if(id==='setup'&&wsUp)loadClients();
   if(id==='ai'&&wsUp)termModeCheck();
   if(id==='power'&&wsUp)wolList();
-  // Before the tab is first drawn: 60 ms later the page jumped under the finger, and fast test machines measured it
-  // before the jump while CI's slow one measured it after (2026-12-23).
-  clampHints();
 }
 window.addEventListener('hashchange',()=>{
   const id=location.hash.replace('#','');

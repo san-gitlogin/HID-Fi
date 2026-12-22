@@ -39,6 +39,7 @@ PIN_RTT = ("document.addEventListener('DOMContentLoaded',function(){var s=docume
            "s.textContent='#trtt{display:inline-block;width:44px}';document.head.appendChild(s);});")
 RECTS = """() => { const out={}; let i=0;
   for (const e of document.querySelectorAll('body *')) { i++; const r=e.getBoundingClientRect(); if(!r.width&&!r.height) continue;
+    if(e.parentElement.id==='log') continue;   // its box counts, not its lines: a reply a moment later is a line more
     out[(e.id||e.tagName)+'@'+i]=[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]; } return out; }"""
 NATIVE_GAP = """() => [...document.querySelectorAll('body *')].filter(e => { if (!e.getClientRects().length) return false;
   const s = getComputedStyle(e); if (!/flex/.test(s.display) || !(parseFloat(s.rowGap) > 0 || parseFloat(s.columnGap) > 0)) return false;
