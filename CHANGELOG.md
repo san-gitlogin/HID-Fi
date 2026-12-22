@@ -7,7 +7,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## v4.9 - 2026-12-19
+## v4.9 - 2026-12-23
 
 - **HID-Fi Pocket - your boards on your phone** (D-40): in HID-Fi Companion tap **Add to your phone** and point the
   phone's camera at the code. **iPhone**: the HID-Fi Shortcut - open a board, see how it is, and ask your

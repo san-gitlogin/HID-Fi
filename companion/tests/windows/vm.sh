@@ -213,7 +213,10 @@ case "${1:-}" in
     # A one-off scheduled task in the logged-on (auto-logon) session: the script
     # goes over as a file (no quoting through ssh), and the wait has an end.
     tmp="$(mktemp)"
-    printf '%s\n' '$ErrorActionPreference = "Continue"' "& { $cmd } *> C:\\hidfi\\desktop.out" \
+    # Notification pop-ups go first: a Windows Update one held the foreground, which Windows then gives to nobody else,
+    # and window_life.py failed all six "to the front" checks - on the released v4.8.1 too (2026-12-23).
+    printf '%s\n' '$ErrorActionPreference = "Continue"' \
+      'Stop-Process -Name ShellExperienceHost -Force -ErrorAction SilentlyContinue; Start-Sleep 2' "& { $cmd } *> C:\\hidfi\\desktop.out" \
       'New-Item C:\hidfi\desktop.done -Force | Out-Null' > "$tmp"
     ssh_vm "New-Item -ItemType Directory -Force C:/hidfi | Out-Null; Remove-Item C:/hidfi/desktop.done, C:/hidfi/desktop.out -ErrorAction SilentlyContinue; exit 0"
     scp_vm "$tmp" "C:/hidfi/desktop.ps1"; rm -f "$tmp"

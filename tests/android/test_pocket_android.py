@@ -364,10 +364,15 @@ def model_board():
         procs.append(p)
         return port
     procs = []
+
+    def stop():
+        while procs:
+            p = procs.pop()
+            p.terminate()
+            p.wait(10)
+    start.stop = stop
     yield start
-    for p in procs:
-        p.terminate()
-        p.wait(10)
+    stop()
 
 
 def test_a_board_that_answers_by_its_address_shows_online_with_its_firmware_and_wifi(fresh, model_board):
@@ -449,3 +454,135 @@ def test_turning_the_phone_while_asking_to_add_keeps_the_question(fresh):
         wait_for("1 board ·")
     finally:
         adb("shell", "settings", "put", "system", "font_scale", "1.0")
+
+
+# ---- the Home Screen: the widget and the long-press shortcuts, as a person meets them --------------------------------
+
+def _size():
+    return tuple(map(int, adb("shell", "wm", "size").split()[-1].split("x")))
+
+
+def _home():
+    adb("shell", "input", "keyevent", "3")
+    time.sleep(1.5)
+
+
+def _middle(b):
+    return str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)
+
+
+def _placed():
+    """How many HID-Fi widgets a Home Screen holds, as Android itself counts them."""
+    dump = adb("shell", "dumpsys", "appwidget")
+    live = dump.split("Hosts:")[0].split("Widgets:")[-1]
+    return len(re.findall(r"provider=.*?BoardWidget", live))
+
+
+def _add_widget(api):
+    """From the Home Screen's own widget list, dragged onto the page. Android 12 and later list the apps, and one opens
+    to its widgets with the name under the picture; before that it is one long list with the picture under the name."""
+    old = api < 31
+    w, h = _size()
+    _home()
+    adb("shell", "input", "swipe", str(w // 2), str(h // 2), str(w // 2), str(h // 2), "1200")
+    tap("Widgets", timeout=10)
+    end = time.time() + 60
+    while time.time() < end:
+        seen = screen()
+        names = [b for t, b in seen if "hid-fi boards" in t.lower() and h * 0.1 < b[1] < h * (0.7 if old else 1)]
+        if names:
+            y = int(_middle(names[0])[1]) + int(h * (0.08 if old else -0.04))
+            x = names[0][0] + w // 8 if old else int(_middle(names[0])[0])
+            adb("shell", "input", "draganddrop", str(x), str(max(y, 0)), str(w // 2), str(int(h * 0.4)), "2500")
+            time.sleep(2)
+            return
+        ours = [b for t, b in seen if t.lower().startswith("hid-fi")]
+        if ours and not old:
+            adb("shell", "input", "tap", *_middle(ours[0]))
+            time.sleep(1.5)
+            continue
+        adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.75)), str(w // 2), str(int(h * 0.45)), "600")
+        time.sleep(0.8)
+    raise AssertionError(f"HID-Fi is not in the widget list: {[t for t, _ in screen()][:25]}")
+
+
+def test_the_widget_from_the_widget_list_to_a_tap(fresh, model_board):
+    """Added from the launcher's list, it shows each board and its state, Refresh checks them now, and a removed
+    board leaves it. Until 2026-12-23 this was only ever checked by hand."""
+    port = model_board("02:00:5E:10:00:0A")
+    launch("hidfi://add?v=1&c=Lab%20Mac&b=" + urllib.parse.quote(f"02005E10000A|Lab|esp-hid-10000a.local|10.0.2.2:{port}")
+           + "&b=" + urllib.parse.quote("68EE8F4C39EC|Desk|esp-hid-4c39ec.local"))
+    tap("Add")
+    wait_for("2 boards")
+    wait_for("Online", timeout=20)
+    if not _placed():
+        _add_widget(fresh)
+    assert _placed() == 1, "the widget was not placed"
+    _home()
+    wait_for("Lab", timeout=15)
+    wait_for("Online", timeout=30)
+    wait_for("Desk")
+    wait_for("Not reachable", timeout=30)
+    png = subprocess.run([ADB, "-s", Device.serial, "exec-out", "screencap", "-p"], capture_output=True, env=ENV).stdout
+    shots = paths.TESTS / ".reports" / "android"
+    shots.mkdir(parents=True, exist_ok=True)
+    (shots / f"api{fresh}-widget.png").write_bytes(png)
+    w, h = _size()
+    off = [(t, b) for t, b in screen() if b[0] < 0 or b[2] > w]
+    assert not off, f"past the screen's edge: {off}"
+    # A row opens that board's own dashboard (the browser is asked for its address), not the app.
+    def opened():
+        return [ln for ln in adb("logcat", "-d", "-s", "ActivityManager:I", "ActivityTaskManager:I").splitlines()
+                if "START" in ln and "android.intent.action.VIEW" in ln and "http://" in ln]
+    before = set(opened())          # not cleared: Android 8 sometimes refuses to clear its log
+    label = [b for t, b in screen() if t.startswith("Lab")][0]
+    adb("shell", "input", "tap", *_middle(label))
+    end = time.time() + 15
+    while time.time() < end:
+        started = [ln for ln in opened() if ln not in before]
+        if started:
+            break
+        time.sleep(1)
+    assert started, "tapping the board's row opened nothing"
+    assert PKG + "/" not in started[0], started[0]
+    _home()
+
+
+def test_the_widget_refresh_notices_a_board_that_went_away(fresh, model_board):
+    port = model_board("02:00:5E:10:00:0A")
+    launch("hidfi://add?v=1&b=" + urllib.parse.quote(f"02005E10000A|Lab|esp-hid-10000a.local|10.0.2.2:{port}"))
+    tap("Add")
+    wait_for("Online", timeout=20)
+    if not _placed():
+        _add_widget(fresh)
+    _home()
+    wait_for("Online", timeout=30)
+    model_board.stop()
+    tap("Check every board now")
+    wait_for("Not reachable", timeout=30)
+
+
+def test_with_its_boards_gone_the_widget_says_what_to_do(fresh):
+    launch(link(boards=(("68EE8F4C39EC", "Desk"),)))
+    tap("Add")
+    wait_for("1 board")
+    if not _placed():
+        _add_widget(fresh)
+    launch()
+    tap("More for Desk")
+    tap("Remove from this phone")
+    tap("Remove", timeout=5)
+    wait_for("Add your boards")
+    _home()
+    wait_for("No boards yet", timeout=20)
+
+
+def test_long_press_on_the_icon_offers_each_board(fresh):
+    launch(link())
+    tap("Add")
+    wait_for("2 boards")
+    dump = adb("shell", "dumpsys", "shortcut", PKG)
+    ours = [s for s in dump.split("ShortcutInfo {")[1:] if "intent" in s.lower()]
+    assert len(ours) >= 2, dump[-600:]
+    for host in ("esp-hid-4c39ec.local", "esp-hid-09f7c8.local"):
+        assert any(host in s for s in ours), f"no shortcut opens {host}"

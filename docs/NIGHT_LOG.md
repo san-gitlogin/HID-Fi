@@ -1009,3 +1009,40 @@ the design tour (tests/ui/bdd/features/design_tour.feature, screenshots in tests
 guard (tests/ui/test_design_rules.py), Android approved looks + contrast + icons-from-the-sprite, setup-page
 contrast in both modes. Full UI tier: 1264 passed; the one coverage gap it found (the Companion's name Save) has
 its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chrome in the Android 8 image).
+
+## 2026-12-19 night - v4.9 release run (owner asleep: "take ownership ... release")
+
+- **Firmware 4.9 flashed** to 4C39EC over its COM cable (/dev/cu.usbmodem5CE60448111 is 4C39EC's, read by MAC).
+  Board names proven on it: serial round trip and the Companion's own signed rename with this Mac's pairing.
+- **iPhone (owner's SE, iOS 18.7), end to end**: setup page from the Companion code -> Download -> Downloads ->
+  Add Shortcut -> keyboard icon -> Shortcuts **widget** on the Home Screen (last page) -> menu Open Desk / How is
+  Desk? / Ask Claude -> How is Desk? read v4.9, WiFi, address from the real board -> Open -> PIN -> Settings
+  shows "Desk". Old test shortcuts deleted. Fixes found on the phone: icon glyph, short Ask label, the Downloads
+  step, rename-from-the-list advice, a widget bound to a deleted Shortcut spins (documented in POCKET.md).
+  Mistake owned: a mirroring drag put the Home Screen in edit mode and moved a Settings alias to a new page -
+  put back exactly (Edit Pages), and the rule is in memory.
+- **Android** (emulators 8/10/13/16, 79 passed): widget redesigned (rows, coloured dots, mark, refresh icon, real
+  preview), adaptive icon; release APK signed with a new HID-Fi key (~/.hidfi-release/hidfi-android.*,
+  certificate in tools/release_keys.json) - **owner: back up hidfi-android.keystore + .pw with the other keys**.
+- **Companion 4.9.0 installed on this Mac** (CI build, HID-Fi-signed): Add to your phone -> code -> decoded ->
+  page + signed Shortcut served. CI found a Mac without iCloud cannot sign: now said plainly.
+- **Suites**: no-board 2459 passed (one format fix); board tier PASSED (4251 s); e2e 84 passed; Linux hostsim 312
+  passed; perf 11 + typing perf passed; Android 79 passed; dep_watch nothing open. One soak run showed 380 B heap
+  loss once (baseline 0, slack 256); 3 other runs 0 - a 10-minute soak decides (below).
+  Three further runs of the usual 271 s soak passed (their exact byte values were not recorded), so the loss did not
+  repeat. The planned 10-minute soak did not run at that length; a longer soak is still to be done.
+
+## 2026-12-23 night - v4.9 finished (the run of the 19th had stopped at the Windows VM, before the release)
+
+- **The SSD's build images would not mount** ("no mountable file systems", "container superblock is invalid"): not
+  damage. They were still attached from before the SSD had disconnected, so macOS read through a dead handle; the
+  band files held a valid container. Fix: `hdiutil detach` the dead ones, attach read-only and verify, then attach.
+  Never repair or erase on that message before comparing the device with the band files.
+- **The built firmware was older than the source** (00:37 on the 19th, before the D-pad fix): rebuilt for the release.
+- **make_release.sh now refuses a build older than its source** (`tests/static/test_release_build_is_fresh.py`).
+- **Windows 11 VM** (3.5 GB, the 4.9.0 x64 build): system, window_real, e2e_view passed; window_life failed "to the
+  front" six times. The released v4.8.1 failed the same way: a Windows Update pop-up held the foreground. With it
+  closed, all pass; `vm.sh desktop` now closes pop-ups first.
+- **Android widget and long-press shortcuts have automated tests** on Android 8, 10, 13 and 16: added from the
+  launcher's own list, states, a row's tap, Refresh, no boards left. The Quick Settings tile has none yet.
+- **4C39EC runs the final v4.9 image** (with the D-pad fix), flashed and read back.

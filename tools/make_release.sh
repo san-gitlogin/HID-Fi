@@ -17,6 +17,10 @@ TAG="${1:-}"
 BUILD=hid_fi/build
 grep -q "hid_fi_$TAG" "$BUILD/hid_fi.ino.bin" 2>/dev/null \
     || { echo "the last build is not $TAG - run ./flash_esp.sh -c (or arduino-cli compile) first"; exit 1; }
+# The version alone is not enough: on 2026-12-23 the last build said v4.9 but was made before a dashboard fix.
+newer=$(find hid_fi/ -maxdepth 1 -type f \( -name '*.ino' -o -name '*.h' -o -name '*.cpp' -o -name 'partitions.csv' \) \
+    -newer "$BUILD/hid_fi.ino.bin")
+[ -z "$newer" ] || { echo "the last build is older than its source - build again: $(echo $newer)"; exit 1; }
 CORE=$(python3 -c "import json;print(json.load(open('tests/deps.json'))['firmware']['esp32:esp32'])")
 # The Arduino data folder is ~/Library/Arduino15 on macOS, ~/.arduino15 on Linux;
 # find fails on the one that does not exist, which must not end the script.
