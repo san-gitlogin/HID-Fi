@@ -50,6 +50,15 @@ def how_it_ended(code, since):
             why += f"\ncrash report {crashes[-1].name}:\n" + crashes[-1].read_text(errors="replace")[:6000]
         else:
             why += "\nno crash report from the OS"
+            # CI's macOS runner: SIGTRAP at step 4 three times, never a report, never on a Mac here (45 runs). The
+            # system's own log of the app's last moments may name the check that trapped.
+            try:
+                log = subprocess.run(["/usr/bin/log", "show", "--style", "compact", "--last", "1m", "--predicate",
+                                      'process == "hidfi-companion" OR (process == "kernel" AND eventMessage '
+                                      'CONTAINS "hidfi-companion")'], capture_output=True, text=True, timeout=60)
+                why += "\nthe system's log of its last minute:\n" + log.stdout[-6000:]
+            except (OSError, subprocess.TimeoutExpired) as e:
+                why += f"\n(the system's log could not be read: {e})"
     return why
 
 

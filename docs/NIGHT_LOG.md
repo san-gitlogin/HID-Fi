@@ -1050,3 +1050,6 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   9 minutes of the same traffic: free heap flips between two levels ~370 B apart, and every quarter's median after
   warm-up is 162,680 B. v4.8 showed it too (336 B, 2026-12-16). The test compared one reading at each end; it now
   takes the highest of 20 at each end. Limits unchanged.
+- **Open: CI's macOS runner lost the app in window_life at step 4 (AppHidden) again** - SIGTRAP this time, no crash
+  report; the Companion's Rust code is the same as in the green run of the 19th. 25/25 on this Mac with the 4.9.0
+  build (20/20 last time). Cause not known. The test now also saves the system's log of the app when it dies so.
