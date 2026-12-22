@@ -1053,3 +1053,10 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Open: CI's macOS runner lost the app in window_life at step 4 (AppHidden) again** - SIGTRAP this time, no crash
   report; the Companion's Rust code is the same as in the green run of the 19th. 25/25 on this Mac with the 4.9.0
   build (20/20 last time). Cause not known. The test now also saves the system's log of the app when it dies so.
+- **CI's Linux suite stopped the first v4.9 tag (084c494, never pushed): 20 failures** that every fast machine had
+  passed. Found: (1) long help text was shortened 60 ms after a tab opened - a jump under the finger, and fast tests
+  measured before it; now it happens in the frame that draws the text. (2) With Reduce Motion the floating screen's
+  scroll room went to the wrong end of the page (offsetTop reads the old place during a 0.01 ms transition), older
+  than v4.9; "More" was the first control under it. (3) The rotation check read a task after the frame; it now reads
+  at the paint, and a 30 ms late keyboard still fails it (39 of 58). `tests/ui/test_settled_page.py` holds 1 and 2;
+  the layout matrix now measures the settled page on every machine.

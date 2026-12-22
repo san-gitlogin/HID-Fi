@@ -3447,12 +3447,16 @@ function buildNav(){
 let hintTimer=0,hintN=0;
 function clampHints(){
   const v=document.querySelector('.view.on');if(!v)return;
+  // Measured as it stands - nothing is toggled to measure, and a short hint is never touched: the old-browser gap
+  // layer re-reads every element that changes, and touching them all moved rows (tests/ui/legacy). All measured first,
+  // then all changed: one layout, not one per hint (this runs inside a tab switch).
+  const all=[];
   v.querySelectorAll('.hint').forEach(h=>{
     if(h.closest('#sheet')||h.dataset.open==='1'||!h.offsetParent)return;
-    // Measured as it stands - nothing is toggled to measure, and a short hint is never touched: the old-browser gap
-    // layer re-reads every element that changes, and touching them all moved rows (tests/ui/legacy).
-    const lh=parseFloat(getComputedStyle(h).lineHeight)||18,clamped=h.classList.contains('clamp');
-    const long=h.scrollHeight>lh*3.4;
+    all.push([h,h.scrollHeight>(parseFloat(getComputedStyle(h).lineHeight)||18)*3.4]);
+  });
+  all.forEach(([h,long])=>{
+    const clamped=h.classList.contains('clamp');
     let m=h.nextElementSibling&&h.nextElementSibling.classList.contains('hintmore')?h.nextElementSibling:null;
     if(!long){if(clamped)h.classList.remove('clamp');if(m)m.remove();return;}
     if(!clamped)h.classList.add('clamp');
@@ -3463,13 +3467,14 @@ function clampHints(){
         m.textContent=open?'Less':'More';m.setAttribute('aria-expanded',open);});}
   });
 }
-function clampSoon(){clearTimeout(hintTimer);hintTimer=setTimeout(clampHints,60);}
-new MutationObserver(ms=>{if(ms.some(x=>!(x.target.classList&&x.target.classList.contains('hintmore'))))clampSoon();})
+// Text that arrives later (a reply, a list): in the frame that draws it, once per frame, and only for the tabs' own text.
+function clampSoon(){if(!hintTimer)hintTimer=requestAnimationFrame(()=>{hintTimer=0;clampHints();});}
+new MutationObserver(ms=>{if(ms.some(x=>{const e=x.target.nodeType===1?x.target:x.target.parentElement;
+  return e&&!e.classList.contains('hintmore')&&e.closest('.view.on')&&(e.closest('.hint')||x.addedNodes.length);}))clampSoon();})
   .observe(document.documentElement,{subtree:true,childList:true,characterData:true});
-addEventListener('resize',clampSoon);
+addEventListener('resize',clampHints);
 function go(id){
   curView=id;
-  clampSoon();
   VIEWS.forEach(v=>$('v-'+v.id).classList.toggle('on',v.id===id));
   document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
   const v=VIEWS.find(x=>x.id===id);
@@ -3482,6 +3487,9 @@ function go(id){
   if(id==='setup'&&wsUp)loadClients();
   if(id==='ai'&&wsUp)termModeCheck();
   if(id==='power'&&wsUp)wolList();
+  // Before the tab is first drawn: 60 ms later the page jumped under the finger, and fast test machines measured it
+  // before the jump while CI's slow one measured it after (2026-12-23).
+  clampHints();
 }
 window.addEventListener('hashchange',()=>{
   const id=location.hash.replace('#','');
@@ -8346,7 +8354,10 @@ function flPlace(x,y,w){
 // Scroll room on the side the window sits, the height of the window.
 function flRoom(){
   const el=$('scrFloat'),r=document.documentElement.style;
-  const h=SCR.float?el.offsetHeight+16:0,low=el.offsetTop+el.offsetHeight/2>innerHeight/pgZoom()/2;
+  const h=SCR.float?el.offsetHeight+16:0;
+  // Where it was just put, not offsetTop: with Reduce Motion every change is a (0.01 ms) transition, offsetTop still
+  // reads the old place, and the room went to the wrong end - the last control stayed under the window.
+  const top=parseFloat(el.style.top),low=(isNaN(top)?el.offsetTop:top)+el.offsetHeight/2>innerHeight/pgZoom()/2;
   r.setProperty('--flpad',(low?h:0)+'px');r.setProperty('--flpadtop',(low?0:h)+'px');
 }
 function scrFloat(on){

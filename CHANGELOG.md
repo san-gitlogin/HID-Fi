@@ -24,7 +24,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   long help shows two lines and "More"; names wrap instead of losing their ends; the phone keyboard's function keys
   as an even block; Mac shortcuts as the symbols macOS uses (⌘ ⌥ ⇧); notices above the tab bar, never over the
   header or a popup; each macro marked with its initials; icon pickers in words.
-- **Fixes**: an unknown microphone error no longer says the microphone "was not allowed".
+- **Fixes**: an unknown microphone error no longer says the microphone "was not allowed". With Reduce Motion switched
+  on, the floating screen no longer covers the last button of a page.
 
 ## v4.8.1 - 2026-12-17
 

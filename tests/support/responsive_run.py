@@ -173,6 +173,8 @@ def open_page(browser, vp, sim=None):
 SETTLE_JS = """window.__hidfiSettle = async () => {
   const frame = () => new Promise(r => requestAnimationFrame(() => r()));
   await frame();            // ResizeObserver work (a keyboard changing tier) lands here
+  // Help text shortened for anything that arrived since (a reply, a list): the page as it stays, on any machine.
+  if (typeof clampHints === 'function') { clampHints(); await frame(); }
   // Under load a frame can pass before even a 0.01 ms animation has run, and the
   // view would be measured mid-fade at opacity 0. Wait for the real end.
   const running = document.getAnimations().filter(a => a.playState === 'running' &&

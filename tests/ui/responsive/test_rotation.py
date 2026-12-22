@@ -27,10 +27,12 @@ FINGERPRINT = """() => {
 }"""
 
 FIRST_FRAME = """async () => {
-  // What the first frame after the resize painted: a frame runs its animation
-  // callbacks, then layout and ResizeObserver (where the keyboards re-tier), then
-  // paints. A task queued from the frame callback runs after that paint.
-  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  // What the first frame after the resize paints: a frame runs its animation callbacks, then layout and
+  // ResizeObserver (where the keyboards re-tier), then paints. An observer made now reports after the page's own, just
+  // before that paint. (A task queued after the frame could, on a slow machine, meet the next resize half done:
+  // CI, 2026-12-23, three tablets.)
+  await new Promise(r => requestAnimationFrame(() => {
+    const o = new ResizeObserver(() => { o.disconnect(); r(); }); o.observe(document.body); }));
   const out = [];
   document.querySelectorAll('.kbd').forEach(k => {
     if (!k.checkVisibility()) return;
