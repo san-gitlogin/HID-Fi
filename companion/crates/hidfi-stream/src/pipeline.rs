@@ -1304,6 +1304,7 @@ mod tests {
         p.subscribe(slow_tx);
         while fast_rx.try_recv().is_ok() {}
         let start = Instant::now();
+        let made0 = c.frames.load(Ordering::SeqCst);
         let (mut frames, mut keys) = (0, 0);
         while start.elapsed() < Duration::from_millis(2500) {
             if let Ok(ToViewer::Frame(f, _)) = fast_rx.recv_timeout(Duration::from_millis(20)) {
@@ -1312,7 +1313,13 @@ mod tests {
             }
         }
         let secs = start.elapsed().as_secs_f64();
-        assert!(frames > 20, "frames still flow: {frames}");
+        // Judged against what was made, as above: CI's Mac once made 19 frames in this time. Ten are enough to tell
+        // a keyframe on every frame (10 or more) from one per KEY_GAP (4 at most).
+        let made = c.frames.load(Ordering::SeqCst) - made0;
+        assert!(
+            frames * 10 >= made * 7 && frames >= 10,
+            "frames still flow: {frames} of {made} made in {secs:.1} s"
+        );
         assert!(
             keys as f64 <= 2.0 + secs,
             "{keys} keyframes of {frames} in {secs:.1} s: one per KEY_GAP at most"
