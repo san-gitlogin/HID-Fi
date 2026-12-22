@@ -91,12 +91,20 @@ def test_heap_under_sustained_load(board, perf, request):
             k += 5
         return k
 
+    def settled():
+        """The reading with the most free heap of 20 over ~10 s. One block of ~370 B is taken and given back every
+        second or two (740 samples, 2026-12-23: two levels, every quarter's median the same), so one reading at each
+        end was a coin toss: 0, 336, 380 and 372 B "lost". A leak lowers the top level too."""
+        seen = []
+        for _ in range(20):
+            time.sleep(0.5)
+            seen.append(board.status())
+        return max(seen, key=lambda s: s["free_heap"])
+
     traffic(120)
-    time.sleep(1)
-    start = board.status()
+    start = settled()
     n = traffic(60 * minutes)
-    time.sleep(1)
-    endst = board.status()
+    endst = settled()
     lost = start["free_heap"] - endst["free_heap"]
     # slack: the allocator's blocks move a few bytes between snapshots (12 B in one of three
     # identical runs, 2026-12-11); a leak is what grows - 12 minutes lost 0 B.

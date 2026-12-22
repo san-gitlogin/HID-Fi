@@ -478,6 +478,12 @@ def _placed():
     return len(re.findall(r"provider=.*?BoardWidget", live))
 
 
+def _opened():
+    """The web addresses Android was asked to open, from its own log."""
+    return [ln for ln in adb("logcat", "-d", "-s", "ActivityManager:I", "ActivityTaskManager:I").splitlines()
+            if "START" in ln and "android.intent.action.VIEW" in ln and "http://" in ln]
+
+
 def _add_widget(api):
     """From the Home Screen's own widget list, dragged onto the page. Android 12 and later list the apps, and one opens
     to its widgets with the name under the picture; before that it is one long list with the picture under the name."""
@@ -531,15 +537,12 @@ def test_the_widget_from_the_widget_list_to_a_tap(fresh, model_board):
     off = [(t, b) for t, b in screen() if b[0] < 0 or b[2] > w]
     assert not off, f"past the screen's edge: {off}"
     # A row opens that board's own dashboard (the browser is asked for its address), not the app.
-    def opened():
-        return [ln for ln in adb("logcat", "-d", "-s", "ActivityManager:I", "ActivityTaskManager:I").splitlines()
-                if "START" in ln and "android.intent.action.VIEW" in ln and "http://" in ln]
-    before = set(opened())          # not cleared: Android 8 sometimes refuses to clear its log
+    before = set(_opened())          # not cleared: Android 8 sometimes refuses to clear its log
     label = [b for t, b in screen() if t.startswith("Lab")][0]
     adb("shell", "input", "tap", *_middle(label))
     end = time.time() + 15
     while time.time() < end:
-        started = [ln for ln in opened() if ln not in before]
+        started = [ln for ln in _opened() if ln not in before]
         if started:
             break
         time.sleep(1)
@@ -586,3 +589,33 @@ def test_long_press_on_the_icon_offers_each_board(fresh):
     assert len(ours) >= 2, dump[-600:]
     for host in ("esp-hid-4c39ec.local", "esp-hid-09f7c8.local"):
         assert any(host in s for s in ours), f"no shortcut opens {host}"
+
+
+@pytest.mark.parametrize("boards", [1, 2])
+def test_the_quick_settings_tile_opens_the_board_or_the_list(fresh, boards):
+    """One board: straight to its dashboard. More: the app, to choose."""
+    every = (("68EE8F4C39EC", "Desk"), ("DCB4D909F7C8", "Studio"))
+    launch(link(boards=every[:boards]))
+    tap("Add")
+    wait_for(f"{boards} board")
+    tile = f"{PKG}/{PKG}.BoardTile"
+    adb("shell", "cmd", "statusbar", "add-tile", tile)
+    try:
+        _home()
+        before = set(_opened())
+        adb("shell", "cmd", "statusbar", "expand-settings")
+        time.sleep(3)
+        adb("shell", "cmd", "statusbar", "click-tile", tile)
+        if boards == 2:
+            wait_for("2 boards", timeout=20)
+            wait_for("Studio")
+            assert not set(_opened()) - before, "with two boards the tile must not pick one"
+            return
+        end = time.time() + 20
+        while time.time() < end and not set(_opened()) - before:
+            time.sleep(1)
+        assert set(_opened()) - before, "the tile opened nothing"
+    finally:
+        adb("shell", "cmd", "statusbar", "collapse", check=False)
+        adb("shell", "cmd", "statusbar", "remove-tile", tile, check=False)
+        _home()

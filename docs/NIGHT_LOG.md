@@ -1044,5 +1044,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   front" six times. The released v4.8.1 failed the same way: a Windows Update pop-up held the foreground. With it
   closed, all pass; `vm.sh desktop` now closes pop-ups first.
 - **Android widget and long-press shortcuts have automated tests** on Android 8, 10, 13 and 16: added from the
-  launcher's own list, states, a row's tap, Refresh, no boards left. The Quick Settings tile has none yet.
+  launcher's own list, states, a row's tap, Refresh, no boards left - and so has the Quick Settings tile.
 - **4C39EC runs the final v4.9 image** (with the D-pad fix), flashed and read back.
+- **The soak's "lost" heap is settled: no leak.** The 10-minute soak read 372 B lost and failed. 740 samples over
+  9 minutes of the same traffic: free heap flips between two levels ~370 B apart, and every quarter's median after
+  warm-up is 162,680 B. v4.8 showed it too (336 B, 2026-12-16). The test compared one reading at each end; it now
+  takes the highest of 20 at each end. Limits unchanged.
