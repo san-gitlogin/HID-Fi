@@ -482,3 +482,22 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And the board has no access PIN
     When the dashboard is opened anew on its AI tab, never signed in
     Then the computer was not told "recipes"
+
+  Scenario: The computer closed the conversation while the phone slept - said as it is, not as a computer out of reach
+    When I ask the computer "what time is it"
+    And Claude says "It is late."
+    And the computer forgets the conversation and the phone's line drops
+    Then the conversation reads "This conversation is closed on the computer"
+    And the conversation reads "It is late."
+    And the conversation no longer reads "does not answer"
+
+  Scenario: The computer was out of reach for long - when it is back, so is the conversation
+    When I ask the computer "what time is it"
+    And the computer stays out of reach until the phone gives up
+    Then the conversation reads "The computer does not answer just now"
+    When the computer can be reached again, having said "It is late."
+    And I open the "Media" tab
+    And I open the "AI" tab
+    Then the conversation reads "It is late."
+    And the conversation no longer reads "does not answer"
+    And the conversation has the request "what time is it" once

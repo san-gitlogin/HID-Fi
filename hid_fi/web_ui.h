@@ -6022,6 +6022,8 @@ function talkStart(q,fresh){
 function aiArrive(){if(curView==='ai'&&wsUp&&authOK){termModeCheck();talkResume();mineLoad();}}
 // The conversation this computer already has, if any (this page was reloaded, or another phone began it).
 function talkResume(){
+  // Given up on while the phone slept or the WiFi was away: asked for once more, now that somebody looks.
+  if(TALK&&TALK.lost&&!TALK.ws&&wsUp){const was=TALK;was.lost=false;return talkOpen(was.pc,{t:'task_since',conv:was.conv,from:0,back:1},()=>{was.lost=true;});}
   if(TALK||!wsUp)return;
   send({cmd:'companion_list'},r=>{
     if(TALK||!r||r.status!=='ok'||!Array.isArray(r.paired))return;
@@ -6045,10 +6047,10 @@ function talkOpen(pc,first,otherwise){
       if(m.t==='recipes'){const cb=TALK&&TALK.mineCb;if(cb){TALK.mineCb=null;cb(m);}else if(!known){no();mineGot(m);}else mineGot(m);return;}
       if(m.t!=='task')return;
       clearTimeout(old);
-      if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone();return;}
+      if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone('closed');return;}
       if(!known){known=true;
         if(TALK&&TALK.waking)toast(pc.name+' is awake','ok');
-        if(!TALK||TALK.waking||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
+        if(!TALK||TALK.waking||first.back||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
         TALK.pc=pc;TALK.ws=ws;TALK.tries=0;$('talkCard').hidden=false;
         if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;$('talkCard').scrollIntoView({block:'nearest'});}}
       if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
@@ -6064,14 +6066,21 @@ function talkOpen(pc,first,otherwise){
     };
   });
 }
-function talkAgain(){if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_since',conv:TALK.conv,from:TALK.upto},talkGone);}
-function talkGone(){if(TALK&&!TALK.over)talkEvent({t:'ended',reason:'gone',text:''});talkPaint();}
+function talkAgain(){if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_since',conv:TALK.conv,from:TALK.upto},()=>talkGone());}
+// 'closed': the computer answers and no longer keeps it. Else it does not answer - for now.
+function talkGone(why){
+  if(!TALK)return;
+  if(TALK.goneNote){TALK.goneNote.remove();TALK.goneNote=null;TALK.over=false;}
+  if(!TALK.over){talkEvent({t:'ended',reason:why||'gone',text:''});TALK.goneNote=$('talkLog').lastElementChild;TALK.lost=!why;}
+  talkPaint();
+}
 function talkSay(m){if(TALK&&TALK.ws){try{TALK.ws.send(JSON.stringify(m));return true;}catch(e){}}toast('The computer is not answering just now - it is being asked again','bad');return false;}
 // A new mark in place of the turning one: Safari on the iPhone went on turning the same element after its class had changed,
 // and every tick stood crooked (seen on the owner's phone, 2026-12-23).
 function talkDot(old,icon,bad){const n=talkEl('i','tdot'+(bad?' bad':''));n.innerHTML=ico(icon,'ic-sm');old.replaceWith(n);}
 function talkEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-const TALK_END={left:'It is done here.',stopped:'Stopped. Nothing more runs.',gone:'The computer is no longer reachable, so this conversation ended here.',
+const TALK_END={left:'It is done here.',stopped:'Stopped. Nothing more runs.',gone:'The computer does not answer just now. This goes on when it can be reached again.',
+  closed:'This conversation is closed on the computer. Ask something new any time.',
   no_ai:'No AI on this computer yet. Install Claude Code (claude.com/claude-code) and sign in, then ask again. The everyday tasks below work without it.',
   not_signed_in:'Claude Code is not signed in on this computer. Open a terminal there, run claude and type /login, then ask again.',
   limit:'Your Claude plan\'s limit is reached for now. Ask again after it resets - the everyday tasks below still work.',
@@ -9324,6 +9333,7 @@ function zoomWatch(){
 }
 zoomWatch();
 document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&curView==='ai'&&TALK&&TALK.lost)talkResume();
   if(document.hidden)aswClose(true);   // never leave the PC with Alt stuck down
   // ...nor the left button: Grab / drag (or a drag in progress) is let go when the page is left - a phone locking
   // or switching apps would otherwise leave the computer dragging whatever is clicked (found by the monkey test).

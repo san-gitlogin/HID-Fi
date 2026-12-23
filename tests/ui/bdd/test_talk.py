@@ -536,3 +536,32 @@ def opened_unsigned(ctx):
     ctx["ui"].page.evaluate("sessionStorage.removeItem('pin')")
     opened_on_ai(ctx)
     ctx["ui"].idle(1500)
+
+
+@when("the computer forgets the conversation and the phone's line drops")
+def forgotten(ctx):
+    pc = _pc(ctx)
+    pc.talk_log = []
+    pc.drop_line()
+
+
+@when("the computer stays out of reach until the phone gives up")
+def out_of_reach(ctx):
+    pc = _pc(ctx)
+    pc.behaviour = "refuse:busy"
+    pc.drop_line()
+    ctx["ui"].idle(300)
+    ctx["ui"].page.evaluate("talkGone()")       # what the last of its tries does, minutes later
+
+
+@when(parsers.parse('the computer can be reached again, having said "{text}"'))
+def reachable_again(ctx, text):
+    pc = _pc(ctx)
+    pc.behaviour = "live"
+    pc.talk_log.append({"t": "said", "text": text})
+
+
+@then(parsers.parse('the conversation has the request "{text}" once'))
+def request_once(ctx, text):
+    mine = ctx["ui"].page.locator("#talkLog .tme").all_inner_texts()
+    assert mine == [text], mine

@@ -1144,3 +1144,14 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   task "What uses the most memory" (in v4.9).
 - **The app crashed at every quit once voice was loaded** (in v4.9; 6 of 6 reproduced, 0 of 9 after the fix) - D-49.
 - **`env env env ...` crashed the app, `find . -exec find ...` hung it** (not released) - D-49.
+- **On the owner's iPhone** (iPhone Mirroring, Desk 4C39EC, real Claude): asked, allowed, played, remembered, kept, and "play nbx" + Enter
+  opened the right video in 2.2 s without AI. Found and fixed: ticks stood twisted, an outdated button, remembered tasks missing after a
+  reload, Enter did not run a task that the words can only mean.
+- **Windows** (VM): the conversation 40 of 40, remembered tasks 9 of 9, the door 12 of 12, the rules 61 of 61. Three tests had been wrong, not
+  the app: text without quotes is two arguments to PowerShell's echo; two steps may come in one message.
+- **The rules against other parsers**: two million shell texts, about 700,000 PowerShell texts. Closed: a line break inside `case` hid
+  an `rm`; `r[m]` and `r!(x)` as a program's name; `1.5.Delete()`, `.1name`, `-32b`, `& .5`, a program right after a block. Left, harmless:
+  `coproc x=1`.
+- **Full run** on a42fc8a: 1,888 passed, 73 failed, 20 errors. 91 of the 93 were the Android emulator going offline under the load of the rest: run
+  alone from now on. One was mine (a late check that asked a board without a PIN for what it never gives; removed), one the
+  firmware's size (2.08 MB, 32 % of a slot; meant).
