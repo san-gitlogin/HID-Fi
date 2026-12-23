@@ -7,6 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
+mod cmdlets;
+pub mod powershell;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -45,6 +48,24 @@ pub fn reads_web(cmd: &str) -> bool {
                 })
             })
     })
+}
+
+/// As this computer's own shell reads it: PowerShell on Windows, zsh or bash elsewhere.
+pub fn here(cmd: &str) -> Verdict {
+    if cfg!(windows) {
+        powershell::judge(cmd)
+    } else {
+        shell(cmd)
+    }
+}
+
+/// `reads_web`, for this computer's shell.
+pub fn here_reads_web(cmd: &str) -> bool {
+    if cfg!(windows) {
+        powershell::reads_web(cmd)
+    } else {
+        reads_web(cmd)
+    }
 }
 
 /// zsh, bash, sh.
@@ -622,7 +643,21 @@ fn simple(words: &[&str], depth: usize) -> Kind {
     if name.contains('$') || name.contains(RUNTIME) || name.contains(['*', '?']) {
         return Danger; // which program it is, is only known when it runs
     }
-    let p = name.rsplit('/').next().unwrap_or(name);
+    let (dir, p) = name.rsplit_once('/').unwrap_or(("", name));
+    // The system's own folders hold what the name says; `~/Downloads/ls` may be anything.
+    let own = [
+        "",
+        "/bin",
+        "/sbin",
+        "/usr/bin",
+        "/usr/sbin",
+        "/usr/libexec",
+        "/usr/local/bin",
+        "/opt/homebrew/bin",
+    ];
+    if !own.contains(&dir) && !dir.starts_with("/System/") {
+        return simple(&[&[p], a].concat(), depth).max(Change);
+    }
     if LOOK.contains(&p) || p.starts_with("((") {
         return Look;
     }

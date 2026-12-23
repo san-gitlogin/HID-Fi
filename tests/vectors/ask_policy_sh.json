@@ -1,6 +1,7 @@
 {
  "_about": "What HID-Fi's hands may run without asking (docs/AI_NEXT.md), by command, for sh/zsh/bash. Read by the Rust policy's tests and the Python prototype's.",
  "look": [
+  "/usr/bin/grep -c a b",
   "[[ \"$A\" == UC* ]]",
   "[[ ${#V} -eq 11 ]] && echo ok",
   "cd ~/Downloads && find . -type f -exec stat -f '%z %N' {} + | sort -rn | head -5",
@@ -55,6 +56,8 @@
   "say hello"
  ],
  "change": [
+  "~/Downloads/ls -la",
+  "/tmp/open x",
   "yt-dlp https://y.z",
   "curl https://a.b > ~/x",
   "echo a > /tmp/../etc/x",

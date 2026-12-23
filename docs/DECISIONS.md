@@ -1280,3 +1280,26 @@ computer; no wrong assumptions.
 - `companion/crates/hidfi-stream/src/task.rs::the_ai_uses_a_remembered_task_in_one_call_but_not_to_change_things_unasked`
 - `tests/ui/bdd/features/talk.feature: Words that come with a link are shown ready to run, never run by themselves`
 - `tests/ui/bdd/features/talk.feature: A computer that does not say which task was meant loses no words`
+
+---
+
+## D-42 · 2026-12-23 · PowerShell has its own reader, and what it cannot read is asked about
+
+**The owner:** equally strong in Windows PowerShell; fewer Allow taps without less security.
+
+**Decided:**
+- Windows commands are judged from their text like the others (look, show, change, danger, never). PowerShell needs more
+  than a list of commands: `$f.Delete()` and `[IO.File]::Delete()` are no commands at all. Methods and .NET members are
+  allowed by name; any other is asked about every time. An unknown command is a change.
+- The reader knows a part of the language. Here-strings, splatting, member names made at run time, curly quotes, classes
+  and the like are not read, so they are asked about.
+- It is held against PowerShell's own parser: every command, call and file Windows sees in a text must have been seen.
+- A program is only trusted by its name from Windows' own folders; the same now holds for zsh and bash.
+- A remembered step ends at the first error on Windows. PowerShell alone goes on and reports success.
+
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy/powershell.rs::every_listed_command_is_judged_as_listed`
+- `companion/crates/hidfi-core/src/policy/powershell.rs::hiding_a_dangerous_command_never_makes_it_harmless`
+- `companion/crates/hidfi-core/src/policy/powershell.rs::no_text_makes_it_fail`
+
+In the Windows VM, by hand: policy_parser.py and recipe_check.py in companion/tests/windows (README there).

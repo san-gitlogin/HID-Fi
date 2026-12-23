@@ -1100,3 +1100,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **"Play NBX" runs the remembered task** (D-41): sure words need no AI (0.1 s in the end-to-end test); other words, real
   Claude used it in one call (2.8 s). Real playback of the YouTube task is still for the owner to see. Not on the board or
   the Mac's app yet: their trial builds are from b73ee43.
+- **Windows no longer asks about every command** (D-42): PowerShell rules, written against 250 listed commands and compared
+  with Windows' own parser in the VM. The comparison found real holes first (`& 'rm'-x`, `.Delete{ }`); of the last
+  eight rounds, about 13,000 texts each, one found one more, closed, and one was stopped by Windows Defender. 60 commands Claude wrote for everyday requests: 49 judged
+  as it grouped them, none of the rest dangerous and let through. Remembered tasks run on real Windows, no AI.
+- **On Windows a step that failed counted as done** (PowerShell goes on after an error): a remembered step now stops.
+- Slow in the VM: 2.5-6 s per step (every PowerShell start, under emulation, 3 GB of memory). Not measured on a real PC.

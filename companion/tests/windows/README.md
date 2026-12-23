@@ -83,3 +83,12 @@ companion/tests/windows/vm.sh down
 - The VM has no GPU: Windows encodes in software, under x64 emulation for the
   x64 build. That is the slow end of real Windows PCs - frame rates here are a
   floor, not what a laptop with a GPU encoder gets.
+
+## PowerShell rules and remembered tasks
+
+```bash
+python3 companion/tests/windows/policy_parser.py 25000 7     # texts, seed; ~25 s; only parsed, never run
+companion/tests/windows/vm.sh ssh '& C:/Python312x64/python.exe C:/hidfi/companion/tests/windows/recipe_check.py'
+```
+
+The first holds the policy's reader against PowerShell's own parser (D-42). The second runs remembered tasks with no AI.

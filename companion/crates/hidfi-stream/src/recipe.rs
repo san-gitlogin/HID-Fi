@@ -47,9 +47,26 @@ pub struct Step {
 pub const MAX_VALUE: usize = 300;
 
 /// The words the AI gets, once, after the task worked: it still has the whole conversation in mind.
-pub const LEARN: &str = r#"The person wants this computer to remember the task you just did, to repeat it WITHOUT any AI on another day, when the content has changed. Do not run anything now. Reply with ONLY JSON, no code fences:
-{"name":"2-5 words","says":["3 short ways a person would ask for it"],"params":[{"name":"UPPER_CASE","ask":"short question","default":"the value from this time"}],"steps":[{"why":"3-8 words","run":"one shell line","save":"UPPER_CASE variable that receives its trimmed output, or leave out","check":"a shell test, exit 0 only if this step truly worked"}]}
-Rules: only commands you saw working here. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. Parameters and saved values are environment variables: "$NAME", always in double quotes; URL-encode with jq -rn --arg q "$NAME" '$q|@uri'. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have. If this task cannot be repeated like that, reply {"no":"why, in one plain sentence"}."#;
+pub fn learn() -> String {
+    let (line, test, vars) = if cfg!(windows) {
+        (
+            "one line of Windows PowerShell 5.1",
+            "one PowerShell line that ends with exit 1 unless this step truly worked, like: if (-not $env:ID) { exit 1 }",
+            r#"$env:NAME; in a web address "...$([uri]::EscapeDataString($env:NAME))..." in double quotes"#,
+        )
+    } else {
+        (
+            "one shell line",
+            "a shell test, exit 0 only if this step truly worked",
+            r#""$NAME", always in double quotes; URL-encode with jq -rn --arg q "$NAME" '$q|@uri'"#,
+        )
+    };
+    format!(
+        r#"The person wants this computer to remember the task you just did, to repeat it WITHOUT any AI on another day, when the content has changed. Do not run anything now. Reply with ONLY JSON, no code fences:
+{{"name":"2-5 words","says":["3 short ways a person would ask for it"],"params":[{{"name":"UPPER_CASE","ask":"short question","default":"the value from this time"}}],"steps":[{{"why":"3-8 words","run":"{line}","save":"UPPER_CASE variable that receives its trimmed output, or leave out","check":"{test}"}}]}}
+Rules: only commands you saw working here. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. Parameters and saved values are environment variables: {vars}. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have. If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
+    )
+}
 
 fn variable(n: &str) -> bool {
     let shape = n.len() <= 40
@@ -84,6 +101,25 @@ fn variable(n: &str) -> bool {
         "SECONDS",
         "UID",
         "EUID",
+        "TEMP",
+        "TMP",
+        "USERPROFILE",
+        "USERNAME",
+        "USERDOMAIN",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "COMSPEC",
+        "PATHEXT",
+        "PSMODULEPATH",
+        "SYSTEMROOT",
+        "SYSTEMDRIVE",
+        "WINDIR",
+        "HOMEPATH",
+        "HOMEDRIVE",
+        "PUBLIC",
+        "OS",
     ];
     let family = [
         "LD_", "DYLD_", "LC_", "GIT_", "SSH_", "PYTHON", "PERL", "NODE_",
@@ -91,19 +127,9 @@ fn variable(n: &str) -> bool {
     shape && !taken.contains(&n) && !family.iter().any(|f| n.starts_with(f))
 }
 
-fn judge(c: &str) -> policy::Verdict {
-    if cfg!(windows) {
-        return policy::Verdict {
-            kind: Kind::Danger,
-            why: c.into(),
-        };
-    }
-    policy::shell(c)
-}
-
 impl Step {
     pub fn kind(&self) -> Kind {
-        judge(&self.run).kind
+        policy::here(&self.run).kind
     }
 }
 
@@ -153,7 +179,7 @@ impl Recipe {
             if s.kind() == Kind::Never {
                 return no("it holds something HID-Fi never does");
             }
-            if !s.check.is_empty() && judge(&s.check).kind != Kind::Look && !cfg!(windows) {
+            if !s.check.is_empty() && policy::here(&s.check).kind != Kind::Look {
                 return no("a check may only look");
             }
         }

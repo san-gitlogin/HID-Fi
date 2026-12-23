@@ -299,7 +299,10 @@ pub fn run_command(command: &str) -> Asked {
 pub(crate) fn hidden_shell(command: &str) -> Command {
     let mut cmd = if cfg!(windows) {
         let mut c = Command::new("powershell.exe");
-        c.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        // Windows PowerShell writes the console's old code page, and its progress bars into the errors.
+        let set = "$ProgressPreference='SilentlyContinue'; try { [Console]::OutputEncoding=[Text.Encoding]::UTF8 } catch {}; ";
+        c.args(["-NoProfile", "-NonInteractive", "-Command"])
+            .arg(format!("{set}{command}"));
         c
     } else if cfg!(target_os = "macos") {
         let mut c = Command::new("/bin/zsh");

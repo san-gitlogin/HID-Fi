@@ -185,7 +185,7 @@ case "${1:-}" in
     scp_vm "$ISO/python-amd64.exe" "$ISO/chrome-arm64.msi" "C:/hidfi/setup/"
     ssh_vm "Start-Process C:/hidfi/setup/python-amd64.exe -Wait -ArgumentList '/quiet','InstallAllUsers=1','PrependPath=0','Include_test=0','TargetDir=C:\Python312x64';
             Start-Process msiexec.exe -Wait -ArgumentList '/i','C:\hidfi\setup\chrome-arm64.msi','/qn';
-            & C:/Python312x64/python.exe -m pip install --quiet --timeout 60 playwright cryptography; exit 0"
+            & C:/Python312x64/python.exe -m pip install --quiet --timeout 60 playwright cryptography websocket-client; exit 0"
     printf 'import playwright, cryptography, os\nprint("tools ok" if os.path.exists(r"C:/Program Files/Google/Chrome/Application/chrome.exe") else "no Chrome")\n' > "$S/check.py"
     scp_vm "$S/check.py" "C:/hidfi/"; ssh_vm "& C:/Python312x64/python.exe C:/hidfi/check.py"
     ;;

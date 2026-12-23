@@ -145,7 +145,7 @@ impl Start {
 
 fn os_rules() -> &'static str {
     if cfg!(windows) {
-        "Windows PowerShell 5.1: cmdlets, never Unix tools"
+        "Windows PowerShell 5.1: cmdlets, never Unix tools; plain statements, no here-strings, no splatting; open things with Start-Process"
     } else if cfg!(target_os = "macos") {
         "zsh on macOS, BSD flags; find files with mdfind; never walk the whole home folder (find ~, du ~)"
     } else {
@@ -222,7 +222,7 @@ impl Task {
             }
             Tell::Remember => {
                 self.sh.learning.store(true, Ordering::SeqCst);
-                self.sh.say(recipe::LEARN);
+                self.sh.say(&recipe::learn());
             }
             Tell::Stop => self.stop(),
         }
@@ -679,24 +679,13 @@ fn ask(a: &Value, sh: &Shared) -> String {
     }
 }
 
-fn judge(command: &str) -> policy::Verdict {
-    if cfg!(windows) {
-        // PowerShell has no rules of its own yet: every command is put to the person.
-        return policy::Verdict {
-            kind: Kind::Danger,
-            why: command.into(),
-        };
-    }
-    policy::shell(command)
-}
-
 fn run(a: &Value, sh: &Shared) -> String {
     let command = a["command"].as_str().unwrap_or("").trim().to_string();
     let why = clip(a["why"].as_str().unwrap_or(""), 120);
     if command.is_empty() || command.len() > MAX_REQUEST {
         return "Not run: empty, or too long.".into();
     }
-    let v = judge(&command);
+    let v = policy::here(&command);
     if v.kind == Kind::Never {
         return format!("Not run: HID-Fi never does this ({}).", v.why);
     }
@@ -734,7 +723,7 @@ fn run(a: &Value, sh: &Shared) -> String {
     });
     let t = Instant::now();
     let (code, text) = execute(&command, sh, &BTreeMap::new());
-    if policy::reads_web(&command) {
+    if policy::here_reads_web(&command) {
         sh.changes_ok.store(false, Ordering::SeqCst);
     }
     let text = clip(text.trim_end(), SEEN);
@@ -861,8 +850,14 @@ fn steps(sh: &Shared, r: &Recipe, vars: &mut BTreeMap<String, String>) -> Went {
             kind,
         });
         let t = Instant::now();
-        let (code, text) = execute(&s.run, sh, vars);
-        if policy::reads_web(&s.run) {
+        // PowerShell goes on after an error and calls it a success: a remembered step ends at the first one.
+        let line = if cfg!(windows) {
+            format!("$ErrorActionPreference='Stop'; {}", s.run)
+        } else {
+            s.run.clone()
+        };
+        let (code, text) = execute(&line, sh, vars);
+        if policy::here_reads_web(&s.run) {
             sh.changes_ok.store(false, Ordering::SeqCst);
         }
         if !s.save.is_empty() {
