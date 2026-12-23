@@ -124,6 +124,10 @@ def until(page, text, seconds=40):
 
 # First: the keys pressed by the tests below count as somebody at the computer.
 def test_real_typing_after_a_yes_lands_in_the_window_that_was_named(page, pw):
+    # The round before this one pressed keys too: wait it out. A person goes on using it, and then this is skipped.
+    end = time.time() + 150
+    while idle() < 120 and time.time() < end:
+        time.sleep(2)
     if idle() < 120:
         pytest.skip(f"somebody used this computer {idle()} s ago: typing waits until it is free")
     b = pw.chromium.launch(headless=False)
