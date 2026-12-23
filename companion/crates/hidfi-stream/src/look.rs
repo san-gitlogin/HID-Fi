@@ -24,6 +24,27 @@ pub fn from(open: Open) {
     let _ = INSTEAD.set(open);
 }
 
+/// The ids of this computer's screens. The system once took over 20 s to say so to a new process (2026-12-23): after 3 s
+/// it is one screen, the main one.
+pub fn screens() -> Vec<u32> {
+    if INSTEAD.get().is_some() {
+        return vec![1];
+    }
+    within(Duration::from_secs(3), || {
+        crate::display::list().iter().map(|d| d.id).collect()
+    })
+    .unwrap_or_default()
+}
+
+/// What `f` says, if it says it in time; it is not waited for longer.
+fn within<T: Send + 'static>(t: Duration, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_timeout(t).ok()
+}
+
 pub fn picture(display: Option<u32>) -> Result<Picture, String> {
     take(match INSTEAD.get() {
         Some(open) => open(display)?,
@@ -185,6 +206,16 @@ mod tests {
         let t = Instant::now();
         assert!(take(Box::new(Slow(u32::MAX))).is_err());
         assert!(t.elapsed() >= PATIENCE && t.elapsed() < PATIENCE * 10);
+    }
+
+    #[test]
+    fn a_system_that_does_not_answer_is_not_waited_for() {
+        let t = Instant::now();
+        let slow = within(Duration::from_millis(50), || {
+            std::thread::sleep(Duration::from_secs(5))
+        });
+        assert!(slow.is_none() && t.elapsed() < Duration::from_secs(3));
+        assert_eq!(within(Duration::from_secs(5), || 7), Some(7));
     }
 
     #[test]

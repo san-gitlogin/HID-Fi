@@ -47,6 +47,14 @@ pub struct Step {
     /// The variable that receives what it printed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub save: String,
+    /// What it finds for the same blanks never changes (a channel's address): looked up once, then known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same: bool,
+    /// Found in the rehearsal the AI confirmed, and for which blanks. Set by HID-Fi, never by the AI.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub found: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub found_for: BTreeMap<String, String>,
     /// Exit 0 only if the step truly worked.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub check: String,
@@ -71,9 +79,9 @@ pub fn learn() -> String {
     };
     format!(
         r#"The person wants this computer to remember the task you just did, to repeat it WITHOUT any AI on another day, when the content has changed. If it began from a task this computer already remembers, write down the whole task as it is now, the unchanged steps too. Do not run anything now. Reply with ONLY JSON, no code fences:
-{{"name":"2-5 words","says":["3 short ways a person would ask for it"],"params":[{{"name":"UPPER_CASE","ask":"short question","default":"the value from this time"}}],"steps":[{{"why":"3-8 words","run":"{line}","save":"UPPER_CASE variable that receives its trimmed output, or leave out","check":"{test}"}}]}}
+{{"name":"2-5 words","says":["3 short ways a person would ask for it"],"params":[{{"name":"UPPER_CASE","ask":"short question","default":"the value from this time"}}],"steps":[{{"why":"3-8 words","run":"{line}","save":"UPPER_CASE variable that receives its trimmed output, or leave out","same":true only if what it finds for the same blanks never changes (a channel's address, a place's id) - else leave out,"check":"{test}"}}]}}
 A step that pressed keys has, instead of run and save: "press":[{{"keys":"F"}},{{"text":"$NAME"}},{{"media":"mute"}}],"app":"the app in front, as the press tool named it". HID-Fi waits until that app is in front and presses nothing otherwise, so such a step needs no check; when a command of yours opened the app, that is the step before, with a sleep if the app needs time. What the person says worked did work.
-Rules: only commands and keys you saw working here; a task that needs you to look at the screen and decide is a no. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. A param for each thing the person named and could want another of next time (a file, a channel, a song, a place). Parameters and saved values are environment variables: {vars}. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have; if that is a fact, it prints one short plain sentence, which HID-Fi shows them (never a dialog or notification: nobody may be there to click). If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
+Rules: only commands and keys you saw working here; a task that needs you to look at the screen and decide is a no. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. A param for each thing the person named and could want another of next time (a file, a channel, a song, a place). Parameters and saved values are environment variables: {vars}. Search results come in another order each time: whatever is found by its name must BE that name (compare the whole name with the blank, ignoring case), never simply the first result, and nothing when none is. Finding who or where it is, and finding the newest or current thing there, are two steps. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have; if that is a fact, it prints one short plain sentence, which HID-Fi shows them (never a dialog or notification: nobody may be there to click). If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
     )
 }
 
@@ -172,6 +180,14 @@ impl Step {
             .collect()
     }
 
+    /// What it is known to find, if these are the blanks it was found for.
+    pub fn known(&self, params: &[Param], vars: &BTreeMap<String, String>) -> Option<&str> {
+        let same = params
+            .iter()
+            .all(|p| self.found_for.get(&p.name) == vars.get(&p.name));
+        (self.same && !self.found.is_empty() && same).then_some(self.found.as_str())
+    }
+
     /// For the person, and for the AI when it did not work.
     pub fn shown(&self) -> String {
         if self.press.is_empty() {
@@ -193,8 +209,12 @@ impl Recipe {
         if let Some(no) = v["no"].as_str() {
             return Err(no.chars().take(300).collect());
         }
-        let r: Recipe = serde_json::from_value(v)
+        let mut r: Recipe = serde_json::from_value(v)
             .map_err(|_| "the AI did not write it down properly".to_string())?;
+        for s in &mut r.steps {
+            s.found.clear();
+            s.found_for.clear();
+        }
         r.sound()?;
         Ok(r)
     }
@@ -238,6 +258,12 @@ impl Recipe {
                 || s.press.len() > 12
                 || s.app.len() > 80
             {
+                return no("a step is empty or too long");
+            }
+            if s.same && (s.save.is_empty() || s.kind() != Kind::Look) {
+                return no("only a step that looks and saves can stay the same");
+            }
+            if s.found.len() > 8000 {
                 return no("a step is empty or too long");
             }
             if !s.press.is_empty() {

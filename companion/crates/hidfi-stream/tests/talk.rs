@@ -731,3 +731,71 @@ fn a_slip_in_what_the_ai_wrote_goes_back_to_the_ai_not_to_the_person() {
         "{e}"
     );
 }
+
+/// A lookup that finds another thing each time it is made.
+fn shuffled() -> Value {
+    let (look, say) = if cfg!(windows) {
+        ("Get-Random", "echo \"got $env:ID for $env:WHO\"")
+    } else {
+        ("echo $RANDOM$RANDOM$RANDOM", "echo \"got $ID for $WHO\"")
+    };
+    json!({"name": "Find it", "says": [], "params": [{"name": "WHO", "ask": "Who?", "default": "World"}],
+        "steps": [{"why": "who it is", "run": look, "save": "ID", "same": true}, {"why": "say it", "run": say}]})
+}
+
+#[test]
+fn what_never_changes_is_looked_up_once_and_only_for_the_same_blanks() {
+    let a = app(Some(shuffled()), "Notes");
+    let r = learned(&a)["recipe"].clone();
+    let id = r["steps"][0]["found"]
+        .as_str()
+        .expect("kept from the rehearsal")
+        .to_string();
+    assert_eq!(r["steps"][0]["found_for"], json!({"WHO": "World"}));
+    let m = a
+        .phone(json!({"t": "recipe_save", "recipe": r}))
+        .other("recipes");
+    let run = |who: &str| {
+        a.phone(json!({"t": "recipe_run", "id": m["saved"], "values": {"WHO": who}}))
+            .said()
+    };
+    assert_eq!(run("World").trim(), format!("got {id} for World"));
+    assert_eq!(run("World").trim(), format!("got {id} for World"));
+    assert!(!run("Mars").contains(&id), "another blank is looked up");
+
+    // Changed usual values: what was found for the old ones does not count.
+    let mut n = m["list"][0].clone();
+    n["params"][0]["default"] = json!("Venus");
+    a.phone(json!({"t": "recipe_save", "recipe": n}))
+        .other("recipes");
+    assert!(!a
+        .phone(json!({"t": "recipe_run", "id": m["saved"], "values": {}}))
+        .said()
+        .contains(&id));
+}
+
+#[test]
+fn what_comes_out_differently_on_a_second_try_is_told_to_the_ai() {
+    let a = app(Some(shuffled()), "Notes");
+    learned(&a);
+    let told = std::fs::read_to_string(a.dir.join("told")).unwrap();
+    assert!(
+        told.contains("On a second try step 1 printed something else"),
+        "{told}"
+    );
+    let a = app(Some(greet()), "Notes");
+    learned(&a);
+    assert!(!std::fs::read_to_string(a.dir.join("told"))
+        .unwrap()
+        .contains("On a second try"));
+}
+
+#[test]
+fn the_ai_cannot_claim_what_was_found() {
+    let mut r = shuffled();
+    r["steps"][0]["same"] = json!(false);
+    r["steps"][0]["found"] = json!("a lie");
+    r["steps"][0]["found_for"] = json!({"WHO": "World"});
+    let r = learned(&app(Some(r), "Notes"))["recipe"].clone();
+    assert!(r["steps"][0]["found"].is_null(), "{r}");
+}

@@ -66,6 +66,14 @@ def ask(page, m):
     return page.evaluate("m=>new Promise(r=>mineAsk(m,r))", m)
 
 
+def settled(page):
+    """After the app was restarted the board points at the old one for a few seconds."""
+    end = time.time() + 60
+    while not ask(page, {"t": "recipes"}):
+        assert time.time() < end, "HID-Fi Companion does not answer"
+        time.sleep(1)
+
+
 def forget(page):
     for r in (ask(page, {"t": "recipes"}) or {}).get("list", []):
         if r["name"].startswith(NAME):
@@ -78,6 +86,7 @@ def page(browser):
     before = volume()
     p.wait_for_timeout(800)                                 # the conversation the computer still has, if any
     p.evaluate("TALK&&talkClose()")
+    settled(p)
     forget(p)
     yield p
     try:
@@ -111,6 +120,36 @@ def until(page, text, seconds=40):
             return t
         time.sleep(.2)
     raise AssertionError(f"{text!r} not in the conversation:\n{page.locator(LOG).inner_text()}")
+
+
+# First: the keys pressed by the tests below count as somebody at the computer.
+def test_real_typing_after_a_yes_lands_in_the_window_that_was_named(page, pw):
+    if idle() < 120:
+        pytest.skip(f"somebody used this computer {idle()} s ago: typing waits until it is free")
+    b = pw.chromium.launch(headless=False)
+    try:
+        w = b.new_page()
+        w.set_content("<title>HID-Fi self test</title><input id=i autofocus style='font-size:30px;width:90%'><p id=p></p>"
+                      "<script>i.onkeydown=e=>{if(e.key==='Enter')p.textContent='ENTER '+i.value}</script>")
+        w.bring_to_front()
+        w.focus("#i")
+        time.sleep(1.5)
+        app = sh("lsappinfo info -only name $(lsappinfo front)").split('"')[-2]
+        if "Chrom" not in app:
+            pytest.skip(f"{app} is in front, not the test's own window")
+        keep(page, [{"why": "Type it", "press": [{"text": "hello $WHO"}, {"keys": "ENTER"}], "app": app}], [{"name": "WHO", "ask": "Who?", "default": "World 42!"}])
+        run(page)
+        t = until(page, "Press these keys?")
+        assert 'type "hello World 42!"' in t and f"in {app}" in t
+        assert w.input_value("#i") == "", "nothing before the yes"
+        page.get_by_role("button", name="Allow this once").click()
+        until(page, "Done.")
+        assert w.inner_text("#p") == "ENTER hello World 42!"
+    finally:
+        b.close()
+
+
+real_ai = pytest.mark.skipif(not os.environ.get("HIDFI_REAL_AI"), reason="asks the real Claude: HIDFI_REAL_AI=1")
 
 
 def test_a_remembered_task_runs_from_the_phone_and_its_result_is_the_answer(page):
@@ -169,35 +208,6 @@ def test_the_page_reloaded_in_the_middle_finds_it_again(page):
     page.wait_for_function("()=>document.getElementById('ltext').textContent==='live'", timeout=30000)
     page.evaluate("go('ai')")
     until(page, "it is there")
-
-
-def test_real_typing_after_a_yes_lands_in_the_window_that_was_named(page, pw):
-    if idle() < 120:
-        pytest.skip(f"somebody used this computer {idle()} s ago: typing waits until it is free")
-    b = pw.chromium.launch(headless=False)
-    try:
-        w = b.new_page()
-        w.set_content("<title>HID-Fi self test</title><input id=i autofocus style='font-size:30px;width:90%'><p id=p></p>"
-                      "<script>i.onkeydown=e=>{if(e.key==='Enter')p.textContent='ENTER '+i.value}</script>")
-        w.bring_to_front()
-        w.focus("#i")
-        time.sleep(1.5)
-        app = sh("lsappinfo info -only name $(lsappinfo front)").split('"')[-2]
-        if "Chrom" not in app:
-            pytest.skip(f"{app} is in front, not the test's own window")
-        keep(page, [{"why": "Type it", "press": [{"text": "hello $WHO"}, {"keys": "ENTER"}], "app": app}], [{"name": "WHO", "ask": "Who?", "default": "World 42!"}])
-        run(page)
-        t = until(page, "Press these keys?")
-        assert 'type "hello World 42!"' in t and f"in {app}" in t
-        assert w.input_value("#i") == "", "nothing before the yes"
-        page.get_by_role("button", name="Allow this once").click()
-        until(page, "Done.")
-        assert w.inner_text("#p") == "ENTER hello World 42!"
-    finally:
-        b.close()
-
-
-real_ai = pytest.mark.skipif(not os.environ.get("HIDFI_REAL_AI"), reason="asks the real Claude: HIDFI_REAL_AI=1")
 
 
 def answered(page, seconds=90):
@@ -278,6 +288,8 @@ def test_the_owners_own_request_plays_on_the_screen_then_again_with_no_ai(page):
     page.click("#btnTalkKeep")
     page.wait_for_selector("#btnKeep, .tnote", timeout=170000)
     print("  " + page.locator(LOG).inner_text()[-500:].replace("\n", " | "))
+    for x in page.locator(".tkeep .rsteps li").all_text_contents():
+        print("  STEP " + x)
     page.fill("#keepName", NAME)
     page.click("#btnKeep")
     until(page, "Kept as")
