@@ -1,0 +1,180 @@
+"""Steps for features/talk.feature: the stand-in Companion (support/fake_pc.py) keeps the conversation as server.rs does."""
+import json
+
+import pytest
+from pytest_bdd import given, parsers, scenarios, then, when
+
+from support import companion_sim as cs
+from support.fake_pc import FakePc
+
+pytestmark = pytest.mark.ui
+scenarios("features/talk.feature")
+
+
+@pytest.fixture(autouse=True)
+def _close(ctx):
+    yield
+    if ctx["notes"].get("talk_pc"):
+        ctx["notes"]["talk_pc"].close()
+
+
+def _pc(ctx):
+    return ctx["notes"]["talk_pc"]
+
+
+def _until(ctx, pred, what, tries=60):
+    for _ in range(tries):
+        if pred():
+            return
+        ctx["ui"].idle(100)
+    raise AssertionError(what() if callable(what) else what)
+
+
+def _log(ctx):
+    return ctx["ui"].page.locator("#talkCard").inner_text()
+
+
+@given("the board is plugged into a Mac computer now")
+def mac_now(ctx):
+    ctx["ui"].page.evaluate("applyHostOs('mac','manual','mac')")
+
+
+@given(parsers.parse('a computer "{name}" that keeps conversations is paired and running'))
+def talking_pc(ctx, browser, name):
+    sim = ctx["sim"]
+    app = cs.FakeApp(sim.comp, name=name, ip="192.168.1.20")
+    pc = FakePc(browser, app, "live")
+    pc.talks = True
+    ctx["notes"]["talk_pc"], ctx["notes"]["n"] = pc, 0
+    with sim.lock:
+        app.hello()
+        sim.comp.command("companion_pair", {"id": app.id}, "serial")
+        app.advance()
+        sim.comp.command("companion_pair", {"id": app.id, "code": app.code}, "serial")
+        app.beat()
+    pc.serve(ctx["ui"].page)
+
+
+@when(parsers.parse('I ask the computer "{text}"'))
+def ask(ctx, text):
+    page, pc = ctx["ui"].page, _pc(ctx)
+    page.evaluate("go('ai')")
+    page.fill("#taskAsk", text)
+    page.click("#btnTaskAsk")
+    _until(ctx, lambda: pc.talk_log and pc.talk_log[0]["text"] == text, lambda: f"the computer was asked {pc.talk_log}")
+    _until(ctx, lambda: text in _log(ctx), "the request shows in the conversation")
+
+
+@then(parsers.parse('the computer was asked "{text}"'))
+def was_asked(ctx, text):
+    assert _pc(ctx).talk_log[0] == {"t": "asked_for", "text": text}
+
+
+def _n(ctx):
+    ctx["notes"]["n"] += 1
+    return ctx["notes"]["n"]
+
+
+@when(parsers.parse('Claude runs "{why}" and it works'))
+def runs(ctx, why):
+    n = _n(ctx)
+    _pc(ctx).happen({"t": "step", "n": n, "why": why, "command": "ls", "kind": "look"},
+                    {"t": "step_done", "n": n, "code": 0, "text": "fine", "ms": 1200})
+    ctx["ui"].idle(150)
+
+
+@when(parsers.parse('Claude says "{text}"'))
+def says(ctx, text):
+    _pc(ctx).happen({"t": "said", "text": text})
+
+
+@when(parsers.re(r'Claude wants to run "(?P<command>.*)" which (?P<kind>changes things|is dangerous)'))
+def wants(ctx, command, kind):
+    ctx["ui"].idle(100)
+    _pc(ctx).happen({"t": "need_allow", "id": 100 + _n(ctx), "why": "Do it", "command": command, "reason": command,
+                     "once": kind == "is dangerous"})
+    _until(ctx, lambda: command in _log(ctx), "the command is shown")
+
+
+@when(parsers.parse('Claude asks "{question}" with "{a}" or "{b}"'))
+def asks(ctx, question, a, b):
+    _pc(ctx).happen({"t": "need_answer", "id": 100 + _n(ctx), "question": question, "choices": [a, b]})
+    _until(ctx, lambda: question in _log(ctx), "the question is shown")
+
+
+@when(parsers.parse('I tap "{label}" in the conversation'))
+def tap_in(ctx, label):
+    ctx["ui"].page.locator("#talkLog").get_by_role("button", name=label, exact=True).click()
+
+
+@when(parsers.parse('I answer "{text}"'))
+def answer(ctx, text):
+    page = ctx["ui"].page
+    page.fill("#talkLog .tneed input", text)
+    page.locator("#talkLog .tneed").get_by_role("button", name="Send").click()
+
+
+@when(parsers.parse('I say more: "{text}"'))
+def more(ctx, text):
+    ctx["ui"].page.fill("#talkMore", text)
+    ctx["ui"].page.click("#btnTalkSend")
+
+
+@when(parsers.parse('"{text}" is heard'))
+def heard(ctx, text):
+    ctx["ui"].page.evaluate("t => { VOICE_FROM = curView; voiceHeard(t); }", text)
+
+
+@when("the phone's line to the computer drops")
+def drops(ctx):
+    _pc(ctx).drop_line()
+    ctx["ui"].idle(200)
+
+
+@when(parsers.parse('the conversation ends with "{reason}"'))
+def ends(ctx, reason):
+    _pc(ctx).happen({"t": "ended", "reason": reason, "text": ""})
+
+
+@then(parsers.parse("the computer is told {payload}"))
+def told(ctx, payload):
+    want, pc = json.loads(payload), _pc(ctx)
+    _until(ctx, lambda: any(all(m.get(k) == v for k, v in want.items()) for m in pc.told), lambda: f"it was told {pc.told}")
+
+
+@then(parsers.parse('the computer was not told "{kind}"'))
+def not_told(ctx, kind):
+    ctx["ui"].idle(300)
+    assert not [m for m in _pc(ctx).told if m["t"] == kind], _pc(ctx).told
+
+
+@then(parsers.parse('the conversation reads "{text}"'))
+def reads(ctx, text):
+    _until(ctx, lambda: text in _log(ctx), lambda: f"{text!r} not in the conversation: {_log(ctx)!r}")
+
+
+@then(parsers.parse('the conversation says "{text}"'))
+def state(ctx, text):
+    _until(ctx, lambda: text in ctx["ui"].page.locator("#talkState").inner_text(),
+           lambda: f"it says {ctx['ui'].page.locator('#talkState').inner_text()!r}")
+
+
+@then(parsers.re(r'"(?P<text>.*)" is in the conversation (?P<n>once|\d+ times)'))
+def times(ctx, text, n):
+    ctx["ui"].idle(300)
+    assert _log(ctx).split("\n").count(text) == (1 if n == "once" else int(n.split()[0])), _log(ctx)
+
+
+@then("I was not asked to allow anything")
+def nothing_asked(ctx):
+    assert ctx["ui"].page.locator("#talkLog .tneed").count() == 0 and not _pc(ctx).told
+
+
+@then("the board receives no typed command")
+def nothing_typed(ctx):
+    assert not ctx["sim"].received("term_run")
+
+
+@then(parsers.re(r'"(?P<sel>#\w+)" is (?P<no>not )?on the screen'))
+def on_screen(ctx, sel, no):
+    _until(ctx, lambda: ctx["ui"].page.locator(sel).is_visible() == (not no), f"{sel} visible: expected {not no}")

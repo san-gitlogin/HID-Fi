@@ -99,6 +99,8 @@ class FakePc:
         self.offers = []         # each viewer's offer SDP
         self.prompts = []        # D-27: what each ask carried
         self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
+        self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
+        self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
         self.runs = []           # D-28: commands run hidden
         self.run_reply = None    # D-28: {"text": ..., "code": n} or {"error": ...}
         self.showing = {}        # socket -> display id it is shown
@@ -129,6 +131,8 @@ class FakePc:
                     ready = {"t": "ready", "displays": self.displays, "display": self.displays[0]["id"]}
                     if self.sound is not None:
                         ready["audio"] = self.sound
+                    if self.talks:
+                        ready["talks"] = True
                     ws.send(json.dumps(ready))
             elif m.get("t") == "offer" and self.behaviour == "live":
                 self.offers.append(m["sdp"])
@@ -145,6 +149,23 @@ class FakePc:
                 if self.ask_reply is not None:
                     ws.send(json.dumps({"t": "asked", **self.ask_reply}))
                     ws.close()
+            elif m.get("t") in ("task", "task_since") and self.talks:
+                # docs/AI_NEXT.md: the conversation, as server.rs `talk` keeps it. What happens is the scenario's (happen()).
+                if m["t"] == "task":
+                    self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "text": m["request"]}]
+                if not self.talk_log:
+                    ws.send(json.dumps({"t": "task", "none": True}))
+                    ws.close()
+                    return
+                self.talkers.append(ws)
+                at = m.get("from", 0) if m["t"] == "task_since" and m.get("conv") == self.conv else 0
+                ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": self.talk_log[at:]}))
+            elif m.get("t") in ("allow", "answer", "more", "stop") and ws in self.talkers:
+                self.told.append(m)
+                if m["t"] == "more":
+                    self.happen({"t": "asked_for", "text": m["text"]})
+                if m["t"] == "stop":
+                    self.happen({"t": "ended", "reason": "stopped", "text": ""})
             elif m.get("t") == "run":             # D-28: one allowed command, run hidden, as run_reply says
                 self.runs.append(m.get("command", ""))
                 if self.run_reply == "refuse":     # an older or busy app: the phone types it instead
@@ -159,6 +180,21 @@ class FakePc:
                 ws.close()
 
         ws.on_message(on_message)
+
+    def happen(self, *events):
+        """Something happens in the conversation: kept, and told to every phone looking."""
+        self.talk_log += events
+        for ws in list(self.talkers):
+            try:
+                ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": list(events)}))
+            except Exception:
+                self.talkers.remove(ws)
+
+    def drop_line(self):
+        """The phone's line to the computer goes (locked, WiFi); the conversation stays."""
+        for ws in self.talkers:
+            ws.close()
+        self.talkers = []
 
     def set_sound(self, system=None, mic=None, why=None):
         """The person changes the app's sound switches (or a device goes): every

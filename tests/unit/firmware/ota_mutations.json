@@ -280,6 +280,11 @@
       "name": "an old interruption is still told after another update",
       "find": "if (!by || strcmp(by, running ? running : \"\") != 0) return false;",
       "replace": ""
+    },
+    {
+      "name": "a WiFi drop starts the download again from 0",
+      "find": "return http_code != 416;",
+      "replace": "return http_code == 200 || http_code == 206;"
     }
   ]
 }

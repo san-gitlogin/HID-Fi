@@ -65,6 +65,9 @@ int main() {
             int p, st; in >> p >> st;
             const char* r = otaRecoveryRefusal(p != 0, (OtaStep)st);
             std::printf("%s\n", r ? r : "ok");
+        } else if (op == "keep") {
+            int code; in >> code;
+            std::printf("%s\n", otaKeepWhatCame(code) ? "goes on" : "from 0");
         } else if (op == "attempts") {
             int att, over; unsigned long before, written; in >> att >> before >> written >> over;
             std::printf("%d\n", otaAttemptsAfter(att, (uint32_t)before, (uint32_t)written, over != 0));

@@ -585,7 +585,7 @@ static void otaDoInstall() {
         if (written >= total) { ok = true; break; }
         if (job.cancel) break;
         attempts = otaAttemptsAfter(attempts, before, written, startedOver);
-        long from = otaResumeFrom(written, total, code == 206 || code == 200, attempts);
+        long from = otaResumeFrom(written, total, otaKeepWhatCame(code), attempts);
         if (from < 0) { otaSetError("no_connection"); break; }
         if (from == 0 && written) {
             mbedtls_sha256_free(&sha); mbedtls_sha256_init(&sha); mbedtls_sha256_starts(&sha, 0);
@@ -862,7 +862,7 @@ void handleOtaSettings(const JsonDocument& in) {
 // The signature rules do not change - only keys the firmware trusts count.
 void handleOtaSource(const JsonDocument& in, bool fromSerial) {
 #ifdef HIDFI_TEST_OTA_KEY
-    if (in["test_wifi_down_s"].is<int>()) {
+    if (fromSerial && in["test_wifi_down_s"].is<int>()) {
         otaTestWifiDownUntil = millis() + 1000UL * (uint32_t)constrain((int)in["test_wifi_down_s"], 0, 300);
         StaticJsonDocument<128> t;
         t["status"] = "ok"; t["reply"] = "ota_source"; t["test_wifi_down_s"] = in["test_wifi_down_s"].as<int>();

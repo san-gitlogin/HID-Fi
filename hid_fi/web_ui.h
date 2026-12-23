@@ -941,6 +941,39 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .taskfull{margin:8px 4px 0;font-size:14px;line-height:1.4;color:var(--fg2);overflow-wrap:anywhere}.taskfull[hidden]{display:none}
 .askout{margin-top:12px;padding:14px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
 .taskaskrow{margin-top:10px}
+/* The conversation with the computer's AI: what the person said, each step on one quiet line, the answer, and - when it
+   needs them - a card that cannot be missed. */
+.talk [hidden]{display:none!important}
+.talk .ch{gap:10px}.talk .ch h2{flex:0 1 auto}
+.talkstate{margin-left:auto;font-size:13px;color:var(--fg2);white-space:nowrap}
+.talkstate.need{color:var(--warn);font-weight:600}.talkstate.busy{color:var(--acc)}
+.talklog{margin-top:14px}.talklog>*+*{margin-top:12px}
+.tme{margin-left:auto;width:fit-content;max-width:86%;padding:10px 15px;border-radius:18px 18px 5px 18px;background:rgba(0,210,255,.13);
+  color:var(--fg);font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
+.tsaid{max-width:66ch;font-size:15.5px;line-height:1.55;color:var(--fg);overflow-wrap:anywhere}.tsaid p{margin:0}.tsaid p+p,.tsaid ul{margin-top:8px}
+.tsaid a{color:var(--acc)}
+.tstep summary{display:flex;align-items:center;gap:11px;min-height:36px;list-style:none;cursor:pointer;font-size:13.5px;color:var(--fg2)}
+.tstep+.tstep{margin-top:2px}.tstep summary::-webkit-details-marker{display:none}
+.tstep summary>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.tstep summary>em{font-style:normal;color:var(--fg3);font-size:12.5px;white-space:nowrap}
+.tdot{flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ok)}
+.tdot .ic{width:16px;height:16px}.tdot.bad{color:var(--warn)}
+.tdot.run{border:2px solid rgba(0,210,255,.22);border-top-color:var(--acc);animation:tspin .8s linear infinite}
+@keyframes tspin{to{transform:rotate(360deg)}}
+.tstep pre{margin:4px 0 8px 29px;padding:10px 12px;border-radius:10px;background:#05080d;border:1px solid var(--line);font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;
+  color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+.tstep pre.cmd{color:var(--fg)}
+.tneed{scroll-margin:16px 0 calc(var(--tab) + 28px);padding:16px;border-radius:16px;background:rgba(255,176,46,.07);border:1px solid rgba(255,176,46,.34)}
+.tneed b{display:block;font-size:15.5px;line-height:1.35}.tneed p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--fg2)}
+.tneed pre{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#05080d;border:1px solid var(--line);font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;
+  white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+.tneed .row,.tneed .tpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.tneed .row .btn{flex:1 1 auto;min-width:96px;min-height:48px;white-space:nowrap}
+.tneed .tpick .chip{min-height:44px;font-size:14px;color:var(--fg);white-space:normal;text-align:left}
+.tneed .pwrow{margin-top:12px}
+.tnote{font-size:13.5px;line-height:1.5;color:var(--fg2)}
+.tthink{display:flex;align-items:center;gap:11px;font-size:13.5px;color:var(--fg2)}
+.talkask{margin-top:16px}.talksend{flex:0 0 auto;width:36px;height:36px;margin-right:-6px;border-radius:50%;background:var(--acc);border-color:transparent}
+.taskfind .talksend .ic{color:#04121a}
+@media (prefers-reduced-motion:reduce){.tdot.run{animation:none!important}}
 .taskaskrow[hidden]{display:none}
 .taskaskrow #tAskAuto{margin-top:8px;min-height:44px;font-size:13px;white-space:normal;text-align:left;line-height:1.3;padding:8px 14px}
 /* Every kind of task in view at once - a row that scrolls sideways hides the ones off screen (the responsive matrix
@@ -1940,6 +1973,12 @@ L.ms=Date.now()-t0;
       <div class="tx"><b>Running on the computer:</b> <span id="taskBannerText"></span></div>
       <button class="btn sm bad" id="btnTaskBannerStop">Stop</button>
     </div>
+    <div class="taskbanner ai" id="talkBar" hidden role="status">
+      <svg class="ic"><use href="#i-spark"/></svg>
+      <div class="tx" id="talkBarText"></div>
+      <button class="btn sm" id="btnTalkGo">Show</button>
+      <button class="btn sm bad" id="btnTalkBarStop">Stop</button>
+    </div>
     <div class="taskbanner ai" id="aiBanner" hidden role="status">
       <svg class="ic"><use href="#i-term"/></svg>
       <div class="tx" id="aiBannerText"></div>
@@ -2203,6 +2242,18 @@ L.ms=Date.now()-t0;
     <!-- ============ AI (D-32) ============ -->
     <section class="view" id="v-ai">
       <div class="grid">
+        <div class="card span talk" id="talkCard" hidden>
+          <div class="ch"><svg class="ic"><use href="#i-spark"/></svg><h2 id="talkWho">Claude</h2>
+            <span class="talkstate" id="talkState" role="status" aria-live="polite"></span>
+            <button class="btn sm" id="btnTalkStop">Stop</button>
+            <button class="iconbtn" id="btnTalkClose" aria-label="Close this conversation" hidden><svg class="ic"><use href="#i-x"/></svg></button></div>
+          <div class="talklog" id="talkLog" role="log" aria-label="The conversation"></div>
+          <div class="taskfind talkask" id="talkAsk">
+            <input id="talkMore" placeholder="Ask for more" aria-label="Ask for more" autocomplete="off" enterkeyhint="send" maxlength="2000">
+            <button class="iconbtn taskmic" id="btnTalkMic" type="button" aria-label="Say it instead" hidden><svg class="ic"><use href="#i-mic"/></svg></button>
+            <button class="iconbtn talksend" id="btnTalkSend" type="button" aria-label="Send"><svg class="ic"><use href="#i-up"/></svg></button>
+          </div>
+        </div>
         <div class="card span" id="taskCard">
           <div class="ch"><svg class="ic"><use href="#i-term"/></svg><h2>Computer tasks</h2></div>
           <p class="hint">Everyday jobs on the computer this board is plugged into. Tap one to see what it does - nothing runs until you press Run.</p>
@@ -3507,7 +3558,8 @@ function go(id){
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
   if(id==='setup'&&wsUp)loadClients();
-  if(id==='ai'&&wsUp)termModeCheck();
+  if(id==='ai'&&wsUp){termModeCheck();talkResume();}
+  talkBar();
   if(id==='power'&&wsUp)wolList();
 }
 window.addEventListener('hashchange',()=>{
@@ -5668,6 +5720,7 @@ window.addEventListener('message',ev=>{
 // What was said: in the AI tab's search, and - when the person started from another tab - a card right there
 // with what matched, so they keep seeing the screen (or whatever they were on). Nothing runs without a tap.
 function voiceHeard(text){
+  if(talkHeard(text))return;
   const a=$('taskAsk');a.value=text;renderTasks();
   if(VOICE_FROM==='ai'||curView==='ai'){if(curView!=='ai')go('ai');a.focus();return;}
   // A card already open (a PIN prompt, a task asking to be tapped twice, a form half filled) is never replaced:
@@ -5856,9 +5909,157 @@ function askAnswered(m,out){
   if(askAutoOn()&&!ASK.proposal.danger)askRun(true);     // read-only steps, when the person allowed that
 }
 function askAutoOn(){try{return localStorage.getItem('askAuto')==='1';}catch(e){return false;}}
+// ==================== A CONVERSATION WITH THE COMPUTER'S AI (docs/AI_NEXT.md) ====================
+// One request, one Claude on the computer, for as long as it takes: it works with HID-Fi's hands only, HID-Fi judges each
+// command, and what needs the person comes here. The computer keeps the conversation: this page only shows it, and gets
+// all of it again after a lock, a reload or a lost line. An older Companion, or none: the old way (askOld).
+let TALK=null;
+function talkStart(q){
+  if(!taskOsKnown())return askShow('The board does not know which computer this is yet. Choose it in Settings > Computer, then ask again.','',false,false);
+  send({cmd:'companion_list'},r=>{
+    const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online);
+    const next=()=>{const pc=pcs.shift();if(!pc)return askOld(q);talkOpen(pc,{t:'task',request:q},next);};
+    next();
+  });
+}
+// The conversation this computer already has, if any (this page was reloaded, or another phone began it).
+function talkResume(){
+  if(TALK||!wsUp)return;
+  send({cmd:'companion_list'},r=>{
+    if(TALK||!r||r.status!=='ok'||!Array.isArray(r.paired))return;
+    const pc=r.paired.find(p=>p.online);if(pc)talkOpen(pc,{t:'task_since',conv:0,from:0},()=>{});
+  });
+}
+function talkOpen(pc,first,otherwise){
+  send({cmd:'screen_ticket',id:pc.id},t=>{
+    if(!t||t.status!=='ok')return otherwise();
+    let ws,known=false;
+    try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return otherwise();}
+    const no=()=>{if(!known){known=true;clearTimeout(old);try{ws.close();}catch(e){}otherwise();}};
+    const old=setTimeout(no,8000);
+    ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
+    ws.onmessage=ev=>{
+      let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.t==='ready')return m.talks?ws.send(JSON.stringify(first)):no();      // an app from before this
+      if(m.t==='error')return no();
+      if(m.t!=='task')return;
+      clearTimeout(old);
+      if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone();return;}
+      if(!known){known=true;
+        if(!TALK||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
+        TALK.pc=pc;TALK.ws=ws;TALK.tries=0;$('talkCard').hidden=false;
+        if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;$('talkCard').scrollIntoView({block:'nearest'});}}
+      if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
+      if(!TALK.ev.length)$('talkLog').textContent='';
+      TALK.upto=m.upto;(m.events||[]).forEach(talkEvent);talkPaint();
+    };
+    ws.onclose=ws.onerror=()=>{
+      if(!known){known=true;clearTimeout(old);return otherwise();}
+      if(!TALK||TALK.ws!==ws)return;
+      TALK.ws=null;if(TALK.over)return;
+      const wait=Math.min(15000,1000*Math.pow(2,TALK.tries++));talkPaint();
+      setTimeout(()=>{if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_since',conv:TALK.conv,from:TALK.upto},()=>{if(TALK&&!TALK.ws&&TALK.tries<8){TALK.tries++;setTimeout(talkAgain,4000);}else talkGone();});},wait);
+    };
+  });
+}
+function talkAgain(){if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_since',conv:TALK.conv,from:TALK.upto},talkGone);}
+function talkGone(){if(TALK&&!TALK.over)talkEvent({t:'ended',reason:'gone',text:''});talkPaint();}
+function talkSay(m){if(TALK&&TALK.ws){try{TALK.ws.send(JSON.stringify(m));return true;}catch(e){}}toast('The computer is not answering just now - it is being asked again','bad');return false;}
+function talkEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+const TALK_END={stopped:'Stopped. Nothing more runs.',gone:'The computer is no longer reachable, so this conversation ended here.',
+  no_ai:'No AI on this computer yet. Install Claude Code (claude.com/claude-code) and sign in, then ask again. The everyday tasks below work without it.',
+  not_signed_in:'Claude Code is not signed in on this computer. Open a terminal there, run claude and type /login, then ask again.',
+  limit:'Your Claude plan\'s limit is reached for now. Ask again after it resets - the everyday tasks below still work.',
+  too_long:'That is too long for one request. Say it shorter.'};
+function talkEvent(e){
+  const log=$('talkLog');TALK.ev.push(e);
+  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;}
+  else if(e.t==='step'){
+    const d=talkEl('details','tstep'),s=talkEl('summary');d.dataset.n=e.n;
+    s.appendChild(talkEl('i','tdot run'));s.appendChild(talkEl('span','',e.why||'Working'));s.appendChild(talkEl('em'));
+    d.appendChild(s);d.appendChild(talkEl('pre','cmd','$ '+e.command));log.appendChild(d);TALK.busy=true;
+  }else if(e.t==='step_done'){
+    const all=log.querySelectorAll('.tstep[data-n="'+(e.n|0)+'"]'),d=all[all.length-1];
+    if(d){const i=d.querySelector('.tdot');i.className='tdot'+(e.code?' bad':'');i.innerHTML=ico(e.code?'info':'check','ic-sm');
+      d.querySelector('em').textContent=e.ms>=950?(e.ms/1000).toFixed(e.ms<9500?1:0)+' s':'';
+      if(e.text)d.appendChild(talkEl('pre','',e.text));}
+  }else if(e.t==='need_allow'||e.t==='need_answer')talkNeed(e);
+  else if(e.t==='said'){const p=talkEl('div','tsaid');p.innerHTML=mdLite(e.text);log.appendChild(p);TALK.busy=false;}
+  else if(e.t==='ended'){
+    log.querySelectorAll('.tdot.run').forEach(i=>{i.className='tdot bad';i.innerHTML=ico('stop','ic-sm');});
+    log.appendChild(talkEl('p','tnote',TALK_END[e.reason]||('It could not go on'+(e.text?': '+e.text.slice(0,200):'.'))));
+    TALK.busy=false;TALK.over=true;
+  }
+  if(e.t!=='need_allow'&&e.t!=='need_answer'&&TALK.need)talkNeedOver('');   // answered, here or on another phone
+}
+function talkNeed(e){
+  const c=talkEl('div','tneed');c.setAttribute('role','group');
+  if(e.t==='need_allow'){
+    c.appendChild(talkEl('b','',e.once?'Check this one first':'May it change things for this task?'));
+    c.appendChild(talkEl('p','',(e.why?e.why+'. ':'')+(e.once?'It can delete, end something, use admin rights or send data out - so it is asked every time.'
+      :'Your yes covers ordinary changes until this task is done. Deleting is always asked again.')));
+    c.appendChild(talkEl('pre','',e.command));
+    const r=talkEl('div','row'),y=talkEl('button','btn'+(e.once?'':' ok'),e.once?'Allow this once':'Allow for this task'),n=talkEl('button','btn','No');
+    y.onclick=()=>talkAllow(true);n.onclick=()=>talkAllow(false);r.appendChild(y);r.appendChild(n);c.appendChild(r);
+  }else{
+    c.appendChild(talkEl('b','',e.question));
+    if(e.choices&&e.choices.length){const k=talkEl('div','tpick');e.choices.forEach(x=>{const b=talkEl('button','chip',x);b.onclick=()=>talkAnswer(x);k.appendChild(b);});c.appendChild(k);}
+    const r=talkEl('div','pwrow'),i=talkEl('input'),b=talkEl('button','btn ok','Send');
+    i.placeholder='Your answer';i.setAttribute('aria-label','Your answer');i.autocomplete='off';i.enterKeyHint='send';i.maxLength=1000;
+    i.onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();b.click();}};
+    b.onclick=()=>{const v=i.value.trim();if(!v)return toast('Type your answer','bad');talkAnswer(v);};
+    r.appendChild(i);r.appendChild(b);c.appendChild(r);
+  }
+  $('talkLog').appendChild(c);TALK.need={id:e.id,allow:e.t==='need_allow',once:!!e.once,el:c};buzz(20);
+  if(curView==='ai')setTimeout(()=>{if(c.parentNode)c.scrollIntoView({block:'nearest'});},60);   // all of it, its buttons too
+  if(curView!=='ai')toast((aiName())+' needs an answer from you - in the AI tab','warn');
+}
+function talkNeedOver(text){const n=TALK.need;if(!n)return;TALK.need=null;if(text)n.el.parentNode.replaceChild(talkEl('p','tnote',text),n.el);else n.el.remove();}
+function talkAllow(yes){const n=TALK&&TALK.need;if(!n||!n.allow||!talkSay({t:'allow',id:n.id,yes:yes}))return;talkNeedOver(yes?(n.once?'You allowed this one.':'You allowed changes for this task.'):'You said no.');talkPaint();}
+function talkAnswer(v){const n=TALK&&TALK.need;if(!n||n.allow||!talkSay({t:'answer',id:n.id,text:v}))return;
+  const q=n.el.querySelector('b').textContent;talkNeedOver(q);$('talkLog').appendChild(talkEl('div','tme',v));talkPaint();}
+function talkMore(){
+  const i=$('talkMore'),v=i.value.trim();if(!v)return i.focus();
+  if(!TALK||TALK.over){i.value='';return talkStart(v);}
+  if(TALK.busy)return toast('It is still working - stop it, or wait for its answer','bad');
+  if(talkSay({t:'more',text:v}))i.value='';
+}
+function talkStop(){if(TALK&&!TALK.over)talkSay({t:'stop'});}
+function talkClose(){const w=TALK&&TALK.ws;TALK=null;if(w)try{w.close();}catch(e){}$('talkCard').hidden=true;$('talkLog').textContent='';talkBar();}
+function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over&&(TALK.busy||TALK.need)&&curView!=='ai';b.hidden=!on;
+  if(on)$('talkBarText').textContent=TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
+function talkPaint(){
+  if(!TALK)return;
+  const st=$('talkState'),log=$('talkLog');let th=$('talkThink');
+  const busy=TALK.busy&&!TALK.over,state=!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
+  st.textContent=state;st.className='talkstate'+(TALK.need?' need':busy?' busy':'');
+  $('btnTalkStop').hidden=!busy;$('btnTalkClose').hidden=busy;
+  const think=busy&&!TALK.need&&!log.querySelector('.tdot.run');
+  if(th&&!think)th.remove();
+  if(think){if(!th){th=talkEl('div','tthink');th.id='talkThink';th.appendChild(talkEl('i','tdot run'));th.appendChild(talkEl('span','','Thinking\u2026'));}log.appendChild(th);}
+  $('talkAsk').hidden=busy;$('btnTalkMic').hidden=$('btnVoiceTop').hidden;
+  $('talkMore').placeholder=TALK.over?'Ask something new':'Ask for more';talkBar();
+}
+// Said out loud while a conversation is open: a word to stop it, the answer it waits for, or the next request.
+function talkHeard(text){
+  if(!TALK||TALK.over)return false;
+  const t=text.trim().replace(/[.!]+$/,'');
+  if(TALK.busy&&/^(stop|cancel|halt|wait|abort|never mind)\b/i.test(t)){talkStop();return true;}
+  if(TALK.need){
+    if(!TALK.need.allow){talkAnswer(t);return true;}
+    if(/^(no|nope|don'?t)\b/i.test(t)){talkAllow(false);return true;}
+    if(/^(yes|yeah|ok|okay|allow|go ahead|sure)\b/i.test(t)){if(!TALK.need.once)talkAllow(true);else toast('This one needs a tap: read the command first','warn');return true;}
+    return false;
+  }
+  if(!TALK.busy&&curView==='ai')return talkSay({t:'more',text:t});
+  return false;
+}
 function askStart(){
   const q=($('taskAsk').value||'').trim();
   if(!q)return toast('Type what you want done','bad');
+  talkStart(q);
+}
+function askOld(q){
   ASK={request:q,steps:[],chat:[],proposal:null,pc:null,stopped:false};askAI();
 }
 const ASK_MAX_STEPS=8;
@@ -7167,6 +7368,9 @@ function bindAll(){
   $('boardName').addEventListener('input',e=>{e.target.dataset.dirty='1';});
   $('boardName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();boardNameSave();}});
   $('btnAskReply').onclick=askReply;
+  $('btnTalkStop').onclick=talkStop;$('btnTalkClose').onclick=talkClose;$('btnTalkSend').onclick=talkMore;$('btnTalkMic').onclick=voiceStart;
+  $('talkMore').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();talkMore();}});
+  $('btnTalkGo').onclick=()=>go('ai');$('btnTalkBarStop').onclick=talkStop;
   $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});
   $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer
     if(e.key!=='Enter')return;e.preventDefault();

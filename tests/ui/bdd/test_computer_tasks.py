@@ -422,7 +422,7 @@ def mic_signed_out(ctx):
 @then("the board was asked for a voice ticket, never a screen one")
 def asked_voice_ticket(ctx):
     got = ctx["sim"].received("screen_ticket")
-    assert got and all(g.get("for") == "voice" for g in got), got
+    assert got and got[-1].get("for") == "voice", got      # the AI tab itself asks for a plain one: a conversation going on
 
 
 @when("the dashboard checks for voice")

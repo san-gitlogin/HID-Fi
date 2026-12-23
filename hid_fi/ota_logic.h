@@ -244,6 +244,11 @@ const int OTA_MAX_ATTEMPTS = 8;
 
 // After a failed attempt: resume from `written` (the write handle is still open,
 // and the server honours Range), start over (0), or give up (-1).
+// Does the next attempt go on from what is in flash? Not being reached at all (code < 0: the WiFi went, 2026-12-23 - every
+// such download began again from byte 0) or a server's bad moment says nothing against it. Only "that range is not in
+// this file" does.
+inline bool otaKeepWhatCame(int http_code) { return http_code != 416; }
+
 inline long otaResumeFrom(uint32_t written, uint32_t total, bool range_ok, int attempts) {
     if (attempts >= OTA_MAX_ATTEMPTS) return -1;
     if (!range_ok || written == 0 || written >= total) return 0;

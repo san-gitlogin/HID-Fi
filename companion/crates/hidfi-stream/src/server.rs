@@ -3,7 +3,7 @@
 //!
 //! Wire format (JSON text frames):
 //!   viewer → {"t":"hello","tn","vn","ticket"}      within 5 s of connecting
-//!   app    → {"t":"ready","w","h"} | {"t":"error","reason"}
+//!   app    → {"t":"ready",...,"talks":true: it keeps conversations (src/task.rs)} | {"t":"error","reason"}
 //!   viewer → {"t":"offer","sdp"}                    within 10 s
 //!   app    → {"t":"answer","sdp"}
 //!   app    → {"t":"stats","fps"}                    every second while live
@@ -662,7 +662,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
     let mut shown = (c.displays)();
     send(&mut ws, {
         let mut r =
-            serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown)});
+            serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown),"talks":true});
         if let Some(h) = &c.audio {
             r["audio"] = audio_json(&h.state(), here);
         }

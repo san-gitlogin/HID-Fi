@@ -137,6 +137,15 @@ def test_after_a_restart_the_board_knows_what_happened(bench, given, want):
     assert ask(bench, [f"outcome {given}"]) == [want]
 
 
+# what the last attempt got from the server -> does the next one go on from what is in flash
+KEEP = [("-1", "goes on"), ("-11", "goes on"), ("206", "goes on"), ("200", "goes on"), ("503", "goes on"), ("416", "from 0")]
+
+
+@pytest.mark.parametrize("given, want", KEEP)
+def test_a_lost_connection_does_not_throw_away_what_came(bench, given, want):
+    assert ask(bench, [f"keep {given}"]) == [want]
+
+
 # failed attempts so far, where this one began and ended, started over -> failed attempts now
 ATTEMPTS = [
     ("0 0 0 0", "1"),
@@ -369,7 +378,7 @@ def test_every_planted_bug_is_caught(tmp_path):
     tables = [("caninstall", INSTALL), ("cancel", CANCEL), ("resume", RESUME), ("shouldcheck", CHECK),
               ("mayapply", APPLY), ("recovery", RECOVERY),
               ("failstage", FAILSTAGE), ("urlhost", URLHOST),
-              ("attempts", ATTEMPTS), ("cut", CUT)]
+              ("attempts", ATTEMPTS), ("cut", CUT), ("keep", KEEP)]
     lines = ([f"version {t}" for t, _ in VERSIONS] + [f"compare {a} {b}" for a, b, _ in COMPARE]
              + [f"selftest {g}" for g, _ in SELFTEST] + [f"outcome {g}" for g, _ in OUTCOMES] + ["restart 1", "restart 0"]
              + [f"{op} {g}" for op, rows in tables for g, _ in rows] + [f"delay {a}" for a in (1, 2, 6, 20)]
