@@ -220,44 +220,32 @@ pub fn find_all_in(
     if macs.is_empty() {
         return FoundAll::default();
     }
-    let mut urls: Vec<String> = remembered
-        .iter()
-        .filter(|(m, _)| macs.contains(m))
-        .map(|(_, u)| u.clone())
-        .collect();
-    // Every board of this USB answers where it was last time: nothing else to look for. Going through the network all the same
-    // kept a restarted app from its boards for 30 s, and phones were sent to the app that had gone (2026-12-24).
-    if macs.iter().all(|m| remembered.iter().any(|(r, _)| r == m)) {
-        let mut here: Vec<NetBoard> = Vec::new();
-        for b in urls.iter().filter_map(|u| probe_why(http, u).ok()) {
-            if macs.contains(&b.mac) && !here.iter().any(|h| h.mac == b.mac) {
-                here.push(b);
-            }
-        }
-        if here.len() == macs.len() {
-            here.sort_by_key(|b| b.mac);
-            return FoundAll {
-                here,
-                ..FoundAll::default()
-            };
-        }
-    }
-    for u in candidates(&macs, None, &browse.boards()) {
-        if !urls.contains(&u) {
-            urls.push(u);
-        }
-    }
     let mut seen: Vec<NetBoard> = Vec::new();
     let mut misses = Vec::new();
-    for url in urls {
-        // A board already answered at a cheaper address: skip its other names.
-        match probe_why(http, &url) {
-            Ok(b) => {
-                if !seen.iter().any(|s| s.mac == b.mac) {
-                    seen.push(b);
-                }
-            }
-            Err(why) => misses.push((url, why)),
+    let mut tried: Vec<String> = Vec::new();
+    let mut ask = |url: &str, seen: &mut Vec<NetBoard>| {
+        if tried.iter().any(|t| t == url) {
+            return;
+        }
+        tried.push(url.to_string());
+        match probe_why(http, url) {
+            Ok(b) if !seen.iter().any(|s| s.mac == b.mac) => seen.push(b),
+            Ok(_) => {}
+            Err(why) => misses.push((url.to_string(), why)),
+        }
+    };
+    let all_here = |seen: &[NetBoard]| macs.iter().all(|m| seen.iter().any(|b| b.mac == *m));
+    // Where each was before, newest first - and no further once it has answered: its old addresses each cost a time-out, and
+    // kept a restarted app from its boards for 30 s while phones were sent to the app that had gone (2026-12-24).
+    for (m, url) in remembered.iter().filter(|(m, _)| macs.contains(m)) {
+        if !seen.iter().any(|b| b.mac == *m) {
+            ask(url, &mut seen);
+        }
+    }
+    // Every board of this USB answered: nothing else to look for.
+    if !all_here(&seen) {
+        for url in candidates(&macs, None, &browse.boards()) {
+            ask(&url, &mut seen);
         }
     }
     // D-14: a board on this USB that no address, mDNS or remembered, reached may still
@@ -660,6 +648,17 @@ mod tests {
             &at("http://10.0.0.2", "http://10.0.0.3"),
         );
         assert_eq!((f.here.len(), f.offline.len()), (2, 0));
+        // Its older addresses are not waited for either.
+        let mut long = at("http://10.0.0.2", "http://10.0.0.3").to_vec();
+        long.insert(1, (Mac::parse(M1).unwrap(), "http://10.0.0.99".into()));
+        long.push((Mac::parse(M2).unwrap(), "http://10.0.0.98".into()));
+        http.asked.lock().unwrap().clear();
+        assert_eq!(find_all(&two, &http, &Never, &long).here.len(), 2);
+        assert_eq!(
+            http.asked.lock().unwrap().len(),
+            2,
+            "one question per board"
+        );
         // Another board has the address now, or one of two is not known: the search goes on as before.
         let b = FakeBrowse(vec!["http://10.0.0.3".into()]);
         let f = find_all(&two, &http, &b, &at("http://10.0.0.2", "http://10.0.0.2"));

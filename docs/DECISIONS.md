@@ -1515,6 +1515,7 @@ app it last heard from; the new one took 30 s to announce itself; five such tick
 - **A ticket really signed by a paired board but too old is refused and not counted.** The signature is checked before the age, so a forged
   ticket is a forged ticket at any age: five of those still shut the address out for ten minutes.
 - **A restarted app goes straight to its boards**: when every board on this computer's USB answers at the address it had last time (its MAC
-  decides), the network is not searched. Anything missing, and it is searched as before.
+  decides), the network is not searched, and older addresses of a board that has answered are not waited for. Anything missing, and it is
+  searched as before. Measured on the real board: a phone that kept asking was back 1.4 to 1.7 s after the app went, 33 s before.
 
 Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do`, `boards_that_answer_where_they_were_are_not_searched_for`.
