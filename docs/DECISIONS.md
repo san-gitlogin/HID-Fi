@@ -1503,6 +1503,7 @@ needless question for `arch` on the owner's iPhone; never released.
 - **A program in a line** (`python3 -c`, `perl -e`, `node -e`) that deletes, starts or sends something is asked about every time. This goes by
   words, so it can be fooled by somebody who tries; it is there for the ordinary case. A script file still needs the yes for the task only.
 - **`git -c`** only with settings about how things look.
+- **Whatever the program, a word like `delete`, `remove`, `rm`, `prune`** among its arguments is asked about every time.
 - On the other side, `arch`, `machine`, `crontab -l`, `xcode-select -p` and a few more only look and are no longer asked about.
 
 Held by: `a_delete_handed_to_another_program_is_asked_about` and tests/vectors/ask_policy_sh.json, ask_policy_ps.json.

@@ -599,6 +599,19 @@ const LOOK: &[&str] = &[
     "dirs",
     "nm",
     "kextstat",
+    "pgrep",
+    "pidof",
+    "whois",
+    "cmp",
+    "od",
+    "join",
+    "factor",
+    "uuidgen",
+    "jot",
+    "zipinfo",
+    "ffprobe",
+    "pdfinfo",
+    "zcat",
     "atq",
     "uname",
     "sw_vers",
@@ -967,6 +980,105 @@ fn handed_on(a: &[&str], depth: usize) -> Kind {
         }
     }
     worst
+}
+
+/// The words with which programs of many uses only show something.
+const SHOWS: &[(&str, &[&str])] = &[
+    (
+        "nmcli",
+        &[
+            "dev status",
+            "device status",
+            "con show",
+            "connection show",
+            "general status",
+            "dev show",
+            "device show",
+            "dev wifi",
+        ],
+    ),
+    ("timedatectl", &["", "status", "show"]),
+    ("hostnamectl", &["", "status"]),
+    ("loginctl", &["", "list-sessions", "list-users"]),
+    ("wmctrl", &["-l", "-lG", "-lp", "-d", "-m"]),
+    ("xrandr", &["", "--query", "-q"]),
+    (
+        "xdotool",
+        &["getactivewindow", "getmouselocation", "getwindowname"],
+    ),
+    (
+        "pactl",
+        &[
+            "list",
+            "info",
+            "get-sink-volume",
+            "get-sink-mute",
+            "get-default-sink",
+        ],
+    ),
+    ("playerctl", &["status", "metadata", "position", "-l"]),
+    (
+        "gsettings",
+        &["get", "list-schemas", "list-keys", "list-recursively"],
+    ),
+    ("dpkg", &["-l", "-L", "-s", "-S"]),
+    ("rpm", &["-qa", "-qi", "-ql", "-q"]),
+    ("unzip", &["-l", "-v", "-Z"]),
+    ("gzip", &["-l"]),
+    ("shortcuts", &["list"]),
+    ("SwitchAudioSource", &["-a", "-c"]),
+    ("brightness", &["-l"]),
+    ("mdutil", &["-s"]),
+    (
+        "gh",
+        &[
+            "pr list",
+            "pr view",
+            "pr status",
+            "issue list",
+            "issue view",
+            "run list",
+            "run view",
+            "repo view",
+            "repo list",
+            "release list",
+            "release view",
+            "auth status",
+            "search repos",
+        ],
+    ),
+    (
+        "docker",
+        &[
+            "ps",
+            "images",
+            "info",
+            "version",
+            "stats --no-stream",
+            "container ls",
+            "image ls",
+        ],
+    ),
+    ("kubectl", &["get", "describe", "version", "top"]),
+    ("ollama", &["list", "ps", "show"]),
+    ("java", &["-version"]),
+    ("xcrun", &["--find", "--show-sdk-path"]),
+    ("xcodebuild", &["-version", "-showsdks"]),
+];
+
+fn only_looks(p: &str, a: &[&str]) -> bool {
+    let said = a.join(" ");
+    let mut words = SHOWS.iter().filter(|(n, _)| *n == p).flat_map(|(_, w)| *w);
+    words.any(|w| {
+        let after = said.strip_prefix(w).filter(|_| !w.is_empty());
+        said == *w
+            || after.is_some_and(|r| {
+                // What follows may say something else again: `mdutil -s -E /` erases, `xdotool getmouselocation key a` types.
+                r.starts_with(' ')
+                    && !["xdotool", "xrandr"].contains(&p)
+                    && !(w.starts_with('-') && r.contains(" -"))
+            })
+    })
 }
 
 /// `open`: a page or a document is shown; a script, an installer or a terminal with something to do starts it.
@@ -1626,6 +1738,28 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
                 _ => false,
             };
             when(gone, Never, Danger)
+        }
+        _ if only_looks(p, a) => Look,
+        // `kubectl delete x`, `gh repo delete x`: whatever the program, it says what it does.
+        _ if a.iter().any(|x| {
+            let w = x.trim_start_matches('-');
+            [
+                "delete",
+                "remove",
+                "rm",
+                "destroy",
+                "prune",
+                "purge",
+                "uninstall",
+                "erase",
+                "wipe",
+                "drop",
+                "terminate",
+            ]
+            .contains(&w)
+        }) =>
+        {
+            Danger
         }
         // An unknown program that is handed the name of a dangerous one probably runs it: setsid rm x, parallel kill.
         _ => when(
