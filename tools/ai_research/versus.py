@@ -124,6 +124,33 @@ def screen(request):
     return {"s": s, "said": said, "calls": calls, "taps": 0, **usage(lines)}
 
 
+# Their windows would be in the pictures. Nothing here closes or hides them: the run waits, or stops.
+PRIVATE = {"WhatsApp", "iPhone Mirroring", "Messages", "Mail", "Photos", "Signal", "Telegram", "Slack", "Discord", "Notes", "Contacts",
+           "Calendar", "FaceTime", "zoom.us", "Passwords", "Keychain Access", "1Password", "Bitwarden", "Preview", "Microsoft Outlook",
+           "Microsoft Teams", "AnyDesk", "TeamViewer", "QuickTime Player"}
+
+
+def not_now():
+    """Why the screen may not be photographed and the pointer not taken now; None: it may."""
+    out = sh("osascript -e 'tell application \"System Events\" to get name of every process whose visible is true'")
+    if not out:
+        return "it cannot be seen which apps are open"
+    seen = {x.strip() for x in out.split(",")} & PRIVATE
+    if seen:
+        return "open on the screen: " + ", ".join(sorted(seen))
+    sys.path.insert(0, str(ROOT / "tools/agent"))
+    from broker import Client
+    try:
+        c = Client()
+        i = c({"broker": "owner_idle"})
+        c.close()
+    except OSError:
+        return "the board's broker is not running (tools/agent/broker.py)"
+    if i.get("status") != "ok" or i["seconds"] < 60:
+        return f"somebody used this computer {i.get('seconds', 0):.0f} s ago"
+    return None
+
+
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     out, rounds = pathlib.Path(a[0]), int(a[1]) if len(a) > 1 else 1
@@ -137,6 +164,10 @@ def main():
                 if only and id_ not in only:
                     continue
                 for name, run in agents if n % 2 == 0 else reversed(agents):
+                    why = not_now() if name == "screen" else None
+                    if why:
+                        print("stopped:", why)
+                        return
                     if before:
                         before()
                     truth = newest() if id_ == "web" else None
