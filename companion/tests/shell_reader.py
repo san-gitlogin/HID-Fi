@@ -5,6 +5,7 @@ missed is a command that would run without being judged. The texts are tests/vec
 spliced and scrambled. They are parsed, never run. PowerShell's counterpart: windows/policy_parser.py.
 
   brew install shfmt   (Ubuntu: apt install shfmt)
+  --freeze: writes tests/vectors/shell_reader.json, what cargo test checks every time
   python3 companion/tests/shell_reader.py [how many scrambled ones, default 6000] [seed]
 """
 import collections
@@ -98,7 +99,9 @@ def commands(t):
 def main():
     if not shutil.which("shfmt"):
         sys.exit("shell_reader.py: needs shfmt (brew install shfmt; apt install shfmt)")
-    n, seed = (int(x) for x in (sys.argv[1:] + ["6000", "1"][len(sys.argv) - 1:]))
+    freeze = "--freeze" in sys.argv
+    given = [x for x in sys.argv[1:] if x != "--freeze"]
+    n, seed = (int(x) for x in given + ["6000", "1"][len(given):])
     ours = json.loads(subprocess.run(["cargo", "run", "-q", "-p", "hidfi-core", "--example", "sh_commands"], cwd=ROOT, check=True,
                                      input=json.dumps(texts(n, seed)), capture_output=True, text=True).stdout)
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as ex:
@@ -128,6 +131,17 @@ def main():
         if lost:
             bad.append((o["kind"], o["t"], lost, o["names"]))
     print(dict(count))
+    if freeze and not bad:
+        good = [{"t": o["t"], "names": o["names"]} for o, w in zip(ours, real)
+                if w is not None and o["names"] is not None and sorted(o["names"]) == sorted(x for x in w if x) and len(o["t"]) < 160]
+        unread = [o["t"] for o, w in zip(ours, real) if w is not None and o["names"] is None and len(o["t"]) < 160]
+        pick = random.Random(7)
+        out = {"_about": "Shell texts and the commands in them, as shfmt and the policy's reader both see them; and texts the reader does not read. "
+                         "Made by companion/tests/shell_reader.py --freeze.",
+               "read": pick.sample(good, 700), "unread": pick.sample(unread, 200)}
+        f = ROOT.parent / "tests/vectors/shell_reader.json"
+        f.write_text(json.dumps(out, indent=0, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("wrote", f.name)
     for b in bad[:40]:
         print("MISSED", b[0], repr(b[1][:200]), "lost", b[2], "saw", b[3][:6])
     print(f"missed a command in {len(bad)} it would run without asking each time")

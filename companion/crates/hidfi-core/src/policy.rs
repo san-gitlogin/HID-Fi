@@ -1302,6 +1302,26 @@ mod tests {
     }
 
     #[test]
+    fn it_reads_what_another_parser_reads() {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../tests/vectors/shell_reader.json"))
+                .unwrap();
+        let (read, unread) = (
+            v["read"].as_array().unwrap(),
+            v["unread"].as_array().unwrap(),
+        );
+        assert!(read.len() >= 500 && unread.len() >= 100);
+        for e in read {
+            let t = e["t"].as_str().unwrap();
+            assert_eq!(serde_json::json!(commands_in(t)), e["names"], "{t}");
+        }
+        for t in unread {
+            let t = t.as_str().unwrap();
+            assert!(commands_in(t).is_none() && shell(t).kind >= Danger, "{t}");
+        }
+    }
+
+    #[test]
     fn what_cannot_be_read_is_dangerous() {
         for c in [
             "echo 'x",

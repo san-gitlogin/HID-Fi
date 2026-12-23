@@ -195,6 +195,61 @@ mod tests {
     }
 
     #[test]
+    fn several_are_as_serious_as_the_worst_and_shown_as_they_go_out() {
+        let (esc, f, up) = (
+            Press::Keys("esc".into()),
+            Press::Keys("F".into()),
+            Press::Media("volume_up".into()),
+        );
+        let text = Press::Text("a b".into());
+        let of = |v: &[&Press]| {
+            let v: Vec<Press> = v.iter().map(|p| (*p).clone()).collect();
+            (judge_all(&v).map(|v| v.kind), anywhere(&v))
+        };
+        assert_eq!(of(&[&esc, &f]), (Ok(Change), false));
+        assert_eq!(of(&[&text, &f, &esc]), (Ok(Danger), false));
+        assert_eq!(of(&[&f, &text]), (Ok(Danger), false));
+        assert_eq!(of(&[&up, &esc]), (Ok(Show), false));
+        assert_eq!(of(&[&up, &up]), (Ok(Show), true));
+        assert!(judge_all(&[]).is_err());
+        assert!(judge_all(&[esc.clone(), Press::Keys("FOO".into())]).is_err());
+        assert_eq!(
+            judge_all(&[esc.clone(), text.clone(), Press::Keys("ENTER".into())])
+                .unwrap()
+                .why,
+            "type \"a b\""
+        );
+        assert_eq!(
+            [esc.shown(), text.shown(), up.shown()],
+            ["press ESC", "type \"a b\"", "press volume up"]
+        );
+    }
+
+    #[test]
+    fn a_text_has_a_length_and_every_modifier_counts() {
+        let t = |n: usize| judge(&Press::Text("x".repeat(n)));
+        assert!(t(1).is_ok() && t(1000).is_ok() && t(1001).is_err());
+        for (s, want) in [
+            ("GUI+T", Change),
+            ("GUI+SHIFT+T", Danger),
+            ("CTRL+ALT+T", Danger),
+            ("ALT+TAB", Change),
+            ("CTRL+TAB", Change),
+            ("ALT+F", Danger),
+            ("CTRL+X", Danger),
+            ("RCTRL+L", Change),
+            ("SHIFT+a", Danger),
+            ("SHIFT+UP", Show),
+            ("CTRL+UP", Danger),
+            ("F5", Show),
+            ("F4", Danger),
+            ("PRINTSCREEN", Danger),
+        ] {
+            assert_eq!(k(s), Ok(want), "{s}");
+        }
+    }
+
+    #[test]
     fn a_name_the_board_does_not_know_is_not_sent_at_all() {
         for s in ["CTRL+FOO", "", "CTRL", "A+B", "F13", "\u{e9}", "+"] {
             assert!(k(s).is_err(), "{s}");

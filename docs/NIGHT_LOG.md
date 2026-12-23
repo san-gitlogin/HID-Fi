@@ -1119,3 +1119,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   test found three faults a single run had hidden: a task's own name filled its blank with "file", a remembered step hung
   for two minutes (probably a dialog waiting for a click - its text was not kept), and "Done." hid the result. Fixed.
   Last six rounds: five all right; in one Claude made no blank, and the instruction now says when to.
+- **First run of the AI tab on a real board** (tests/board/test_ai_tab_hw.py). Works: 0.7 s from a tap to the answer, real
+  keys, real typing after a yes. Found: a page error after closing a conversation; a remembered stream task that opened
+  an old video (D-47); needless questions (`yt-dlp --version`, zsh patterns).
+- **Two holes in the zsh/bash rules** found by planted bugs and by shfmt's parser, both closed (D-47).
+- docs/AI_BRIEF_CHECK.md: the owner's request point by point. Open: computer use not measured against, the new hands
+  not offered to other MCP clients, no prior-art search, no real sleeping computer.

@@ -808,7 +808,7 @@ fn opens(t: &str) -> Kind {
     let last = l.rsplit(['\\', '/']).next().unwrap_or("");
     let folder =
         (l.contains(['\\', '/']) || l == "." || l.starts_with("$env:userprofile") || l == "$home")
-            && !last.contains('.')
+            && (last == "." || !last.contains('.'))
             && !last.contains(['$', RUNTIME]);
     when(shown.iter().any(|e| l.ends_with(e)) || folder, Show, Change)
 }
@@ -1296,7 +1296,14 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
             }
             _ => Change,
         },
-        "curl.exe" => simple(&with("curl", a), depth),
+        "curl.exe" => {
+            let nul = |x: &&'_ str| x.eq_ignore_ascii_case("nul");
+            let a: Vec<&str> = a
+                .iter()
+                .map(|x| if nul(x) { "/dev/null" } else { x })
+                .collect();
+            simple(&with("curl", &a), depth)
+        }
         "wget.exe" => simple(&with("wget", a), depth),
         _ if SAME.contains(&p) => simple(&with(p, a), depth),
         "tracert" | "pathping" | "netstat" | "systeminfo" | "tasklist" | "where.exe"
