@@ -1128,8 +1128,8 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - Full run without a board on 896b12f's code (rules of 1874797 for the dashboard part): 2,583 passed, 54 skipped (52 need
   PowerShell, 2 are speed tests); Rust 513 passed; speed 4 passed.
 - Planted bugs run again with a 10 s limit (/Volumes/HIDFi-Build/mut/core4, then stream4): some of them loop for ever.
-- Waiting for the owner: may the computer-use half of tools/ai_research/versus.py run (it controls the pointer and sends
-  pictures of the whole screen to Claude)? Not to be run without a yes.
+- The owner said yes (2026-12-23) to the computer-use half of tools/ai_research/versus.py (pointer, whole-screen
+  pictures to Claude). It waits for a free Mac with no private app open and refuses otherwise.
 - Planted bugs in the permission rules: 1,184, 88 % noticed (899 by a test, 129 by never ending), 135 not. Since then both
   readers are locked by verified comparisons (tests/vectors/shell_reader.json, ps_reader.json); not planted again yet.
 - The door for other AI apps: engine and tests; no switch, so nothing can reach it.
