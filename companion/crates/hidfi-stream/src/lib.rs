@@ -12,6 +12,7 @@ pub fn epoch() -> std::time::Instant {
 pub mod ask;
 pub mod convert;
 pub mod display;
+pub mod door;
 #[cfg(windows)]
 pub mod dxgi;
 pub mod frame;

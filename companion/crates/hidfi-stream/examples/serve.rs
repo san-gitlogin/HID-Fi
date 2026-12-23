@@ -44,6 +44,10 @@ fn main() {
     if std::env::args().nth(1).is_some_and(|a| a == "--hands") {
         return hidfi_stream::task::hands();
     }
+    let a: Vec<String> = std::env::args().collect();
+    if a.get(1).is_some_and(|x| x == "--mcp") {
+        return hidfi_stream::door::mcp(std::path::Path::new(&a[2]));
+    }
     // The AI's `see` gets the test picture, never the real screen.
     hidfi_stream::look::from(Box::new(|_| {
         Ok(Box::new(Pattern::new(1600, 900)) as Box<dyn Source>)
@@ -56,6 +60,20 @@ fn main() {
     // Where remembered tasks go in a test (HIDFI_RECIPES); none kept otherwise.
     if let Some(d) = std::env::var_os("HIDFI_RECIPES") {
         hidfi_stream::recipe::keep_in(std::path::Path::new(&d));
+        // The door for other AI apps, open while the file `door` is there (tests open and shut it).
+        let d = std::path::PathBuf::from(d);
+        std::thread::spawn(move || {
+            let mut door = None;
+            loop {
+                let want = d.join("door").exists();
+                if want && door.is_none() {
+                    door = hidfi_stream::door::Door::open(&d, Arc::new(|| Some(0))).ok();
+                } else if !want {
+                    door = None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        });
     }
     START.get_or_init(Instant::now);
     let level = if debug() {

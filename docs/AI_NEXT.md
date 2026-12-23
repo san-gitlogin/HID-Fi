@@ -92,7 +92,11 @@ time when nobody is at the computer. No comparison may be claimed before it has 
    signed in; one PowerShell for a step and its check - each start costs seconds in the VM.)
 6. (done) Notices redesigned.
 
-## Next: any AI app through the same hands (design, not built)
+## Next: any AI app through the same hands (engine built and tested, not switched on anywhere)
+
+Built 2026-12-23: `hidfi-stream/src/door.rs`, `task.rs` `guest`, nine tests in `tests/talk.rs`, the dashboard's side. Missing:
+the switch in the Companion (state, menu, window), `--mcp` in its `main.rs`, how to add it to each AI app, a decision entry
+(D-48), and one real AI app.
 
 Today another AI app (Claude Desktop, Cursor, Codex...) gets keys and typing (`tools/hidfi.py mcp`), but not the judged
 commands, the remembered tasks or the person's yes. `HID-Fi Companion --mcp` is to give it `run`, `recall`, `press`, `see`.

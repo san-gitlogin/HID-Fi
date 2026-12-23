@@ -74,9 +74,11 @@ pub enum Event {
         recipe: Option<Recipe>,
         problem: String,
     },
+    /// A question was settled somewhere else than on a dashboard, or nobody could be asked.
+    Answered { id: u32 },
     /// The answer to the request. The conversation stays open for more.
     Said { text: String },
-    /// Over: "stopped", "no_ai", "not_signed_in", "limit", "failed", "too_long".
+    /// Over: "stopped", "no_ai", "not_signed_in", "limit", "failed", "too_long", "left" (another AI app is done).
     Ended { reason: &'static str, text: String },
 }
 
@@ -134,6 +136,8 @@ struct Shared {
     see_ok: AtomicBool,
     /// What the board is to press, until a dashboard takes it.
     presses: Mutex<HashMap<u32, Meant>>,
+    /// Another AI app's: how to ask its person there, and the board whose dashboards are asked first.
+    guest: Option<(Option<GuestLine>, u64)>,
     /// Claude's ear, while there is a Claude.
     stdin: Mutex<Option<std::process::ChildStdin>>,
     /// The next answer is a recipe, not words for the person: which attempt at it (0: none), and the one rehearsed.
@@ -209,7 +213,7 @@ fn told(r: &Recipe, values: &BTreeMap<String, String>) -> String {
     clip(&t.to_string(), MAX_TOLD - 1000)
 }
 
-fn token() -> Option<String> {
+pub(crate) fn token() -> Option<String> {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).ok()?;
     Some(hex::encode(b))
@@ -314,17 +318,7 @@ impl Task {
     }
 
     pub fn stop(&self) {
-        if self.sh.stop.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        lock(&self.sh.waiting).clear(); // every open question is answered: no
-        for pid in lock(&self.sh.running).drain(..) {
-            end_group(pid);
-        }
-        (self.sh.out)(Event::Ended {
-            reason: "stopped",
-            text: String::new(),
-        });
+        self.sh.end("stopped");
     }
 }
 
@@ -411,9 +405,28 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
 }
 
 impl Shared {
+    fn end(&self, reason: &'static str) {
+        if self.stop.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        lock(&self.waiting).clear(); // every open question is answered: no
+        for pid in lock(&self.running).drain(..) {
+            end_group(pid);
+        }
+        (self.out)(Event::Ended {
+            reason,
+            text: String::new(),
+        });
+    }
+
     fn new(out: Out) -> Arc<Shared> {
+        Shared::with(out, None)
+    }
+
+    fn with(out: Out, guest: Option<(Option<GuestLine>, u64)>) -> Arc<Shared> {
         Arc::new(Shared {
             out,
+            guest,
             stop: AtomicBool::new(false),
             next: AtomicU32::new(1),
             steps: AtomicU32::new(0),
@@ -726,6 +739,8 @@ struct Talk {
     task: Option<Task>,
     log: Arc<Mutex<Vec<Value>>>,
     seen: Instant,
+    /// `seen` is a dashboard's look, not only its beginning.
+    watched: bool,
 }
 
 /// Without anyone looking for this long, a conversation is over (Claude's process is not kept for nobody).
@@ -796,6 +811,7 @@ impl Live {
                 task,
                 log,
                 seen: Instant::now(),
+                watched: false,
             },
         );
     }
@@ -812,6 +828,51 @@ impl Live {
         }
     }
 
+    /// Is a dashboard looking at this board's conversation right now?
+    fn watched(&self, tag: u64) -> bool {
+        lock(&self.0)
+            .get(&tag)
+            .is_some_and(|k| k.seen.elapsed() < Duration::from_secs(3) && k.watched)
+    }
+
+    fn conv(&self, tag: u64) -> Option<u32> {
+        lock(&self.0).get(&tag).map(|k| k.conv)
+    }
+
+    /// A conversation for another AI app, unless the person has one going.
+    fn welcome(
+        &self,
+        tag: u64,
+        name: &str,
+        asks: bool,
+        line: &GuestLine,
+    ) -> Option<(u64, u32, Arc<Shared>)> {
+        let looked = self.watched(tag);
+        {
+            let m = lock(&self.0);
+            if let Some(k) = m.get(&tag) {
+                let idle = lock(&k.log).last().is_none_or(|e| {
+                    ["said", "ended", "recipe"].contains(&e["t"].as_str().unwrap_or(""))
+                });
+                if !idle {
+                    return None;
+                }
+            }
+        }
+        let first =
+            json!({"t": "asked_for", "text": format!("{name} is using this computer"), "by": name});
+        let mut made = None;
+        self.put(tag, first, |out| {
+            let sh = Shared::with(out, Some((asks.then(|| line.clone()), tag)));
+            made = Some(sh.clone());
+            Some(Task { sh, later: None })
+        });
+        let mut m = lock(&self.0);
+        let k = m.get_mut(&tag)?;
+        k.watched = looked;
+        Some((tag, k.conv, made?))
+    }
+
     /// A dashboard asks for what the board is to press.
     pub fn take(&self, tag: u64, id: u32) -> Option<Vec<Press>> {
         lock(&self.0).get(&tag)?.task.as_ref()?.take(id)
@@ -823,6 +884,7 @@ impl Live {
         let mut m = lock(&self.0);
         let k = m.get_mut(&tag)?;
         k.seen = Instant::now();
+        k.watched = true;
         let l = lock(&k.log);
         let from = if at.0 == k.conv { at.1 } else { 0 };
         Some((l.get(from..).unwrap_or(&[]).to_vec(), (k.conv, l.len())))
@@ -862,6 +924,183 @@ fn serve(l: TcpListener, tok: &str, sh: Arc<Shared>) {
     }
 }
 
+/// One call of a hand: words, and a picture for `see`.
+fn one(name: &str, a: &Value, sh: &Shared) -> (String, Option<Vec<u8>>) {
+    let words = |t: String| (t, None);
+    match name {
+        "run" => words(run(a, sh)),
+        "ask" => words(ask(a, sh)),
+        "recall" => words(recall(a, sh)),
+        "press" => words(press(a, sh)),
+        "see" => match see(a, sh) {
+            Ok((p, say)) => (say, Some(p.jpeg)),
+            Err(no) => words(no),
+        },
+        _ => words("no such tool".into()),
+    }
+}
+
+fn reply(id: &Value, (text, jpeg): (String, Option<Vec<u8>>)) -> Value {
+    let mut v = json!({"id": id, "text": text});
+    if let Some(j) = jpeg {
+        v["jpeg"] = base64::engine::general_purpose::STANDARD.encode(&j).into();
+    }
+    v
+}
+
+/// What the app answered, as an MCP tool result; `none`: what to say when it did not.
+pub(crate) fn content(got: Option<&Value>, none: &str) -> Value {
+    let Some(got) = got else {
+        return json!({"content": [{"type": "text", "text": none}], "isError": true});
+    };
+    let mut c = vec![json!({"type": "text", "text": got["text"].as_str().unwrap_or_default()})];
+    if let Some(b) = got["jpeg"].as_str() {
+        c.push(json!({"type": "image", "data": b, "mimeType": "image/jpeg"}));
+    }
+    json!({"content": c})
+}
+
+// ---- another AI app (src/door.rs) --------------------------------------------------------------------------------------
+
+/// How long a guest's question waits: the AI app itself gives a call up after a few minutes.
+pub(crate) const GUEST_PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 5 } else { 110 });
+/// After the person's Stop that app gets nothing for this long.
+const SENT_AWAY: Duration = Duration::from_secs(300);
+
+/// The tools without `ask`: an AI app has its own way of asking its person something.
+pub(crate) fn tools_for_guests() -> Value {
+    let known = remembered();
+    let mut t = tools(!known.is_empty());
+    if let Some(l) = t.as_array_mut() {
+        l.retain(|x| x["name"] != "ask");
+        for x in l.iter_mut().filter(|x| x["name"] == "recall") {
+            x["description"] =
+                format!("Run a task this computer remembers, all its steps at once.{known}").into();
+        }
+    }
+    t
+}
+
+/// Another AI app at the door: its calls, under its name, until it leaves, the person stops it, or the door is shut.
+pub(crate) fn guest(c: &TcpStream, tok: &str, board: &crate::door::Board, shut: &AtomicBool) {
+    let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
+    let (Ok(w), Ok(r)) = (c.try_clone(), c.try_clone()) else {
+        return;
+    };
+    crate::keep_to_this_process(&w);
+    crate::keep_to_this_process(&r);
+    let mut r = BufReader::new(r);
+    let mut first = String::new();
+    if r.by_ref().take(200).read_line(&mut first).is_err() || first.trim() != tok {
+        return;
+    }
+    let mut hello = String::new();
+    if r.by_ref().take(1000).read_line(&mut hello).is_err() {
+        return;
+    }
+    let hello: Value = serde_json::from_str(&hello).unwrap_or_default();
+    let name = match hello["client"].as_str().map(str::trim) {
+        Some(n) if !n.is_empty() => clip(&n.replace(|c: char| c.is_control(), " "), 40),
+        _ => "Another AI app".into(),
+    };
+    let _ = c.set_read_timeout(None);
+    let line = Arc::new(Mutex::new((w, r)));
+    let mut here: Option<(u64, u32, Arc<Shared>)> = None;
+    let mut away: Option<Instant> = None;
+    let mut last = Instant::now();
+    loop {
+        let mut s = String::new();
+        if !matches!(lock(&line).1.read_line(&mut s), Ok(n) if n > 0) {
+            break;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&s) else {
+            continue;
+        };
+        // Stopped since the last call? By the person's Stop, or because they began something of their own.
+        if let Some((tag, conv, sh)) = &here {
+            if sh.stop.load(Ordering::SeqCst) {
+                if live().conv(*tag) == Some(*conv) {
+                    away = Some(Instant::now());
+                }
+                here = None;
+            }
+        }
+        let got = if away.is_some_and(|t| t.elapsed() < SENT_AWAY) {
+            (format!("The person stopped {name}. Do nothing more on this computer, and tell them so."), None)
+        } else {
+            if here.is_none() {
+                here = live().welcome(
+                    board().unwrap_or(u64::MAX),
+                    &name,
+                    hello["asks"] == true,
+                    &line,
+                );
+                // The app gone, or the door shut, in the middle of a command: that ends too.
+                if let (Some((_, _, sh)), Ok(w)) = (&here, c.try_clone()) {
+                    crate::keep_to_this_process(&w);
+                    let sh = sh.clone();
+                    std::thread::spawn(move || {
+                        while !sh.stop.load(Ordering::SeqCst) {
+                            if !matches!(w.peek(&mut [0]), Ok(1)) {
+                                return sh.end("left");
+                            }
+                            std::thread::sleep(Duration::from_millis(200));
+                        }
+                    });
+                }
+            }
+            match &here {
+                None => ("Not now: the person is doing something else with HID-Fi. Try again later, or ask them.".into(), None),
+                Some((_, _, sh)) => {
+                    if last.elapsed() > Duration::from_secs(60) {
+                        sh.steps.store(0, Ordering::SeqCst); // "too many steps" is about going round in circles
+                    }
+                    last = Instant::now();
+                    one(v["name"].as_str().unwrap_or(""), &v["args"], sh)
+                }
+            }
+        };
+        if shut.load(Ordering::SeqCst)
+            || writeln!(lock(&line).0, "{}", reply(&v["id"], got)).is_err()
+        {
+            break;
+        }
+    }
+    if let Some((_, _, sh)) = here {
+        sh.end("left");
+    }
+}
+
+type GuestLine = Arc<Mutex<(TcpStream, BufReader<TcpStream>)>>;
+
+/// Puts a question to the person through the AI app itself (MCP's elicitation).
+fn ask_there(line: &GuestLine, e: &Event) -> Option<Reply> {
+    let Event::NeedAllow {
+        why,
+        command,
+        what,
+        once,
+        ..
+    } = e
+    else {
+        return None;
+    };
+    let said = match *what {
+        "see" => "HID-Fi: may it see your screen? A picture of the whole screen goes to this AI, now and when it needs one again.".to_string(),
+        "press" => format!("HID-Fi: press these keys?\n{command}"),
+        _ if *once => format!("HID-Fi: this can delete, end something, use admin rights or send data out. Run it once?\n{command}"),
+        _ => format!("HID-Fi: may it change things until it is done? First:\n{command}"),
+    };
+    let mut l = lock(line);
+    writeln!(l.0, "{}", json!({"need": format!("{said}\n({why})")})).ok()?;
+    let mut s = String::new();
+    if l.1.read_line(&mut s).ok()? == 0 {
+        return None;
+    }
+    let v: Value = serde_json::from_str(&s).ok()?;
+    v["allow"].as_bool().map(Reply::Allow)
+}
+
 fn calls(c: TcpStream, tok: &str, sh: &Shared) {
     let _ = c.set_nonblocking(false);
     let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
@@ -878,24 +1117,8 @@ fn calls(c: TcpStream, tok: &str, sh: &Shared) {
         let Ok(v) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
-        let text = match v["name"].as_str() {
-            Some("run") => run(&v["args"], sh),
-            Some("ask") => ask(&v["args"], sh),
-            Some("recall") => recall(&v["args"], sh),
-            Some("press") => press(&v["args"], sh),
-            Some("see") => match see(&v["args"], sh) {
-                Ok((p, say)) => {
-                    let b = base64::engine::general_purpose::STANDARD.encode(&p.jpeg);
-                    if writeln!(w, "{}", json!({"id": v["id"], "text": say, "jpeg": b})).is_err() {
-                        return;
-                    }
-                    continue;
-                }
-                Err(no) => no,
-            },
-            _ => "no such tool".into(),
-        };
-        if writeln!(w, "{}", json!({"id": v["id"], "text": text})).is_err() {
+        let got = one(v["name"].as_str().unwrap_or(""), &v["args"], sh);
+        if writeln!(w, "{}", reply(&v["id"], got)).is_err() {
             return;
         }
     }
@@ -909,8 +1132,18 @@ fn wait_for(sh: &Shared, ev: impl FnOnce(u32) -> Event) -> Option<Reply> {
     if sh.stop.load(Ordering::SeqCst) {
         return None;
     }
-    (sh.out)(ev(id));
-    let r = rx.recv_timeout(PATIENCE).ok();
+    let e = ev(id);
+    (sh.out)(e.clone());
+    let r = match &sh.guest {
+        None => rx.recv_timeout(PATIENCE).ok(),
+        Some((there, tag)) if !live().watched(*tag) => {
+            // Nobody looks at a dashboard: asked where the person is, in the AI app - or not at all.
+            let r = there.as_ref().and_then(|l| ask_there(l, &e));
+            (sh.out)(Event::Answered { id });
+            r
+        }
+        Some(_) => rx.recv_timeout(GUEST_PATIENCE).ok(),
+    };
     lock(&sh.waiting).remove(&id);
     r
 }
@@ -964,6 +1197,7 @@ fn permit(
             Ok(())
         }
         Some(_) => Err(format!("Not run: the person said no ({}).", v.why)),
+        None if sh.guest.is_some() => Err("Not run: the person did not answer, or could not be asked. They can open the HID-Fi dashboard's AI tab on their phone and be asked there; then try again.".into()),
         None => Err("Not run: the person did not answer.".into()),
     }
 }
@@ -1572,13 +1806,7 @@ pub fn hands() {
                 {
                     return;
                 }
-                let got = serde_json::from_str::<Value>(&got).unwrap_or_default();
-                let mut content =
-                    vec![json!({"type": "text", "text": got["text"].as_str().unwrap_or_default()})];
-                if let Some(b) = got["jpeg"].as_str() {
-                    content.push(json!({"type": "image", "data": b, "mimeType": "image/jpeg"}));
-                }
-                json!({"content": content})
+                content(serde_json::from_str::<Value>(&got).ok().as_ref(), "")
             }
             Some("ping") => json!({}),
             _ => {

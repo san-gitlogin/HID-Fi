@@ -6064,14 +6064,14 @@ function talkAgain(){if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_sin
 function talkGone(){if(TALK&&!TALK.over)talkEvent({t:'ended',reason:'gone',text:''});talkPaint();}
 function talkSay(m){if(TALK&&TALK.ws){try{TALK.ws.send(JSON.stringify(m));return true;}catch(e){}}toast('The computer is not answering just now - it is being asked again','bad');return false;}
 function talkEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-const TALK_END={stopped:'Stopped. Nothing more runs.',gone:'The computer is no longer reachable, so this conversation ended here.',
+const TALK_END={left:'It is done here.',stopped:'Stopped. Nothing more runs.',gone:'The computer is no longer reachable, so this conversation ended here.',
   no_ai:'No AI on this computer yet. Install Claude Code (claude.com/claude-code) and sign in, then ask again. The everyday tasks below work without it.',
   not_signed_in:'Claude Code is not signed in on this computer. Open a terminal there, run claude and type /login, then ask again.',
   limit:'Your Claude plan\'s limit is reached for now. Ask again after it resets - the everyday tasks below still work.',
   too_long:'That is too long for one request. Say it shorter.'};
 function talkEvent(e){
   const log=$('talkLog');TALK.ev.push(e);
-  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;
+  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;TALK.by=e.by||'';
     if(e.from)TALK.from=e.from;if(e.change)log.appendChild(talkEl('p','tnote','A change to "'+e.from.name+'": it is done once this way, then you can keep it.'));
     TALK.asked=e.mine&&e.asked?e.text:'';if(TALK.asked)log.appendChild(talkEl('p','tnote','You taught it this: "'+e.name+'"'));}
   else if(e.t==='recipe'){TALK.busy=false;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
@@ -6118,9 +6118,9 @@ function talkPress(m){
 function talkNeed(e){
   const c=talkEl('div','tneed');c.setAttribute('role','group');
   if(e.t==='need_allow'){
-    const see=e.what==='see',press=e.what==='press',inApp=press&&(/\nin (.+)$/.exec(e.command||'')||[])[1];
-    c.appendChild(talkEl('b','',see?'May '+aiName()+' see your screen?':press?(e.once?'Press these keys?':'May it press keys for this task?'):e.once?'Check this one first':'May it change things for this task?'));
-    c.appendChild(talkEl('p','',(e.why?e.why+'. ':'')+(see?'A picture of the whole screen goes to '+aiName()+', now and when it needs one again for this task. Close what it should not see.':
+    const who=TALK.by||aiName(),see=e.what==='see',press=e.what==='press',inApp=press&&(/\nin (.+)$/.exec(e.command||'')||[])[1];
+    c.appendChild(talkEl('b','',see?'May '+who+' see your screen?':press?(e.once?'Press these keys?':'May it press keys for this task?'):e.once?'Check this one first':'May it change things for this task?'));
+    c.appendChild(talkEl('p','',(e.why?e.why+'. ':'')+(see?'A picture of the whole screen goes to '+who+', now and when it needs one again for this task. Close what it should not see.':
       press&&e.once?(inApp?'The board presses them only while '+inApp+' is in front. ':'The board presses them in whatever is in front on the computer. ')+'Typing and Enter can run or send something, so it is asked every time.':
       e.once?'It can delete, end something, use admin rights or send data out - so it is asked every time.'
       :'Your yes covers ordinary changes until this task is done. Deleting is always asked again.')));
@@ -6277,7 +6277,7 @@ function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over
   if(on)$('talkBarText').textContent=TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
 function talkPaint(){
   if(!TALK)return;
-  $('talkWho').textContent=TALK.waking?'HID-Fi':TALK.mine?'Remembered task':aiName();
+  $('talkWho').textContent=TALK.waking?'HID-Fi':TALK.by?TALK.by:TALK.mine?'Remembered task':aiName();
   const st=$('talkState'),log=$('talkLog');let th=log.querySelector('.tthink');
   const busy=TALK.busy&&!TALK.over,state=TALK.waking?'':!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
   st.textContent=state;st.className='talkstate'+(TALK.need?' need':busy?' busy':'');
@@ -6285,7 +6285,7 @@ function talkPaint(){
   const think=busy&&!TALK.need&&!log.querySelector('.tdot.run');
   if(th&&!think)th.remove();
   if(think){if(!th){th=talkEl('div','tthink');th.appendChild(talkEl('i','tdot run'));th.appendChild(talkEl('span'));}th.lastChild.textContent=TALK.think||'Thinking\u2026';log.appendChild(th);}
-  $('btnTalkKeep').hidden=busy||TALK.over||TALK.mine||!TALK.worked||!!log.querySelector('.tkeep');
+  $('btnTalkKeep').hidden=busy||TALK.over||TALK.mine||!!TALK.by||!TALK.worked||!!log.querySelector('.tkeep');
   $('btnTalkFresh').textContent='Not that - ask '+aiName();$('btnTalkFresh').hidden=busy||!TALK.asked;
   $('talkAsk').hidden=busy;$('btnTalkMic').hidden=$('btnVoiceTop').hidden;
   $('talkMore').placeholder=TALK.over?'Ask something new':'Ask for more';talkBar();

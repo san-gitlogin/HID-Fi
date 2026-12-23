@@ -441,7 +441,7 @@ fn a_recipe_with_what_hid_fi_never_does_is_not_kept() {
     r["steps"][0]["run"] = json!(if cfg!(windows) {
         "Format-Volume -DriveLetter Q"
     } else {
-        "rm -rf ~"
+        "mkfs /dev/nothing"
     });
     let m = a
         .phone(json!({"t": "recipe_save", "recipe": r}))
@@ -798,4 +798,357 @@ fn the_ai_cannot_claim_what_was_found() {
     r["steps"][0]["found_for"] = json!({"WHO": "World"});
     let r = learned(&app(Some(r), "Notes"))["recipe"].clone();
     assert!(r["steps"][0]["found"].is_null(), "{r}");
+}
+
+// ---- the door for other AI apps (src/door.rs) ------------------------------------------------------------------------
+
+/// Another AI app: starts `--mcp` as Cursor or Claude Desktop does, and speaks MCP with it.
+struct Guest {
+    child: Child,
+    lines: std::sync::mpsc::Receiver<Value>,
+    n: u64,
+    /// What its person says to an elicitation; None: it has said that it cannot ask.
+    says: Option<Value>,
+    asked: Vec<String>,
+}
+
+impl App {
+    fn door(&self, open: bool) {
+        let (f, there) = (
+            self.dir.join("book").join("door"),
+            self.dir.join("book").join("door.json"),
+        );
+        if open {
+            std::fs::write(&f, "").unwrap();
+        } else {
+            let _ = std::fs::remove_file(&f);
+        }
+        let end = Instant::now() + Duration::from_secs(10);
+        while there.exists() != open {
+            assert!(Instant::now() < end, "the door does not move");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    fn guest(&self, name: &str, says: Option<Value>) -> Guest {
+        let mut child = Command::new(example("serve"))
+            .arg("--mcp")
+            .arg(self.dir.join("book"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let out = child.stdout.take().unwrap();
+        let (tx, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for l in BufReader::new(out).lines().map_while(Result::ok) {
+                let _ = tx.send(serde_json::from_str(&l).expect("only JSON on stdout"));
+            }
+        });
+        let mut g = Guest {
+            child,
+            lines,
+            n: 0,
+            says,
+            asked: vec![],
+        };
+        let can = if g.says.is_some() {
+            json!({"elicitation": {}})
+        } else {
+            json!({})
+        };
+        let i = g.ask("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": can, "clientInfo": {"name": name, "version": "1"}}));
+        assert_eq!(i["result"]["protocolVersion"], "2025-06-18");
+        g.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+        g
+    }
+}
+
+impl Guest {
+    fn send(&mut self, v: Value) {
+        use std::io::Write;
+        writeln!(self.child.stdin.as_mut().unwrap(), "{v}").unwrap();
+    }
+    fn start(&mut self, method: &str, params: Value) -> u64 {
+        self.n += 1;
+        self.send(json!({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}));
+        self.n
+    }
+    fn answer(&mut self, id: u64) -> Value {
+        loop {
+            let v = self
+                .lines
+                .recv_timeout(Duration::from_secs(60))
+                .expect("an answer");
+            if v["method"] == "elicitation/create" {
+                self.asked
+                    .push(v["params"]["message"].as_str().unwrap().into());
+                let r = self.says.clone().expect("it said that it cannot ask");
+                self.send(json!({"jsonrpc": "2.0", "id": v["id"], "result": r}));
+                continue;
+            }
+            assert_eq!(v["id"], id, "{v}");
+            return v;
+        }
+    }
+    fn ask(&mut self, method: &str, params: Value) -> Value {
+        let id = self.start(method, params);
+        self.answer(id)
+    }
+    fn begin(&mut self, name: &str, args: Value) -> u64 {
+        self.start("tools/call", json!({"name": name, "arguments": args}))
+    }
+    fn text(v: &Value) -> String {
+        v["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .into()
+    }
+    fn run(&mut self, command: &str) -> String {
+        let id = self.begin("run", json!({"command": command, "why": "to see"}));
+        Guest::text(&self.answer(id))
+    }
+}
+
+impl Drop for Guest {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn yes() -> Option<Value> {
+    Some(json!({"action": "accept", "content": {"allow": true}}))
+}
+
+#[test]
+fn another_ai_app_gets_nothing_until_the_door_is_open_and_nothing_after_it_is_shut() {
+    let a = app(None, "Notes");
+    let mut g = a.guest("Cursor", None);
+    let id = g.begin("run", json!({"command": "echo hi", "why": "x"}));
+    let v = g.answer(id);
+    assert!(
+        v["result"]["isError"] == true && Guest::text(&v).contains("switch on"),
+        "{v}"
+    );
+    a.door(true);
+    assert!(
+        g.run("echo hi").contains("hi"),
+        "the same app, no restart needed"
+    );
+    a.door(false);
+    assert!(g.run("echo hi").contains("switch on"));
+    a.door(true);
+    assert!(g.run("echo again").contains("again"));
+}
+
+#[test]
+fn its_tools_are_hid_fis_without_asking_and_with_what_is_remembered() {
+    let a = app(None, "Notes");
+    let names = |g: &mut Guest| -> Vec<String> {
+        let t = g.ask("tools/list", json!({}));
+        t["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let mut g = a.guest("Cursor", None);
+    assert_eq!(names(&mut g), ["run", "press", "see"]);
+    assert_eq!(g.ask("ping", json!({}))["result"], json!({}));
+    assert_eq!(g.ask("resources/list", json!({}))["error"]["code"], -32601);
+    let m = a
+        .phone(json!({"t": "recipe_save", "recipe": greet()}))
+        .other("recipes");
+    a.door(true);
+    let mut g = a.guest("Cursor", None);
+    let t = g.ask("tools/list", json!({}))["result"]["tools"].to_string();
+    assert!(t.contains("Greet somebody"), "{t}");
+    let id = g.begin(
+        "recall",
+        json!({"id": m["saved"], "values": {"WHO": "Pluto"}}),
+    );
+    assert!(Guest::text(&g.answer(id)).contains("hello Pluto"));
+}
+
+#[test]
+fn it_is_shown_by_its_name_and_the_dashboard_that_looks_is_asked() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut g = a.guest("Cursor", yes());
+    g.run("echo first");
+    let mut p = a.phone(json!({"t": "task_since"}));
+    p.until(&["step_done"]);
+    assert_eq!(
+        (p.events[0]["by"].as_str(), p.events[0]["text"].as_str()),
+        (Some("Cursor"), Some("Cursor is using this computer"))
+    );
+    let d = a.file("made");
+    let id = g.begin("run", json!({"command": format!("mkdir {d}"), "why": "x"}));
+    p.allow(false);
+    assert!(Guest::text(&g.answer(id)).contains("said no") && !Path::new(&d).exists());
+    let id = g.begin("run", json!({"command": format!("mkdir {d}"), "why": "x"}));
+    p.allow(true);
+    g.answer(id);
+    assert!(Path::new(&d).exists());
+    assert!(g.asked.is_empty(), "not asked twice: {:?}", g.asked);
+    drop(g);
+    assert_eq!(p.until(&["ended"])["reason"], "left");
+}
+
+#[test]
+fn with_no_dashboard_the_person_is_asked_in_the_ai_app_itself() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let (d, e) = (a.file("one"), a.file("two"));
+    let mut g = a.guest("Cursor", yes());
+    g.run(&format!("mkdir {d}"));
+    g.run(&format!("mkdir {e}"));
+    assert!(Path::new(&d).exists() && Path::new(&e).exists());
+    assert_eq!(
+        g.asked.len(),
+        1,
+        "one yes for ordinary changes: {:?}",
+        g.asked
+    );
+    g.run(&format!("rmdir {d}"));
+    assert!(
+        !Path::new(&d).exists() && g.asked.len() == 2 && g.asked[1].contains("rmdir"),
+        "{:?}",
+        g.asked
+    );
+    for no in [
+        json!({"action": "decline"}),
+        json!({"action": "cancel"}),
+        json!({"action": "accept", "content": {"allow": false}}),
+        json!({"action": "accept"}),
+        json!({"action": "decline", "content": {"allow": true}}),
+    ] {
+        g.says = Some(no.clone());
+        let t = g.run(&format!("rmdir {e}"));
+        assert!(t.contains("Not run") && Path::new(&e).exists(), "{no}: {t}");
+    }
+}
+
+#[test]
+fn with_nobody_to_ask_it_may_still_look_but_change_nothing() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut g = a.guest("Old AI app", None);
+    let d = a.file("never");
+    let t = Instant::now();
+    let s = g.run(&format!("mkdir {d}"));
+    assert!(
+        s.contains("Not run") && s.contains("dashboard") && !Path::new(&d).exists(),
+        "{s}"
+    );
+    assert!(t.elapsed() < Duration::from_secs(10), "said at once");
+    assert!(g.run("echo fine").contains("fine"));
+    let c = if cfg!(windows) {
+        "Format-Volume -DriveLetter Q"
+    } else {
+        "mkfs /dev/nothing"
+    };
+    assert!(g.run(c).contains("never does this"));
+}
+
+#[test]
+fn the_persons_stop_ends_its_command_and_keeps_it_away() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut g = a.guest("Cursor", yes());
+    g.run("echo first");
+    let mut p = a.phone(json!({"t": "task_since"}));
+    let c = if cfg!(windows) {
+        "Start-Sleep 50"
+    } else {
+        "sleep 50"
+    };
+    let id = g.begin("run", json!({"command": c, "why": "wait"}));
+    while !p.until(&["step"])["command"]
+        .as_str()
+        .unwrap()
+        .contains("50")
+    {}
+    let t = Instant::now();
+    p.say(json!({"t": "stop"}));
+    g.answer(id);
+    assert!(t.elapsed() < Duration::from_secs(8));
+    for _ in 0..2 {
+        assert!(g.run("echo more").contains("The person stopped Cursor"));
+    }
+    // The person themselves goes on as they like.
+    assert!(a.task("run echo mine").said().contains("mine"));
+}
+
+#[test]
+fn it_never_ends_what_the_person_is_doing() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut p = a.task("ask Which one?");
+    let q = p.until(&["need_answer"]);
+    let mut g = a.guest("Cursor", yes());
+    assert!(g.run("echo hi").contains("Not now"));
+    p.say(json!({"t": "answer", "id": q["id"], "text": "b"}));
+    assert!(p.said().contains("answered: b"));
+    assert!(g.run("echo hi").contains("hi"), "and then it may");
+}
+
+#[test]
+fn its_command_ends_when_it_goes_or_the_door_shuts() {
+    let probe = |a: &App| a.file("late");
+    for shut in [true, false] {
+        let a = app(None, "Notes");
+        a.door(true);
+        let f = probe(&a);
+        let mut g = a.guest("Cursor", yes());
+        let c = if cfg!(windows) {
+            format!("Start-Sleep 4; mkdir {f}")
+        } else {
+            format!("sleep 4; mkdir {f}")
+        };
+        g.begin("run", json!({"command": c, "why": "wait"}));
+        std::thread::sleep(Duration::from_millis(1500));
+        if let Ok(v) = g.lines.try_recv() {
+            g.send(json!({"jsonrpc": "2.0", "id": v["id"], "result": yes()})); // the mkdir's question
+        }
+        std::thread::sleep(Duration::from_millis(700));
+        if shut {
+            a.door(false);
+        } else {
+            drop(g);
+        }
+        std::thread::sleep(Duration::from_secs(5));
+        assert!(!Path::new(&f).exists(), "it went on ({shut})");
+    }
+}
+
+#[test]
+fn a_program_without_the_token_gets_nothing_and_the_file_is_for_this_user_only() {
+    use std::io::{Read, Write};
+    let a = app(None, "Notes");
+    a.door(true);
+    let f = a.dir.join("book").join("door.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&f).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+    for t in ["", "wrong", "GET / HTTP/1.1"] {
+        let mut s = TcpStream::connect(("127.0.0.1", v["port"].as_u64().unwrap() as u16)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let _ = writeln!(s, "{t}\n{{\"client\":\"x\"}}\n{{\"id\":1,\"name\":\"run\",\"args\":{{\"command\":\"echo in\",\"why\":\"x\"}}}}");
+        let mut got = String::new();
+        let _ = s.read_to_string(&mut got);
+        assert_eq!(got, "", "{t:?}");
+    }
+    let old = v["token"].clone();
+    a.door(false);
+    a.door(true);
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    assert_ne!(v["token"], old, "a new one each time");
 }

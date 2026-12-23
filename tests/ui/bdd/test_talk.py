@@ -467,3 +467,20 @@ def close_and_more(ctx, sel):
 @then("the page had no error")
 def no_error(ctx):
     assert not ctx["notes"]["errors"], ctx["notes"]["errors"]
+
+
+@given(parsers.parse('another AI app "{name}" is using the computer'))
+def other_app(ctx, name):
+    pc = _pc(ctx)
+    pc.conv, pc.talk_log = pc.conv + 1, [{"t": "asked_for", "text": f"{name} is using this computer", "by": name}]
+
+
+@when("the other AI app is done")
+def other_done(ctx):
+    _pc(ctx).happen({"t": "ended", "reason": "left", "text": ""})
+
+
+@when("the question is settled somewhere else")
+def settled_elsewhere(ctx):
+    _until(ctx, lambda: "see your screen?" in _log(ctx), lambda: _log(ctx))
+    _pc(ctx).happen({"t": "answered", "id": 6})

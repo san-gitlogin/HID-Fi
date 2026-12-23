@@ -413,5 +413,19 @@ def test_no_style_rule_makes_the_browser_look_at_every_element():
 def test_the_windows_vm_asks_for_memory_before_it_starts():
     """It was started with 7 GB in swap, right after the check had said no (2026-12-23): the script asks by itself."""
     sh = (paths.REPO / "companion/tests/windows/vm.sh").read_text(encoding="utf-8")
-    ask, start = sh.find("headroom.py"), sh.find("qemu-system-aarch64 -name")
-    assert 0 < ask < start
+    room = sh[sh.index("memory_room() {"):sh.index("\nqemu() {")]
+    assert "headroom.py" in room and "die" in room
+    start = sh[sh.index("\nqemu() {"):]
+    assert 0 < start.find("memory_room ") < start.find("-accel hvf"), "asked before QEMU starts"
+
+
+def test_tests_that_run_commands_hold_none_that_could_do_harm():
+    """A test of a refusal must be harmless when the refusal is broken: `mkfs /dev/nothing`, never `rm -rf ~` (2026-12-23).
+    These files hand their commands to the engine that runs them; lists that are only judged are not among them."""
+    import re
+    harm = re.compile(r"rm\s+-\w*[rR]\w*\s+[\"']?(~|/|\$HOME)([\s\"'/*]|$)|Remove-Item\s+(~|C:\\|\$HOME|\$env:USERPROFILE)\S*\s+-Recurse|/dev/disk\d|/dev/sd[a-z]", re.I)
+    for f in ("companion/crates/hidfi-stream/tests/talk.rs", "companion/tests/ask_e2e.py", "companion/tests/windows/recipe_check.py",
+              "tests/board/test_ai_tab_hw.py"):
+        bad = [l.strip() for l in (paths.REPO / f).read_text(encoding="utf-8").splitlines() if harm.search(l)]
+        assert not bad, (f, bad)
+    assert harm.search('run("rm -rf ~")') and harm.search("rm -rf /") and not harm.search("rm -rf ./x")

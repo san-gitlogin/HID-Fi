@@ -1130,3 +1130,8 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - Planted bugs run again with a 10 s limit (/Volumes/HIDFi-Build/mut/core4, then stream4): some of them loop for ever.
 - Waiting for the owner: may the computer-use half of tools/ai_research/versus.py run (it controls the pointer and sends
   pictures of the whole screen to Claude)? Not to be run without a yes.
+- Planted bugs in the permission rules: 1,184, 88 % noticed (899 by a test, 129 by never ending), 135 not. Since then both
+  readers are locked by verified comparisons (tests/vectors/shell_reader.json, ps_reader.json); not planted again yet.
+- The door for other AI apps: engine and tests; no switch, so nothing can reach it.
+- Two mistakes of mine, both guards now: the Windows VM was started although the memory check had said no; a test sent
+  `rm -rf ~` to the engine, trusting it to refuse (it never ran: the tool permission check stopped it).

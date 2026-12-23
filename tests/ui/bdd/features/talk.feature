@@ -402,3 +402,27 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I tap the "#btnTalkClose" control and more arrives for it at that moment
     Then "#talkCard" is not on the screen
     And the page had no error
+
+  # ---- another AI app through the same hands (D-48) ------------------------------------------------------------------
+
+  Scenario: Another AI app is shown by its own name, asked about like Claude, and its end is said
+    Given another AI app "Cursor" is using the computer
+    When I open the "AI" tab
+    Then "#talkWho" shows "Cursor"
+    And the conversation reads "Cursor is using this computer"
+    When the AI asks to see the screen
+    Then the conversation reads "May Cursor see your screen?"
+    And the conversation reads "goes to Cursor"
+    When I tap "No" in the conversation
+    Then the computer is told {"t": "allow", "yes": false}
+    When Claude runs "Look around" and it works
+    Then "#btnTalkKeep" is not on the screen
+    When the other AI app is done
+    Then the conversation reads "It is done here"
+
+  Scenario: A question settled in the AI app itself is not left standing on the phone
+    Given another AI app "Cursor" is using the computer
+    When I open the "AI" tab
+    And the AI asks to see the screen
+    And the question is settled somewhere else
+    Then the conversation no longer reads "May Cursor see your screen?"
