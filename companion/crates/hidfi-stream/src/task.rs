@@ -412,6 +412,99 @@ fn over(sh: &Shared, text: &str) {
     });
 }
 
+// ---- the conversation this computer is having --------------------------------------------------------------------
+
+/// Kept here, not by the phone: a phone locks, its WiFi blinks, another one opens the dashboard. Whoever comes back gets
+/// everything that happened, then what happens next. One per board; a new request ends the one before.
+#[derive(Default)]
+pub struct Live(Mutex<HashMap<u64, Talk>>);
+
+struct Talk {
+    /// Which conversation this is: a phone that knew another one starts from its beginning.
+    conv: u32,
+    task: Option<Task>,
+    log: Arc<Mutex<Vec<Value>>>,
+    seen: Instant,
+}
+
+/// Without anyone looking for this long, a conversation is over (Claude's process is not kept for nobody).
+const FORGET: Duration = Duration::from_secs(900);
+const LOG: usize = 400;
+
+impl Live {
+    /// `tag`: the board the viewer came through.
+    pub fn begin(&self, tag: u64, start: Option<Start>, request: &str) {
+        static N: AtomicU32 = AtomicU32::new(1);
+        let old = lock(&self.0).remove(&tag);
+        drop(old); // stops it, outside the lock
+        let log: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![
+            json!({"t": "asked_for", "text": clip(request, MAX_REQUEST)}),
+        ]));
+        let l = log.clone();
+        let task = Task::start(
+            start,
+            request,
+            Arc::new(move |e| {
+                let mut l = lock(&l);
+                // Past the limit only its end is kept: a phone must always learn that.
+                if l.len() < LOG || matches!(e, Event::Ended { .. }) {
+                    l.push(json!(e));
+                }
+            }),
+        );
+        lock(&self.0).insert(
+            tag,
+            Talk {
+                conv: N.fetch_add(1, Ordering::SeqCst),
+                task,
+                log,
+                seen: Instant::now(),
+            },
+        );
+    }
+
+    pub fn tell(&self, tag: u64, t: Tell) {
+        if let Some(k) = lock(&self.0).get_mut(&tag) {
+            k.seen = Instant::now();
+            if let Tell::More { text } = &t {
+                lock(&k.log).push(json!({"t": "asked_for", "text": clip(text, MAX_REQUEST)}));
+            }
+            if let Some(task) = &k.task {
+                task.tell(t);
+            }
+        }
+    }
+
+    /// What happened after `at` (the conversation and how much of it is known), and where that leaves off. None: no
+    /// conversation. Another conversation than the one known: all of it.
+    pub fn since(&self, tag: u64, at: (u32, usize)) -> Option<(Vec<Value>, (u32, usize))> {
+        let mut m = lock(&self.0);
+        let k = m.get_mut(&tag)?;
+        k.seen = Instant::now();
+        let l = lock(&k.log);
+        let from = if at.0 == k.conv { at.1 } else { 0 };
+        Some((l.get(from..).unwrap_or(&[]).to_vec(), (k.conv, l.len())))
+    }
+
+    pub fn tidy(&self) {
+        let old: Vec<Talk> = {
+            let mut m = lock(&self.0);
+            let gone: Vec<u64> = m
+                .iter()
+                .filter(|(_, k)| k.seen.elapsed() > FORGET)
+                .map(|(t, _)| *t)
+                .collect();
+            gone.iter().filter_map(|t| m.remove(t)).collect()
+        };
+        drop(old);
+    }
+}
+
+pub fn live() -> &'static Live {
+    static L: std::sync::OnceLock<Live> = std::sync::OnceLock::new();
+    L.get_or_init(Live::default)
+}
+
 // ---- the hands, on this side --------------------------------------------------------------------------------------
 
 fn serve(l: TcpListener, tok: &str, sh: Arc<Shared>) {
@@ -957,6 +1050,62 @@ for line in sys.stdin:
             panic!()
         };
         assert_eq!(reason, "not_signed_in");
+    }
+
+    #[test]
+    fn a_phone_that_comes_back_gets_everything_and_goes_on() {
+        let r = start("run true"); // only for its stand-in
+        r.said();
+        let st = || {
+            Some(Start {
+                ai: r.dir.join("claude"),
+                hands: vec!["unused".into()],
+            })
+        };
+        let live = Live::default();
+        let until = |tag, from: (u32, usize), what: &str| {
+            let end = Instant::now() + Duration::from_secs(15);
+            loop {
+                let (l, n) = live.since(tag, from).expect("a conversation");
+                if l.iter().any(|e| e["t"] == what) {
+                    return (l, n);
+                }
+                assert!(Instant::now() < end, "no {what}: {l:?}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let new = (0, 0);
+        assert!(live.since(7, new).is_none(), "nothing yet");
+        live.begin(7, st(), "run echo one");
+        let (l, n) = until(7, new, "said");
+        assert_eq!(l[0]["t"], "asked_for");
+        // Away; back from the start: the same story. Back from where it was: only what is new.
+        assert_eq!(live.since(7, new).unwrap().0, l);
+        assert_eq!(live.since(7, n).unwrap().0.len(), 0);
+        live.tell(
+            7,
+            Tell::More {
+                text: "run echo two".into(),
+            },
+        );
+        let (l, _) = until(7, n, "said");
+        assert!(l
+            .iter()
+            .any(|e| e["text"].as_str().is_some_and(|t| t.contains("two"))));
+        assert!(
+            live.since(8, new).is_none(),
+            "another board's viewers see nothing of it"
+        );
+        // Another phone starts something else: this one, far along in the old one, gets the new one from its start.
+        live.begin(7, st(), "run echo three");
+        let (l, _) = until(7, (n.0, 99), "said");
+        assert_eq!(l[0]["text"], "run echo three");
+        assert!(
+            !json!(l).to_string().contains("echo one"),
+            "a new request is a new conversation"
+        );
+        live.tell(7, Tell::Stop);
+        until(7, new, "ended");
     }
 
     #[test]

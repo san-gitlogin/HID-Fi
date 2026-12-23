@@ -13,6 +13,10 @@
 //!   viewer → {"t":"bye"}
 //!   viewer → {"t":"ask","prompt"}                   instead of an offer (D-27): Claude Code on this computer
 //!   app    → {"t":"asked","text","code"} | {"t":"asked","error":"no_claude"|"busy"|"too_long"|"timeout"}
+//!   viewer → {"t":"task","request"}               instead of an offer: a conversation (src/task.rs); then
+//!            {"t":"allow","id","yes"} {"t":"answer","id","text"} {"t":"more","text"} {"t":"stop"}
+//!   viewer → {"t":"task_since","conv","from"}     the conversation going on, for a phone that comes back
+//!   app    → {"t":"task","conv","upto","events":[...]} | {"t":"task","none":true}
 //!   viewer → {"t":"run","command"}                  instead of an offer (D-28): one allowed command, hidden
 //!   app    → {"t":"ran","text","code"} | {"t":"ran","error":"busy"|"too_long"|"timeout"}
 //!   app    → {"t":"end","reason"}                   then closes
@@ -238,6 +242,29 @@ enum FromViewer {
         #[serde(default)]
         ai: Option<String>,
     },
+    /// docs/AI_NEXT.md: a request to do on this computer, as a conversation (src/task.rs).
+    Task {
+        request: String,
+    },
+    /// The conversation this board has, from entry `from` on: a phone that comes back.
+    TaskSince {
+        #[serde(default)]
+        conv: u32,
+        #[serde(default)]
+        from: usize,
+    },
+    Allow {
+        id: u32,
+        yes: bool,
+    },
+    Answer {
+        id: u32,
+        text: String,
+    },
+    More {
+        text: String,
+    },
+    Stop,
     /// D-28: run one command the person allowed, hidden, and send back its output.
     Run {
         command: String,
@@ -496,6 +523,45 @@ fn send(ws: &mut WebSocket<TcpStream>, v: serde_json::Value) -> tungstenite::Res
     ws.send(Message::text(v.to_string()))
 }
 
+/// The conversation of the board `tag`, until the viewer leaves. The conversation itself stays (task::Live).
+/// app -> {"t":"task","conv","upto","events":[...]} as things happen; {"t":"task","none":true}: there is none.
+fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result<(), String> {
+    use crate::task::{live, Start, Tell};
+    live().tidy();
+    let mut told = Instant::now();
+    loop {
+        let Some((events, next)) = live().since(tag, at) else {
+            let _ = send(ws, serde_json::json!({"t":"task","none":true}));
+            let _ = ws.close(None);
+            return Ok(());
+        };
+        // Something now and then even when nothing happens: a phone that is gone is noticed, and one that waits
+        // knows the line is good.
+        if !events.is_empty() || told.elapsed() > Duration::from_secs(10) {
+            let m = serde_json::json!({"t":"task","conv":next.0,"upto":next.1,"events":events});
+            send(ws, m).map_err(|e| e.to_string())?;
+            told = Instant::now();
+        }
+        at = next;
+        let Got::Msg(Some(m)) = read(ws, Instant::now() + Duration::from_millis(60))? else {
+            continue;
+        };
+        let t = match m {
+            FromViewer::Allow { id, yes } => Tell::Allow { id, yes },
+            FromViewer::Answer { id, text } => Tell::Answer { id, text },
+            FromViewer::More { text } => Tell::More { text },
+            FromViewer::Stop => Tell::Stop,
+            FromViewer::Task { request } => {
+                live().begin(tag, Start::here(), &request);
+                continue;
+            }
+            FromViewer::Bye => return Ok(()),
+            _ => continue,
+        };
+        live().tell(tag, t);
+    }
+}
+
 enum Got {
     /// A message; `None` if it was not one we understand (ignored).
     Msg(Option<FromViewer>),
@@ -623,6 +689,13 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
                 );
                 let _ = ws.close(None);
                 return Ok(());
+            }
+            Ok(Got::Msg(Some(FromViewer::Task { request }))) => {
+                crate::task::live().begin(tag, crate::task::Start::here(), &request);
+                return talk(&mut ws, tag, (0, 0));
+            }
+            Ok(Got::Msg(Some(FromViewer::TaskSince { conv, from }))) => {
+                return talk(&mut ws, tag, (conv, from));
             }
             Ok(Got::Msg(Some(FromViewer::Run { command }))) => {
                 let _ = ws

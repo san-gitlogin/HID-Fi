@@ -49,6 +49,10 @@ fn main() {
     //   open -n -W "HID-Fi Companion.app" --args --check-sound system|mic SECS OUT.jsonl
     // Before everything else, so it never disturbs a Companion already running.
     let args: Vec<String> = std::env::args().collect();
+    // Started by Claude Code for a task: passes its calls to the app that owns it (hidfi_stream::task). Nothing else.
+    if args.get(1).is_some_and(|a| a == "--hands") {
+        return hidfi_stream::task::hands();
+    }
     if let Some(i) = args.iter().position(|a| a == "--check-sound") {
         hidfi_companion::soundcheck::run(&args[i + 1..]);
         return;

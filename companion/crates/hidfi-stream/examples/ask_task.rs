@@ -23,7 +23,11 @@ fn main() {
     };
     let mut more = a[1..].iter();
     for e in rx {
-        println!("{:5.1}s {}", t0.elapsed().as_secs_f32(), serde_json::json!(e));
+        println!(
+            "{:5.1}s {}",
+            t0.elapsed().as_secs_f32(),
+            serde_json::json!(e)
+        );
         match e {
             Event::NeedAllow { id, .. } => t.tell(Tell::Allow { id, yes: false }),
             Event::NeedAnswer { id, .. } => t.tell(Tell::Answer {

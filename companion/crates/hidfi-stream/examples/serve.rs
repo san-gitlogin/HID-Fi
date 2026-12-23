@@ -41,6 +41,9 @@ impl log::Log for Stderr {
 }
 
 fn main() {
+    if std::env::args().nth(1).is_some_and(|a| a == "--hands") {
+        return hidfi_stream::task::hands();
+    }
     START.get_or_init(Instant::now);
     let level = if debug() {
         log::LevelFilter::Debug

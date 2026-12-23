@@ -5,7 +5,9 @@ board's screen_ticket. Real Claude Code answers with the person's own subscripti
   1. a request -> {"t":"asked","text":<Claude's JSON with one command>,"code":0}
   2. a command run hidden (D-28): its output and exit code come back
   3. a second socket with the same ticket is refused (a ticket works once)
-  4. with Claude Code nowhere to be found (PATH and HOME emptied) -> {"t":"asked","error":"no_claude"}
+  4. a request as a conversation (docs/AI_NEXT.md): steps and the answer arrive; the phone drops off while it works,
+     comes back with another ticket and gets all of it; a follow-up is understood; a delete asks; Stop ends it
+  5. with Claude Code nowhere to be found (PATH and HOME emptied) -> {"t":"asked","error":"no_claude"}
 
 Run: cargo build --release -p hidfi-stream --example serve && python3 companion/tests/ask_e2e.py
 """
@@ -86,6 +88,50 @@ try:
           r.get("t") == "ran" and r.get("code") == 3 and "hidden-run" in r.get("text", ""), json.dumps(r)[:120])
     again = ask(info, t0, PROMPT, timeout=20)
     check("a ticket works once", again.get("t") == "error", json.dumps(again)[:120])
+    # ---- the conversation
+    class Phone:
+        def __init__(self, ticket, first):
+            self.ws = websocket.create_connection(f"ws://127.0.0.1:{info['port']}/", timeout=100)
+            self.say({"t": "hello", "tn": info["tn"], "vn": ticket["vn"], "ticket": ticket["ticket"]})
+            assert json.loads(self.ws.recv()).get("t") == "ready"
+            self.say(first)
+            self.events, self.at = [], (0, 0)
+
+        def say(self, m):
+            self.ws.send(json.dumps(m))
+
+        def until(self, *kinds):
+            while True:
+                m = json.loads(self.ws.recv())
+                if m.get("none"):
+                    return {"t": "none"}
+                self.at = (m["conv"], m["upto"])
+                self.events += m["events"]
+                got = [e for e in m["events"] if e["t"] in kinds]
+                if got:
+                    return got[-1]
+
+    a = Phone(info["tickets"][2], {"t": "task", "request": "how much free disk space do I have? one number is enough"})
+    a.until("step")
+    known = a.at
+    a.ws.close()                                         # the phone locks while it works
+    b = Phone(info["tickets"][3], {"t": "task_since", "conv": 0, "from": 0})
+    said = b.until("said")
+    check("a phone that dropped off comes back to the whole conversation", b.events[0]["t"] == "asked_for" and
+          any(e["t"] == "step_done" for e in b.events) and "GB" in said["text"], said["text"][:120])
+    b.say({"t": "more", "text": "and is that less than half of the disk? yes or no first"})
+    said = b.until("said")
+    check("a follow-up is understood", "yes" in said["text"].lower()[:20], said["text"][:120])
+    gone = pathlib.Path(tempfile.mkdtemp()) / "keep-me.txt"
+    gone.write_text("x")
+    b.say({"t": "more", "text": f"delete the file {gone}"})
+    need = b.until("need_allow", "said")
+    check("a delete asks first, each time, and nothing is gone yet", need["t"] == "need_allow" and need["once"] and gone.exists(),
+          json.dumps(need)[:160])
+    b.say({"t": "stop"})
+    end = b.until("ended")
+    check("Stop ends it, and the file is still there", end["reason"] == "stopped" and gone.exists())
+    b.ws.close()
 finally:
     srv.terminate()
 
