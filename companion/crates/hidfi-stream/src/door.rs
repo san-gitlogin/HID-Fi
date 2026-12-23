@@ -88,8 +88,10 @@ impl Drop for Door {
     }
 }
 
+/// Whole or not at all: a program that reads it at this moment sees the old one, none, or all of the new one.
 fn private_file(p: &Path, text: &str) -> std::io::Result<()> {
-    let _ = std::fs::remove_file(p); // one with other rights would keep them
+    let new = p.with_extension("new");
+    let _ = std::fs::remove_file(&new); // one with other rights would keep them
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
@@ -97,7 +99,8 @@ fn private_file(p: &Path, text: &str) -> std::io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         o.mode(0o600);
     }
-    o.open(p)?.write_all(text.as_bytes())
+    o.open(&new)?.write_all(text.as_bytes())?;
+    std::fs::rename(&new, p)
 }
 
 // ---- `--mcp`: the MCP server other AI apps start ---------------------------------------------------------------------
@@ -242,5 +245,35 @@ fn ask_app(
             }
         };
         writeln!(l.to, "{}", json!({"allow": yes})).ok()?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whoever_reads_the_file_never_sees_half_of_it() {
+        let dir = std::env::temp_dir().join(format!("hidfi-door-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join(FILE);
+        let text = json!({"port": 1, "token": "x".repeat(4000)}).to_string();
+        private_file(&f, &text).unwrap();
+        let done = AtomicBool::new(false);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                for _ in 0..400 {
+                    // Windows refuses to replace a file at the very moment somebody has it open.
+                    let _ = private_file(&f, &text);
+                }
+                done.store(true, Ordering::SeqCst);
+            });
+            while !done.load(Ordering::SeqCst) {
+                if let Ok(t) = std::fs::read_to_string(&f) {
+                    assert_eq!(t.len(), text.len());
+                }
+            }
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

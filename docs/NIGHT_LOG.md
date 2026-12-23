@@ -1185,3 +1185,5 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **What the honest count found**: 114 unnoticed in the Windows half and 23 in the shell half (about ten of those change nothing). About 100
   examples more, five branches gone that could not matter, and real holes closed that nobody had looked for: `net accounts /minpwlen:0` (the rules
   for everybody's passwords) and `Get-WmiObject ... -cr x` (somebody else's sign-in) had passed as harmless, `systeminfo /s pc` too.
+- **The file with the door's token was there a moment before its content**: an AI app starting just then was told HID-Fi is not reachable. Found by a test
+  that failed once on unchanged code. It appears whole now, tested with a reader beside 400 writes.

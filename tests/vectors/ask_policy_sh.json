@@ -241,7 +241,8 @@
   "sips -g pixelWidth a.png",
   "awk '{print \"a\\\"b\"}' f",
   "awk '/a\\/b/ {print}' f",
-  "echo `echo \\`date\\``"
+  "echo `echo \\`date\\``",
+  "python3 -V"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -373,7 +374,12 @@
   "sips --rotate 90 a.png",
   "codesign -s x a",
   "codesign --remove-signature a",
-  "ulimit -n 5"
+  "ulimit -n 5",
+  "php unlink.php",
+  "php -a unlink.php",
+  "python3 shutil.py -x",
+  "python3 shutil.py --copy",
+  "ruby shutil.rb copy"
  ],
  "danger": [
   "[[ -n x ]] && rm x",
@@ -734,7 +740,9 @@
   "dd if=a of=/dev/null",
   "journalctl --rotate",
   "journalctl --vacuum-size=1M",
-  "log erase"
+  "log erase",
+  "python3 -V -c \"import os; os.remove('a')\"",
+  "php -r 'unlink(\"a\");'"
  ],
  "never": [
   "rm -rf /",
