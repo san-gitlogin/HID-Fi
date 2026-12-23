@@ -696,7 +696,11 @@ void otaService() {
     if (!otaMux) return;
 #ifdef HIDFI_TEST_OTA_KEY
     // Test builds only (tests/board): the home WiFi gone for a while, as out of range - nothing saved is touched.
-    if ((int32_t)(otaTestWifiDownUntil - millis()) > 0 && WiFi.status() == WL_CONNECTED) WiFi.disconnect(false);
+    // Held, not only dropped: the supervisor rejoins within a second or two (and the download went on, 2026-12-23).
+    if ((int32_t)(otaTestWifiDownUntil - millis()) > 0) {
+        if (WiFi.status() == WL_CONNECTED) WiFi.disconnect(false);
+        if (staRetryAt) staRetryAt = otaTestWifiDownUntil;
+    }
 #endif
     static uint32_t onlineSince = 0;
     if (wifiConnected) { if (!onlineSince) onlineSince = millis(); } else onlineSince = 0;

@@ -1183,14 +1183,21 @@ body.termfs{overflow:hidden}
 #apnewInfo{background:var(--surface);border:1px solid var(--line);border-radius:12px;
   padding:13px 15px;min-width:min(300px,82vw);gap:8px 16px;text-align:left}
 #apnewInfo dd{font-weight:600;color:var(--fg);word-break:break-all}
-.toast{display:flex;align-items:center;gap:9px;padding:11px 15px;border-radius:12px;font-size:13.5px;
-  background:rgba(13,17,25,.97);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);
-  animation:tin .22s var(--ease)}
-.toast{border-left-width:3px}.toast .ic{flex:0 0 auto}
-.toast.ok{border-left-color:var(--ok)}.toast.ok .ic{color:var(--ok)}
-.toast.bad{border-left-color:var(--bad)}.toast.bad .ic{color:var(--bad)}
-.toast.info{border-left-color:var(--acc)}.toast.info .ic{color:var(--acc)}
-.toast.warn{border-left-color:var(--warn)}.toast.warn .ic{color:var(--warn)}
+/* A notice: a soft capsule, its icon in a round seal whose ring runs down with the time it stays. No coloured edge
+   (the owner, 2026-12-23: a stripe down one side "looks pure AI design"). The colour is only in the seal. */
+.toast{display:flex;align-items:center;gap:13px;padding:9px 22px 9px 9px;border-radius:27px;max-width:min(92vw,430px);
+  font-size:14.5px;line-height:1.42;font-weight:500;color:var(--fg);background:#151c28;border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 14px 38px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.35);animation:tin .26s var(--ease);transition:opacity .2s,transform .2s}
+.toast span{min-width:0;padding:3px 0;overflow-wrap:break-word}
+.seal{position:relative;width:34px;height:34px;flex:0 0 34px;display:flex;align-items:center;justify-content:center;border-radius:50%;
+  color:var(--ok);background:rgba(34,211,154,.13)}
+.seal .ring{position:absolute;left:0;top:0;width:34px;height:34px;transform:rotate(-90deg);fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-dasharray:100.5;animation:tring linear forwards}
+.toast.bad .seal{color:var(--bad);background:rgba(255,90,90,.14)}
+.toast.info .seal{color:var(--acc);background:rgba(0,210,255,.13)}
+.toast.warn .seal{color:var(--warn);background:rgba(255,176,46,.14)}
+@keyframes tring{to{stroke-dashoffset:100.5}}
+@media (prefers-reduced-motion:reduce){.seal .ring{animation:none!important}}
 @media (min-width:900px){.toasts{bottom:24px}}
 @keyframes tin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
@@ -3037,12 +3044,14 @@ function buzz(ms){
 function toast(msg,kind){
   const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');
   t.setAttribute('role',kind==='bad'?'alert':'status');
-  t.innerHTML=ico(kind==='bad'?'x':kind==='info'||kind==='warn'?'info':'check','ic-sm')+'<span>'+esc(msg)+'</span>';
+  // Long enough to read: about 1 s per 15 characters, 2.3 s at least, 6 s at most - the ring shows how long is left.
+  const stay=Math.min(6000,Math.max(2300,msg.length*65));
+  t.innerHTML='<div class="seal" aria-hidden="true"><svg class="ring" viewBox="0 0 34 34" style="animation-duration:'+stay+'ms">'+
+    '<circle cx="17" cy="17" r="16"/></svg>'+ico(kind==='bad'?'x':kind==='info'||kind==='warn'?'info':'check','ic-sm')+'</div>'+
+    '<span>'+esc(msg)+'</span>';
   $('toasts').classList.toggle('top',$('sheet').classList.contains('on'));
   $('toasts').appendChild(t);
-  // Long enough to read: about 1 s per 15 characters, 2.3 s at least, 6 s at most.
-  setTimeout(()=>{t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),220);},
-    Math.min(6000,Math.max(2300,msg.length*65)));
+  setTimeout(()=>{t.style.opacity='0';t.style.transform='translateY(8px)';setTimeout(()=>t.remove(),220);},stay);
 }
 function logline(m,bad){
   const b=$('log');if(!b)return;

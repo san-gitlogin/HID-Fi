@@ -89,3 +89,26 @@ RULES = {
 def test_every_tab_follows_the_design_rules(tour, rule):
     bad = {v: r[rule] for v, r in tour.items() if r[rule]}
     assert not bad, f"{RULES[rule]} (docs/DESIGN_REVIEW.md) - " + "; ".join(f"{v}: {x}" for v, x in bad.items())
+
+
+def test_a_notice_has_no_coloured_edge_and_room_to_breathe(browser):
+    """Owner, 2026-12-23: a stripe down one side of a notice "looks pure AI design". The colour is in the round seal."""
+    from support import responsive as R, responsive_run as RR
+    vp = next(d for d in R.devices() if (d.w, d.h) == (360, 628))
+    ctx, page, _sim, errors = RR.open_page(browser, vp)
+    try:
+        for kind in ("ok", "bad", "info", "warn"):
+            got = page.evaluate("""k => { document.getElementById('toasts').innerHTML = '';
+              toast('SANTHOSH\\u2019s MacBook Pro wants to share its screen with this phone now', k);
+              const t = document.querySelector('.toast'), c = getComputedStyle(t), s = t.querySelector('span'),
+                    b = t.getBoundingClientRect(), x = s.getBoundingClientRect(), i = t.querySelector('.seal').getBoundingClientRect();
+              return {edges: new Set(['Left','Right','Top','Bottom'].map(e => c['border'+e+'Width'] + c['border'+e+'Color'])).size,
+                      radius: parseFloat(c.borderTopLeftRadius), right: b.right - x.right, gap: x.left - i.right,
+                      font: parseFloat(getComputedStyle(s).fontSize), inside: b.left >= 0 && b.right <= innerWidth,
+                      cut: s.scrollWidth > s.clientWidth + 1}; }""", kind)
+            assert got["edges"] == 1, f"{kind}: one edge differs from the others"
+            assert got["radius"] >= 20 and got["right"] >= 16 and got["gap"] >= 10 and got["font"] >= 14, (kind, got)
+            assert got["inside"] and not got["cut"], (kind, got)
+    finally:
+        ctx.close()
+    assert not errors, errors
