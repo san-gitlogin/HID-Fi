@@ -938,7 +938,7 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
         // `Get-Service -ComputerName`: another computer, with the person's sign-in.
         let far =
             has("computername") && !["test-connection", "test-netconnection", "tnc"].contains(&p);
-        let as_other = a.iter().any(|x| x.len() > 3 && is_param(x, "credential"));
+        let as_other = a.iter().any(|x| x.len() > 2 && is_param(x, "credential"));
         return when(far || as_other, Danger, Look);
     }
     match p {
@@ -1261,9 +1261,9 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
             when(reads, Look, Danger)
         }
         "net" => when(
-            ["view", "statistics", "time", "accounts"].contains(&first)
-                && a.len() < 3
-                && !all.contains("/set")
+            // `net accounts /minpwlen:0` changes the rules for everybody's passwords.
+            ["view", "statistics", "time"].contains(&first) && a.len() < 3 && !all.contains("/set")
+                || ["accounts", "accounts /domain"].contains(&all.as_str())
                 || a.len() == 1 && ["user", "use", "start", "share", "localgroup"].contains(&first),
             Look,
             Danger,
@@ -1310,7 +1310,10 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
         | "findstr" | "find" | "tree" | "ver" | "driverquery" | "getmac" | "quser" | "query"
         | "sort.exe" | "fc.exe" | "nbtstat" | "gpresult" | "more" | "timeout" | "pnputil"
         | "nvidia-smi" | "chcp" | "msinfo32" | "winver" | "dxdiag" => match p {
-            "tasklist" => when(slash(&["s"]), Danger, Look),
+            // `/s pc`: another computer, with the person's sign-in.
+            "tasklist" | "systeminfo" | "getmac" | "driverquery" => {
+                when(slash(&["s"]), Danger, Look)
+            }
             "pnputil" => when(
                 ["enum-drivers", "enum-devices", "e"].contains(&first),
                 Look,

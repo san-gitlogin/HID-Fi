@@ -1182,3 +1182,6 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   copies used the live `tests` folder, and once new examples were in it that the older code failed, every later bug counted as noticed. Seen
   when a second run found 23 unnoticed ones in a function where the first had none. A run gets a frozen copy of the tests now
   (companion/tests/plant.sh); the parts that were counted wrongly are being run again.
+- **What the honest count found**: 114 unnoticed in the Windows half and 23 in the shell half (about ten of those change nothing). About 100
+  examples more, five branches gone that could not matter, and real holes closed that nobody had looked for: `net accounts /minpwlen:0` (the rules
+  for everybody's passwords) and `Get-WmiObject ... -cr x` (somebody else's sign-in) had passed as harmless, `systeminfo /s pc` too.

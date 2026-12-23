@@ -231,6 +231,9 @@ mod tests {
         assert!(t(1).is_ok() && t(1000).is_ok() && t(1001).is_err());
         for (s, want) in [
             ("GUI+T", Change),
+            ("CTRL+R", Change),
+            // Reload on a Mac; on Windows the box that runs whatever is typed next.
+            ("GUI+R", if cfg!(windows) { Danger } else { Change }),
             ("GUI+SHIFT+T", Danger),
             ("CTRL+ALT+T", Danger),
             ("ALT+TAB", Change),

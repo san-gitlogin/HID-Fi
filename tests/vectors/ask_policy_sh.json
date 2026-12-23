@@ -236,7 +236,12 @@
   "awk -- '{print}' f",
   "awk -V",
   "MSG='a!' ls",
-  "awk '{print ($1+$2)/2}' f"
+  "awk '{print ($1+$2)/2}' f",
+  "date foo",
+  "sips -g pixelWidth a.png",
+  "awk '{print \"a\\\"b\"}' f",
+  "awk '/a\\/b/ {print}' f",
+  "echo `echo \\`date\\``"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -362,7 +367,13 @@
   "sed -f x.sed f",
   "sed \"s/a/$(ls)/\" f",
   "open -o out.sh https://a.b",
-  "sed '/a/W out' f"
+  "sed '/a/W out' f",
+  "git reset a.txt",
+  "sips -Z 100 a.png",
+  "sips --rotate 90 a.png",
+  "codesign -s x a",
+  "codesign --remove-signature a",
+  "ulimit -n 5"
  ],
  "danger": [
   "[[ -n x ]] && rm x",
@@ -715,7 +726,15 @@
   "gawk -e '{print|\"sh\"}' f",
   "awk '{print ($1)/2; print /a/}' f",
   "awk '{print ($1)/2 > \"a\"}' f",
-  "gawk --source '{print|\"sh\"}' f"
+  "gawk --source '{print|\"sh\"}' f",
+  "date 12241200.30",
+  "date 1224120030",
+  "hostname foo",
+  "dscl .",
+  "dd if=a of=/dev/null",
+  "journalctl --rotate",
+  "journalctl --vacuum-size=1M",
+  "log erase"
  ],
  "never": [
   "rm -rf /",
@@ -745,6 +764,7 @@
   "echo x > /dev/disk2",
   "echo x > /dev/sda",
   "cat login.keychain-db",
-  "newfs_x; mkfs.ext4 /dev/sda"
+  "newfs_x; mkfs.ext4 /dev/sda",
+  "dd if=a of=/dev/disk2"
  ]
 }

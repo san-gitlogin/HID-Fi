@@ -341,14 +341,11 @@ impl Reader {
             '$' | '\'' | '"' | '(' | '[' | '@' | '-' | '+' | '!' | ',' | '{' | '0'..='9' => {
                 if c.is_ascii_digit() && self.starts_like_a_name() {
                     // `1.5.Delete()` calls something on a number; only Windows knows it from a name.
-                    let rest = self.c[self.i..]
-                        .iter()
-                        .skip_while(|c| c.is_ascii_digit() || **c == '.');
                     let before = self.c[self.i..]
                         .iter()
                         .take_while(|c| c.is_ascii_digit() || **c == '.')
                         .last();
-                    if before == Some(&'.') && rest.clone().next().is_some() {
+                    if before == Some(&'.') {
                         return None;
                     }
                     return self.command(); // 7z, 2to3
@@ -651,9 +648,7 @@ impl Reader {
                     self.i += 1;
                     self.pipeline(']')?;
                     text = RUNTIME.into();
-                    if !matches!(&v, Value::Var(n) if n == "psdefaultparametervalues") {
-                        v = Value::Other;
-                    }
+                    v = Value::Other;
                 }
                 Some('+') if self.at("++") => self.i += 2,
                 Some('.') | Some(':') if self.at("::") || self.at(".") => {
@@ -663,9 +658,7 @@ impl Reader {
                         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
                         // `1..$n`, `$a..5`; the end of a sentence in a bare word
                         Some('.') if !stat => return Some((v, text)),
-                        Some('$' | '(' | '\'' | '"' | '`' | '{') | None if stat => return None,
-                        Some('$' | '(' | '\'' | '"' | '`' | '{') => return None,
-                        // A name on the next line, or anything else: not certain.
+                        // `.$name`, `::(…)`, a name on the next line, or anything else: not certain.
                         _ => return None,
                     }
                     self.i += n;
@@ -681,7 +674,7 @@ impl Reader {
                     }
                     let name = self.text(a).to_lowercase();
                     let on = match &v {
-                        Value::Type(t) if stat => Some(t.clone()),
+                        Value::Type(t) => Some(t.clone()),
                         _ => None,
                     };
                     let args = if self.at("(") {
@@ -1098,6 +1091,8 @@ mod tests {
         );
         assert_eq!(judge("'hi' > a.txt").why, "writes to a.txt");
         assert_eq!(judge("$f.Delete()").why, "$f.Delete()");
+        // Of two that are equally serious, the first.
+        assert_eq!(judge("rm a.txt; rm b.txt").why, "rm a.txt");
     }
 
     #[test]
