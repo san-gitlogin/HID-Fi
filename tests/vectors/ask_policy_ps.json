@@ -121,7 +121,10 @@
   "(1..3)[0]",
   "-32 + 5",
   "-1.5",
-  "$x = -3; $x"
+  "$x = -3; $x",
+  "+32 + 5",
+  "1e3 + 1",
+  "ls | % { +1 }"
  ],
  "show": [
   "Start-Process 'https://www.youtube.com/watch?v=abc'",
@@ -194,7 +197,8 @@
   "Set-Variable x $(New-Item b)",
   "Get-Date | Tee-Object b.txt",
   "robocopy a b /E",
-  "sqlite3 a.db 'select 1'"
+  "sqlite3 a.db 'select 1'",
+  "1e x"
  ],
  "danger": [
   "Remove-Item a.txt",
@@ -389,7 +393,9 @@
   "sqlite3 a.db 'drop table x'",
   "git -c core.pager=x log",
   "$env:GIT_EXTERNAL_DIFF='x'; git diff",
-  "$env:PAGER='x'"
+  "$env:PAGER='x'",
+  "+1Pr x",
+  "ls | +1o"
  ],
  "never": [
   "Format-Volume -DriveLetter D",

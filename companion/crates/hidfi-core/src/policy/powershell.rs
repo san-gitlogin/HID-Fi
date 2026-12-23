@@ -319,7 +319,7 @@ impl Reader {
             }
             // `-not $x`, `-1`; anything else is a command whose name starts with a dash.
             // `-32b` is a name, `-32` a number.
-            '-' if next.is_some_and(|n| n.is_ascii_digit()) => {
+            '-' | '+' if next.is_some_and(|n| n.is_ascii_digit()) => {
                 self.i += 1;
                 if self.starts_like_a_name() {
                     return None;
@@ -451,7 +451,7 @@ impl Reader {
             || ["kb", "mb", "gb", "tb", "pb", "l", "d"].contains(&digits)
             || digits
                 .strip_prefix('e')
-                .is_some_and(|x| x.chars().all(|c| c.is_ascii_digit())))
+                .is_some_and(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit())))
     }
 
     fn keyword(&mut self, w: &str) -> Option<()> {
