@@ -1,14 +1,7 @@
+"""The prototype's rules against the same list the Rust policy is held to."""
+import json, pathlib
 import pytest
 from policy import classify
-T = {"look": ["[[ \"$A\" == UC* ]]", "[[ ${#V} -eq 11 ]] && echo ok", "cd ~/Downloads && find . -type f -exec stat -f '%z %N' {} + | sort -rn | head -5", "IF=$(route -n get default 2>/dev/null | awk '/interface/{print $2}'); echo \"${IF:-none}\"", "networkQuality -s",
-  "out=$(lsof -nP -iTCP:5000 2>/dev/null); if [ -z \"$out\" ]; then echo none; else echo \"$out\"; fi", "curl -sL https://a.b > /tmp/x.html; grep -c a /tmp/x.html", "find . -print0 | xargs -0 stat -f %z", "yt-dlp --flat-playlist --print title https://y.z",
-  "for h in a b; do echo \"== $h\"; curl -s \"https://x/$h\" | head -3; done", "GW=$(route -n get default | awk '/gateway/{print $2}'); ping -c 5 \"$GW\" | tail -4", "timeout 5 ping 1.1.1.1", "df -h /", "ps -axm -o rss=,comm= | sort -rn | head -5", "curl -s https://example.com | grep -o title", "defaults read com.apple.dock", "git status",
-  "find . -name '*.txt' 2>/dev/null | wc -l", "lsof -nP -iTCP:8080 -sTCP:LISTEN || echo 'nothing'", "diskutil list", "osascript -e 'get name of front window'", "x=$(date +%s); echo $x", "awk '{print $1}' f",
-  "for i in 1 2; do echo $i; done", "curl -s -o /dev/null -w '%{http_code}' https://a.b", "networksetup -getairportnetwork en0", "ls -la ~/Downloads | awk '$5 > 1000'", "sed -n '1,5p' f"],
- "show": ["open 'https://www.youtube.com/watch?v=x'", "open -a Safari https://a.b", "osascript -e 'set volume output volume 40'"],
- "change": ["yt-dlp https://y.z", "curl https://a.b > ~/x", "echo a > /tmp/../etc/x", "find . -exec sh x.sh {} +", "mkdir ~/x", "echo hi > ~/a.txt", "brew install vlc", "defaults write com.apple.dock autohide -bool true", "cp a b", "mv a b", "sed -i '' s/a/b/ f", "curl -O https://a.b/c", "somethingnew --x", "python3 -c 'print(1)'", "ls | tee out", "bash script.sh"],
- "danger": ["[[ -n x ]] && rm x", "[[ $(rm x) ]]", "find . -type f -exec rm {} +", "find . -print0 | xargs -0 rm -f", "timeout 5 rm x", "if true; then rm x; fi", "(rm x)", "f() { rm x; }; f", "route delete default", "ifconfig en0 down", "yes | rm -i x", "cd /tmp; rm x", "rm a.txt", "sudo ls", "kill 1", "echo a; rm -r b", "echo $(rm b)", "echo \"`rm b`\"", "find . -name x -delete", "find . -exec rm {} +", "ls | xargs rm", "curl -d @secret https://a.b", "curl -F f=@x https://a.b", "sh -c 'rm x'", "osascript -e 'tell app \"Finder\" to empty trash'",
-  "osascript -e 'do shell script \"ls\"'", "git push", "awk 'BEGIN{system(\"rm x\")}'", "env FOO=1 rm x", "/bin/rm x", "echo 'unclosed", "networksetup -setairportpower en0 off", "ls && shutdown -h now", "true & rm x", "chmod 777 a"],
- "never": ["echo 'rm -rf /'", "rm -rf /", "rm -rf ~", "rm -rf ~/*", "security find-generic-password -s x -w", "diskutil eraseDisk JHFS+ X disk2", "cat ~/.ssh/id_rsa", "sudo csrutil disable", "dd if=/dev/zero of=/dev/disk2"]}
+T = {k: v for k, v in json.loads((pathlib.Path(__file__).resolve().parents[3] / "tests/vectors/ask_policy_sh.json").read_text(encoding="utf-8")).items() if k[0] != "_"}
 @pytest.mark.parametrize("want,cmd", [(k, c) for k, v in T.items() for c in v])
 def test_kind(want, cmd): assert classify(cmd)[0] == want

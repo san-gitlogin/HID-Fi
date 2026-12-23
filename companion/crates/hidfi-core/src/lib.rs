@@ -4,6 +4,7 @@
 pub mod discovery;
 pub mod ota;
 pub mod pairing;
+pub mod policy;
 pub mod proto;
 
 /// Lowercase hex SHA-256, the spelling every hash on the wire uses.

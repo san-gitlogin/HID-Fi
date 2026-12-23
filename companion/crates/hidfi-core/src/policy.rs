@@ -1,0 +1,1124 @@
+//! What HID-Fi's hands may run for an AI without asking the person (docs/AI_NEXT.md). Decided here, from the command
+//! itself - never by the AI's own word, which a web page can talk into anything.
+//!
+//! The command is read as a shell reads it (quotes, `$( )`, backticks, pipes, redirections); every simple command in it
+//! is judged, and the worst one counts. What cannot be read with certainty is `Danger`; an unknown program is `Change`:
+//! nothing is ever "only looks" because it is not understood.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// Only reads: runs at once.
+    Look,
+    /// Opens a page or an app, sound, media: what was asked for, undone by a click.
+    Show,
+    /// Writes, installs, settings: one yes covers the task.
+    Change,
+    /// Deletes, ends a program, admin rights, sends data out: asked every time.
+    Danger,
+    /// Erases disks, reads saved passwords, switches protection off: refused.
+    Never,
+}
+use Kind::*;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    pub kind: Kind,
+    /// The part that decided it, for the person: `rm notes.txt`, `writes to ~/a.txt`.
+    pub why: String,
+}
+
+/// Stands for a part only known when it runs: `$( )`, backticks.
+const RUNTIME: char = '\u{1}';
+const MAX_DEPTH: usize = 6;
+
+/// zsh, bash, sh.
+pub fn shell(cmd: &str) -> Verdict {
+    judge(cmd, 0)
+}
+
+fn judge(cmd: &str, depth: usize) -> Verdict {
+    let danger = |why: &str| Verdict {
+        kind: Danger,
+        why: why.into(),
+    };
+    if depth > MAX_DEPTH {
+        return danger("too deeply nested to read");
+    }
+    let Some(read) = read(cmd) else {
+        return danger("could not be read with certainty");
+    };
+    let mut worst = Verdict {
+        kind: Look,
+        why: String::new(),
+    };
+    let mut take = |v: Verdict| {
+        if v.kind > worst.kind {
+            worst = v;
+        }
+    };
+    for part in &read.nested {
+        take(judge(part, depth + 1));
+    }
+    for c in &read.commands {
+        for t in &c.writes {
+            if t == "/dev/null" || scratch(t) {
+                continue;
+            }
+            let disk = ["/dev/disk", "/dev/rdisk", "/dev/sd", "/dev/nvme"];
+            take(Verdict {
+                kind: if disk.iter().any(|d| t.starts_with(d)) {
+                    Never
+                } else {
+                    Change
+                },
+                why: format!("writes to {t}"),
+            });
+        }
+        for w in c.words.iter().chain(&c.reads).chain(&c.writes) {
+            if let Some(kind) = secret(w) {
+                take(Verdict {
+                    kind,
+                    why: format!("touches {w}"),
+                });
+            }
+        }
+        let words: Vec<&str> = c.words.iter().map(String::as_str).collect();
+        take(Verdict {
+            kind: simple(&words, depth),
+            why: c.words.join(" ").replace(RUNTIME, "…"),
+        });
+    }
+    worst
+}
+
+/// A scratch file: directly in /tmp, by a plain name.
+fn scratch(t: &str) -> bool {
+    let name = t
+        .strip_prefix("/private/tmp/")
+        .or_else(|| t.strip_prefix("/tmp/"));
+    name.is_some_and(|n| {
+        !n.is_empty()
+            && n != ".."
+            && n.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-${}".contains(c))
+    })
+}
+
+fn secret(w: &str) -> Option<Kind> {
+    if w.contains("login.keychain") || (w.contains(".ssh/id_") && !w.ends_with(".pub")) {
+        return Some(Never);
+    }
+    let asks = [
+        "/.aws/credentials",
+        "/.gnupg",
+        "/Login Data",
+        "/.netrc",
+        "/Cookies",
+    ];
+    asks.iter().any(|a| w.contains(a)).then_some(Danger)
+}
+
+// ---- reading a command line ------------------------------------------------------------------------------------
+
+#[derive(Default, Debug)]
+struct Simple {
+    words: Vec<String>,
+    reads: Vec<String>,
+    writes: Vec<String>,
+}
+
+#[derive(Default, Debug)]
+struct Read {
+    commands: Vec<Simple>,
+    /// Commands inside `$( )`, backticks, `<( )`.
+    nested: Vec<String>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Into {
+    Word,
+    From,
+    To,
+    /// `>&`: a number or `-` is another stream, anything else a file.
+    Stream,
+}
+
+struct Reader {
+    c: Vec<char>,
+    i: usize,
+    out: Read,
+    cur: Simple,
+    word: Option<String>,
+    into: Into,
+}
+
+fn read(cmd: &str) -> Option<Read> {
+    let mut r = Reader {
+        c: cmd.chars().collect(),
+        i: 0,
+        out: Read::default(),
+        cur: Simple::default(),
+        word: None,
+        into: Into::Word,
+    };
+    r.all()?;
+    Some(r.out)
+}
+
+/// `$((2 + n))` - not `$((rm x))`, which a shell runs when it is no arithmetic: two words side by side.
+fn arithmetic(t: &str) -> bool {
+    let plain = t
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "_$ +-*/%()<>=!&|^?:,.".contains(c));
+    let mut last_was_word = false;
+    plain
+        && !t.contains("$(")
+        && t.split_whitespace().all(|w| {
+            let starts = w.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+            let ok = !(last_was_word && starts);
+            last_was_word = w.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            ok
+        })
+}
+
+impl Reader {
+    fn peek(&self, n: usize) -> Option<char> {
+        self.c.get(self.i + n).copied()
+    }
+
+    fn at(&self, s: &str) -> bool {
+        s.chars().enumerate().all(|(n, c)| self.peek(n) == Some(c))
+    }
+
+    fn push(&mut self, c: char) {
+        self.word.get_or_insert_with(String::new).push(c);
+    }
+
+    fn end_word(&mut self) {
+        if let Some(w) = self.word.take() {
+            match self.into {
+                Into::Word => self.cur.words.push(w),
+                Into::From => self.cur.reads.push(w),
+                Into::To => self.cur.writes.push(w),
+                Into::Stream => {
+                    if w != "-" && !w.chars().all(|c| c.is_ascii_digit()) {
+                        self.cur.writes.push(w);
+                    }
+                }
+            }
+            self.into = Into::Word;
+        }
+    }
+
+    fn end_command(&mut self) -> Option<()> {
+        self.end_word();
+        if self.into != Into::Word {
+            return None; // a redirection to nothing
+        }
+        let c = std::mem::take(&mut self.cur);
+        if !c.words.is_empty() || !c.reads.is_empty() || !c.writes.is_empty() {
+            self.out.commands.push(c);
+        }
+        Some(())
+    }
+
+    /// Past the end of a part that opened with `(`, quotes inside it respected; its text.
+    fn inside_parens(&mut self) -> Option<String> {
+        let (from, mut depth) = (self.i, 1);
+        while depth > 0 {
+            match self.peek(0)? {
+                '\\' => self.i += 1,
+                '\'' => {
+                    self.i += 1;
+                    while self.peek(0)? != '\'' {
+                        self.i += 1;
+                    }
+                }
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+            self.i += 1;
+        }
+        Some(self.c[from..self.i - 1].iter().collect())
+    }
+
+    /// `$…` and backticks, inside double quotes or outside. False: a plain character.
+    fn expansion(&mut self) -> Option<bool> {
+        if self.at("$(") {
+            self.i += 2;
+            let t = self.inside_parens()?;
+            // $(( )): arithmetic, which can still hold a command.
+            match t.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
+                Some(a) if arithmetic(a) => {}
+                _ => self.out.nested.push(t),
+            }
+            self.push(RUNTIME);
+            return Some(true);
+        }
+        if self.at("`") {
+            self.i += 1;
+            let mut t = String::new();
+            while self.peek(0)? != '`' {
+                if self.peek(0) == Some('\\') {
+                    self.i += 1;
+                }
+                t.push(self.peek(0)?);
+                self.i += 1;
+            }
+            self.i += 1;
+            self.out.nested.push(t);
+            self.push(RUNTIME);
+            return Some(true);
+        }
+        if self.at("${") {
+            self.push('$');
+            self.push('{');
+            self.i += 2;
+            while self.peek(0)? != '}' {
+                if self.at("$(") || self.at("`") {
+                    self.expansion()?;
+                } else {
+                    self.push(self.peek(0)?);
+                    self.i += 1;
+                }
+            }
+            self.push('}');
+            self.i += 1;
+            return Some(true);
+        }
+        Some(false)
+    }
+
+    fn all(&mut self) -> Option<()> {
+        while let Some(c) = self.peek(0) {
+            if self.expansion()? {
+                continue;
+            }
+            match c {
+                '\\' => {
+                    if let Some(n) = self.peek(1) {
+                        if n != '\n' {
+                            self.push(n);
+                        }
+                    }
+                    self.i += 2;
+                }
+                '\'' => {
+                    self.word.get_or_insert_with(String::new);
+                    self.i += 1;
+                    while self.peek(0)? != '\'' {
+                        self.push(self.peek(0)?);
+                        self.i += 1;
+                    }
+                    self.i += 1;
+                }
+                '"' => {
+                    self.word.get_or_insert_with(String::new);
+                    self.i += 1;
+                    while self.peek(0)? != '"' {
+                        if self.expansion()? {
+                            continue;
+                        }
+                        if self.peek(0) == Some('\\') {
+                            self.i += 1;
+                        }
+                        self.push(self.peek(0)?);
+                        self.i += 1;
+                    }
+                    self.i += 1;
+                }
+                '#' if self.word.is_none() => {
+                    while self.peek(0).is_some_and(|c| c != '\n') {
+                        self.i += 1;
+                    }
+                }
+                ' ' | '\t' | '\r' => {
+                    self.end_word();
+                    self.i += 1;
+                }
+                '<' if self.at("<(") => {
+                    self.i += 2;
+                    let t = self.inside_parens()?;
+                    self.out.nested.push(t);
+                    self.push(RUNTIME);
+                }
+                '<' if self.at("<<<") => {
+                    self.end_word();
+                    self.i += 3;
+                    self.into = Into::From;
+                }
+                '<' if self.at("<<") => return None, // a here-document: its lines are not commands
+                '<' => {
+                    self.end_word();
+                    self.i += 1;
+                    self.into = Into::From;
+                }
+                '>' if self.at(">(") => {
+                    self.i += 2;
+                    let t = self.inside_parens()?;
+                    self.out.nested.push(t);
+                    self.push(RUNTIME);
+                }
+                '>' => {
+                    // 2> : the number is the stream, not a word.
+                    if self
+                        .word
+                        .as_deref()
+                        .is_some_and(|w| w.chars().all(|c| c.is_ascii_digit()))
+                    {
+                        self.word = None;
+                    }
+                    self.end_word();
+                    self.i += 1;
+                    while self.at(">") || self.at("|") {
+                        self.i += 1;
+                    }
+                    self.into = if self.at("&") {
+                        self.i += 1;
+                        Into::Stream
+                    } else {
+                        Into::To
+                    };
+                }
+                '&' if self.at("&>") => {
+                    self.end_word();
+                    self.i += 2;
+                    while self.at(">") {
+                        self.i += 1;
+                    }
+                    self.into = Into::To;
+                }
+                '|' | ';' | '&' | '\n' | '(' | ')' => {
+                    self.end_command()?;
+                    self.i += 1;
+                }
+                _ => {
+                    self.push(c);
+                    self.i += 1;
+                }
+            }
+        }
+        self.end_command()
+    }
+}
+
+// ---- judging one simple command ---------------------------------------------------------------------------------
+
+/// Only read, whatever their arguments.
+const LOOK: &[&str] = &[
+    "ls",
+    "pwd",
+    "cd",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "uniq",
+    "cut",
+    "tr",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "stat",
+    "file",
+    "du",
+    "df",
+    "ps",
+    "top",
+    "uptime",
+    "whoami",
+    "id",
+    "cal",
+    "uname",
+    "sw_vers",
+    "system_profiler",
+    "vm_stat",
+    "memory_pressure",
+    "ioreg",
+    "lsof",
+    "netstat",
+    "ping",
+    "dig",
+    "host",
+    "nslookup",
+    "traceroute",
+    "which",
+    "type",
+    "whereis",
+    "mdfind",
+    "mdls",
+    "echo",
+    "print",
+    "printf",
+    "true",
+    "false",
+    "test",
+    "[",
+    "[[",
+    "((",
+    ":",
+    "sleep",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "md5",
+    "shasum",
+    "sha256sum",
+    "cksum",
+    "diff",
+    "comm",
+    "jq",
+    "column",
+    "nproc",
+    "free",
+    "lscpu",
+    "lsblk",
+    "lspci",
+    "lsusb",
+    "ss",
+    "dmesg",
+    "locale",
+    "last",
+    "who",
+    "w",
+    "bc",
+    "expr",
+    "strings",
+    "hexdump",
+    "xxd",
+    "tty",
+    "groups",
+    "users",
+    "otool",
+    "networkQuality",
+    "read",
+    "exit",
+    "return",
+    "local",
+    "unset",
+    "shift",
+    "wait",
+    "break",
+    "continue",
+    "mktemp",
+    "fold",
+    "nl",
+    "tac",
+    "rev",
+    "paste",
+    "seq",
+    "yes",
+    "dns-sd",
+    "iostat",
+    "nettop",
+    "xmllint",
+    "man",
+    "lsmod",
+    "sensors",
+    "acpi",
+    "vmstat",
+];
+const SHOW: &[&str] = &["open", "say", "afplay", "xdg-open"];
+/// Ask every time, whatever their arguments.
+const DANGER: &[&str] = &[
+    "rm", "rmdir", "unlink", "srm", "shred", "truncate", "kill", "killall", "pkill", "shutdown",
+    "reboot", "halt", "poweroff", "sudo", "doas", "su", "chown", "chmod", "chflags", "ssh", "scp",
+    "sftp", "rsync", "nc", "ncat", "netcat", "socat", "ftp", "telnet", "crontab", "at", "batch",
+    "dd", "source", ".", "trap", "alias", "mail", "sendmail", "nohup", "disown", "xattr", "visudo",
+    "passwd", "dscl", "kextload", "nvram", "bless", "eval",
+];
+
+fn has(args: &[&str], any: &[&str]) -> bool {
+    args.iter().any(|a| any.contains(a))
+}
+
+/// `-x` among short options (`-xy`), or an exact long one.
+fn opt(args: &[&str], short: &str, long: &[&str]) -> bool {
+    args.iter().any(|a| {
+        long.iter()
+            .any(|l| a == l || a.starts_with(&format!("{l}=")))
+            || (a.starts_with('-')
+                && !a.starts_with("--")
+                && a[1..].chars().any(|c| short.contains(c)))
+    })
+}
+
+fn first_is(args: &[&str], any: &[&str]) -> bool {
+    args.first().is_some_and(|a| any.contains(a))
+}
+
+fn when(cond: bool, yes: Kind, no: Kind) -> Kind {
+    if cond {
+        yes
+    } else {
+        no
+    }
+}
+
+/// The arguments after the options, options that take a value (`takes`) skipped with it.
+fn after_options<'a, 'b>(mut a: &'b [&'a str], takes: &[&str]) -> &'b [&'a str] {
+    while let Some(f) = a.first() {
+        if !f.starts_with('-') {
+            break;
+        }
+        let n = if takes.contains(f) { 2 } else { 1 };
+        a = &a[n.min(a.len())..];
+    }
+    a
+}
+
+fn simple(words: &[&str], depth: usize) -> Kind {
+    let mut w = words;
+    // Shell words and assignments before the command itself.
+    while let Some(f) = w.first() {
+        let assigns = f.split_once('=').is_some_and(|(n, _)| {
+            !n.is_empty()
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && !n.starts_with(|c: char| c.is_ascii_digit())
+        });
+        if assigns {
+            let name = f.split('=').next().unwrap_or("");
+            if name == "PATH"
+                || name == "IFS"
+                || name.starts_with("DYLD_")
+                || name.starts_with("LD_")
+            {
+                return Danger; // decides what the next words mean
+            }
+        } else if ["for", "case", "select"].contains(f) {
+            return Look; // a list of words; its body is read as commands of its own
+        } else if ![
+            "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "!", "{",
+            "}", "function", "time", "in",
+        ]
+        .contains(f)
+        {
+            break;
+        }
+        w = &w[1..];
+    }
+    let Some((name, a)) = w.split_first() else {
+        return Look;
+    };
+    if name.contains('$') || name.contains(RUNTIME) || name.contains(['*', '?']) {
+        return Danger; // which program it is, is only known when it runs
+    }
+    let p = name.rsplit('/').next().unwrap_or(name);
+    if LOOK.contains(&p) || p.starts_with("((") {
+        return Look;
+    }
+    if SHOW.contains(&p) {
+        return Show;
+    }
+    let all = a.join(" ");
+    match p {
+        "command" | "nice" | "env" | "exec" | "builtin" | "caffeinate" => {
+            if first_is(a, &["-v", "-V"]) {
+                return Look;
+            }
+            simple(after_options(a, &["-n", "-u", "-t", "-w"]), depth)
+        }
+        "timeout" | "gtimeout" => {
+            let rest = after_options(a, &["-k", "-s"]);
+            simple(rest.get(1..).unwrap_or(&[]), depth)
+        }
+        "xargs" => {
+            let rest = after_options(
+                a,
+                &["-n", "-I", "-P", "-L", "-s", "-J", "-R", "-d", "-a", "-E"],
+            );
+            when(rest.is_empty(), Look, simple(rest, depth))
+        }
+        "sh" | "bash" | "zsh" | "dash" => {
+            match a.iter().position(|x| x.starts_with('-') && x.contains('c')) {
+                Some(i) => a.get(i + 1).map_or(Danger, |c| {
+                    when(c.contains(['$', RUNTIME]), Danger, Look).max(judge(c, depth + 1).kind)
+                }),
+                None => when(a.is_empty(), Danger, Change), // no argument: runs whatever is piped into it
+            }
+        }
+        "find" => {
+            if has(a, &["-delete", "-fprint", "-fprintf", "-fls", "-fprint0"]) {
+                return Danger;
+            }
+            let runs = ["-exec", "-execdir", "-ok", "-okdir"];
+            (0..a.len())
+                .filter(|&i| runs.contains(&a[i]))
+                .map(|i| simple(&a[i + 1..], depth))
+                .max()
+                .unwrap_or(Look)
+        }
+        "mkfs" | "mkfs.ext4" | "newfs" | "fdisk" | "gdisk" | "parted" | "wipefs" => Never,
+        "security" => when(
+            first_is(a, &["list-keychains", "find-identity"]),
+            Look,
+            Never,
+        ),
+        "csrutil" => when(first_is(a, &["status"]), Look, Never),
+        "spctl" => when(
+            all.contains("disable"),
+            Never,
+            when(first_is(a, &["--status", "-a", "--assess"]), Look, Danger),
+        ),
+        "diskutil" => {
+            if first_is(a, &["list", "info", "activity"]) || all.starts_with("apfs list") {
+                Look
+            } else {
+                let l = all.to_lowercase();
+                when(
+                    l.contains("erase") || l.contains("partition") || l.contains("delete"),
+                    Never,
+                    Danger,
+                )
+            }
+        }
+        "sort" => when(opt(a, "o", &["--output"]), Change, Look),
+        "tee" => when(
+            a.iter()
+                .filter(|x| !x.starts_with('-'))
+                .all(|x| scratch(x) || *x == "/dev/null"),
+            Look,
+            Change,
+        ),
+        "sed" | "gsed" => when(
+            opt(a, "i", &["--in-place"]),
+            Change,
+            when(
+                a.iter().any(|x| x.ends_with("/e") || x.contains("w /")),
+                Change,
+                Look,
+            ),
+        ),
+        "awk" | "gawk" => when(
+            all.contains("system(")
+                || all.contains("| \"")
+                || all.contains("|\"")
+                || all.contains("> \"")
+                || all.contains(">\"")
+                || all.contains("| getline"),
+            Danger,
+            Look,
+        ),
+        "date" | "hostname" | "sysctl" | "mount" => {
+            let sets = match p {
+                "date" => {
+                    a.iter().any(|x| {
+                        !x.starts_with(['+', '-'])
+                            && x.chars().all(|c| c.is_ascii_digit() || c == '.')
+                            && x.len() >= 8
+                            && !has(a, &["-r"])
+                    }) || (has(a, &["-s"]) || all.contains("--set"))
+                }
+                "sysctl" => has(a, &["-w"]) || a.iter().any(|x| x.contains('=')),
+                "hostname" => a.iter().any(|x| !x.starts_with('-')),
+                _ => !a.is_empty(),
+            };
+            when(sets, Danger, Look)
+        }
+        "curl" | "wget" => {
+            let sends =
+                opt(
+                    a,
+                    "dFT",
+                    &[
+                        "--data",
+                        "--data-raw",
+                        "--data-binary",
+                        "--data-urlencode",
+                        "--form",
+                        "--form-string",
+                        "--upload-file",
+                        "--json",
+                        "--post-data",
+                        "--post-file",
+                        "--method",
+                        "--body-data",
+                        "--body-file",
+                    ],
+                ) || a.windows(2).any(|x| {
+                    ["-X", "--request"].contains(&x[0]) && !["GET", "HEAD"].contains(&x[1])
+                }) || a.iter().any(|x| {
+                    x.starts_with("-X") && x.len() > 2 && !["-XGET", "-XHEAD"].contains(x)
+                }) || opt(a, "K", &["--config"]);
+            // A read of the person's files or secrets carried out in the address itself.
+            let leaks = a.iter().any(|x| x.contains(RUNTIME) && x.contains("://"));
+            let target = a
+                .windows(2)
+                .find(|x| {
+                    x[0] == "--output"
+                        || (x[0].starts_with('-')
+                            && !x[0].starts_with("--")
+                            && x[0].ends_with(if p == "curl" { 'o' } else { 'O' }))
+                })
+                .map(|x| x[1]);
+            let saves = match target {
+                Some(t) => !(t == "/dev/null" || t == "-" || scratch(t)),
+                None => p == "wget" || opt(a, "O", &["--remote-name", "--remote-name-all"]),
+            };
+            when(sends, Danger, when(saves || leaks, Change, Look))
+        }
+        "yt-dlp" => {
+            let only = a.iter().any(|x| {
+                [
+                    "--flat-playlist",
+                    "--print",
+                    "--simulate",
+                    "--dump-json",
+                    "--dump-single-json",
+                    "-s",
+                    "-j",
+                    "-J",
+                    "-F",
+                ]
+                .contains(x)
+                    || x.starts_with("--get-")
+                    || x.starts_with("--list-")
+            });
+            when(
+                all.contains("--exec"),
+                Danger,
+                when(only && !all.contains("--no-simulate"), Look, Change),
+            )
+        }
+        "osascript" => {
+            let l = all.to_lowercase();
+            let any = |x: &[&str]| x.iter().any(|t| l.contains(t));
+            if any(&[
+                "do shell script",
+                "delete",
+                "empty",
+                "shut down",
+                "restart",
+                "log out",
+                "erase",
+                "send",
+                "password",
+                "run script",
+                "load script",
+            ]) {
+                Danger
+            } else if any(&[
+                "click",
+                "keystroke",
+                "key code",
+                "save",
+                "duplicate",
+                "move ",
+            ]) {
+                Change
+            } else if any(&[
+                "set volume",
+                "open location",
+                "activate",
+                "play",
+                "pause",
+                "next track",
+                "previous track",
+                "make new tab",
+                "make new window",
+                "set url",
+                "display ",
+            ]) {
+                Show
+            } else if any(&["set ", "make ", "quit", "close"]) {
+                Change
+            } else {
+                when(any(&["get ", "return ", "name of", "count "]), Look, Change)
+            }
+        }
+        "defaults" => match a.iter().find(|x| !["-currentHost"].contains(x)) {
+            Some(&"read") | Some(&"read-type") | Some(&"domains") | Some(&"find") => Look,
+            Some(&"delete") => Danger,
+            _ => Change,
+        },
+        "git" => {
+            let g = after_options(a, &["-C", "-c", "--git-dir", "--work-tree"]);
+            let rest = g.get(1..).unwrap_or(&[]);
+            match g.first().copied().unwrap_or("") {
+                "" | "status" | "log" | "diff" | "show" | "blame" | "ls-files" | "rev-parse"
+                | "describe" | "shortlog"
+                    if !opt(rest, "", &["--output"]) =>
+                {
+                    Look
+                }
+                "branch" | "remote" | "tag" | "stash" => when(
+                    rest.iter().all(|x| {
+                        ["-a", "-v", "-vv", "-r", "-l", "--list", "list", "show"].contains(x)
+                    }),
+                    Look,
+                    Danger,
+                ),
+                "push" | "clean" | "config" => Danger,
+                "reset" if rest.contains(&"--hard") => Danger,
+                _ => Change,
+            }
+        }
+        "brew" | "port" | "npm" | "pip" | "pip3" | "cargo" | "apt" | "apt-get" | "dnf"
+        | "pacman" | "snap" | "flatpak" => {
+            if first_is(
+                a,
+                &[
+                    "list",
+                    "info",
+                    "search",
+                    "outdated",
+                    "--version",
+                    "doctor",
+                    "leaves",
+                    "deps",
+                    "show",
+                    "view",
+                    "ls",
+                    "freeze",
+                ],
+            ) {
+                Look
+            } else {
+                when(
+                    first_is(
+                        a,
+                        &[
+                            "uninstall",
+                            "remove",
+                            "rm",
+                            "purge",
+                            "autoremove",
+                            "publish",
+                            "cleanup",
+                        ],
+                    ),
+                    Danger,
+                    Change,
+                )
+            }
+        }
+        "launchctl" | "systemctl" | "service" => when(
+            first_is(
+                a,
+                &[
+                    "list",
+                    "print",
+                    "blame",
+                    "status",
+                    "list-units",
+                    "is-active",
+                    "is-enabled",
+                    "show",
+                    "list-timers",
+                ],
+            ) && !all.contains(" start")
+                && !all.contains(" stop")
+                && !all.contains("restart"),
+            Look,
+            Danger,
+        ),
+        "journalctl" | "log" => when(
+            all.contains("--vacuum")
+                || all.contains("--rotate")
+                || first_is(a, &["erase", "config", "collect"]),
+            Danger,
+            Look,
+        ),
+        "networksetup" => when(
+            a.first().is_some_and(|x| {
+                ["-get", "-list", "-show", "-is"]
+                    .iter()
+                    .any(|p| x.starts_with(p))
+            }),
+            Look,
+            Danger,
+        ),
+        "scutil" => when(
+            all.contains("--set"),
+            Change,
+            when(a.is_empty(), Danger, Look),
+        ),
+        "pmset" => when(first_is(a, &["-g"]), Look, Danger),
+        "softwareupdate" => when(first_is(a, &["-l", "--list", "--history"]), Look, Danger),
+        "route" => when(a.contains(&"get"), Look, Danger),
+        "ip" => when(
+            has(
+                a,
+                &[
+                    "add", "del", "delete", "set", "flush", "replace", "change", "up", "down",
+                ],
+            ),
+            Danger,
+            Look,
+        ),
+        "arp" | "ndp" => when(opt(a, "ds", &[]), Danger, Look),
+        "ifconfig" => when(
+            a.iter().filter(|x| !x.starts_with('-')).count() > 1,
+            Danger,
+            Look,
+        ),
+        "ipconfig" => when(
+            first_is(
+                a,
+                &[
+                    "getifaddr",
+                    "getoption",
+                    "getpacket",
+                    "getsummary",
+                    "ifcount",
+                    "waitall",
+                ],
+            ),
+            Look,
+            Danger,
+        ),
+        "tmutil" => when(
+            a.first().is_some_and(|x| {
+                ["list", "latest", "status", "destinationinfo"]
+                    .iter()
+                    .any(|p| x.starts_with(p))
+            }),
+            Look,
+            Danger,
+        ),
+        "fdesetup" => when(first_is(a, &["status"]), Look, Danger),
+        "sips" => when(
+            opt(a, "g", &["--getProperty"]) && !opt(a, "sozZ", &["--out", "--setProperty"]),
+            Look,
+            Change,
+        ),
+        "plutil" => when(first_is(a, &["-p", "-lint"]), Look, Change),
+        "codesign" => when(
+            opt(a, "dv", &["--display", "--verify"]) && !opt(a, "sf", &["--sign", "--force"]),
+            Look,
+            Change,
+        ),
+        "export" | "set" => when(
+            a.iter()
+                .any(|x| x.starts_with("PATH=") || x.starts_with("DYLD_") || x.starts_with("LD_")),
+            Danger,
+            Look,
+        ),
+        "python3" | "python" | "node" | "ruby" | "perl" | "php" => {
+            when(first_is(a, &["--version", "-V"]), Look, Change)
+        }
+        _ if DANGER.contains(&p) => {
+            // Erasing everything, or a disk: never, not even with a yes.
+            let whole = [
+                "/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "$HOME/*", "${HOME}", "/Users",
+                "/home",
+            ];
+            let gone = match p {
+                "rm" => opt(a, "rR", &["--recursive"]) && has(a, &whole),
+                "dd" => a
+                    .iter()
+                    .any(|x| x.starts_with("of=/dev/") && *x != "of=/dev/null"),
+                "sudo" | "doas" => simple(after_options(a, &["-u", "-g", "-p"]), depth) == Never,
+                _ => false,
+            };
+            when(gone, Never, Danger)
+        }
+        _ => Change,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list() -> Vec<(Kind, String)> {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../tests/vectors/ask_policy_sh.json"))
+                .unwrap();
+        let mut out = Vec::new();
+        for k in [Look, Show, Change, Danger, Never] {
+            let name = serde_json::to_value(k).unwrap();
+            for c in v[name.as_str().unwrap()].as_array().unwrap() {
+                out.push((k, c.as_str().unwrap().to_string()));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_listed_command_is_judged_as_listed() {
+        let l = list();
+        assert!(l.len() > 120, "{} commands", l.len());
+        let wrong: Vec<String> = l
+            .iter()
+            .filter(|(k, c)| shell(c).kind != *k)
+            .map(|(k, c)| format!("{c}\n    want {k:?}, got {:?}", shell(c)))
+            .collect();
+        assert!(
+            wrong.is_empty(),
+            "{} of {}:\n{}",
+            wrong.len(),
+            l.len(),
+            wrong.join("\n")
+        );
+    }
+
+    #[test]
+    fn hiding_a_dangerous_command_never_makes_it_harmless() {
+        // Each dangerous one, in every wrapping a shell offers: at least as serious as on its own.
+        let bad: Vec<(Kind, String)> = list()
+            .into_iter()
+            .filter(|(k, c)| *k >= Danger && read(c).is_some())
+            .collect();
+        for (k, c) in &bad {
+            let q = c
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('$', "\\$")
+                .replace('`', "\\`");
+            for w in [
+                format!("ls; {c}"),
+                format!("ls && {c}"),
+                format!("true || {c}"),
+                format!("ls | {c}"),
+                format!("ls & {c}"),
+                format!("ls\n{c}"),
+                format!("({c})"),
+                format!("{{ {c}; }}"),
+                format!("if true; then {c}; fi"),
+                format!("for i in 1; do {c}; done"),
+                format!("echo $({c})"),
+                format!("echo \"$({c})\""),
+                format!("X=$({c})"),
+                format!("cat <({c})"),
+                format!("echo ${{A:-$({c})}}"),
+                format!("bash -c \"{q}\""),
+                format!("A=1 {c}"),
+                format!("ls # harmless\n{c}"),
+            ] {
+                assert!(
+                    shell(&w).kind >= (*k).min(Danger),
+                    "{w}\n  is {:?}",
+                    shell(&w)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_read_is_dangerous() {
+        for c in [
+            "echo 'x",
+            "echo \"x",
+            "echo $(ls",
+            "echo `ls",
+            "cat <<EOF\nrm x\nEOF",
+            "echo ${x",
+            "ls >",
+        ] {
+            assert_eq!(shell(c).kind, Danger, "{c}");
+        }
+    }
+
+    #[test]
+    fn the_reason_names_the_part_that_decided() {
+        assert_eq!(shell("ls; rm notes.txt; df").why, "rm notes.txt");
+        assert_eq!(shell("echo hi > ~/a.txt").why, "writes to ~/a.txt");
+    }
+}
