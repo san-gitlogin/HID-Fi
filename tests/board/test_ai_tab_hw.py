@@ -259,6 +259,23 @@ def playing():
             and re.search(r"[Vv]ideo|[Aa]udio|[Pp]lay", l)]
 
 
+def tabs():
+    """{id: address} of Chrome's tabs."""
+    out = sh("""osascript -e 'set o to ""' -e 'tell application "Google Chrome" to repeat with w in windows' -e 'repeat with t in tabs of w'"""
+             """ -e 'set o to o & (id of t) & " " & (URL of t) & linefeed' -e 'end repeat' -e 'end repeat' -e 'return o'""")
+    return dict(l.split(" ", 1) for l in out.splitlines() if " " in l)
+
+
+@pytest.fixture
+def own_tabs():
+    """Closes the YouTube tabs that were opened during the test, and no other."""
+    before = tabs()
+    yield
+    for i, url in tabs().items():
+        if i not in before and "youtu" in url:
+            sh(f"""osascript -e 'tell application "Google Chrome" to repeat with w in windows' -e 'close (tabs of w whose id is {i})' -e 'end repeat'""")
+
+
 def front_video():
     """The YouTube video in Chrome's front tab."""
     m = re.search(r"(?:v=|youtu\.be/|/live/)([\w-]{11})", sh("osascript -e 'tell application \"Google Chrome\" to get URL of active tab of front window'"))
@@ -266,7 +283,7 @@ def front_video():
 
 
 @pytest.mark.skipif(os.environ.get("HIDFI_REAL_AI") != "youtube", reason="opens YouTube on this computer: HIDFI_REAL_AI=youtube")
-def test_the_owners_own_request_plays_on_the_screen_then_again_with_no_ai(page):
+def test_the_owners_own_request_plays_on_the_screen_then_again_with_no_ai(page, own_tabs):
     """The request this stage began with. Opens pages in the default browser, quietly, and pauses at the end."""
     sh("osascript -e 'set volume output volume 6'")
     before = playing()

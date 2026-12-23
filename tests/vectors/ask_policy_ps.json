@@ -65,7 +65,8 @@
   "C:\\Windows\\System32\\ipconfig.exe /all",
   "& ipconfig /all",
   "Get-ChildItem | Where-Object { $_.Name -like '*.txt' -and $_.Length -gt 0 } | Select-Object -ExpandProperty FullName",
-  "Get-NetAdapter | Where-Object Status -eq 'Up' | Format-List Name,LinkSpeed"
+  "Get-NetAdapter | Where-Object Status -eq 'Up' | Format-List Name,LinkSpeed",
+  "unknownprogram --version"
  ],
  "show": [
   "Start-Process 'https://www.youtube.com/watch?v=abc'",
@@ -96,7 +97,6 @@
   "Set-Clipboard 'x'",
   "Expand-Archive a.zip b",
   "Compress-Archive a b.zip",
-  "unknownprogram --version",
   ".\\ipconfig.exe",
   "C:\\Users\\me\\ping.exe 1.1.1.1",
   "Start-Process setup.exe",
@@ -111,7 +111,8 @@
   "chrome --load-extension=C:\\x",
   "@{a=(New-Item b)}",
   "reg add HKCU\\Software\\X /v a /d 1",
-  "\"$(New-Item x)\""
+  "\"$(New-Item x)\"",
+  ".\\x.exe --version"
  ],
  "danger": [
   "Remove-Item a.txt",

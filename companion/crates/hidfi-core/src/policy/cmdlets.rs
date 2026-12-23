@@ -922,6 +922,10 @@ pub(super) fn command(words: &[String], depth: usize) -> Kind {
 }
 
 fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
+    let asks_version = a.len() == 1 && ["--version", "--help"].contains(&a[0]);
+    if asks_version && !p.contains('-') && !DANGER.contains(&p) && simple(&[p], depth) != Danger {
+        return Look;
+    }
     let has = |f: &str| a.iter().any(|x| is_param(x, f));
     let all = a.join(" ").to_lowercase();
     let first = a.first().map(|x| x.to_lowercase()).unwrap_or_default();

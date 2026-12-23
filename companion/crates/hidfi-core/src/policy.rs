@@ -222,6 +222,14 @@ fn arithmetic(t: &str) -> bool {
         })
 }
 
+/// What may stand in `*.(jpg|png)` and `*(N.om[1])`. Not zsh's `*(e:rm x:)` and `*(+rm)`, which run something for each file.
+fn glob(t: &str) -> bool {
+    let plain = t
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "._-,/^|*?[]".contains(c));
+    plain && (t.contains('|') || !t.contains('e'))
+}
+
 impl Reader {
     fn peek(&self, n: usize) -> Option<char> {
         self.c.get(self.i + n).copied()
@@ -473,13 +481,21 @@ impl Reader {
                     }
                     self.into = Into::To;
                 }
-                // `*(e:'rm x':)`: zsh runs that for every file. `f()` and `a=(…)` are what they seem.
-                '(' if self
-                    .word
-                    .as_ref()
-                    .is_some_and(|w| !w.ends_with('=') && !self.at("()")) =>
-                {
-                    return None;
+                '(' if self.word.is_some() && !self.at("()") => {
+                    self.i += 1;
+                    let list = self.word.as_deref().is_some_and(|w| w.ends_with('='));
+                    let t = self.inside_parens()?;
+                    if list {
+                        // a=(…): words, not a command; what stands in `$( )` in them is one.
+                        self.out.nested.push(format!(": {}", t.replace('\n', " ")));
+                        self.push(RUNTIME);
+                    } else if glob(&t) {
+                        self.push('(');
+                        t.chars().for_each(|c| self.push(c));
+                        self.push(')');
+                    } else {
+                        return None;
+                    }
                 }
                 '|' | ';' | '&' | '\n' | '(' | ')' => {
                     self.end_command()?;
@@ -610,6 +626,7 @@ const LOOK: &[&str] = &[
     "man",
     "lsmod",
     "sensors",
+    "lpstat",
     "acpi",
     "vmstat",
 ];
@@ -774,6 +791,9 @@ fn simple(words: &[&str], depth: usize) -> Kind {
     }
     if SHOW.contains(&p) {
         return Show;
+    }
+    if a.len() == 1 && ["--version", "--help"].contains(&a[0]) && !DANGER.contains(&p) {
+        return Look; // of a program found by its name: a path of its own was asked about above
     }
     let all = a.join(" ");
     match p {
@@ -1168,6 +1188,15 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         "python3" | "python" | "node" | "ruby" | "perl" | "php" => {
             when(first_is(a, &["--version", "-V"]), Look, Change)
         }
+        // The Dock and its like start again by themselves: how a changed setting is made to show.
+        "killall"
+            if !a.is_empty()
+                && a.iter()
+                    .all(|x| ["Dock", "Finder", "SystemUIServer", "ControlCenter"].contains(x)) =>
+        {
+            Change
+        }
+        "cancel" | "lprm" => Danger,
         _ if DANGER.contains(&p) => {
             // Erasing everything, or a disk: never, not even with a yes.
             let whole = [

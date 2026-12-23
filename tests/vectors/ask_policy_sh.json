@@ -119,7 +119,14 @@
   "[[ \"$(date +%H)\" -gt 5 ]]",
   "[ \"$A\" -eq 1 ]",
   "printf '%s\\n' a",
-  "cat 0<a"
+  "cat 0<a",
+  "yt-dlp --version; ls",
+  "ffmpeg --help",
+  "du -sh ~/Downloads/*(DN)",
+  "ls *.(heic|HEIC)(N)",
+  "f=(~/Desktop/S*(N.om[1])); echo $f",
+  "a=(x y)",
+  "lpstat -p"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -186,8 +193,10 @@
   "osascript -e 'tell application \"Finder\" to make new folder'",
   "brew install x",
   "bash a.sh",
-  "a=(x y)",
-  "f() { ls; }; f"
+  "f() { ls; }; f",
+  "~/Downloads/x --version",
+  "defaults write com.apple.dock autohide -bool true && killall Dock",
+  "ls (a b)"
  ],
  "danger": [
   "[[ -n x ]] && rm x",
@@ -356,7 +365,18 @@
   "\"if\" x",
   "f\\i",
   "'A=1' x",
-  "echo $(case a in a) rm x;; esac)"
+  "echo $(case a in a) rm x;; esac)",
+  "sudo --version",
+  "ls *(e.rm.)",
+  "ls *(+rm)",
+  "ls *(Ne:rm:)",
+  "a=($(rm x))",
+  "a=(x\n$(rm x))",
+  "a=(`rm x`)",
+  "killall Dock Mail",
+  "killall",
+  "cancel -a",
+  "a=(x); rm x"
  ],
  "never": [
   "rm -rf /",
