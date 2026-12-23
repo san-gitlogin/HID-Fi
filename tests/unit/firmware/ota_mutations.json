@@ -275,6 +275,11 @@
       "name": "a few packets count as progress",
       "find": "const uint32_t OTA_PROGRESS_BYTES = 65536;",
       "replace": "const uint32_t OTA_PROGRESS_BYTES = 1;"
+    },
+    {
+      "name": "an old interruption is still told after another update",
+      "find": "if (!by || strcmp(by, running ? running : \"\") != 0) return false;",
+      "replace": ""
     }
   ]
 }

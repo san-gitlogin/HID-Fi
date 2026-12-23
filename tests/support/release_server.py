@@ -55,6 +55,7 @@ class ReleaseServer:
                     self.send_response(200)
                 self.send_header("Content-Length", str(len(body) - start))
                 self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Connection", "close")
                 self.end_headers()
                 sent, cut = 0, srv.faults["cut_at"] if name.endswith(".bin") else None
                 try:

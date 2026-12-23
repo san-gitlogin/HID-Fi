@@ -143,8 +143,11 @@ inline OtaOutcome otaOutcome(const OtaRecord& rec, const char* running, const ch
 // Still there at a start: the power went, or the board restarted, part way (2026-12-23: a board unplugged in the
 // middle of a download came back well and said nothing). Unless that version is the one running: it arrived, and
 // only the removal was missed.
-inline bool otaWasCut(const char* dl, const char* running) {
+// `by`: the firmware that was downloading. Another one runs now: the board was updated since some other way, and the
+// old attempt is no news (seen 2026-12-23: a board flashed by cable still spoke of it).
+inline bool otaWasCut(const char* dl, const char* by, const char* running) {
     if (!dl || !*dl) return false;
+    if (!by || strcmp(by, running ? running : "") != 0) return false;
     OtaVersion d = otaParseVersion(dl), r = otaParseVersion(running);
     return d.ok && r.ok && otaCompare(d, r) != 0;
 }

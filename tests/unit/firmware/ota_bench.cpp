@@ -69,8 +69,8 @@ int main() {
             int att, over; unsigned long before, written; in >> att >> before >> written >> over;
             std::printf("%d\n", otaAttemptsAfter(att, (uint32_t)before, (uint32_t)written, over != 0));
         } else if (op == "cut") {
-            std::string dl, running; in >> dl >> running;
-            std::printf("%s\n", otaWasCut(arg(dl), arg(running)) ? "cut" : "whole");
+            std::string dl, by, running; in >> dl >> by >> running;
+            std::printf("%s\n", otaWasCut(arg(dl), arg(by), arg(running)) ? "cut" : "whole");
         } else if (op == "caninstall") {
             std::string v, m, chip, running; unsigned long size, slot; int down;
             in >> v >> m >> chip >> size >> down >> running >> slot;

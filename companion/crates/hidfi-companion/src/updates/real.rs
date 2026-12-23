@@ -61,12 +61,72 @@ impl Default for UreqFetch {
 
 impl Fetch for UreqFetch {
     fn get(&self, url: &str, cap: usize) -> Result<Vec<u8>, String> {
-        let mut r = self.agent.get(url).call().map_err(|e| e.to_string())?;
-        r.body_mut()
-            .with_config()
-            .limit(cap as u64)
-            .read_to_vec()
-            .map_err(|e| e.to_string())
+        let once = |req: ureq::RequestBuilder<ureq::typestate::WithoutBody>| {
+            let mut r = req.call()?;
+            r.body_mut().with_config().limit(cap as u64).read_to_vec()
+        };
+        match once(self.agent.get(url)) {
+            // The connection kept from the file before was being closed by the server just as this one was asked for on
+            // it (every time against a busy test server, 2026-12-23) - or the network blinked. A read changes nothing:
+            // once more, on a connection of its own.
+            Err(ureq::Error::Io(_)) => once(self.agent.get(url).header("Connection", "close")),
+            r => r,
+        }
+        .map_err(|e| match e {
+            ureq::Error::Io(_) => "the connection to the update server was lost".into(),
+            ureq::Error::HostNotFound => "the update server could not be found".into(),
+            e => e.to_string(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod fetch_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// Answers one request on a connection as if it could be used again, then drops it when the next one comes.
+    fn hangs_up_on_the_second() -> String {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming() {
+                let mut c = c.unwrap();
+                std::thread::spawn(move || {
+                    let mut b = [0u8; 2048];
+                    let _ = c.read(&mut b);
+                    let _ = c.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+                    let _ = c.read(&mut b); // the second request on this connection: no answer, gone
+                });
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn a_connection_that_closes_under_the_second_file_is_not_a_failed_check() {
+        let url = hangs_up_on_the_second();
+        let f = UreqFetch::new();
+        for name in ["hidfi-ota.json", "hidfi-ota.sig", "x.bin"] {
+            assert_eq!(
+                f.get(&format!("{url}{name}"), 100).unwrap(),
+                b"ok",
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_said_in_words() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let e = UreqFetch::new()
+            .get(&format!("http://127.0.0.1:{port}/x"), 100)
+            .unwrap_err();
+        assert!(e.contains("update server"), "{e}");
     }
 }
 

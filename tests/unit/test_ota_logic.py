@@ -154,13 +154,16 @@ def test_only_attempts_that_get_nowhere_lead_to_giving_up(bench, given, want):
 
 # the version being downloaded when the board went down, what runs at the next start
 CUT = [
-    ("- hid_fi_v4.9", "whole"),                         # no download was running
-    ("4.9.1 hid_fi_v4.9", "cut"),
-    ("4.9.99 hid_fi_v4.9-test", "cut"),
-    ("4.9.1 hid_fi_v4.9.1", "whole"),                   # it arrived; only the note was left behind
-    ("4.9.99 hid_fi_v4.9.99-test", "whole"),
-    ("4.8 hid_fi_v4.9", "cut"),                         # a chosen older version, cut
-    ("garbage hid_fi_v4.9", "whole"),                   # an unreadable note claims nothing
+    ("- - hid_fi_v4.9", "whole"),                                   # no download was running
+    ("4.9.1 hid_fi_v4.9 hid_fi_v4.9", "cut"),
+    ("4.9.99 hid_fi_v4.9-test hid_fi_v4.9-test", "cut"),
+    ("4.8 hid_fi_v4.9 hid_fi_v4.9", "cut"),                         # a chosen older version, cut
+    ("4.9.1 hid_fi_v4.9 hid_fi_v4.9.1", "whole"),                   # it arrived; only the note was left behind
+    ("4.9.99 hid_fi_v4.9-test hid_fi_v4.9.99-test", "whole"),
+    ("4.9.1 hid_fi_v4.9 hid_fi_v4.9.2", "whole"),                   # updated since some other way: no news
+    ("4.9.1 - hid_fi_v4.9", "whole"),
+    ("4.9.1 hid_fi_v4.9.1 hid_fi_v4.9.1", "whole"),                 # what runs is what was fetched
+    ("garbage hid_fi_v4.9 hid_fi_v4.9", "whole"),                   # an unreadable note claims nothing
 ]
 
 

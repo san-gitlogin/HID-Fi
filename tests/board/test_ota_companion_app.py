@@ -127,6 +127,7 @@ def companion(env, built, seed_com=False, extra_env=None):
         a.wait(lambda v: v.get("session") == "Online", 30, "the Companion online")
         a.id = app_id
         a.store = store
+        a.srv = env["srv"]
         yield a
     finally:
         a.quit()
@@ -144,7 +145,11 @@ def app(env, built):  # noqa: F811
 def offered(a):
     """The offer once paired: lines from before the pairing finished (offered,
     rightly, by cable only) are still in the queue and must not count."""
-    return a.wait(lambda v: "over_air: true" in a.upd(v).get("offer", ""), 90, "the update offered over the air")
+    try:
+        return a.wait(lambda v: "over_air: true" in a.upd(v).get("offer", ""), 90, "the update offered over the air")
+    except AssertionError as e:
+        raise AssertionError(f"{e}\nthe release server: faults {a.srv.faults}, last requests {a.srv.log[-6:]}, "
+                             f"{threading.active_count()} threads, alive {a.srv.thread.is_alive()}") from None
 
 
 def test_the_companion_offers_the_update_with_size_and_changes(env, app):  # noqa: F811

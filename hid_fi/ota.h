@@ -82,8 +82,9 @@ void otaBoot() {
     ota.recSlot = preferences.getString("slot", "");
     ota.needNetwork = preferences.getBool("net", false);
     String dl = preferences.isKey("dl") ? preferences.getString("dl", "") : String("");
+    String by = preferences.isKey("dlby") ? preferences.getString("dlby", "") : String("");
     preferences.end();
-    if (otaWasCut(dl.c_str(), FW_VERSION)) ota.cut = dl;
+    if (otaWasCut(dl.c_str(), by.c_str(), FW_VERSION)) ota.cut = dl;
     else if (dl.length()) { preferences.begin("ota", false); preferences.remove("dl"); preferences.end(); }
 
     OtaRecord rec = {step.c_str(), ota.to.c_str(), ota.recSlot.c_str()};
@@ -645,7 +646,7 @@ static volatile uint32_t otaStackFree = 0;
 static void otaNoteDownload(const String& version) {
     Preferences p;
     p.begin("ota", false);
-    if (version.length()) p.putString("dl", version);
+    if (version.length()) { p.putString("dlby", FW_VERSION); p.putString("dl", version); }
     else if (p.isKey("dl")) p.remove("dl");
     p.end();
     xSemaphoreTake(otaMux, portMAX_DELAY); ota.cut = ""; xSemaphoreGive(otaMux);
