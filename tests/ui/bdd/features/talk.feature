@@ -426,3 +426,18 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And the AI asks to see the screen
     And the question is settled somewhere else
     Then the conversation no longer reads "May Cursor see your screen?"
+
+  # ---- seen on the owner's iPhone, 2026-12-23 ------------------------------------------------------------------------
+
+  Scenario: The mark of a finished step is a new one, not the turning one in another dress
+    When I ask the computer "open the calendar"
+    And a step is running
+    And its mark is remembered
+    And the step works
+    Then its mark is another element that does not turn
+
+  Scenario: The old choice about read-only steps is gone when the computer judges each command itself
+    When I open the "AI" tab
+    And I type "tell me a joke" into "#taskAsk"
+    Then "#btnTaskAsk" is on the screen
+    And "#tAskAuto" is not on the screen

@@ -957,7 +957,7 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .tstep+.tstep{margin-top:2px}.tstep summary::-webkit-details-marker{display:none}
 .tstep summary>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.tstep summary>em{font-style:normal;color:var(--fg3);font-size:12.5px;white-space:nowrap}
 .tdot{flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ok)}
-.twake{margin-top:14px}.minesleep{display:flex;align-items:center;gap:14px}.minesleep p{flex:1;margin:0;font-size:14px;line-height:1.45;color:var(--fg2)}.minesleep[hidden]{display:none}
+.twake{margin-top:14px}.minesleep{display:flex;align-items:center;gap:14px}.minesleep p{flex:1;margin:0;font-size:14px;line-height:1.45;color:var(--fg2)}.minesleep[hidden]{display:none}#tAskAuto[hidden]{display:none}
 .tdot .ic{width:16px;height:16px}.tdot.bad{color:var(--warn)}
 .tdot.run{border:2px solid rgba(0,210,255,.22);border-top-color:var(--acc);animation:tspin .8s linear infinite}
 @keyframes tspin{to{transform:rotate(360deg)}}
@@ -6063,6 +6063,9 @@ function talkOpen(pc,first,otherwise){
 function talkAgain(){if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_since',conv:TALK.conv,from:TALK.upto},talkGone);}
 function talkGone(){if(TALK&&!TALK.over)talkEvent({t:'ended',reason:'gone',text:''});talkPaint();}
 function talkSay(m){if(TALK&&TALK.ws){try{TALK.ws.send(JSON.stringify(m));return true;}catch(e){}}toast('The computer is not answering just now - it is being asked again','bad');return false;}
+// A new mark in place of the turning one: Safari on the iPhone went on turning the same element after its class had changed,
+// and every tick stood crooked (seen on the owner's phone, 2026-12-23).
+function talkDot(old,icon,bad){const n=talkEl('i','tdot'+(bad?' bad':''));n.innerHTML=ico(icon,'ic-sm');old.replaceWith(n);}
 function talkEl(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
 const TALK_END={left:'It is done here.',stopped:'Stopped. Nothing more runs.',gone:'The computer is no longer reachable, so this conversation ended here.',
   no_ai:'No AI on this computer yet. Install Claude Code (claude.com/claude-code) and sign in, then ask again. The everyday tasks below work without it.',
@@ -6082,14 +6085,14 @@ function talkEvent(e){
   }else if(e.t==='step_done'){
     if(!e.code)TALK.worked=(TALK.worked||0)+1;
     const all=log.querySelectorAll('.tstep[data-n="'+(e.n|0)+'"]'),d=all[all.length-1];
-    if(d){const i=d.querySelector('.tdot');i.className='tdot'+(e.code?' bad':'');i.innerHTML=ico(e.code?'info':'check','ic-sm');
+    if(d){talkDot(d.querySelector('.tdot'),e.code?'info':'check',!!e.code);
       d.querySelector('em').textContent=e.ms>=950?(e.ms/1000).toFixed(e.ms<9500?1:0)+' s':'';
       if(e.text)d.appendChild(talkEl('pre','',e.text));}
   }else if(e.t==='press'){if(TALK.ws)try{TALK.ws.send(JSON.stringify({t:'press_take',id:e.id}));}catch(x){}}   // an old one is no longer given out
   else if(e.t==='need_allow'||e.t==='need_answer')talkNeed(e);
   else if(e.t==='said'){const p=talkEl('div','tsaid');p.innerHTML=mdLite(e.text);log.appendChild(p);TALK.busy=false;}
   else if(e.t==='ended'){
-    log.querySelectorAll('.tdot.run').forEach(i=>{i.className='tdot bad';i.innerHTML=ico('stop','ic-sm');});
+    log.querySelectorAll('.tdot.run').forEach(i=>talkDot(i,'stop',true));
     log.appendChild(talkEl('p','tnote',TALK_END[e.reason]||('It could not go on'+(e.text?': '+e.text.slice(0,200):'.'))));
     TALK.busy=false;TALK.over=true;
   }
@@ -6164,7 +6167,8 @@ function mineAsk(m,cb){
     });
   });
 }
-function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;$('mineAsleep').hidden=true;
+function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;$('tAskAuto').hidden=true;      // that app judges each command itself
+  $('mineAsleep').hidden=true;
   try{localStorage.setItem('mineN',MINE.length);}catch(e){}minePaint();}}
 // They are kept on the computer: while it sleeps, say so and offer to wake it, instead of showing none.
 function mineLoad(){mineAsk({t:'recipes'},x=>{

@@ -484,3 +484,27 @@ def other_done(ctx):
 def settled_elsewhere(ctx):
     _until(ctx, lambda: "see your screen?" in _log(ctx), lambda: _log(ctx))
     _pc(ctx).happen({"t": "answered", "id": 6})
+
+
+@when("a step is running")
+def step_runs(ctx):
+    _pc(ctx).happen({"t": "step", "n": 1, "why": "Open it", "command": "open -a Calendar", "kind": "show"})
+    ctx["ui"].page.wait_for_selector("#talkLog .tstep .tdot.run")
+
+
+@when("its mark is remembered")
+def mark_kept(ctx):
+    assert ctx["ui"].page.evaluate("(window.__dot=document.querySelector('#talkLog .tstep .tdot')).getAnimations().length") == 1
+
+
+@when("the step works")
+def step_works(ctx):
+    _pc(ctx).happen({"t": "step_done", "n": 1, "code": 0, "text": "", "ms": 30})
+    ctx["ui"].page.wait_for_selector("#talkLog .tstep .tdot:not(.run)")
+
+
+@then("its mark is another element that does not turn")
+def mark_new(ctx):
+    now = ctx["ui"].page.evaluate("(()=>{const d=document.querySelector('#talkLog .tstep .tdot');return{same:d===window.__dot,turns:d.getAnimations().length,"
+                                  "tf:getComputedStyle(d).transform}})()")
+    assert now == {"same": False, "turns": 0, "tf": "none"}, now
