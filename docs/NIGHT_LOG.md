@@ -1160,3 +1160,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **More from the iPhone** (deleting asked and refused, a question answered by a tap, Stop: the command was gone within 1.5 s): after two
   hours asleep the page said the computer was "no longer reachable" - it was; the conversation now comes back by itself, or is called
   closed when it is. Stop stays in reach in a long conversation; the page follows somebody who is at its end, and nobody else.
+- **The final version on the real board** (616b013): 8 of 8, then 7 of 7 twice (typing had skipped itself after its own round; it waits now, and
+  passed three more times). On the iPhone: the page follows, Stop stays on top, Stop during a question.
+- **A gap in the rules that the parsers could not show** (D-50): the words were read right, but what a program does with them was not
+  asked. Closed for every program; 531 Rust tests, 150,000 fresh shell texts, none missed. The Windows half needs the VM once more.

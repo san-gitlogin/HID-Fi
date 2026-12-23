@@ -568,16 +568,13 @@ impl Reader {
     fn assigned(&mut self, to: &Value) {
         match to {
             Value::Var(n) => {
-                let meaning = [
-                    "env:path",
-                    "env:psmodulepath",
-                    "env:pathext",
-                    "env:comspec",
-                    "psdefaultparametervalues",
-                ];
                 let scope = n.split_once(':').map(|(s, _)| s);
                 let plain = ["env", "script", "global", "local", "private", "variable"];
-                if meaning.contains(&n.as_str()) || scope.is_some_and(|s| !plain.contains(&s)) {
+                if n == "psdefaultparametervalues"
+                    || n.strip_prefix("env:")
+                        .is_some_and(|e| super::steers(&e.to_ascii_uppercase(), "?"))
+                    || scope.is_some_and(|s| !plain.contains(&s))
+                {
                     self.found(Danger, format!("changes what later words mean (${n})"));
                 }
             }

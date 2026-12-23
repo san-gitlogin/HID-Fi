@@ -1489,3 +1489,20 @@ a command like `env env env ...` or `find . -exec find . -exec ...` overflowed t
 - `companion/crates/hidfi-stt/tests/quit.rs::ending_with_the_model_loaded_is_not_a_crash`
 - `companion/crates/hidfi-core/src/policy.rs::a_thousand_of_anything_in_a_row_is_judged_and_never_a_crash`
 - `tests/static/test_project_rules.py::test_memory_on_a_mac_is_asked_as_activity_monitor_counts_it`
+
+## D-50 · 2026-12-24 · A program started by another program is judged as itself
+
+"Deleting is always asked again" has to hold through whatever starts the delete. Of 60 programs that start others, nearly all hid
+`sh -c 'rm x'` behind the one yes for the task, and `GIT_EXTERNAL_DIFF='rm x' git diff` needed no yes at all. Found while looking at a
+needless question for `arch` on the owner's iPhone; never released.
+
+- **A shell's command among a program's words** is judged as if it stood alone, whatever the program is.
+- **Variables that name a program** (`PAGER`, `GIT_…`, `BASH_ENV`, `…_OPTIONS`) are asked about every time; `PAGER=cat` is not.
+- **`open` is judged by what it opens**: a page or a document is shown; a script, an installer or a terminal with something to do
+  is asked about every time; an app from outside /Applications, or something only known when it runs, needs the yes for the task.
+- **A program in a line** (`python3 -c`, `perl -e`, `node -e`) that deletes, starts or sends something is asked about every time. This goes by
+  words, so it can be fooled by somebody who tries; it is there for the ordinary case. A script file still needs the yes for the task only.
+- **`git -c`** only with settings about how things look.
+- On the other side, `arch`, `machine`, `crontab -l`, `xcode-select -p` and a few more only look and are no longer asked about.
+
+Held by: `a_delete_handed_to_another_program_is_asked_about` and tests/vectors/ask_policy_sh.json, ask_policy_ps.json.

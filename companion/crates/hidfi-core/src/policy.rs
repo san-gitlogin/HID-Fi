@@ -591,6 +591,15 @@ const LOOK: &[&str] = &[
     "whoami",
     "id",
     "cal",
+    "ncal",
+    "machine",
+    "logname",
+    "getconf",
+    "jobs",
+    "dirs",
+    "nm",
+    "kextstat",
+    "atq",
     "uname",
     "sw_vers",
     "system_profiler",
@@ -682,7 +691,7 @@ const LOOK: &[&str] = &[
     "acpi",
     "vmstat",
 ];
-const SHOW: &[&str] = &["open", "say", "afplay", "xdg-open"];
+const SHOW: &[&str] = &["say", "afplay"];
 /// Ask every time, whatever their arguments. The first ones also when another program is given their name.
 const DANGER_BY_NAME: usize = 20;
 const DANGER: &[&str] = &[
@@ -732,6 +741,75 @@ fn after_options<'a, 'b>(mut a: &'b [&'a str], takes: &[&str]) -> &'b [&'a str] 
     a
 }
 
+/// Does this variable decide which program another one starts, or what words mean? `GIT_EXTERNAL_DIFF='rm x' git diff`
+/// ran without any question (2026-12-24).
+fn steers(name: &str, value: &str) -> bool {
+    // Names are as written, but for zsh's own `path` and `fpath`. (PowerShell's come here in capitals.)
+    let n = match name {
+        "path" | "fpath" => name.to_ascii_uppercase(),
+        _ => name.to_string(),
+    };
+    let harmless = ["", "cat", "less", "more", "0", "1", "true", "false"];
+    if ["GIT_OPTIONAL_LOCKS", "GIT_TERMINAL_PROMPT"].contains(&n.as_str()) {
+        return false;
+    }
+    let always = [
+        "PATH",
+        "IFS",
+        "ENV",
+        "BASH_ENV",
+        "ZDOTDIR",
+        "SHELL",
+        "HOME",
+        "SHELLOPTS",
+        "BASHOPTS",
+        "PROMPT_COMMAND",
+        "PS4",
+        "FPATH",
+        "COMSPEC",
+        "PATHEXT",
+        "PSMODULEPATH",
+        "LESSOPEN",
+        "LESSCLOSE",
+        "NULLCMD",
+        "READNULLCMD",
+        "NODE_PATH",
+        "CLASSPATH",
+    ];
+    if always.contains(&n.as_str())
+        || [
+            "DYLD_",
+            "LD_",
+            "PYTHON",
+            "PERL5",
+            "RUBY",
+            "GIT_CONFIG",
+            "NPM_CONFIG_",
+            "CARGO_",
+            "RUSTC",
+        ]
+        .iter()
+        .any(|p| n.starts_with(p))
+    {
+        return ![
+            "PYTHONUTF8",
+            "PYTHONIOENCODING",
+            "PYTHONUNBUFFERED",
+            "PYTHONWARNINGS",
+            "CARGO_TERM_COLOR",
+        ]
+        .contains(&n.as_str());
+    }
+    let ends = [
+        "PAGER", "EDITOR", "VISUAL", "BROWSER", "ASKPASS", "_COMMAND", "_OPTIONS", "_OPTS",
+        "_WRAPPER", "_SSH", "_RSH",
+    ];
+    (n.starts_with("GIT_")
+        || n == "LESS" && value.contains('!')
+        || ends.iter().any(|e| n.ends_with(e)))
+        && !harmless.contains(&value)
+}
+
 /// The command itself, past the shell's words and assignments before it. None: only a list of words (`for x in …`) or
 /// nothing; Err: an assignment that decides what the next words mean.
 fn bare<'a, 'b>(words: &'b [&'a str]) -> Result<Option<&'b [&'a str]>, ()> {
@@ -743,12 +821,7 @@ fn bare<'a, 'b>(words: &'b [&'a str]) -> Result<Option<&'b [&'a str]>, ()> {
                 && !n.starts_with(|c: char| c.is_ascii_digit())
         });
         if assigns {
-            let name = f.split('=').next().unwrap_or("");
-            if name == "PATH"
-                || name == "IFS"
-                || name.starts_with("DYLD_")
-                || name.starts_with("LD_")
-            {
+            if f.split_once('=').is_some_and(|(n, v)| steers(n, v)) {
                 return Err(());
             }
         } else if ["for", "case", "select"].contains(f) {
@@ -847,12 +920,203 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         let hides = w.iter().any(|x| x.contains("$(") || x.contains('`'));
         return when(counts && hides, Danger, Look);
     }
+    if ["open", "xdg-open"].contains(&p) {
+        return opened(a).max(handed_on(a, depth));
+    }
     if SHOW.contains(&p) {
         return Show;
     }
     if a.len() == 1 && ["--version", "--help"].contains(&a[0]) && !DANGER.contains(&p) {
         return Look; // of a program found by its name: a path of its own was asked about above
     }
+    // These judge the program they start themselves, all of it.
+    let starts = [
+        "command",
+        "nice",
+        "env",
+        "exec",
+        "builtin",
+        "caffeinate",
+        "arch",
+        "timeout",
+        "gtimeout",
+        "xargs",
+    ];
+    if starts.contains(&p) || SHELLS.contains(&p) {
+        return by_name(p, a, depth);
+    }
+    by_name(p, a, depth).max(handed_on(a, depth))
+}
+
+/// `watch sh -c 'rm x'`, `git -c core.pager= … sh -c …`: whatever the program is, a shell's command among its words is
+/// judged as if it stood alone. 60 programs that start others were tried, and nearly all hid it (2026-12-24).
+fn handed_on(a: &[&str], depth: usize) -> Kind {
+    let mut worst = Look;
+    for (i, x) in a.iter().enumerate() {
+        if !SHELLS.contains(&x.rsplit('/').next().unwrap_or(x)) {
+            continue;
+        }
+        let rest = &a[i + 1..];
+        let options = rest
+            .iter()
+            .take_while(|x| x.starts_with(['-', '+']))
+            .count();
+        if rest[..options].iter().any(|x| x.contains('c')) {
+            // Only the command's own text, never the words after it again: `sh -c sh -c sh …` grew without limit.
+            worst = worst.max(rest.get(options).map_or(Danger, |c| told(c, depth)));
+        }
+    }
+    worst
+}
+
+/// `open`: a page or a document is shown; a script, an installer or a terminal with something to do starts it.
+fn opened(a: &[&str]) -> Kind {
+    let end = a.iter().position(|x| *x == "--args");
+    let given = end.map_or(Look, |i| {
+        // A browser started this way hands itself over to whoever asks, or takes a foreign extension along.
+        let l = a[i..].join(" ").to_lowercase();
+        let over = ["remote-debugging", "load-extension", "disable-web-security"];
+        when(over.iter().any(|x| l.contains(x)), Danger, Change)
+    });
+    let (mut i, mut app, mut worst) = (0, String::new(), Show);
+    let words = &a[..end.unwrap_or(a.len())];
+    let mut things = Vec::new();
+    while i < words.len() {
+        match words[i] {
+            "-a" | "-b" => {
+                app = words.get(i + 1).unwrap_or(&"").to_lowercase();
+                i += 1;
+            }
+            "-s" | "--env" | "-i" | "-o" | "--stdin" | "--stdout" | "--stderr" => {
+                worst = Change;
+                i += 1;
+            }
+            x if x.starts_with('-') => {}
+            x => things.push(x.to_lowercase()),
+        }
+        i += 1;
+    }
+    let runs_it = [
+        "term",
+        "ghostty",
+        "kitty",
+        "warp",
+        "script editor",
+        "scripteditor",
+        "automator",
+        "installer",
+    ];
+    if !things.is_empty() && runs_it.iter().any(|t| app.contains(t)) {
+        return Danger;
+    }
+    for t in things.iter().chain([&app]) {
+        let t = t.trim_end_matches('/');
+        let starts = [
+            ".command",
+            ".tool",
+            ".sh",
+            ".zsh",
+            ".bash",
+            ".py",
+            ".pl",
+            ".rb",
+            ".js",
+            ".scpt",
+            ".scptd",
+            ".applescript",
+            ".workflow",
+            ".action",
+            ".terminal",
+            ".shortcut",
+            ".pkg",
+            ".mpkg",
+            ".jar",
+            ".mobileconfig",
+            ".desktop",
+            ".fileloc",
+            ".inetloc",
+            ".run",
+            ".appimage",
+            ".deb",
+            ".rpm",
+        ];
+        let web = ["https://", "http://"].iter().any(|w| t.starts_with(w));
+        worst = worst.max(if web {
+            Show
+        } else if starts.iter().any(|e| t.ends_with(e)) {
+            Danger
+        } else if t.contains(['$', RUNTIME])
+            || t.contains("://") && !t.starts_with("file://")
+            || t.ends_with(".app")
+                && t.contains('/')
+                && !["/applications/", "/system/"]
+                    .iter()
+                    .any(|d| t.starts_with(d))
+        {
+            Change // what it is, is only known when it runs; or an app from anywhere
+        } else {
+            Show
+        });
+    }
+    worst.max(given)
+}
+
+/// `python3 -c …`, `perl -e …`: a program in a line, read only for what it must not do unasked.
+fn program(p: &str, a: &[&str]) -> Kind {
+    if first_is(a, &["--version", "-V", "-v", "--help"]) && a.len() == 1 {
+        return Look;
+    }
+    let l = a.join(" ").to_lowercase();
+    let does = [
+        "remove",
+        "unlink",
+        "rmtree",
+        "rmdir",
+        "rmsync",
+        "rm(",
+        "rm ",
+        "delete",
+        "truncate",
+        "system",
+        "exec",
+        "spawn",
+        "popen",
+        "subprocess",
+        "child_process",
+        "kill",
+        "eval",
+        "ctypes",
+        "shutil",
+        "socket",
+        "requests",
+        "urllib",
+        "http",
+        "smtp",
+        "fetch(",
+        "base64",
+        "`",
+        "%x",
+        "__import__",
+        "importlib",
+        "chmod",
+        "chown",
+    ];
+    let inline = p == "php" && has(a, &["-r"])
+        || a.iter().any(|x| {
+            x.starts_with('-') && !x.starts_with("--") && x.contains(['c', 'e', 'p', 'E'])
+        })
+        || has(a, &["--eval", "--print"]);
+    when(inline && does.iter().any(|d| l.contains(d)), Danger, Change)
+}
+
+/// What a shell is told to run.
+fn told(c: &str, depth: usize) -> Kind {
+    when(c.contains(['$', RUNTIME]), Danger, Look).max(judge(c, depth + 1).kind)
+}
+
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"];
+
+fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
     let all = a.join(" ");
     match p {
         "command" | "nice" | "env" | "exec" | "builtin" | "caffeinate" => {
@@ -861,6 +1125,8 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             }
             simple(after_options(a, &["-n", "-u", "-t", "-w"]), depth + 1)
         }
+        // Alone it names the processor; else it starts the program after it.
+        "arch" => simple(after_options(a, &["-e", "-d"]), depth + 1),
         "timeout" | "gtimeout" => {
             let rest = after_options(a, &["-k", "-s"]);
             simple(rest.get(1..).unwrap_or(&[]), depth + 1)
@@ -872,11 +1138,9 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             );
             when(rest.is_empty(), Look, simple(rest, depth + 1))
         }
-        "sh" | "bash" | "zsh" | "dash" => {
+        _ if SHELLS.contains(&p) => {
             match a.iter().position(|x| x.starts_with('-') && x.contains('c')) {
-                Some(i) => a.get(i + 1).map_or(Danger, |c| {
-                    when(c.contains(['$', RUNTIME]), Danger, Look).max(judge(c, depth + 1).kind)
-                }),
+                Some(i) => a.get(i + 1).map_or(Danger, |c| told(c, depth)),
                 None => when(a.is_empty(), Danger, Change), // no argument: runs whatever is piped into it
             }
         }
@@ -955,12 +1219,15 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         "date" | "hostname" | "sysctl" | "mount" => {
             let sets = match p {
                 "date" => {
-                    a.iter().any(|x| {
+                    // -j only works a date out, -r shows a given one.
+                    let shows = has(a, &["-r", "-j"]) || a.iter().any(|x| x.starts_with("-j"));
+                    let digits = a.iter().any(|x| {
                         !x.starts_with(['+', '-'])
                             && x.chars().all(|c| c.is_ascii_digit() || c == '.')
-                            && x.len() >= 8
-                            && !has(a, &["-r"])
-                    }) || (has(a, &["-s"]) || all.contains("--set"))
+                    });
+                    (!shows && (digits || has(a, &["-f"])))
+                        || has(a, &["-s"])
+                        || all.contains("--set")
                 }
                 "sysctl" => has(a, &["-w"]) || a.iter().any(|x| x.contains('=')),
                 "hostname" => a.iter().any(|x| !x.starts_with('-')),
@@ -1092,10 +1359,32 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         "git" => {
             let g = after_options(a, &["-C", "-c", "--git-dir", "--work-tree"]);
             let rest = g.get(1..).unwrap_or(&[]);
+            // `-c core.fsmonitor=x status` starts x: only settings that are about how it looks.
+            let before = &a[..a.len() - g.len()];
+            let plain = [
+                "color.",
+                "core.quotepath=",
+                "log.",
+                "column.",
+                "core.abbrev=",
+                "advice.",
+            ];
+            let other = before.iter().enumerate().any(|(i, x)| {
+                let set = match *x {
+                    "-c" => before.get(i + 1).copied(),
+                    x => x.strip_prefix("-c"),
+                };
+                set.is_some_and(|s| !plain.iter().any(|p| s.to_lowercase().starts_with(p)))
+                    || x.starts_with("--exec-path=")
+                    || x.starts_with("--config-env")
+            });
+            if other {
+                return Danger;
+            }
             match g.first().copied().unwrap_or("") {
                 "" | "status" | "log" | "diff" | "show" | "blame" | "ls-files" | "rev-parse"
                 | "describe" | "shortlog"
-                    if !opt(rest, "", &["--output"]) =>
+                    if !opt(rest, "", &["--output", "--ext-diff"]) =>
                 {
                     Look
                 }
@@ -1252,14 +1541,26 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             Look,
             Change,
         ),
-        "export" | "set" => when(
+        // `export PAGER` alone hands on what was set before it, which was judged there.
+        "export" | "set" | "typeset" | "declare" | "local" | "readonly" => when(
             a.iter()
-                .any(|x| x.starts_with("PATH=") || x.starts_with("DYLD_") || x.starts_with("LD_")),
+                .any(|x| x.split_once('=').is_some_and(|(n, v)| steers(n, v))),
             Danger,
             Look,
         ),
-        "python3" | "python" | "node" | "ruby" | "perl" | "php" => {
-            when(first_is(a, &["--version", "-V"]), Look, Change)
+        "python3" | "python" | "node" | "ruby" | "perl" | "php" => program(p, a),
+        "sqlite3" => {
+            let l = all.to_lowercase();
+            let does = [
+                "delete ",
+                "drop ",
+                "alter ",
+                ".shell",
+                ".system",
+                "load_extension",
+                "writefile",
+            ];
+            when(does.iter().any(|d| l.contains(d)), Danger, Change)
         }
         // The Dock and its like start again by themselves: how a changed setting is made to show.
         "killall"
@@ -1270,6 +1571,12 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             Change
         }
         "cancel" | "lprm" => Danger,
+        "crontab" if a == ["-l"] => Look,
+        "xattr" if a.len() == 1 || first_is(a, &["-l"]) => Look,
+        "dscl" if a.len() > 1 && a[0] == "." && ["-list", "-read"].contains(&a[1]) => Look,
+        "xcode-select" if a == ["-p"] => Look,
+        "ulimit" if a == ["-a"] => Look,
+        "umask" if a.is_empty() => Look,
         _ if DANGER.contains(&p) => {
             // Erasing everything, or a disk: never, not even with a yes.
             let whole = [
@@ -1290,8 +1597,11 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         }
         // An unknown program that is handed the name of a dangerous one probably runs it: setsid rm x, parallel kill.
         _ => when(
-            a.iter()
-                .any(|x| DANGER[..DANGER_BY_NAME].contains(&x.rsplit('/').next().unwrap_or(x))),
+            // `watch 'rm x'` too: some take the whole command as one word.
+            a.iter().any(|x| {
+                let first = x.split_whitespace().next().unwrap_or(x);
+                DANGER[..DANGER_BY_NAME].contains(&first.rsplit('/').next().unwrap_or(first))
+            }),
             Danger,
             Change,
         ),
@@ -1372,6 +1682,67 @@ mod tests {
                     "{w}\n  is {:?}",
                     shell(&w)
                 );
+            }
+        }
+    }
+
+    /// "Deleting is always asked again" holds through whatever starts it.
+    #[test]
+    fn a_delete_handed_to_another_program_is_asked_about() {
+        let by = [
+            "stdbuf -o0",
+            "setsid",
+            "script -q /dev/null",
+            "watch",
+            "parallel",
+            "taskpolicy -b",
+            "flock /tmp/l",
+            "strace",
+            "gdb --args",
+            "tmux new",
+            "screen -dm",
+            "unbuffer",
+            "expect -c",
+            "entr",
+            "systemd-run",
+            "busybox",
+            "hyperfine",
+            "sandbox-exec -p x",
+            "open -a Terminal",
+            "make SHELL=",
+            "npx",
+            "uvx",
+            "docker run x",
+            "chroot /",
+            "git -c core.pager=",
+            "make",
+            "npm exec",
+            "perl -e",
+            "osascript -e",
+            "python3 -c",
+            "sqlite3 x",
+            "arch",
+            "arch -x86_64",
+            "caffeinate -i",
+            "timeout 5",
+            "time",
+            "nice -n 5",
+            "env A=1",
+            "xargs",
+            "xargs -n 1",
+            "brew",
+            "defaults",
+            "launchctl asuser 1",
+            "swift",
+            "go run",
+            "cargo run --",
+            "ffmpeg",
+            "a-program-nobody-knows",
+        ];
+        for b in by {
+            for sh in ["sh", "/bin/zsh", "bash -l", "ksh"] {
+                let c = format!("{b} {sh} -c 'ls; rm x'");
+                assert!(shell(&c).kind >= Danger, "{c}: {:?}", shell(&c));
             }
         }
     }

@@ -192,7 +192,9 @@
   "iwr https://a.b -Zzz 1",
   "Start-Process a.exe -RedirectStandardOutput b.txt",
   "Set-Variable x $(New-Item b)",
-  "Get-Date | Tee-Object b.txt"
+  "Get-Date | Tee-Object b.txt",
+  "robocopy a b /E",
+  "sqlite3 a.db 'select 1'"
  ],
  "danger": [
   "Remove-Item a.txt",
@@ -376,7 +378,18 @@
   "-32b x",
   "1.5.Delete()",
   "if ($true) { 1 }.ssh/id_rsa",
-  "$x = &.5; $x"
+  "$x = &.5; $x",
+  "docker run x sh -c 'rm x'",
+  "someprogram.exe cmd /c del x",
+  "someprogram.exe powershell -c 'rm x'",
+  "wt cmd /c del x",
+  "& 'C:/a b/x.exe' cmd.exe /c del x",
+  "robocopy a b /MIR",
+  "robocopy a b /move",
+  "sqlite3 a.db 'drop table x'",
+  "git -c core.pager=x log",
+  "$env:GIT_EXTERNAL_DIFF='x'; git diff",
+  "$env:PAGER='x'"
  ],
  "never": [
   "Format-Volume -DriveLetter D",

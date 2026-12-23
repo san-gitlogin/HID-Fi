@@ -381,7 +381,7 @@ const DANGER_VERBS: &[&str] = &[
 const SAME: &[&str] = &[
     "git", "yt-dlp", "npm", "pip", "pip3", "cargo", "node", "python", "python3", "jq", "rg",
     "ping", "nslookup", "whoami", "wget", "ruby", "perl", "php", "ssh", "scp", "sftp", "ftp",
-    "telnet",
+    "telnet", "sqlite3",
 ];
 
 /// `[type]::member`. A type may also be a cast; `*`: every member.
@@ -1329,7 +1329,32 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
             _ => Look,
         },
         _ if DANGER.contains(&p) => Danger,
+        "robocopy" | "robocopy.exe" => {
+            when(slash(&["mir", "purge", "mov", "move"]), Danger, Change)
+        }
         _ => {
+            // `someprogram.exe cmd /c del x`, `docker run x sh -c …`: handed to a shell, which may do anything.
+            let shells = [
+                "cmd",
+                "powershell",
+                "pwsh",
+                "wsl",
+                "sh",
+                "bash",
+                "zsh",
+                "dash",
+                "ksh",
+                "wscript",
+                "cscript",
+                "mshta",
+            ];
+            if a.iter().any(|x| {
+                let x = x.split_whitespace().next().unwrap_or(x).to_lowercase();
+                let x = x.rsplit(['/', '\\']).next().unwrap_or(&x);
+                shells.contains(&x.strip_suffix(".exe").unwrap_or(x))
+            }) {
+                return Danger;
+            }
             let verb = p.split_once('-').map(|(v, _)| v);
             when(
                 verb.is_some_and(|v| DANGER_VERBS.contains(&v)),
