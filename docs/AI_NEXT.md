@@ -61,6 +61,13 @@ The speed gain is not universal: on "my wifi feels slow" both took about two min
 
 Limits: one task learned so far, macOS only, small numbers, and opening on the screen was held back in the test.
 
+## Against computer use (begun 2026-12-23)
+
+`tools/ai_research/versus.py`: the same requests and model, success checked by the script. HID-Fi's half, two rounds: the
+five tasks on the computer itself 10 of 10 right, 2.7-4.7 s, one call each, about 4,600 tokens sent, $0.004-0.008. The
+other half (`--screen`: screenshots, clicks, typing) takes over the pointer and photographs the screen, so it waits for a
+time when nobody is at the computer. No comparison may be claimed before it has run.
+
 ## What others do (code read 2026-12-23)
 
 - **NVIDIA NOCA** (Apache-2.0): up to 20 actions per call, tied to the screen state they were planned on; tools marked

@@ -1,6 +1,6 @@
 //! One request through the live session (src/task.rs) with the person's real Claude Code. Test tool only:
 //!   cargo run -p hidfi-stream --example ask_task -- "how much free disk space do I have" ["and then?" ...]
-//! Prints every event as JSON. Says no to everything that needs the person.
+//! Prints every event as JSON. Says no to everything that needs the person; ASK_YES=1: yes, to ordinary changes only.
 use hidfi_stream::task::{hands, Event, Start, Task, Tell};
 use std::sync::{mpsc::channel, Arc, Mutex};
 
@@ -29,7 +29,10 @@ fn main() {
             serde_json::json!(e)
         );
         match e {
-            Event::NeedAllow { id, .. } => t.tell(Tell::Allow { id, yes: false }),
+            Event::NeedAllow { id, once, what, .. } => {
+                let yes = std::env::var_os("ASK_YES").is_some() && !once && what == "run";
+                t.tell(Tell::Allow { id, yes })
+            }
             Event::NeedAnswer { id, .. } => t.tell(Tell::Answer {
                 id,
                 text: "whatever you think is best".into(),
