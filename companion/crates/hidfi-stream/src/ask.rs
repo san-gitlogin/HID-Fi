@@ -136,7 +136,7 @@ pub fn ask_with(prompt: &str, want: Option<&str>) -> Asked {
     r
 }
 
-fn home() -> Option<PathBuf> {
+pub(crate) fn home() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
 }
 
@@ -289,6 +289,14 @@ pub fn run_command(command: &str) -> Asked {
     if BUSY.swap(true, Ordering::SeqCst) {
         return Asked::Busy;
     }
+    let cmd = hidden_shell(command);
+    let r = spawn_capture(cmd, None, Duration::from_secs(120));
+    BUSY.store(false, Ordering::SeqCst);
+    r
+}
+
+/// The person's shell with one command, no window, in their home folder.
+pub(crate) fn hidden_shell(command: &str) -> Command {
     let mut cmd = if cfg!(windows) {
         let mut c = Command::new("powershell.exe");
         c.args(["-NoProfile", "-NonInteractive", "-Command", command]);
@@ -310,9 +318,7 @@ pub fn run_command(command: &str) -> Asked {
     if let Some(h) = home() {
         cmd.current_dir(h);
     }
-    let r = spawn_capture(cmd, None, Duration::from_secs(120));
-    BUSY.store(false, Ordering::SeqCst);
-    r
+    cmd
 }
 
 fn spawn_capture(mut cmd: Command, input: Option<&str>, deadline: Duration) -> Asked {

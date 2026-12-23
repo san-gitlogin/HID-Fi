@@ -34,6 +34,19 @@ pub struct Verdict {
 const RUNTIME: char = '\u{1}';
 const MAX_DEPTH: usize = 6;
 
+/// Does it bring in something from the web? What a page says can be meant to steer the AI, so a yes given before it was
+/// read does not cover what comes after.
+pub fn reads_web(cmd: &str) -> bool {
+    read(cmd).is_none_or(|r| {
+        r.nested.iter().any(|n| reads_web(n))
+            || r.commands.iter().any(|c| {
+                c.words.iter().any(|w| {
+                    ["curl", "wget", "yt-dlp"].contains(&w.rsplit('/').next().unwrap_or(w))
+                })
+            })
+    })
+}
+
 /// zsh, bash, sh.
 pub fn shell(cmd: &str) -> Verdict {
     judge(cmd, 0)
@@ -1120,5 +1133,12 @@ mod tests {
     fn the_reason_names_the_part_that_decided() {
         assert_eq!(shell("ls; rm notes.txt; df").why, "rm notes.txt");
         assert_eq!(shell("echo hi > ~/a.txt").why, "writes to ~/a.txt");
+    }
+
+    #[test]
+    fn reading_the_web_is_noticed() {
+        assert!(reads_web("X=$(curl -s https://a.b); echo $X"));
+        assert!(reads_web("ls | xargs curl"));
+        assert!(!reads_web("ls -la; df"));
     }
 }

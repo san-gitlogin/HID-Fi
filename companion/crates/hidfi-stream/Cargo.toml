@@ -13,6 +13,7 @@ tungstenite = { version = "0.30.0", default-features = false, features = ["hands
 serde_json = "1.0.154"
 log = "0.4.34"
 hex = "0.4.3"
+getrandom = "0.3.4"
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.21"
 # Sound: Opus in pure Rust (measured against libopus 1.6.1 - docs/AUDIO.md), and

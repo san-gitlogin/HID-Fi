@@ -1,6 +1,7 @@
 # The AI tab, next stage: one conversation, HID-Fi's own hands, tasks it remembers
 
-Status: **prototype measured, product not built** (2026-12-23). Prototype: `tools/ai_research/ask_session/`.
+Status: **being built** (2026-12-23): order-of-work item 1 done for macOS and Linux (`hidfi-core/src/policy.rs`), item 2 built
+and tested but not yet reachable from the dashboard (`hidfi-stream/src/task.rs`), item 6 done. Prototype: `tools/ai_research/ask_session/`.
 The owner's brief: fewer "Allow" taps without less safety; the result on the computer, not as text; tasks done by habit
 in one call, changeable and remembered (AUPT); interruptible; the AI asks in a proper place; fewer tokens.
 
@@ -27,7 +28,8 @@ own: "elevated permissions" for Claude are not needed and not given.
 | never | erase a disk, read saved passwords, switch protection off | refused |
 
 An unknown program is never "only looks". Parts inside `$( )`, backticks, `xargs`, `find -exec`, `sh -c` are judged too.
-Still to settle: what a page says is untrusted, so after reading the web a task's "change" should be asked again.
+After a task reads the web, its "change" is asked again: a yes given before does not cover what a page may have talked
+the AI into.
 
 **3. Remembered tasks (AUPT).** When a task worked, Claude is called once more to write a recipe: blanks with their
 default, steps, and a check after each. HID-Fi runs it alone from then on. Commands look things up again each time, so
@@ -70,9 +72,9 @@ Limits: one task learned so far, macOS only, small numbers, and opening on the s
 
 ## Order of work
 
-1. The policy in Rust, shared by the Companion and the MCP server, with PowerShell and Linux rules of their own.
-2. The live session in the Companion; steps, questions and answers streamed to the dashboard; Stop at any moment.
+1. (macOS, Linux done) The policy in Rust, shared by the Companion and the MCP server, with PowerShell and Linux rules of their own.
+2. (built; next: the socket to the dashboard) The live session in the Companion; steps, questions and answers streamed to the dashboard; Stop at any moment.
 3. The dashboard: a conversation - what it is doing, one "Allow for this task", a question card to type or speak into.
 4. Remembered tasks: save, name, run, change, from the dashboard, the phone's Shortcut and voice.
 5. The same on Windows, measured in the VM.
-6. Toasts redesigned (no coloured edge).
+6. (done) Toasts redesigned (no coloured edge).

@@ -1078,3 +1078,14 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Its Linux suite: 2,718 passed, 1 failed** - the Screen tab's double tap, whose two taps the slow runner sent more
   than 320 ms apart (400 ms on purpose fails it here too; zoom code unchanged since v4.8.1). The step now makes a pair
   that came too slowly again. v4.9 released from 58341a4.
+
+## 2026-12-23 day - interrupted updates, and the next stage of the AI tab (docs/AI_NEXT.md) - NOT released
+
+- **The owner pulled every cable while DA1A2C downloaded v4.9.** It started v4.8.1 again in 13 s, healthy. Wrong around it:
+  the Companion said "Update rolled back ... did not start properly" with nothing to press; the board said nothing;
+  "Check for updates" ended in silence. docs/OTA.md claimed a power-cut test that did not exist. All fixed; 4C39EC is
+  cut off at 5, 50 and 95 %, powered down and restarted under the real Companion.
+- **Found by those tests:** an update begun just after plugging in was never seen to end (its uptime soon passed the one at
+  the start); a kept connection closing under the second file failed the whole check - also the cause of the
+  "release server stops accepting" failures open since v4.8.
+- **Live session, real Claude:** first answer 4.6 s, a follow-up 1.7 s, a delete stopped to ask. Not on the dashboard yet.
