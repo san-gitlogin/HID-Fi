@@ -193,7 +193,11 @@
   "ollama list",
   "java -version",
   "shortcuts list",
-  "mdutil -s /"
+  "mdutil -s /",
+  "case \"$S\" in *a*) echo a;; *) echo b;; esac",
+  "case $x in a|rm) echo a;; b | c) echo b;; esac",
+  "case $x in\n  a) echo a ;;\n  (b) echo b ;;\n\n  *) ls ;;\nesac",
+  "case a in (a) ls;; esac"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -604,7 +608,23 @@
   "docker system prune",
   "a-program-nobody-knows delete x",
   "aws s3 rm x",
-  "gsutil --delete x"
+  "gsutil --delete x",
+  "(case a in a) ls;; esac | reboot)",
+  "(case a in a) ls;; esac; rm)",
+  "(case a in a) ls;; esac\nreboot)",
+  "(case a in a) ls;; esac && reboot)",
+  "case a in b) ls;; *) rm x;; esac",
+  "case a in b) ls;; $(rm x)) ls;; esac",
+  "case a in b|c) rm x;; esac",
+  "('case' x in a | reboot)",
+  "(echo case x in a | reboot)",
+  "(ls; case | reboot)",
+  "case a in(a) rm x;; esac",
+  "case a in(a) ls;; esac",
+  "case a in\nrm x",
+  "for x (a) rm x",
+  "for x in a; rm x",
+  "case a in (a) rm x;; esac"
  ],
  "never": [
   "rm -rf /",

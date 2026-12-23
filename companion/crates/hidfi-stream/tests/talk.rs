@@ -1169,3 +1169,67 @@ fn a_program_without_the_token_gets_nothing_and_the_file_is_for_this_user_only()
     let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
     assert_ne!(v["token"], old, "a new one each time");
 }
+
+/// Harmless, but not to be read for certain: it goes back to the AI before a person has to puzzle it out.
+fn puzzle(n: u32) -> String {
+    if cfg!(windows) {
+        format!("class A{n} {{ }}; echo ok{n}")
+    } else {
+        format!("echo $(case a in a) echo ok{n};; esac)")
+    }
+}
+
+#[test]
+fn what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person() {
+    let a = app(None, "Notes");
+    let plain = format!("run {}\nrun echo plain", puzzle(1));
+    let mut p = a.task(&plain);
+    let s = p.said();
+    assert!(s.contains("Write it plainer") && s.contains("plain"), "{s}");
+    assert!(
+        p.events.iter().all(|e| e["t"] != "need_allow"),
+        "nobody was asked"
+    );
+    assert!(
+        !p.events
+            .iter()
+            .any(|e| e["command"].as_str().is_some_and(|c| c.contains("ok1"))),
+        "it never ran"
+    );
+
+    // It insists: the person decides. And a new request begins anew.
+    p.say(json!({"t": "more", "text": format!("run {}\nrun {}", puzzle(2), puzzle(2))}));
+    assert_eq!(p.allow(true)["once"], true, "the same text again");
+    assert!(p.said().contains("ok2"));
+    p.say(json!({"t": "more", "text": format!("run {}\nrun {}\nrun {}", puzzle(3), puzzle(4), puzzle(5))}));
+    assert!(
+        p.allow(false)["command"].as_str().unwrap().contains("ok5"),
+        "twice, not for ever"
+    );
+    assert!(p.said().contains("said no"));
+}
+
+#[test]
+fn a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept() {
+    let mut r = greet();
+    r["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"why": "puzzle", "run": puzzle(1)}));
+    let a = app_with(Some(r.clone()), "Notes", &[greet().to_string()]);
+    assert_eq!(
+        learned(&a)["recipe"]["steps"].as_array().unwrap().len(),
+        greet()["steps"].as_array().unwrap().len()
+    );
+    // An AI that cannot do better: kept all the same, and asked about at each run.
+    let a = app_with(
+        Some(r.clone()),
+        "Notes",
+        &[r.to_string(), r.to_string(), r.to_string(), "SAME".into()],
+    );
+    let e = learned(&a);
+    assert!(
+        e["recipe"]["steps"].is_array() || e["problem"].is_string(),
+        "{e}"
+    );
+}

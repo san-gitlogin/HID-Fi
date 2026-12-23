@@ -3,7 +3,7 @@
 //! read here - here-strings, splatting, member names made up at run time, curly quotes - is not read, so it is asked about.
 
 use super::cmdlets::{cast_is_plain, command, method, program, static_member, TYPES};
-use super::{Kind, Kind::*, Verdict, MAX_DEPTH, RUNTIME};
+use super::{Kind, Kind::*, Verdict, MAX_DEPTH, RUNTIME, UNREAD};
 
 pub fn judge(cmd: &str) -> Verdict {
     let danger = |why: &str| Verdict {
@@ -11,7 +11,7 @@ pub fn judge(cmd: &str) -> Verdict {
         why: why.into(),
     };
     let Some(r) = read(cmd) else {
-        return danger("could not be read with certainty");
+        return danger(UNREAD);
     };
     let mut worst = Verdict {
         kind: Look,

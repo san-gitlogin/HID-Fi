@@ -38,6 +38,16 @@ pub struct Verdict {
 const RUNTIME: char = '\u{1}';
 const MAX_DEPTH: usize = 6;
 
+/// Why a text is dangerous that nobody has found anything in: it may be harmless, written another way.
+const UNREAD: &str = "could not be read with certainty";
+
+impl Verdict {
+    /// Only asked about because it could not be read, not for anything found in it.
+    pub fn unread(&self) -> bool {
+        self.why == UNREAD
+    }
+}
+
 /// Does it bring in something from the web? What a page says can be meant to steer the AI, so a yes given before it was
 /// read does not cover what comes after.
 pub fn reads_web(cmd: &str) -> bool {
@@ -83,7 +93,7 @@ fn judge(cmd: &str, depth: usize) -> Verdict {
         return danger("too deeply nested to read");
     }
     let Some(read) = read(cmd) else {
-        return danger("could not be read with certainty");
+        return danger(UNREAD);
     };
     let mut worst = Verdict {
         kind: Look,
@@ -190,6 +200,8 @@ struct Reader {
     /// How long the word was when its first quote or backslash came.
     quoted: Option<usize>,
     into: Into,
+    /// In a `case`, before a `)`: the words since this many commands are its pattern (`;; a|*)`), and start nothing.
+    pattern: Option<usize>,
 }
 
 fn read(cmd: &str) -> Option<Read> {
@@ -201,6 +213,7 @@ fn read(cmd: &str) -> Option<Read> {
         word: None,
         quoted: None,
         into: Into::Word,
+        pattern: None,
     };
     r.all()?;
     Some(r.out)
@@ -240,6 +253,7 @@ fn sum_of(t: &str) -> Option<Vec<String>> {
         word: None,
         quoted: None,
         into: Into::Word,
+        pattern: None,
     };
     let (mut rest, mut inner) = (String::new(), Vec::new());
     while let Some(c) = r.peek(0) {
@@ -320,6 +334,45 @@ impl Reader {
             self.out.commands.push(c);
         }
         Some(())
+    }
+
+    /// Just past `c`, which ended a command. Only what can be nothing else is taken for a pattern: single words with `|` between
+    /// them, from `;;` (or `case x in`) to `)`. `;;` anywhere else is an error for the shell, and nothing runs at all.
+    fn in_pattern(&mut self, c: char) {
+        let n = self.out.commands.len();
+        if c == ';' && self.at(";") {
+            self.i += 1;
+            self.pattern = Some(n);
+            return;
+        }
+        // `case x in a|b)`, and `case x in` with its first pattern on the next line.
+        let begun = |x: &Simple, n: usize| {
+            n > 2 && x.words.len() == n && x.words[0] == "case" && x.words[2] == "in"
+        };
+        let words = match c {
+            '|' if !self.at("|") => 4,
+            '\n' | '(' => 3,
+            _ => 0,
+        };
+        if self.pattern.is_none() && self.out.commands.last().is_some_and(|x| begun(x, words)) {
+            self.pattern = Some(n);
+            return;
+        }
+        let Some(from) = self.pattern else { return };
+        let since = &self.out.commands[from.min(n)..];
+        let plain = since.iter().all(|x| {
+            x.words.len() == 1 && x.words[0] != "esac" && x.reads.is_empty() && x.writes.is_empty()
+        });
+        match c {
+            _ if !plain => self.pattern = None,
+            ')' => {
+                self.out.commands.truncate(from);
+                self.pattern = None;
+            }
+            '|' if !self.at("|") && !self.at("&") => {}
+            '(' | '\n' if since.is_empty() => {}
+            _ => self.pattern = None,
+        }
     }
 
     /// Past the end of a part that opened with `(`, quotes inside it respected; its text.
@@ -552,6 +605,7 @@ impl Reader {
                 '|' | ';' | '&' | '\n' | '(' | ')' => {
                     self.end_command()?;
                     self.i += 1;
+                    self.in_pattern(c);
                 }
                 _ => {
                     self.push(c);
@@ -837,6 +891,8 @@ fn bare<'a, 'b>(words: &'b [&'a str]) -> Result<Option<&'b [&'a str]>, ()> {
             if f.split_once('=').is_some_and(|(n, v)| steers(n, v)) {
                 return Err(());
             }
+        } else if *f == "case" && w.get(2).is_some_and(|x| *x != "in") {
+            return Err(()); // `case a in(a) rm x`: the pattern stands against the word before it
         } else if ["for", "case", "select"].contains(f) {
             return Ok(None); // a list of words; its body is read as commands of its own
         } else if *f == "function" {

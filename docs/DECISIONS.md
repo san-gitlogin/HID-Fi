@@ -1520,3 +1520,16 @@ app it last heard from; the new one took 30 s to announce itself; five such tick
   searched as before. Measured on the real board: a phone that kept asking was back 1.4 to 1.7 s after the app went, 33 s before.
 
 Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do`, `boards_that_answer_where_they_were_are_not_searched_for`.
+
+## D-52 · 2026-12-24 · What cannot be read goes back to the AI first
+
+"Check this one first ... it can delete, end something" stood on the phone for a remembered task that only looked and opened a page: its
+`case ... *)` had not been read. The person cannot judge what HID-Fi cannot read either.
+
+- **A command that could not be read for certain** (`Verdict::unread`; not one something was found in) is sent back once with what to avoid,
+  before the person sees anything. Nothing runs. The same text again, or a third one in the same request, and the person is asked as before.
+- **A task is not remembered with such a step** while the AI can still correct it: it would be asked about at every run.
+- `case` patterns are read as patterns. `case a in(a) rm x;; esac` had hidden its command; closed.
+
+Held by: `what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person`,
+`a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept`, ask_policy_sh.json.

@@ -132,6 +132,8 @@ struct Shared {
     running: Mutex<Vec<u32>>,
     /// The person said yes to changes for this task - and the web was not read since.
     changes_ok: AtomicBool,
+    /// Commands sent back to the AI because they could not be read; since the person's last word.
+    sent_back: Mutex<Vec<String>>,
     /// The person let Claude look at the screen, for this task.
     see_ok: AtomicBool,
     /// What the board is to press, until a dashboard takes it.
@@ -294,6 +296,7 @@ impl Task {
             Tell::Pressed { id, ok, text } => give(id, Reply::Pressed(ok, text)),
             Tell::More { text } => {
                 self.sh.steps.store(0, Ordering::SeqCst);
+                lock(&self.sh.sent_back).clear();
                 let nobody = lock(&self.sh.stdin).is_none();
                 match &self.later {
                     Some((st, ran)) if nobody => {
@@ -433,6 +436,7 @@ impl Shared {
             waiting: Mutex::default(),
             running: Mutex::default(),
             changes_ok: AtomicBool::new(false),
+            sent_back: Mutex::default(),
             see_ok: AtomicBool::new(false),
             presses: Mutex::default(),
             stdin: Mutex::default(),
@@ -541,6 +545,19 @@ fn written(sh: &Shared, text: &str, attempt: u32) -> Written {
             ))
         }
     };
+    // It would be asked about at every run, for nothing that was found in it.
+    let unread = |s: &recipe::Step| !s.run.is_empty() && policy::here(&s.run).unread();
+    if let Some(i) = r
+        .steps
+        .iter()
+        .position(unread)
+        .filter(|_| attempt < ATTEMPTS)
+    {
+        return Written::Ask(format!(
+            "HID-Fi cannot keep that: it cannot read step {} for certain. {PLAIN} Reply with ONLY the corrected JSON, whole.",
+            i + 1
+        ));
+    }
     let Some(report) = rehearse(sh, &mut r) else {
         return Written::Kept(r); // nothing in it only looks: there is nothing to compare
     };
@@ -1380,6 +1397,14 @@ fn see(a: &Value, sh: &Shared) -> Result<(crate::look::Picture, String), String>
     Ok((p, say))
 }
 
+/// How often a command that cannot be read goes back to the AI before the person is asked about it.
+const PLAINER: usize = 2;
+const PLAIN: &str = if cfg!(windows) {
+    "Write it plainer: no here-strings, splatting, classes or names made up at run time."
+} else {
+    "Write it plainer: no here-documents, no case inside $( ), no commands made up at run time; several commands are fine."
+};
+
 fn run(a: &Value, sh: &Shared) -> String {
     let command = a["command"].as_str().unwrap_or("").trim().to_string();
     let why = clip(a["why"].as_str().unwrap_or(""), 120);
@@ -1389,6 +1414,14 @@ fn run(a: &Value, sh: &Shared) -> String {
     let v = policy::here(&command);
     if v.kind == Kind::Never {
         return format!("Not run: HID-Fi never does this ({}).", v.why);
+    }
+    // Not the person's to puzzle out: the AI writes it plainer first. Twice, never the same text; then the person is asked.
+    if v.unread() {
+        let mut back = lock(&sh.sent_back);
+        if back.len() < PLAINER && !back.contains(&command) {
+            back.push(command);
+            return format!("Not run, and the person was not asked: HID-Fi cannot read this command for certain. {PLAIN}");
+        }
     }
     if let Err(no) = permit(sh, &v, &why, &command, "run") {
         return no;
