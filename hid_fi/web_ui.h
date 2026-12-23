@@ -957,6 +957,7 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .tstep+.tstep{margin-top:2px}.tstep summary::-webkit-details-marker{display:none}
 .tstep summary>span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.tstep summary>em{font-style:normal;color:var(--fg3);font-size:12.5px;white-space:nowrap}
 .tdot{flex:0 0 18px;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--ok)}
+.twake{margin-top:14px}.minesleep{display:flex;align-items:center;gap:14px}.minesleep p{flex:1;margin:0;font-size:14px;line-height:1.45;color:var(--fg2)}.minesleep[hidden]{display:none}
 .tdot .ic{width:16px;height:16px}.tdot.bad{color:var(--warn)}
 .tdot.run{border:2px solid rgba(0,210,255,.22);border-top-color:var(--acc);animation:tspin .8s linear infinite}
 @keyframes tspin{to{transform:rotate(360deg)}}
@@ -2286,7 +2287,7 @@ L.ms=Date.now()-t0;
               <button class="btn" id="btnAskNext" hidden>Continue</button>
               <button class="btn bad" id="btnAskStop">Stop</button></div>
           </div>
-          <div class="mine" id="mineBox" hidden><h3 class="lbl">Remembered</h3><div class="tasklist" id="mineList"></div></div>
+          <div class="mine" id="mineBox" hidden><h3 class="lbl">Remembered</h3><div class="minesleep" id="mineAsleep" hidden><p id="mineAsleepText"></p><button class="btn sm" id="btnMineWake" type="button">Wake it</button></div><div class="tasklist" id="mineList"></div></div>
           <div class="tasktabs" id="taskTabs" role="tablist" aria-label="Kinds of task"></div>
           <div class="tasklist" id="taskChips" role="tabpanel" aria-label="Tasks"></div>
           <p class="hint tasknone" id="taskNone" hidden>No task matches that. Claude on the computer can do it for you:</p>
@@ -5933,11 +5934,85 @@ function askAutoOn(){try{return localStorage.getItem('askAuto')==='1';}catch(e){
 // command, and what needs the person comes here. The computer keeps the conversation: this page only shows it, and gets
 // all of it again after a lock, a reload or a lost line. An older Companion, or none: the old way (askOld).
 let TALK=null;
+// ---- waking the computer first (D-43) ----
+// "Turn on my PC and play NBX": the first half is the board's to do. What is left is what the computer is asked.
+const WAKE_ASK=/^\s*(?:please\s+)?(?:(?:turn|switch|power)\s+on|wake(?:\s+up)?|(?:turn|switch|power|wake)(?=\s+(?:my|the|this)?\s*(?:pc|computer|mac|macbook|laptop)\s+(?:on|up)\b))\s+(?:(?:my|the|this)\s+)?(?:pc|computer|mac|macbook|laptop)(?:\s+(?:on|up))?\s*(?:$|[.!]\s*$|(?:,|\band\b|\bthen\b)[\s,]*(?:(?:and|then)\b[\s,]*)*)/i;
+function wakeSplit(q){const m=WAKE_ASK.exec(q);return m?{wake:true,rest:q.slice(m[0].length).trim()}:{wake:false,rest:q};}
+const WAKE_FOR=90000;
+// The computers that could be asleep, when the board can tell: {pcs,usb}; null: nothing here is asleep.
+// usb: the one this board is plugged into has suspended its USB. Never asked first: a computer that answers is awake.
+function asleep(cb){
+  send({cmd:'status'},d=>{
+    if(!d||d.usb_suspended===undefined)return cb(null);
+    send({cmd:'companion_list'},r=>{
+      const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).slice().sort((a,b)=>(a.seen_s===undefined?1e9:a.seen_s)-(b.seen_s===undefined?1e9:b.seen_s));
+      const usb=!!d.usb_suspended,off=d.usb_mounted===false;
+      if(!pcs.length||!(usb||off))return cb(null);       // awake: its app is not running, and a wake would not start it
+      cb({pcs:pcs,usb:usb});
+    });
+  });
+}
+// Wakes it, shows that, and goes on with `first` when its Companion answers. `what` is what the person asked.
+function wakeThen(pc,usb,what,first){
+  if(TALK)talkClose();
+  const me=TALK={waking:true,conv:0,upto:0,ev:[],need:null,busy:true,over:false,tries:0,ws:null,pc:pc,t0:Date.now()};
+  $('askOut').hidden=true;$('talkLog').textContent='';$('talkCard').hidden=false;$('taskAsk').value='';renderTasks();
+  talkEvent({t:'asked_for',text:what});talkEvent({t:'step',n:0,why:'Waking '+pc.name,command:'wake'});
+  const row=$('talkLog').querySelector('.tstep');row.querySelector('.cmd').remove();
+  talkPaint();$('talkCard').scrollIntoView({block:'nearest'});
+  const mine=()=>TALK===me&&!me.over;
+  let refused=false,sent=false;
+  const knock=()=>{
+    if(usb)send({cmd:'system',action:'wake'},r=>{if(r&&r.status==='ok'){if(r.was_suspended&&!r.remote_wakeup)refused=true;else sent=true;}});
+    if(pc.wake)send({cmd:'wol',id:pc.id},r=>{if(r&&r.status==='ok')sent=true;});
+  };
+  const failed=()=>{
+    if(!mine())return;
+    talkEvent({t:'step_done',n:0,code:1,text:'',ms:Date.now()-me.t0});
+    $('talkLog').appendChild(talkEl('p','tnote',!sent&&refused?pc.name+' does not let this board wake it. Wake it yourself, then ask again.'+(OS==='win'?' To allow it for next time: Device Manager > the HID keyboard > Power Management > allow it to wake the computer.':''):
+      !sent&&!pc.wake?'The board cannot reach '+pc.name+': it is off, or not on the USB cable. Switch it on, then ask again.':
+      pc.name+' did not wake. If it is shut down, only its power button starts it. If it is awake, check that HID-Fi Companion is running there.'));
+    const b=talkEl('button','chip twake','Try again');b.type='button';b.onclick=()=>{TALK=null;wakeThen(pc,usb,what,first);};$('talkLog').appendChild(b);
+    me.over=true;me.busy=false;talkPaint();
+  };
+  const look=()=>{
+    if(!mine())return;
+    const age=Date.now()-me.t0;
+    if(age>WAKE_FOR||(age>12000&&!sent))return failed();
+    send({cmd:'companion_list'},r=>{
+      if(!mine())return;
+      const now=(r&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.id===pc.id&&p.online);
+      const again=()=>{if(mine())setTimeout(look,2000);};
+      if(!now)return again();
+      if(!first){talkClose();mineLoad();return toast(pc.name+' is awake','ok');}
+      talkOpen(now,first,again);           // it answers a moment after it is back: asked until it does
+    });
+  };
+  knock();setTimeout(()=>{if(mine())knock();},6000);setTimeout(look,2500);
+}
+// Nothing answered. Asleep: wake it (`first` comes after). Otherwise: `or`.
+function wakeOr(what,first,or){
+  asleep(a=>{
+    if(!a)return or();
+    // On the cable: the one seen last here. Off it: the board can only call one it has learned.
+    const can=a.usb?a.pcs.slice(0,1):a.pcs.filter(p=>p.wake);
+    if(!can.length)return a.pcs.length===1?wakeThen(a.pcs[0],a.usb,what,first):or();
+    if(can.length===1)return wakeThen(can[0],a.usb,what,first);
+    sheet('Which computer?','<p class="hint">None of them answers. The board can wake these over the network.</p><div class="row" id="wakeWhich" style="margin-top:14px"></div>',()=>{
+      can.forEach(p=>{const b=talkEl('button','btn',p.name);b.type='button';b.onclick=()=>{closeSheet();wakeThen(p,false,what,first);};$('wakeWhich').appendChild(b);});});
+  });
+}
 function talkStart(q,fresh){
+  const said=q,w=wakeSplit(q);q=w.rest;
   if(!taskOsKnown())return askShow('The board does not know which computer this is yet. Choose it in Settings > Computer, then ask again.','',false,false);
   send({cmd:'companion_list'},r=>{
     const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online);
-    const next=()=>{const pc=pcs.shift();if(!pc)return askOld(q);talkOpen(pc,{t:'task',request:q,fresh:!!fresh},next);};
+    if(!q){                                   // only "turn on my PC"
+      if(pcs.length)return toast(pcs[0].name+' is already awake','ok');
+      return wakeOr(said,null,()=>askShow('The board sees no computer asleep that it could wake.','',false,false));
+    }
+    const first={t:'task',request:q,fresh:!!fresh};
+    const next=()=>{const pc=pcs.shift();if(!pc)return wakeOr(said,first,()=>askOld(q));talkOpen(pc,first,next);};
     next();
   });
 }
@@ -5966,7 +6041,8 @@ function talkOpen(pc,first,otherwise){
       clearTimeout(old);
       if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone();return;}
       if(!known){known=true;
-        if(!TALK||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
+        if(TALK&&TALK.waking)toast(pc.name+' is awake','ok');
+        if(!TALK||TALK.waking||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
         TALK.pc=pc;TALK.ws=ws;TALK.tries=0;$('talkCard').hidden=false;
         if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;$('talkCard').scrollIntoView({block:'nearest'});}}
       if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
@@ -6061,8 +6137,15 @@ function mineAsk(m,cb){
     });
   });
 }
-function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;minePaint();}}
-function mineLoad(){mineAsk({t:'recipes'},mineGot);}
+function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;$('mineAsleep').hidden=true;
+  try{localStorage.setItem('mineN',MINE.length);}catch(e){}minePaint();}}
+// They are kept on the computer: while it sleeps, say so and offer to wake it, instead of showing none.
+function mineLoad(){mineAsk({t:'recipes'},x=>{
+  if(x)return mineGot(x);
+  let had=0;try{had=+localStorage.getItem('mineN')||0;}catch(e){}
+  if(had)asleep(a=>{if(!a||curView!=='ai')return;MINE=[];minePaint();$('mineBox').hidden=false;$('mineAsleep').hidden=false;
+    $('mineAsleepText').textContent=a.pcs[0].name+' is asleep. Your remembered tasks are kept there.';});
+});}
 function mineMatches(){
   const q=taskQuery().split(/\s+/).filter(w=>w&&!TASK_FILLER.has(w));
   if(!q.length)return MINE;
@@ -6070,7 +6153,7 @@ function mineMatches(){
   return MINE.filter(m=>q.filter(w=>hay(m).includes(w)).length*2>=q.length);
 }
 function minePaint(){
-  const l=mineMatches(),box=$('mineList');$('mineBox').hidden=!l.length;box.textContent='';
+  const l=mineMatches(),box=$('mineList');$('mineBox').hidden=!l.length&&$('mineAsleep').hidden;box.textContent='';
   l.forEach(m=>{const b=document.createElement('button');b.className='taskrow';b.type='button';
     const d=(m.params||[]).map(p=>p.default).filter(Boolean).join(', ');
     b.innerHTML='<span class="tico">'+ico('heart')+'</span><span class="tx"><b>'+esc(m.name)+'</b><span>'+esc(d||(m.says||[])[0]||'Runs without any AI')+'</span></span>'+
@@ -6083,6 +6166,7 @@ function rSteps(m){return '<ol class="rsteps">'+m.steps.map(s=>'<li>'+esc(s.why)
 // No answer in 3 s counts as "none", and an answer after that is dropped: words are never lost, a task never starts late.
 function mineMeant(text,done){
   if(!MINE.length)return done(null);
+  text=wakeSplit(text).rest;if(!text)return done(null);
   let over=false;const cb=(m,v)=>{if(over)return;over=true;clearTimeout(late);done(m,v);},late=setTimeout(()=>cb(null),3000);
   mineAsk({t:'recipe_meant',text:text},x=>{const w=x&&x.meant,m=w&&MINE.find(r=>r.id===w.id);cb(m||null,w&&w.values);});
 }
@@ -6117,8 +6201,9 @@ function mineRun(m,values){
   if(TALK)talkClose();
   send({cmd:'companion_list'},r=>{
     const pc=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.online);
-    if(!pc)return toast('HID-Fi Companion is not running on the computer','bad');
-    talkOpen(pc,msg,()=>toast('The computer did not start it - try again','bad'));
+    const v=(m.params||[]).map(p=>(values||{})[p.name]||p.default).filter(Boolean).join(', '),what=m.name+(v?': '+v:'');
+    if(!pc)return wakeOr(what,msg,()=>toast('HID-Fi Companion is not running on the computer','bad'));
+    talkOpen(pc,msg,()=>wakeOr(what,msg,()=>toast('The computer did not start it - try again','bad')));
   });
 }
 // What the AI wrote down, to look at before it is kept.
@@ -6146,16 +6231,18 @@ function talkMore(){
   if(TALK.busy)return toast('It is still working - stop it, or wait for its answer','bad');
   if(talkSay({t:'more',text:v}))i.value='';
 }
-function talkStop(){if(TALK&&!TALK.over)talkSay({t:'stop'});}
+function talkStop(){
+  if(TALK&&TALK.waking&&!TALK.over){talkEvent({t:'ended',reason:'stopped',text:''});return talkPaint();}
+  if(TALK&&!TALK.over)talkSay({t:'stop'});}
 function talkClose(){const w=TALK&&TALK.ws;TALK=null;if(w)try{w.close();}catch(e){}$('talkCard').hidden=true;$('talkLog').textContent='';talkBar();}
 function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over&&(TALK.busy||TALK.need)&&curView!=='ai';
   if(b.hidden===on)b.hidden=!on;      // only when it changes: this runs in every tab switch, and a write costs a layout
   if(on)$('talkBarText').textContent=TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
 function talkPaint(){
   if(!TALK)return;
-  $('talkWho').textContent=TALK.mine?'Remembered task':aiName();
+  $('talkWho').textContent=TALK.waking?'HID-Fi':TALK.mine?'Remembered task':aiName();
   const st=$('talkState'),log=$('talkLog');let th=log.querySelector('.tthink');
-  const busy=TALK.busy&&!TALK.over,state=!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
+  const busy=TALK.busy&&!TALK.over,state=TALK.waking?'':!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
   st.textContent=state;st.className='talkstate'+(TALK.need?' need':busy?' busy':'');
   $('btnTalkStop').hidden=!busy;$('btnTalkClose').hidden=busy;
   const think=busy&&!TALK.need&&!log.querySelector('.tdot.run');
@@ -7497,6 +7584,7 @@ function bindAll(){
   $('btnTalkStop').onclick=talkStop;$('btnTalkClose').onclick=talkClose;$('btnTalkSend').onclick=talkMore;$('btnTalkMic').onclick=voiceStart;
   $('talkMore').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();talkMore();}});
   $('btnTalkKeep').onclick=talkKeep;
+  $('btnMineWake').onclick=()=>wakeOr('Wake the computer',null,()=>{mineLoad();toast('It is awake','ok');});
   $('btnTalkFresh').onclick=()=>{const q=TALK&&TALK.asked;if(q&&!talkSay({t:'task',request:q,fresh:true}))talkStart(q,true);};
   $('btnTalkGo').onclick=()=>go('ai');$('btnTalkBarStop').onclick=talkStop;
   $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});

@@ -1303,3 +1303,27 @@ computer; no wrong assumptions.
 - `companion/crates/hidfi-core/src/policy/powershell.rs::no_text_makes_it_fail`
 
 In the Windows VM, by hand: policy_parser.py and recipe_check.py in companion/tests/windows (README there).
+
+---
+
+## D-43 · 2026-12-23 · Asked something while the computer sleeps, the board wakes it first
+
+**The owner:** "turn on my PC and play...": results on the computer, no false "complete".
+
+**Decided:**
+- The computer is asked first. Only when none answers and the board sees its USB suspended (or has no computer on its
+  cable, but has learned one on the network) is one woken: over the cable, and with Wake-on-LAN (D-35) where learned.
+  A computer that is awake without its app is not "woken".
+- It is shown as a step with Stop. What was asked is sent only once the Companion answers, at most 90 s later; stopped
+  or failed, it never runs. A failure says what the board saw and what the person can do.
+- "Turn on my PC and ..." is split on the dashboard: the board does the first half, the computer gets the rest. Only
+  when what follows is "and", "then", a comma or nothing: "turn on my PC's bluetooth" goes to the computer whole.
+- Several computers that could be called over the network: the person picks.
+- The board does not unlock the computer by itself: that stays the person's own tap, with the PIN.
+
+**Guarded by:**
+- `tests/ui/bdd/features/talk.feature: Asked while the computer sleeps - it is woken over the cable, and then does it`
+- `tests/ui/bdd/features/talk.feature: Stopped while it wakes - what was asked never runs`
+- `tests/ui/bdd/features/talk.feature: Awake, but its app is not running - nothing is woken`
+- `tests/ui/bdd/features/talk.feature: Off the cable, a computer the board has learned is called over the network`
+- `tests/unit/test_wake_words.py::test_only_a_request_to_turn_the_computer_on_is_split`

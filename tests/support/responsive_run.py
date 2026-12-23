@@ -70,6 +70,9 @@ PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
      "{t:'said',text:'**GTA 6 Gameplay** is open on your screen.'},{t:'asked_for',text:'and note its link'},"
      "{t:'need_allow',id:1,why:'Add the link to notes.txt',command:'echo https://www.youtube.com/watch?v=AAAAAAAAAAA >> ~/Documents/notes.txt',once:false}]"
      ".forEach(talkEvent);talkPaint()", "talkClose()"),
+    ("ai waking", "go('ai');wakeThen({id:'x',name:'SANTHOSH\\'s MacBook Pro',wake:false},false,'turn on my pc and play the latest live stream of THE NBX',null)", "talkClose()"),
+    ("ai asleep tasks", "go('ai');$('mineBox').hidden=false;$('mineAsleep').hidden=false;"
+     "$('mineAsleepText').textContent='SANTHOSH\\'s MacBook Pro is asleep. Your remembered tasks are kept there.'", "$('mineAsleep').hidden=true;$('mineBox').hidden=true"),
     ("ai question", "go('ai');TALK={conv:1,upto:9,ev:[],need:null,busy:true,over:false,tries:0,ws:{send(){},close(){}},pc:{}};"
      "$('talkCard').hidden=false;$('talkLog').textContent='';[{t:'asked_for',text:'remove the old one'},"
      "{t:'need_answer',id:1,question:'There are two older links. Which one should go?',choices:['The one from Monday','The one from last week','Both of them']}]"
@@ -89,6 +92,8 @@ SHEET_STATES = [
     ("sheet voice heard", "go('pad');VOICE_FROM='pad';voiceHeard('show me my IP address and disk space')"),
     ("sheet voice heard none", "go('screen');VOICE_FROM='screen';voiceHeard('rename my holiday photos by the date taken')"),
     ("sheet voice heard running", "go('pad');VOICE_FROM='pad';taskBanner('Disk space');voiceHeard('empty the trash')"),
+    ("sheet which computer", "asleep=cb=>cb({pcs:[{id:'a',name:'SANTHOSH\\'s MacBook Pro',wake:true},{id:'b',name:'Living room PC',wake:true}],usb:false});"
+     "wakeOr('x',null,()=>{})"),
     ("sheet voice shown", "go('pad');VOICE_FROM='pad';voiceShow('play the newest stream of my favourite channel')"),
     ("sheet voice needs update", "voiceNeedsUpdate('SANTHOSH\\'s MacBook Pro')"),
     ("sheet action", "quickEditor(0)"),

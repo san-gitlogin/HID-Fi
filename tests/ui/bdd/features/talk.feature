@@ -218,3 +218,74 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And "play nbx" is heard
     Then I see the message "it is in the AI tab"
     And the computer was not told "recipe_run"
+
+  # ---- waking the computer first (D-43) ------------------------------------------------------------------------------
+
+  Scenario: Asked while the computer sleeps - it is woken over the cable, and then does it
+    Given the computer is asleep and lets the board wake it
+    When I ask the sleeping computer "play nbx"
+    Then the conversation reads "Waking Studio"
+    And the computer is woken over the cable
+    When the computer's app answers again
+    Then the computer was asked "play nbx"
+    And the conversation no longer reads "Waking"
+
+  Scenario: "Turn on my PC and ..." - the board does the first half, the computer gets the second
+    Given the computer is asleep and lets the board wake it
+    When I ask the sleeping computer "Turn on my PC, and then play the latest stream of NASA"
+    Then the computer is woken over the cable
+    When the computer's app answers again
+    Then the computer was asked "play the latest stream of NASA"
+
+  Scenario: "Turn on my PC and ..." when it is on already: straight to the second half
+    When I ask the sleeping computer "wake up my computer and show my disk space"
+    Then the computer was asked "show my disk space"
+    And no wake was sent
+
+  Scenario: Only "turn on my PC"
+    Given the computer is asleep and lets the board wake it
+    When I ask the sleeping computer "turn my pc on"
+    Then the computer is woken over the cable
+    When the computer's app answers again
+    Then I see the message "Studio Mac is awake"
+    And "#talkCard" is not on the screen
+
+  Scenario: A computer that does not let the board wake it - what to do is said, and nothing is claimed
+    Given the computer is asleep and refuses to be woken
+    When I ask the sleeping computer "play nbx"
+    Then the conversation comes to read "does not let this board wake it"
+    And "Try again" is offered in the conversation
+
+  Scenario: Off the cable, a computer the board has learned is called over the network
+    Given the computer is off the cable but known on the network
+    When I ask the sleeping computer "play nbx"
+    Then the conversation reads "Waking Studio"
+    And a wake packet went to it
+    When the computer's app answers again
+    Then the computer was asked "play nbx"
+
+  Scenario: Stopped while it wakes - what was asked never runs
+    Given the computer is asleep and lets the board wake it
+    When I ask the sleeping computer "play nbx"
+    And I tap the "#btnTalkStop" control
+    Then the conversation reads "Stopped"
+    When the computer's app answers again
+    Then the computer was asked nothing
+
+  Scenario: Awake, but its app is not running - nothing is woken
+    Given the computer is awake and its app is closed
+    When I ask the sleeping computer "play nbx"
+    Then no wake was sent
+    And "#talkCard" is not on the screen
+
+  Scenario: The remembered tasks of a sleeping computer are not just missing
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    Then "#mineList" shows "Latest stream"
+    Given the computer is asleep and lets the board wake it
+    When I open the "Media" tab
+    And I open the "AI" tab
+    Then "#mineBox" shows "Studio Mac is asleep. Your remembered tasks are kept there."
+    When I tap the "#btnMineWake" control
+    And the computer's app answers again
+    Then "#mineList" shows "Latest stream"

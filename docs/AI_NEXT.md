@@ -4,7 +4,8 @@ Status: **being built** (2026-12-23), not released. Done on macOS and Linux: the
 live session (`hidfi-stream/src/task.rs`), the conversation in the AI tab, remembered tasks (`hidfi-stream/src/recipe.rs`),
 the notices. "Play NBX", said or typed, runs the
 remembered task with its blank filled (D-41). PowerShell has its own rules (D-42).
-Not done: a whole conversation with the real Claude on Windows (the VM has no Claude signed in), waking the computer first.
+A sleeping computer is woken first (D-43). Not done: a whole conversation with the real Claude on Windows (the VM has no
+Claude signed in), waking a real sleeping computer from a request (only modelled so far).
 
 ## What was wrong with Ask (D-27, D-28)
 
@@ -77,7 +78,8 @@ Limits: one task learned so far, macOS only, small numbers, and opening on the s
 2. (done) The live session in the Companion; steps, questions and answers on the dashboard; Stop at any moment.
 3. (done) The dashboard: a conversation - what it is doing, one yes for the task, a question card to tap, type or speak into.
 4. (done: save, name, change, run, forget from the dashboard) Remembered tasks. (done) "play NBX" picks the task and fills
-   its blank: at once when said or typed, one tap when it comes from the phone's Shortcut (D-41). Next: Wake-on-LAN first.
+   its blank: at once when said or typed, one tap when it comes from the phone's Shortcut (D-41). (done) A sleeping computer is woken first (D-43).
+   Next: the hands `press` and `see`.
 5. The same on Windows, measured in the VM. (done: the rules, remembered tasks without AI. Next: the conversation with Claude
    signed in; one PowerShell for a step and its check - each start costs seconds in the VM.)
 6. (done) Notices redesigned.

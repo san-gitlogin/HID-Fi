@@ -282,3 +282,94 @@ def mute_meant(ctx):
 @when("a sheet is open")
 def a_sheet(ctx):
     ctx["ui"].page.evaluate("sheet('Half filled','<input>')")
+
+
+# ---- waking the computer first (D-43) ------------------------------------------------------------------------------
+def _gone_quiet(ctx):
+    """Its Companion stopped answering long enough ago for the board to know."""
+    sim, app = ctx["sim"], _pc(ctx).app
+    with sim.lock:
+        for x in sim.comp.paired:
+            if x["id"] == app.id and x.get("seen") is not None:
+                x["seen"] -= cs.ONLINE_S + 5
+    ctx["notes"]["woken"] = []
+    sim.on_wake = lambda: ctx["notes"]["woken"].append(1)
+
+
+@given("the computer is asleep and lets the board wake it")
+def sleeps(ctx):
+    _gone_quiet(ctx)
+    ctx["sim"].host_asleep = True
+
+
+@given("the computer is asleep and refuses to be woken")
+def sleeps_unarmed(ctx):
+    _gone_quiet(ctx)
+    ctx["sim"].host_asleep_unarmed = True
+
+
+@given("the computer is off the cable but known on the network")
+def off_cable(ctx):
+    _gone_quiet(ctx)
+    sim = ctx["sim"]
+    sim.usb_mounted = False
+    sim.sta.update(phase="online", ssid="HomeNet", ip="192.168.1.11")
+    sim.comp.paired[0]["wmac"] = "aa:bb:cc:00:11:22"
+
+
+@given("the computer is awake and its app is closed")
+def app_closed(ctx):
+    _gone_quiet(ctx)
+
+
+@when(parsers.parse('I ask the sleeping computer "{text}"'))
+def ask_sleeping(ctx, text):
+    page = ctx["ui"].page
+    page.evaluate("go('ai')")
+    page.fill("#taskAsk", text)
+    page.click("#btnTaskAsk")
+    ctx["ui"].idle(700)
+
+
+@then("the computer is woken over the cable")
+def woken(ctx):
+    _until(ctx, lambda: ctx["notes"]["woken"], "the board woke it")
+
+
+@then("no wake was sent")
+def not_woken(ctx):
+    ctx["ui"].idle(1500)
+    assert not ctx["notes"].get("woken") and not getattr(ctx["sim"].comp, "wol_sent", [])
+
+
+@then("a wake packet went to it")
+def packet(ctx):
+    _until(ctx, lambda: getattr(ctx["sim"].comp, "wol_sent", []), "a wake packet")
+
+
+@when("the computer's app answers again")
+def app_back(ctx):
+    with ctx["sim"].lock:
+        _pc(ctx).app.beat()
+    ctx["ui"].idle(3000)
+
+
+@then("the computer was asked nothing")
+def asked_nothing(ctx):
+    ctx["ui"].idle(2500)
+    assert not _pc(ctx).talk_log
+
+
+@then(parsers.parse('the conversation no longer reads "{text}"'))
+def no_longer(ctx, text):
+    _until(ctx, lambda: text not in _log(ctx), lambda: _log(ctx))
+
+
+@then(parsers.parse('the conversation comes to read "{text}"'))
+def comes_to(ctx, text):
+    _until(ctx, lambda: text in _log(ctx), lambda: _log(ctx), tries=200)
+
+
+@then(parsers.parse('"{text}" is offered in the conversation'))
+def offered(ctx, text):
+    assert ctx["ui"].page.locator("#talkLog button", has_text=text).is_visible()

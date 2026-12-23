@@ -1106,3 +1106,6 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   as it grouped them, none of the rest dangerous and let through. Remembered tasks run on real Windows, no AI.
 - **On Windows a step that failed counted as done** (PowerShell goes on after an error): a remembered step now stops.
 - Slow in the VM: 2.5-6 s per step (every PowerShell start, under emulation, 3 GB of memory). Not measured on a real PC.
+- **"Turn on my PC and play..."** (D-43): a sleeping computer is woken over the cable and the network, then asked; Stop, a
+  refusal and a computer that stays silent are each said plainly. Modelled in the tests only: no real computer was put to
+  sleep for it (this session runs on the only one).

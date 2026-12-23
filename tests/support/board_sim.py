@@ -215,6 +215,8 @@ class BoardSim:
         self.temp_c, self.temp_peak_c, self.temp_log = 47.5, 49.2, [462, 468, None, 475]
         self.ap_clients = [{"ip": "192.168.4.2", "mac": "AA:BB:CC:00:11:22", "rssi": -40,
                             "quality": "excellent", "dashboard": True}]
+        self.host_asleep = False      # suspended its USB; wakes when asked to (`on_wake` is called then)
+        self.on_wake = None
         self.host_asleep_unarmed = False
         self.phone_on_lan = False
         self.refusing = False              # new sockets are turned away
@@ -321,7 +323,7 @@ class BoardSim:
             "status": "ok", "reply": "status", "chip": "ESP32-S3", "firmware": self.firmware, "uptime_sec": up, "reset_reason": "power_on",
             "free_heap": 225000, "heap_floor": 220000, "heap_low": False, "temp_c": self.temp_c, "temp_peak_c": self.temp_peak_c, "temp_us_max": 41, "temp_off": "", "total_psram": 8388608,
             "free_psram": 8371508, "flash_size": 16777216, "hid_ready": True, "usb_mounted": self.usb_mounted,
-            "usb_suspended": False, "power_mode": self.power_mode,
+            "usb_suspended": self.host_asleep or self.host_asleep_unarmed, "power_mode": self.power_mode,
             "type_cps": self.type_cps, "type_rhythm": self.type_rhythm, "typing": self.typing is not None,
             "type_left": self.typing["total"] if self.typing else 0,
             "type_paused": bool(self.typing and self.typing["paused"]), "radio_awake": self.power_mode != "saver",
@@ -1423,7 +1425,11 @@ class BoardSim:
                 return E("Invalid action (sleep|wake|power_off)")
             r = OK("system_sent", action=a)
             if a == "wake":
-                r.update(was_suspended=self.host_asleep_unarmed, remote_wakeup=not self.host_asleep_unarmed)
+                r.update(was_suspended=self.host_asleep or self.host_asleep_unarmed, remote_wakeup=not self.host_asleep_unarmed)
+                if self.host_asleep:
+                    self.host_asleep = False
+                    if self.on_wake:
+                        self.on_wake()
                 if self.host_asleep_unarmed:
                     r["message"] = ("The host has not armed this device as a wake source. Enable 'Allow this device "
                                     "to wake the computer' on the HID keyboard in Device Manager, and allow USB wake in the BIOS.")
