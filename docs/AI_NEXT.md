@@ -61,12 +61,23 @@ The speed gain is not universal: on "my wifi feels slow" both took about two min
 
 Limits: one task learned so far, macOS only, small numbers, and opening on the screen was held back in the test.
 
-## Against computer use (begun 2026-12-23)
+## Against computer use (measured 2026-12-23, this Mac, claude-sonnet-5-6)
 
-`tools/ai_research/versus.py`: the same requests and model, success checked by the script. HID-Fi's half, two rounds: the
-five tasks on the computer itself 10 of 10 right, 2.7-4.7 s, one call each, about 4,600 tokens sent, $0.004-0.008. The
-other half (`--screen`: screenshots, clicks, typing) takes over the pointer and photographs the screen, so it waits for a
-time when nobody is at the computer. No comparison may be claimed before it has run.
+`tools/ai_research/versus.py`: six requests, three rounds, the order of the two turned each round; what is right is checked by
+the script. "Screen" is our own screenshot agent (`tools/agent/baseline_server.py`: pictures, clicks, typing through the board),
+not a product of somebody else.
+
+| 18 runs each | HID-Fi's AI tab | Screenshots, mouse, keyboard |
+|---|---|---|
+| Right | 18 | 18 |
+| Time, average | 3.7 s | 9.9 s |
+| Calls | 1.1 | 5.9 |
+| Tokens sent | 5,018 | 27,612 (5.5 times) |
+| Cost at API prices | $0.0062 | $0.0374 (6 times) |
+
+What it does not show: all six can be done with a command - what only a screen can answer is not in it; six requests; one Mac;
+one model. In the first two rounds HID-Fi answered "which app uses the most memory" wrongly both times and the screen agent
+rightly: `ps` leaves out what is compressed. The check had taken any answer. Both are corrected; the table is from after.
 
 ## What others do (code read 2026-12-23)
 

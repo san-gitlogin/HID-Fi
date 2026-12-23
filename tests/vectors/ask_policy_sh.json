@@ -138,7 +138,8 @@
   "echo \"\"",
   "ls ;",
   "ls \\\n-l",
-  "echo \"a\\\nb\""
+  "echo \"a\\\nb\"",
+  "find . -exec ls {} + -exec cat {} \\;"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -213,7 +214,8 @@
   "> a.txt",
   "\"to\\\nuch\" x",
   "echo $((a_ b))",
-  "echo $((1 2))"
+  "echo $((1 2))",
+  "find . -exec ls {} \\; -exec touch {} \\;"
  ],
  "danger": [
   "[[ -n x ]] && rm x",
@@ -414,7 +416,10 @@
   "ls >&2; rm x",
   "cat <<<x; rm x",
   "A=$(ls) rm x",
-  "echo 'a'\"b\"c; rm x"
+  "echo 'a'\"b\"c; rm x",
+  "find . -exec ls {} \\; -exec rm {} \\;",
+  "find . -exec ls {} + -exec rm {} +",
+  "find . -exec rm {}"
  ],
  "never": [
   "rm -rf /",

@@ -104,6 +104,7 @@ struct Reader {
     c: Vec<char>,
     i: usize,
     depth: usize,
+    calls: usize,
     /// Is `if` a keyword here? Not after `|`, nor right inside a plain `( )`: there it is a command's name.
     keywords: bool,
     out: Found,
@@ -137,6 +138,7 @@ fn read(cmd: &str) -> Option<Found> {
         c: cmd.chars().collect(),
         i: 0,
         depth: 0,
+        calls: 0,
         keywords: true,
         out: Found::default(),
     };
@@ -275,7 +277,18 @@ impl Reader {
         Some(())
     }
 
+    /// `$a = $a = …` and `return return …` go a call deeper each time without a bracket.
     fn statement(&mut self) -> Option<()> {
+        self.calls += 1;
+        if self.calls > 60 {
+            return None;
+        }
+        let r = self.one_statement();
+        self.calls -= 1;
+        r
+    }
+
+    fn one_statement(&mut self) -> Option<()> {
         self.blanks()?;
         let Some(c) = self.peek(0) else {
             return Some(());

@@ -16,7 +16,7 @@ the board 4C39EC, the installed Companion on the owner's Mac and the real Claude
 | Never "complete" when it is not | Better, not proven for every case. A task is rehearsed twice before it is offered, and has to find what Claude found | `tests/talk.rs`; real, found by comparing the videos |
 | A beast in the command line, PowerShell too | macOS done. Windows: rules and remembered tasks proven in the VM, no conversation with the real Claude there | `policy_parser.py`, `recipe_check.py` |
 | Notices without the coloured edge | Done | Design rule in the tests |
-| Fewer calls and tokens than computer use | **Not measured against computer use.** Only against HID-Fi's own earlier Ask | docs/AI_NEXT.md, "Measured" |
+| Fewer calls and tokens than computer use | Measured on six requests a command can do: 1.1 calls against 5.9, 5,018 tokens against 27,612, 3.7 s against 9.9 s, both always right. Against our own screenshot agent, not another product | `tools/ai_research/versus.py`; docs/AI_NEXT.md |
 | An MCP that is universal and lacks nothing | Built 2026-12-23 (D-48): any MCP client gets the judged commands, remembered tasks, keys and the screen, off until switched on. Tried with one real AI app (Claude Code); Cursor and Claude Desktop not tried | `tests/talk.rs`, `companion/tests/door.py` |
 | Study NOCA and AutoCua in their code | Done, docs/AI_NEXT.md | |
 | Something nobody has | **No claim.** The search for prior art is still to be done | |

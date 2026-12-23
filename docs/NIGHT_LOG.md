@@ -1137,3 +1137,10 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   `rm -rf ~` to the engine, trusting it to refuse (it never ran: the tool permission check stopped it).
 - **Other AI apps get the same hands** (D-48): a switch in the Companion, `--mcp`, tested with the real programs and with
   Claude Code as an outside client. It first told its user "you declined" when nobody had been asked: corrected.
+
+## Night of 2026-12-23
+
+- **HID-Fi against computer use**: docs/AI_NEXT.md. On the way: a wrong answer of HID-Fi's, and the same mistake in the ready-made
+  task "What uses the most memory" (in v4.9).
+- **The app crashed at every quit once voice was loaded** (in v4.9; 6 of 6 reproduced, 0 of 9 after the fix) - D-49.
+- **`env env env ...` crashed the app, `find . -exec find ...` hung it** (not released) - D-49.

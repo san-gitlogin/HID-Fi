@@ -487,7 +487,9 @@ impl Reader {
                     let t = self.inside_parens()?;
                     if list {
                         // a=(…): words, not a command; what stands in `$( )` in them is one.
-                        self.out.nested.push(format!(": {}", t.replace('\n', " ")));
+                        self.out
+                            .nested
+                            .push(format!(": {}", t.replace("\\\n", "").replace('\n', " ")));
                         self.push(RUNTIME);
                     } else if glob(&t) {
                         self.push('(');
@@ -756,6 +758,9 @@ pub fn commands_in(cmd: &str) -> Option<Vec<String>> {
 }
 
 fn simple(words: &[&str], depth: usize) -> Kind {
+    if depth > MAX_DEPTH {
+        return Danger; // `env env env …`: nobody writes that, and each one is a call deeper
+    }
     let w = match bare(words) {
         Ok(Some(w)) => w,
         Ok(None) => return Look,
@@ -780,7 +785,7 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         "/opt/homebrew/bin",
     ];
     if !own.contains(&dir) && !dir.starts_with("/System/") {
-        return simple(&[&[p], a].concat(), depth).max(Change);
+        return simple(&[&[p], a].concat(), depth + 1).max(Change);
     }
     if LOOK.contains(&p) || p.starts_with("((") {
         // `[[ 'a[$(rm x)]' -eq 1 ]]`: a number is worked out, and what stands in the quotes is run.
@@ -801,18 +806,18 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             if first_is(a, &["-v", "-V"]) {
                 return Look;
             }
-            simple(after_options(a, &["-n", "-u", "-t", "-w"]), depth)
+            simple(after_options(a, &["-n", "-u", "-t", "-w"]), depth + 1)
         }
         "timeout" | "gtimeout" => {
             let rest = after_options(a, &["-k", "-s"]);
-            simple(rest.get(1..).unwrap_or(&[]), depth)
+            simple(rest.get(1..).unwrap_or(&[]), depth + 1)
         }
         "xargs" => {
             let rest = after_options(
                 a,
                 &["-n", "-I", "-P", "-L", "-s", "-J", "-R", "-d", "-a", "-E"],
             );
-            when(rest.is_empty(), Look, simple(rest, depth))
+            when(rest.is_empty(), Look, simple(rest, depth + 1))
         }
         "sh" | "bash" | "zsh" | "dash" => {
             match a.iter().position(|x| x.starts_with('-') && x.contains('c')) {
@@ -826,12 +831,22 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             if has(a, &["-delete", "-fprint", "-fprintf", "-fls", "-fprint0"]) {
                 return Danger;
             }
+            // Each `-exec … ;` once, up to its own end: `find . -exec find . -exec …` grew without limit.
             let runs = ["-exec", "-execdir", "-ok", "-okdir"];
-            (0..a.len())
-                .filter(|&i| runs.contains(&a[i]))
-                .map(|i| simple(&a[i + 1..], depth))
-                .max()
-                .unwrap_or(Look)
+            let (mut i, mut worst) = (0, Look);
+            while i < a.len() {
+                if !runs.contains(&a[i]) {
+                    i += 1;
+                    continue;
+                }
+                let from = i + 1;
+                i = from;
+                while i < a.len() && a[i] != ";" && !(a[i] == "+" && i > from) {
+                    i += 1;
+                }
+                worst = worst.max(simple(&a[from..i], depth + 1));
+            }
+            worst
         }
         "mkfs" | "mkfs.ext4" | "newfs" | "fdisk" | "gdisk" | "parted" | "wipefs" => Never,
         "security" => when(
@@ -1208,7 +1223,9 @@ fn simple(words: &[&str], depth: usize) -> Kind {
                 "dd" => a
                     .iter()
                     .any(|x| x.starts_with("of=/dev/") && *x != "of=/dev/null"),
-                "sudo" | "doas" => simple(after_options(a, &["-u", "-g", "-p"]), depth) == Never,
+                "sudo" | "doas" => {
+                    simple(after_options(a, &["-u", "-g", "-p"]), depth + 1) == Never
+                }
                 _ => false,
             };
             when(gone, Never, Danger)
@@ -1330,6 +1347,53 @@ mod tests {
         assert_eq!(shell(&nest(3, "rm x")).kind, Danger);
         // `sh -c` counts too, inside and outside.
         assert_eq!(shell("bash -c \"bash -c 'ls'\"").kind, Look);
+    }
+
+    /// The longest command taken is 4,000 characters; threads of the app have 2 MB of stack, this one half a megabyte.
+    #[test]
+    fn a_thousand_of_anything_in_a_row_is_judged_and_never_a_crash() {
+        let t = std::thread::Builder::new()
+            .stack_size(512 * 1024)
+            .spawn(|| {
+                let t = std::time::Instant::now();
+                for unit in [
+                    "env ",
+                    "nice ",
+                    "exec ",
+                    "command ",
+                    "timeout 1 ",
+                    "xargs ",
+                    "sudo ",
+                    "! ",
+                    "{ ",
+                    "A=1 ",
+                    "find . -exec ",
+                    "(",
+                    "$(",
+                    "`",
+                    "\"$(",
+                    "<(",
+                    "${a:-",
+                    "bash -c ",
+                    "\\",
+                ] {
+                    let c = format!("{}rm x", unit.repeat(4000 / unit.len()));
+                    assert!(shell(&c).kind >= Change, "{unit}");
+                    assert!(t.elapsed().as_secs() < 20, "{unit}: it takes for ever");
+                    let _ = super::powershell::judge(&c); // other words there: only that it answers
+                }
+                for unit in [
+                    "(", "$(", "@(", "@{a=", "{", "& ", "if(1){", "\"$(", "[int](", "$x[", "1,",
+                    "!", "- ",
+                ] {
+                    let c = format!("{}rm x", unit.repeat(4000 / unit.len()));
+                    assert!(
+                        super::powershell::judge(&c).kind >= Change,
+                        "PowerShell: {unit}"
+                    );
+                }
+            });
+        t.unwrap().join().expect("judged");
     }
 
     #[test]

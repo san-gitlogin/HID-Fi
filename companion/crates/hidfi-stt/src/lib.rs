@@ -35,6 +35,32 @@ pub const VOCABULARY: &str = "Commands for my computer: open Safari, open Termin
 DNS servers, port 8080, lock the computer, put the computer to sleep, empty the trash, take a screenshot, \
 check for updates, battery, volume, mute.";
 
+/// ggml's Metal device is taken down by a C++ destructor at exit, and that aborts the whole program while a model is still
+/// loaded (`GGML_ASSERT([rsets->data count] == 0)`): "HID-Fi Companion quit unexpectedly" at every quit after voice was used
+/// (found 2026-12-23 in v4.9). The model lives as long as the app, in threads nobody joins, so it cannot be freed first.
+/// What is registered last runs first: this, right after a load, ends the program before ggml's turn. The exit code is 0.
+#[cfg(target_os = "macos")]
+fn end_before_ggml_does() {
+    extern "C" {
+        fn atexit(f: extern "C" fn()) -> i32;
+        fn _exit(code: i32) -> !;
+    }
+    extern "C" fn end() {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+        // SAFETY: ends the process at once; nothing of ours is owed after this point.
+        unsafe { _exit(0) }
+    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: a plain function that lives as long as the program.
+        unsafe { atexit(end) };
+    });
+}
+
+#[cfg(not(target_os = "macos"))]
+fn end_before_ggml_does() {}
+
 pub struct Stt {
     ctx: WhisperContext,
 }
@@ -47,6 +73,7 @@ impl Stt {
             .ok_or_else(|| SttError::Model("path is not text".into()))?;
         let ctx = WhisperContext::new_with_params(p, WhisperContextParameters::default())
             .map_err(|e| SttError::Model(format!("{e:?}")))?;
+        end_before_ggml_does();
         Ok(Stt { ctx })
     }
 

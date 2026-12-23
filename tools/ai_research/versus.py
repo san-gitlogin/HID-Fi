@@ -82,6 +82,45 @@ def apps():
     return {x.strip() for x in out.split(",")}
 
 
+def close_agents_windows():
+    """What the screen agent leaves inside apps: scripts of its own in Script Editor (macOS would bring them back at its next
+    start), the About This Mac window. Known by what is in them; every other window stays."""
+    sys.path.insert(0, str(ROOT / "tools/agent"))
+    import ApplicationServices as AX
+    import mac_ax
+
+    def find(e, pred, deep=0):
+        if pred(e):
+            return e
+        for k in (mac_ax.attr(e, "AXChildren") or []) if deep < 10 else []:
+            f = find(k, pred, deep + 1)
+            if f is not None:
+                return f
+        return None
+
+    def shut(w):
+        AX.AXUIElementPerformAction(mac_ax.attr(w, "AXCloseButton"), "AXPress")
+        time.sleep(1)
+
+    n = 0
+    for pid in sh("pgrep -x 'Script Editor'").split():
+        for w in list(mac_ax.windows(int(pid))):
+            a = find(w, lambda e: mac_ax.attr(e, "AXRole") == "AXTextArea" and mac_ax.attr(e, "AXValue"))
+            text = str(mac_ax.attr(a, "AXValue")) if a is not None else ""
+            if "hidfi-versus" in text or "volume 23" in text:
+                shut(w)
+                b = find(w, lambda e: mac_ax.attr(e, "AXRole") == "AXButton" and mac_ax.attr(e, "AXTitle") in ("Delete", "Don\u2019t Save", "Don't Save"))
+                if b is not None:
+                    AX.AXUIElementPerformAction(b, "AXPress")
+                    time.sleep(.7)
+                n += 1
+    for pid in sh("pgrep -f 'About This Mac|System Information.app'").split():
+        for w in list(mac_ax.windows(int(pid))):
+            shut(w)
+            n += 1
+    return n
+
+
 def newest():
     return sh("yt-dlp --flat-playlist --playlist-end 1 --print title 'https://www.youtube.com/@thenbx8914/streams'")
 
@@ -212,6 +251,8 @@ def main():
     finally:
         close(i for i in tabs() if i not in before_tabs)
         # Apps the agents started are ended the way macOS ends them at log-out: their old documents stay for next time.
+        if len(agents) > 1:
+            print("windows of the screen agent closed:", close_agents_windows())
         for x in sorted(apps() - before_apps - {"hidfi-companion"}):
             sh(f"pkill -TERM -x '{x}'")
             print("closed, was not open before:", x)

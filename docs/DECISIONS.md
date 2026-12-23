@@ -1471,3 +1471,21 @@ no key pressed and nothing changed without the person's yes.
 - `companion/crates/hidfi-companion/src/window/tests.rs::the_switch_for_other_ai_apps_says_what_it_means_and_how_to_connect_one`
 - `tests/ui/companion/features/window.feature: Other AI apps are let in by a switch, and the texts to connect one are a click away`
 - `tests/ui/bdd/features/talk.feature: Another AI app is shown by its own name, asked about like Claude, and its end is said`
+
+---
+
+## D-49 · 2026-12-23 · The app ends without a crash, and no command text can bring it down
+
+**What happened:** macOS said "HID-Fi Companion quit unexpectedly" after an ordinary quit (v4.9, and before it since voice is
+built in): the voice engine's own clean-up at exit aborts the program while a speech model is loaded, and it always is. And
+a command like `env env env ...` or `find . -exec find . -exec ...` overflowed the stack of the app, or kept it busy for ever.
+
+**Decided:**
+- On macOS, once a model is loaded, the program ends itself at exit before that clean-up. The exit code is then 0.
+- Both readers of the permission rules stop at a depth nobody writes, and ask.
+- Memory on a Mac is asked as Activity Monitor counts it, in the ready-made task and for Claude.
+
+**Guarded by:**
+- `companion/crates/hidfi-stt/tests/quit.rs::ending_with_the_model_loaded_is_not_a_crash`
+- `companion/crates/hidfi-core/src/policy.rs::a_thousand_of_anything_in_a_row_is_judged_and_never_a_crash`
+- `tests/static/test_project_rules.py::test_memory_on_a_mac_is_asked_as_activity_monitor_counts_it`
