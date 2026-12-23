@@ -148,7 +148,9 @@
   "echo $$",
   "echo $? $! $#",
   "echo \"$$ ${A}\"",
-  "echo \"$*\" $@"
+  "echo \"$*\" $@",
+  "echo ${x@Q}",
+  "echo ${#x} ${x:0:2} ${x%.*} ${x[@]}"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -443,7 +445,13 @@
   "echo \"$$\"; rm x",
   "echo $!$(rm x)",
   "echo \"$$$(rm x)\"",
-  "echo $?`rm x`"
+  "echo $?`rm x`",
+  "echo ${ rm x; }",
+  "echo \"${ rm x; }\"",
+  "x=${| rm x; }",
+  "echo ${\nrm x; }",
+  "x='$(rm y)'; echo ${x@P}",
+  "echo \"${x@P}\""
  ],
  "never": [
   "rm -rf /",

@@ -386,6 +386,10 @@ impl Reader {
             self.push(RUNTIME);
             return Some(true);
         }
+        // `${ rm x; }` and `${| rm x; }` run a command (bash 5.3, ksh).
+        if self.at("${") && self.peek(2).is_some_and(|c| c.is_whitespace() || c == '|') {
+            return None;
+        }
         // zsh: `${(e)x}` runs what x says.
         if self.at("${(") {
             let flags = self.c[self.i + 3..].iter().take_while(|c| **c != ')');
@@ -404,6 +408,10 @@ impl Reader {
                     self.push(self.peek(0)?);
                     self.i += 1;
                 }
+            }
+            // bash: `${x@P}` runs the `$( )` that stands in x.
+            if self.word.as_deref().is_some_and(|w| w.ends_with("@P")) {
+                return None;
             }
             self.push('}');
             self.i += 1;
