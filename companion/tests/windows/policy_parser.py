@@ -7,6 +7,7 @@ files. They are parsed, never run.
 
   HIDFI_WIN_VM_HOME=... companion/tests/windows/vm.sh up
   ("contains a virus": Windows Defender took a scrambled text for malware. Leave it on; use another seed.)
+  --freeze: writes tests/vectors/ps_reader.json, what cargo test checks every time
   python3 companion/tests/windows/policy_parser.py [how many scrambled ones, default 6000] [seed]
 """
 import collections
@@ -58,7 +59,9 @@ def vm(*a):
 
 
 def main():
-    n, seed = (int(x) for x in (sys.argv[1:] + ["6000", "1"][len(sys.argv) - 1:]))
+    freeze = "--freeze" in sys.argv
+    given = [x for x in sys.argv[1:] if x != "--freeze"]
+    n, seed = (int(x) for x in given + ["6000", "1"][len(given):])
     ours = json.loads(subprocess.run(["cargo", "run", "-q", "-p", "hidfi-core", "--example", "ps_commands"], cwd=ROOT, check=True,
                                      input=json.dumps(texts(n, seed)), capture_output=True, text=True).stdout)
     with tempfile.TemporaryDirectory() as d:
@@ -103,6 +106,18 @@ def main():
         if lost:
             bad.append((o["kind"], o["t"], lost))
     print(dict(count))
+    if freeze and not any(b[0] in ("look", "show", "change") for b in bad):
+        wrong = {b[1] for b in bad}
+        read = [{"t": o["t"], "seen": o["seen"]} for o, w in zip(ours, real)
+                if not w["errors"] and o["seen"] is not None and o["t"] not in wrong and len(o["t"]) < 200]
+        unread = [o["t"] for o, w in zip(ours, real) if not w["errors"] and o["seen"] is None and len(o["t"]) < 200]
+        pick = random.Random(7)
+        out = {"_about": "PowerShell texts and what is in them, as Windows' own parser and the policy's reader both see it; and texts the "
+                         "reader does not read. Made by companion/tests/windows/policy_parser.py --freeze.",
+               "read": pick.sample(read, 900), "unread": pick.sample(unread, 300)}
+        f = REPO / "tests/vectors/ps_reader.json"
+        f.write_text(json.dumps(out, indent=0, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("wrote", f.name)
     harmless = [b for b in bad if b[0] in ("look", "show", "change")]
     for k, t, lost in harmless[:40]:
         print("MISSED", k, repr(t[:300]), lost)

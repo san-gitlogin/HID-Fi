@@ -1061,6 +1061,26 @@ mod tests {
     }
 
     #[test]
+    fn it_reads_what_windows_own_parser_reads() {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../../tests/vectors/ps_reader.json"))
+                .unwrap();
+        let (read, unread) = (
+            v["read"].as_array().unwrap(),
+            v["unread"].as_array().unwrap(),
+        );
+        assert!(read.len() >= 500 && unread.len() >= 100);
+        for e in read {
+            let t = e["t"].as_str().unwrap();
+            assert_eq!(serde_json::json!(seen(t)), e["seen"], "{t}");
+        }
+        for t in unread {
+            let t = t.as_str().unwrap();
+            assert!(seen(t).is_none() && judge(t).kind >= Danger, "{t}");
+        }
+    }
+
+    #[test]
     fn no_text_makes_it_fail() {
         // Cut anywhere, with any one character left out: it answers, never panics or hangs.
         for (_, c) in list() {

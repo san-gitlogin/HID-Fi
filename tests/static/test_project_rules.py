@@ -408,3 +408,10 @@ def test_no_style_rule_makes_the_browser_look_at_every_element():
     bad = [sel.strip() for rule in re.findall(r"([^{}]+)\{", css) for sel in rule.split(",")
            if re.search(r"[+~]\s*\*\s*$", sel)]
     assert not bad, bad
+
+
+def test_the_windows_vm_asks_for_memory_before_it_starts():
+    """It was started with 7 GB in swap, right after the check had said no (2026-12-23): the script asks by itself."""
+    sh = (paths.REPO / "companion/tests/windows/vm.sh").read_text(encoding="utf-8")
+    ask, start = sh.find("headroom.py"), sh.find("qemu-system-aarch64 -name")
+    assert 0 < ask < start

@@ -64,6 +64,9 @@ running() { [ -f "$S/qemu.pid" ] && kill -0 "$(cat "$S/qemu.pid")" 2>/dev/null; 
 memory_room() { # memory_room <vm MB>
   local need_mb=$(( $1 + 3072 )) free_mb
   free_mb=$(vm_stat | awk -v ps="$(pagesize)" '/Pages (free|inactive|speculative)/ {gsub("\\.","",$NF); n+=$NF} END {printf "%d", n*ps/1048576}')
+  # Free memory is not all: with gigabytes already in swap this Mac has panicked (2026-12-06). A smaller VM is no way round.
+  local why; why=$(python3 "$here/../../../tools/agent/headroom.py" 2>&1 | tail -1)
+  case "$why" in "room to work"*) ;; *) die "$why - the VM is not started (tools/agent/headroom.py)" ;; esac
   [ "$free_mb" -ge "$need_mb" ] || die "only ${free_mb} MB of memory free; the VM needs ${1} MB plus 3072 MB of room (close apps, or HIDFI_WIN_VM_RAM=<smaller>)"
 }
 
