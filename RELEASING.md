@@ -43,6 +43,10 @@ the files the installers expect:
 | `hidfi-companion-windows-x86_64.exe` | windows-2022 |
 | `hidfi-companion-linux-x86_64`, `hidfi-companion-linux-aarch64` | ubuntu-24.04, ubuntu-24.04-arm |
 
+**No Mac free at GitHub** (the macOS job is cancelled after 15 minutes, "not acquired by Runner"): do not wait or
+retry. `tools/build_mac_release.sh <commit> /Volumes/HIDFi-Build` runs the same steps on the owner's Mac in about ten
+minutes and prints the disk image (first used for v4.9).
+
 **The macOS app is signed with HID-Fi's certificate before anything else**
 (`tools/sign_mac_release.sh <the .dmg>`, from v4.2): the workflow signs it ad
 hoc, and macOS then treats every version as a new app - Screen Recording and

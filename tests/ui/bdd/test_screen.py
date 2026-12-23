@@ -492,13 +492,26 @@ def pinch(ctx):
 
 @when("I double tap the screen")
 def double_tap(ctx):
+    """Two taps count as one double tap within 320 ms. Each is a command to the browser, and a slow machine can stretch
+    the gap past that (CI, 2026-12-23): the app is then right to see two single taps, so the double tap is made again."""
     ui = ctx["ui"]
     cx, cy = _stage(ctx)
-    for _ in range(2):
-        ui._touch("touchStart", [(cx, cy)])
-        ui.page.wait_for_timeout(30)
-        ui._touch("touchEnd", [])
-        ui.page.wait_for_timeout(60)
+    ui.page.evaluate("""() => { if (window.__ends) return; window.__ends = [];
+      document.addEventListener('pointerup', () => __ends.push(Date.now()), true); }""")
+    for _ in range(6):
+        ui.page.evaluate("__ends.length = 0")
+        for _ in range(2):
+            ui._touch("touchStart", [(cx, cy)])
+            ui.page.wait_for_timeout(30)
+            ui._touch("touchEnd", [])
+            ui.page.wait_for_timeout(60)
+        ends = ui.page.evaluate("__ends")
+        assert len(ends) == 2, f"the page saw {len(ends)} taps end, not 2"
+        if ends[1] - ends[0] < 300:
+            break
+        ui.idle(500)                       # well past the window: the next pair starts afresh
+    else:
+        raise AssertionError("this machine never sent two taps within 300 ms")
     ui.idle(200)
 
 

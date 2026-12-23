@@ -1071,3 +1071,10 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   planted in a tab switch fails it.
 - **CI's Mac made 19 frames where a stream test wanted more than 20**: judged against the frames made, like its
   neighbour; a keyframe on every frame still fails it.
+- **Third round (58341a4): GitHub had no Mac, twice.** The owner: use the Mac we have. v4.9's Mac app is built on it with
+  CI's compiler (1.100.1) and CI's steps: 415 Rust tests, seven app tests, rate checks. whisper.cpp would have been
+  compiled for this M3 and could stop an M1: built with GGML_NATIVE=OFF and checked by its instructions.
+  `tools/build_mac_release.sh` does all of it.
+- **Its Linux suite: 2,718 passed, 1 failed** - the Screen tab's double tap, whose two taps the slow runner sent more
+  than 320 ms apart (400 ms on purpose fails it here too; zoom code unchanged since v4.8.1). The step now makes a pair
+  that came too slowly again. v4.9 released from 58341a4.
