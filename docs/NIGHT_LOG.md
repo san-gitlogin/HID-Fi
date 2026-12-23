@@ -1125,3 +1125,5 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Two holes in the zsh/bash rules** found by planted bugs and by shfmt's parser, both closed (D-47).
 - docs/AI_BRIEF_CHECK.md: the owner's request point by point. Open: computer use not measured against, the new hands
   not offered to other MCP clients, no prior-art search, no real sleeping computer.
+- Full run without a board on 896b12f's code (rules of 1874797 for the dashboard part): 2,583 passed, 54 skipped (52 need
+  PowerShell, 2 are speed tests); Rust 513 passed; speed 4 passed.
