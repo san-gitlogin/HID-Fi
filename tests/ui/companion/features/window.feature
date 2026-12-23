@@ -32,6 +32,8 @@ Feature: The Companion's window - a card per board
       | mixed            | 1280  |
       | companion-ready  | 600   |
       | sound-blocked    | 380   |
+      | other-ai         | 380   |
+      | other-ai         | 880   |
       | updating         | 380   |
       | updating         | 880   |
       | fifty            | 380   |
@@ -203,6 +205,20 @@ Feature: The Companion's window - a card per board
     Then the app is asked "act:sound-system"
     When I click the switch "Microphone"
     Then the app is asked "act:sound-mic"
+
+  Scenario: Other AI apps are let in by a switch, and the texts to connect one are a click away
+    When the app shows "one-online"
+    Then the switch "Other AI apps" is off
+    When I click the switch "Other AI apps"
+    Then the app is asked "act:other-ai"
+    When the app shows "other-ai"
+    Then the switch "Other AI apps" is on
+    And the window reads "anything that changes something asks you first"
+    When I click "Copy the setup for Cursor or Claude Desktop"
+    Then the app is asked to copy a text with "mcpServers" and "--mcp"
+    And a note says "Paste it into the app's MCP settings"
+    When I click "Copy the command for Claude Code"
+    Then the app is asked to copy a text with "claude mcp add" and "--mcp"
 
   Scenario: Why sound cannot be shared, and the way to fix it
     When the app shows "sound-blocked"

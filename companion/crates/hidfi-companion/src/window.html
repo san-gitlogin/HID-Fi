@@ -49,6 +49,7 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .computer .who{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 220px}
 .computer .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .computer .who .muted{color:var(--fg3)}
+#soundsw{display:flex;flex-wrap:wrap;gap:0 14px}.clinks{display:inline-flex;flex-wrap:wrap;gap:0 20px}.clinks .link,.oai .link{padding-left:0}
 .switch{display:inline-flex;align-items:center;gap:10px;min-height:var(--btn-h);padding:0 4px;border-radius:var(--r2);color:var(--fg2);white-space:nowrap}
 .switch:hover{color:var(--fg)}
 .track{width:34px;height:20px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;transition:background .2s var(--ease);flex:0 0 34px}
@@ -206,6 +207,7 @@ dd span{min-width:0}
 .copy{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;color:var(--fg3);flex:0 0 26px}
 .copy:hover{color:var(--fg);background:var(--surface2)}
 .copy .ic{width:15px;height:15px}
+.oai{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;line-height:1.5}.oai span{flex:1 1 100%}
 
 /* ---- empty ---- */
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:clamp(24px,5vw,56px) var(--pad);
@@ -275,8 +277,8 @@ dd span{min-width:0}
   <section class="computer" aria-label="This computer">
     <div class="who"><svg class="ic"><use href="#i-pc"/></svg><span id="pc"></span><span class="muted" id="watching"></span></div>
     <span id="soundsw"></span>
-    <button class="link" id="check" data-act="check-updates" title="Check for updates now">Check for updates</button>
-    <button class="link" id="pocketBtn" title="Show a code a phone scans to get its HID-Fi Shortcut and Home Screen icons">Add to your phone</button>
+    <span class="clinks"><button class="link" id="check" data-act="check-updates" title="Check for updates now">Check for updates</button>
+    <button class="link" id="pocketBtn" title="Show a code a phone scans to get its HID-Fi Shortcut and Home Screen icons">Add to your phone</button></span>
     <div class="notes" id="cnotes"></div>
     <div class="vnote" id="vnote" role="status" aria-live="polite" hidden></div>
     <div class="vnote" id="canswer" role="status" aria-live="polite" hidden></div>
@@ -514,14 +516,19 @@ window.render=m=>{
   set($("ver"),m.computer.version?"v"+m.computer.version:"");
   set($("pc"),m.computer.name);renderPocket(m.pocket);
   set($("watching"),m.computer.watching>0?(m.computer.watching===1?"· shown on 1 dashboard":"· shown on "+m.computer.watching+" dashboards"):"");
-  // sound switches
-  const sw=$("soundsw");const sk=sig(m.sound);
+  // sound switches, and the one for other AI apps
+  const oa=m.other_ai||null,sw=$("soundsw");const sk=sig([m.sound,oa]);
   if(sw.dataset.sig!==sk){sw.dataset.sig=sk;sw.replaceChildren();const cn=$("cnotes");cn.replaceChildren();
-    if(m.sound){for(const [id,lab,on] of [["sound-system","Sound",m.sound.system],["sound-mic","Microphone",m.sound.mic]]){
+    const all=(m.sound?[["sound-system","Sound",m.sound.system],["sound-mic","Microphone",m.sound.mic]]:[]).concat(oa?[["other-ai","Other AI apps",oa.on]]:[]);
+    for(const [id,lab,on] of all){
         const b=el("button","switch");b.setAttribute("role","switch");b.setAttribute("aria-checked",on?"true":"false");b.dataset.act=id;
-        b.append(el("span","track"),el("span",null,lab));b.title=(on?"Stop sharing ":"Share ")+(id==="sound-mic"?"the microphone":"this computer's sound");sw.appendChild(b);}
+        b.append(el("span","track"),el("span",null,lab));b.title=id==="other-ai"?(on?"Stop letting other AI apps use HID-Fi":"Let other AI apps, like Cursor or Claude Desktop, use this computer through HID-Fi"):
+          (on?"Stop sharing ":"Share ")+(id==="sound-mic"?"the microphone":"this computer's sound");sw.appendChild(b);}
+    if(m.sound){
       for(const n of m.sound.notes)cn.appendChild(el("div",null,n));
-      for(const a of m.sound.actions){const b=makeBtn(a);b.className="link";cn.appendChild(b);}}}
+      for(const a of m.sound.actions){const b=makeBtn(a);b.className="link";cn.appendChild(b);}}
+    if(oa&&oa.on){const d=el("div","oai");d.appendChild(el("span",null,oa.text));
+      for(const c of oa.copies){const b=el("button","link",c.label);b.dataset.copy=c.text;b.dataset.said=c.said;d.appendChild(b);}cn.appendChild(d);}}
   // D-36: voice on this computer
   const vn=$("vnote"),vk=sig(m.voice);
   if(vn.dataset.sig!==vk){vn.dataset.sig=vk;vn.hidden=!m.voice;vn.replaceChildren();
@@ -742,13 +749,13 @@ function doBulk(kind,from){
     ["Their dashboards will not show this screen until you pair again:",cs.map(c=>c.name)],"Forget",go,from);
   else go();
 }
-async function copy(t){let ok=false;
+async function copy(t,said){let ok=false;
   // In the app's own window the app copies (no focus or gesture rules apply).
-  if(window.ipc&&window.ipc.postMessage){send("copy:"+t);toast("Copied "+t);return;}
+  if(window.ipc&&window.ipc.postMessage){send("copy:"+t);toast(said||"Copied "+t);return;}
   try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(t);ok=true;}}catch(e){}
   if(!ok){const a=el("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();
     try{ok=document.execCommand("copy");}catch(e){}a.remove();}
-  toast(ok?"Copied "+t:"Could not copy");}
+  toast(ok?said||"Copied "+t:"Could not copy");}
 
 document.addEventListener("click",e=>{
   const t=e.target;
@@ -757,7 +764,7 @@ document.addEventListener("click",e=>{
   if(t.closest("#pocketBtn,#pkAgain")){send("pocket:on");return;}
   if(t.closest("#pkDone")){send("pocket:off");return;}
   if(t.closest("#pkCopy")){copy($("pkurl").textContent);return;}
-  const cp=t.closest("[data-copy]");if(cp){copy(cp.dataset.copy);return;}
+  const cp=t.closest("[data-copy]");if(cp){copy(cp.dataset.copy,cp.dataset.said);return;}
   const fb=t.closest("[data-filter]");if(fb){S.filter=fb.dataset.filter;window.render(S.m);return;}
   const bk=t.closest("[data-bulk]");if(bk){doBulk(bk.dataset.bulk,bk);return;}
   if(t.closest("#bclear")){clearSel();return;}

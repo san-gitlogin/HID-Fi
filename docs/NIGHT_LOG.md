@@ -1135,3 +1135,5 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - The door for other AI apps: engine and tests; no switch, so nothing can reach it.
 - Two mistakes of mine, both guards now: the Windows VM was started although the memory check had said no; a test sent
   `rm -rf ~` to the engine, trusting it to refuse (it never ran: the tool permission check stopped it).
+- **Other AI apps get the same hands** (D-48): a switch in the Companion, `--mcp`, tested with the real programs and with
+  Claude Code as an outside client. It first told its user "you declined" when nobody had been asked: corrected.

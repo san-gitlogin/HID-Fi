@@ -50,6 +50,7 @@ fn id_of(a: &Action) -> String {
         Action::Forget(m) => with("forget", m),
         Action::OpenNetworkSettings => "net-settings".into(),
         Action::AllowMicrophone => "allow-mic".into(),
+        Action::OtherAi(_) => "other-ai".into(),
         Action::FactoryReset(m) => format!("reset:{m}"),
         Action::FactoryClear(m) => format!("reset-clear:{m}"),
         Action::BringHere { mac, force: false } => format!("bring:{mac}"),
@@ -677,6 +678,7 @@ pub fn model(v: &View) -> Window {
         })
     };
 
+    add("other-ai".into(), Action::OtherAi(v.other_ai.is_none()));
     add("check-updates".into(), Action::Update(UpdCmd::CheckNow));
     let empty = if v.boards.is_empty() {
         let (title, text) = match &v.board {
@@ -710,6 +712,7 @@ pub fn model(v: &View) -> Window {
         "pocket": pocket_json(v.pocket.as_ref()),
         "banners": banners,
         "sound": sound,
+        "other_ai": other_ai(v.other_ai.as_deref()),
         // D-36: one line on the computer's card - is voice ready here.
         "voice": match &v.voice {
             crate::service::VoiceState::Ready => json!({"state": "ready",
@@ -728,6 +731,39 @@ pub fn model(v: &View) -> Window {
     Window {
         json,
         actions: acts,
+    }
+}
+
+/// Where this app's program is, as another app has to start it. An AppImage runs from a folder that is gone afterwards.
+pub fn this_program() -> String {
+    std::env::var("APPIMAGE")
+        .ok()
+        .or_else(|| Some(std::env::current_exe().ok()?.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
+/// The switch for other AI apps, and while it is on the texts that connect one.
+pub fn other_ai(program: Option<&str>) -> Value {
+    let Some(program) = program else {
+        return json!({"on": false});
+    };
+    let config = json!({"mcpServers": {"hidfi": {"command": program, "args": ["--mcp"]}}});
+    json!({"on": true,
+    "text": "Other AI apps can use this computer through HID-Fi. They can read files and open things at once; anything that changes something asks you first.",
+    "copies": [
+        {"label": "Copy the setup for Cursor or Claude Desktop", "said": "Copied. Paste it into the app's MCP settings, then restart that app",
+         "text": serde_json::to_string_pretty(&config).unwrap_or_default()},
+        {"label": "Copy the command for Claude Code", "said": "Copied. Paste it into a terminal",
+         "text": format!("claude mcp add --scope user hidfi -- {} --mcp", quoted(program))},
+    ]})
+}
+
+/// For the person's shell: a path with spaces is one word.
+fn quoted(p: &str) -> String {
+    if cfg!(windows) {
+        format!("\"{p}\"")
+    } else {
+        format!("'{}'", p.replace('\'', "'\\''"))
     }
 }
 

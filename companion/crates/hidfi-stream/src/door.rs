@@ -230,11 +230,15 @@ fn ask_app(
             let left = until.saturating_duration_since(std::time::Instant::now());
             match rx.recv_timeout(left) {
                 Ok(m) if m["id"] == id.as_str() && m.get("method").is_none() => {
-                    break m["result"]["action"] == "accept"
-                        && m["result"]["content"]["allow"] == true
+                    // "cancel", an error, an accept without the field: nobody decided. Only the person's own no is one.
+                    break match m["result"]["action"].as_str() {
+                        Some("accept") => m["result"]["content"]["allow"].as_bool(),
+                        Some("decline") => Some(false),
+                        _ => None,
+                    };
                 }
                 Ok(m) => later.push_back(m),
-                Err(_) => break false,
+                Err(_) => break None,
             }
         };
         writeln!(l.to, "{}", json!({"allow": yes})).ok()?;

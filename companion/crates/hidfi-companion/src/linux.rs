@@ -142,6 +142,18 @@ impl ksni::Tray for Tray {
                 .into(),
             );
         }
+        let on = menu::other_ai(&self.model);
+        v.push(
+            CheckmarkItem {
+                label: menu::OTHER_AI.into(),
+                checked: on,
+                activate: Box::new(move |t: &mut Self| {
+                    let _ = t.tx.send(Ask::Do(Action::OtherAi(!on)));
+                }),
+                ..Default::default()
+            }
+            .into(),
+        );
         v.push(
             CheckmarkItem {
                 label: "Start at login".into(),

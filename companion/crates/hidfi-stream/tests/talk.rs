@@ -1017,16 +1017,29 @@ fn with_no_dashboard_the_person_is_asked_in_the_ai_app_itself() {
         "{:?}",
         g.asked
     );
-    for no in [
-        json!({"action": "decline"}),
-        json!({"action": "cancel"}),
-        json!({"action": "accept", "content": {"allow": false}}),
-        json!({"action": "accept"}),
-        json!({"action": "decline", "content": {"allow": true}}),
+    // (what the AI app answers, is it the person's no)
+    for (no, said) in [
+        (json!({"action": "decline"}), true),
+        (
+            json!({"action": "accept", "content": {"allow": false}}),
+            true,
+        ),
+        (
+            json!({"action": "decline", "content": {"allow": true}}),
+            true,
+        ),
+        (json!({"action": "cancel"}), false),
+        (json!({"action": "accept"}), false),
+        (
+            json!({"action": "accept", "content": {"allow": "true"}}),
+            false,
+        ),
+        (json!({}), false),
     ] {
         g.says = Some(no.clone());
         let t = g.run(&format!("rmdir {e}"));
         assert!(t.contains("Not run") && Path::new(&e).exists(), "{no}: {t}");
+        assert_eq!(t.contains("the person said no"), said, "{no}: {t}");
     }
 }
 

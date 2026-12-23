@@ -25,6 +25,7 @@ struct Built {
     login: CheckMenuItem,
     /// The sound switches, when this build can share sound.
     sound: Option<(CheckMenuItem, CheckMenuItem)>,
+    other_ai: CheckMenuItem,
     quit: MenuItem,
 }
 
@@ -55,6 +56,8 @@ fn build(m: &menu::Model, start_at_login: bool) -> Built {
         let _ = menu.append(&k);
         (s, k)
     });
+    let other_ai = CheckMenuItem::new(menu::OTHER_AI, true, menu::other_ai(m), None);
+    let _ = menu.append(&other_ai);
     let login = CheckMenuItem::new("Start at login", true, start_at_login, None);
     let _ = menu.append(&login);
     // Which version this is, where people look for it.
@@ -71,6 +74,7 @@ fn build(m: &menu::Model, start_at_login: bool) -> Built {
         window,
         login,
         sound,
+        other_ai,
         quit,
     }
 }
@@ -209,6 +213,10 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                     });
                     continue;
                 }
+            }
+            if ev.id == *b.other_ai.id() {
+                let _ = handle.tx.send(Cmd::OtherAi(b.other_ai.is_checked()));
+                continue;
             }
             if ev.id == *b.login.id() {
                 state.start_at_login = b.login.is_checked();

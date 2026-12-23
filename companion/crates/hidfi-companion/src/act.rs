@@ -122,6 +122,9 @@ pub fn run(handle: &Handle, a: Action) {
         Action::Sound { system, mic } => {
             let _ = handle.tx.send(Cmd::Sound { system, mic });
         }
+        Action::OtherAi(on) => {
+            let _ = handle.tx.send(Cmd::OtherAi(on));
+        }
         Action::FactoryReset(mac) => {
             let _ = handle.tx.send(Cmd::FactoryReset(mac));
         }

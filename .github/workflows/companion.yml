@@ -64,6 +64,8 @@ jobs:
       - name: Board crypto against the vectors (mbedTLS 3.6.4)
         if: runner.os != 'Windows'
         run: vectors/check_board.sh
+      - name: The app as an MCP server for other AI apps (D-48)
+        run: python tests/door.py
       - name: H.264 + WebRTC into real Chrome
         if: runner.arch != 'ARM64'   # no Google Chrome for Linux on ARM (companion/tests/linux/run.sh covers it)
         run: python tests/e2e_view.py

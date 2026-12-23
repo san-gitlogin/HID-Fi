@@ -51,6 +51,7 @@ fn view(boards: Vec<BoardView>) -> View {
         name: "SANTHOSH\u{2019}s MacBook Pro".into(),
         pocket: None,
         problem: None,
+        other_ai: None,
         sound: SoundView {
             system: true,
             mic: false,
@@ -494,6 +495,15 @@ pub fn all() -> Vec<(&'static str, View)> {
     });
     v.sound.mic = true;
     states.push(("sound-blocked", v));
+    let mut v = view(vec![b(
+        a,
+        found("192.168.0.104"),
+        Status::Online,
+        Some(12),
+        0,
+    )]);
+    v.other_ai = Some("/Applications/HID-Fi Companion.app/Contents/MacOS/hidfi-companion".into());
+    states.push(("other-ai", v));
 
     // Fifty boards: the grid, the filter, the counts.
     let fifty: Vec<BoardView> = (0..50)

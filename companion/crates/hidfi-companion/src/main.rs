@@ -53,6 +53,11 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "--hands") {
         return hidfi_stream::task::hands();
     }
+    // Started by another AI app (Cursor, Claude Desktop) as an MCP server: passes its calls to the running app.
+    if args.get(1).is_some_and(|a| a == "--mcp") {
+        let dir = std::env::var_os("HIDFI_HOME").map(std::path::PathBuf::from);
+        return hidfi_stream::door::mcp(&dir.unwrap_or_else(Store::default_dir));
+    }
     if let Some(i) = args.iter().position(|a| a == "--check-sound") {
         hidfi_companion::soundcheck::run(&args[i + 1..]);
         return;

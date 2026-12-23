@@ -44,6 +44,8 @@ pub enum Action {
     },
     /// The OS's own page for the Microphone permission.
     AllowMicrophone,
+    /// Let other AI apps use HID-Fi's hands here, or no longer.
+    OtherAi(bool),
     /// Factory reset this board (its MAC) - sent when the window's countdown ran out.
     FactoryReset(String),
     /// Close a finished factory reset's result.
@@ -147,8 +149,25 @@ fn code_spaced(c: &str) -> String {
 pub fn model(v: &View) -> Model {
     let mut m = model_boards(v);
     sound(&v.sound, &mut m.lines, &mut m.actions);
+    m.actions.push((
+        if v.other_ai.is_some() {
+            "Stop letting other AI apps use HID-Fi"
+        } else {
+            OTHER_AI
+        }
+        .into(),
+        Action::OtherAi(v.other_ai.is_none()),
+    ));
     companion_update(&v.updates.companion, &mut m.lines, &mut m.actions);
     m
+}
+
+/// The tray's check mark; hidfi_stream::door names it to an AI app that finds the door shut.
+pub const OTHER_AI: &str = "Let other AI apps use HID-Fi";
+
+/// Is the door for other AI apps open, as the model's own action says?
+pub fn other_ai(m: &Model) -> bool {
+    m.actions.iter().any(|(_, a)| *a == Action::OtherAi(false))
 }
 
 /// The two sound switches as a tray shows them, as check marks: (computer's
@@ -172,7 +191,7 @@ pub fn sound_switches(m: &Model) -> Option<(bool, bool)> {
 pub fn tray_actions(m: &Model) -> impl Iterator<Item = &(String, Action)> {
     m.actions
         .iter()
-        .filter(|(_, a)| !matches!(a, Action::Sound { .. }))
+        .filter(|(_, a)| !matches!(a, Action::Sound { .. } | Action::OtherAi(_)))
 }
 
 /// The computer's sound and microphone: what is shared, what stops it, the
@@ -1080,6 +1099,7 @@ mod tests {
             port: Some(47800),
             name: "Studio PC".into(),
             problem: None,
+            other_ai: None,
             updates: Default::default(),
             sound: Default::default(),
             remembered: vec![],
@@ -1105,7 +1125,11 @@ mod tests {
         ));
         assert_eq!(m.icon, Icon::Idle);
         assert!(m.lines[1].contains("Plug"));
-        assert!(m.actions.is_empty());
+        assert_eq!(
+            tray_actions(&m).count(),
+            0,
+            "nothing for a board that is not there"
+        );
     }
 
     #[test]

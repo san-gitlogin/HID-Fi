@@ -55,7 +55,13 @@ sleeping computer, nothing back, a command that failed with its code and last li
 | Command line | `python3 tools/hidfi.py do copy` | shell scripts, any agent that can run a command |
 | HTTP | `POST http://<board>/api/command` with JSON | anything else |
 
-### MCP
+### MCP through HID-Fi Companion
+
+With the Companion installed this is the better way: commands judged by risk, remembered tasks, real keys and a look at the
+screen, each asked about as the person expects. In the Companion's window switch on **Other AI apps**, then use one of the
+two copy buttons there - the setup for Cursor or Claude Desktop, or the command for Claude Code. (docs/DECISIONS.md, D-48)
+
+### MCP without the Companion
 
 Add it to the agent's MCP configuration. For Claude Code:
 

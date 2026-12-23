@@ -818,3 +818,14 @@ def _pk_decodes(win):
 def _ren_save(win, name):
     _ren(win, name).get_by_role("button", name="Save").click()
     win.page.wait_for_timeout(100)
+
+
+@then(parsers.re(r'the switch "(?P<a>[^"]+)" is (?P<how>on|off)$'))
+def _one_switch(win, a, how):
+    assert win.page.get_by_role("switch", name=a, exact=True).get_attribute("aria-checked") == ("true" if how == "on" else "false")
+
+
+@then(parsers.parse('the app is asked to copy a text with "{a}" and "{b}"'))
+def _asked_copy(win, a, b):
+    got = [m for m in new_sent(win) if m.startswith("copy:")]
+    assert len(got) == 1 and a in got[0] and b in got[0], got

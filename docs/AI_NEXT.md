@@ -92,25 +92,11 @@ time when nobody is at the computer. No comparison may be claimed before it has 
    signed in; one PowerShell for a step and its check - each start costs seconds in the VM.)
 6. (done) Notices redesigned.
 
-## Next: any AI app through the same hands (engine built and tested, not switched on anywhere)
+## Any AI app through the same hands (D-48, built 2026-12-23)
 
-Built 2026-12-23: `hidfi-stream/src/door.rs`, `task.rs` `guest`, nine tests in `tests/talk.rs`, the dashboard's side. Missing:
-the switch in the Companion (state, menu, window), `--mcp` in its `main.rs`, how to add it to each AI app, a decision entry
-(D-48), and one real AI app.
-
-Today another AI app (Claude Desktop, Cursor, Codex...) gets keys and typing (`tools/hidfi.py mcp`), but not the judged
-commands, the remembered tasks or the person's yes. `HID-Fi Companion --mcp` is to give it `run`, `recall`, `press`, `see`.
-
-- **Off until switched on** in the Companion ("Let other AI apps use HID-Fi"), like the microphone. On: a listener on
-  127.0.0.1 with a token in a file only this user can read. Off: listener, token and running commands go at once.
-- **The same rules.** Nothing is judged more mildly than for HID-Fi's own Claude: the same `Shared`, `permit`, `press`.
-- **Who is asked:** an open dashboard first. With none, the AI app itself through MCP's elicitation, if it has said that
-  it can. With neither, a change is refused with the way forward; looking still works. Keys always need a dashboard.
-- **Shown** as a conversation under the app's own name, begun by its first call and not by its start (AI apps start their
-  servers with themselves). It never ends a conversation the person has going: it is told to wait.
-- **Stop means stop:** for five minutes that app gets nothing more.
-- To test: the real `--mcp` process with a stand-in client on all three systems, a wrong token, switched off in the middle
-  of a command, two apps at once, Stop, no dashboard; then one real AI app by hand.
+`hidfi-stream/src/door.rs`, `task.rs` `guest`, the switch in the Companion, `companion/tests/door.py` with the real programs.
+Tried with one real AI app, Claude Code as an outside client: it looked, was refused a change, said so. Not tried: Cursor,
+Claude Desktop, a question put through elicitation by a real app, Windows and Linux outside CI.
 
 ## Known limit
 

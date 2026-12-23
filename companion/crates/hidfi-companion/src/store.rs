@@ -52,6 +52,9 @@ pub struct State {
     /// echo when the phone plays near the computer.
     #[serde(default)]
     pub share_mic: bool,
+    /// Let other AI apps use HID-Fi's hands on this computer (hidfi_stream::door). Off until the person says so.
+    #[serde(default)]
+    pub other_ai: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

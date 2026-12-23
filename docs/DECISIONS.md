@@ -1439,3 +1439,35 @@ found deletes that would have run after one yes (`function f { rm x; }; f`) or w
 - `companion/crates/hidfi-core/src/policy.rs::hiding_a_dangerous_command_never_makes_it_harmless`
 - `tests/board/test_ai_tab_hw.py::test_the_owners_own_request_plays_on_the_screen_then_again_with_no_ai`
 - `tests/board/test_ai_tab_hw.py::test_real_keys_change_the_real_volume_once_with_two_phones_open`
+
+---
+
+## D-48 · 2026-12-23 · Other AI apps get the same hands, through a door the person opens
+
+**The owner:** "Our MCP must be universally compatible and not lack anything."
+
+**Decided:**
+- `hidfi-companion --mcp` is an MCP server any AI app can start: `run`, `recall`, `press`, `see`, judged and asked about
+  exactly as for HID-Fi's own Claude. `ask` is left out: an AI app has its own way of asking.
+- It reaches the running app through a door that is shut until "Other AI apps" is switched on in the Companion. Open, it
+  listens on this computer only, with a new token each time, in a file only this user can read.
+- A dashboard that is being looked at is asked first; without one the AI app itself, if it can ask (MCP elicitation);
+  with neither, nothing is changed. Nobody deciding is not told as the person's no.
+- It is shown on the dashboard under its own name. It waits while the person has something of their own going. The
+  person's Stop keeps it away for five minutes. When it goes, or the door is shut, its command ends.
+- The window says what the switch means, and copies the setup for Cursor or Claude Desktop, and the command for Claude Code.
+
+**Not kept out:** a program of this same user could read the token - it could also run commands by itself. It still gets
+no key pressed and nothing changed without the person's yes.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/tests/talk.rs::another_ai_app_gets_nothing_until_the_door_is_open_and_nothing_after_it_is_shut`
+- `companion/crates/hidfi-stream/tests/talk.rs::with_no_dashboard_the_person_is_asked_in_the_ai_app_itself`
+- `companion/crates/hidfi-stream/tests/talk.rs::with_nobody_to_ask_it_may_still_look_but_change_nothing`
+- `companion/crates/hidfi-stream/tests/talk.rs::the_persons_stop_ends_its_command_and_keeps_it_away`
+- `companion/crates/hidfi-stream/tests/talk.rs::it_never_ends_what_the_person_is_doing`
+- `companion/crates/hidfi-stream/tests/talk.rs::its_command_ends_when_it_goes_or_the_door_shuts`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_program_without_the_token_gets_nothing_and_the_file_is_for_this_user_only`
+- `companion/crates/hidfi-companion/src/window/tests.rs::the_switch_for_other_ai_apps_says_what_it_means_and_how_to_connect_one`
+- `tests/ui/companion/features/window.feature: Other AI apps are let in by a switch, and the texts to connect one are a click away`
+- `tests/ui/bdd/features/talk.feature: Another AI app is shown by its own name, asked about like Claude, and its end is said`

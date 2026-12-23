@@ -4,7 +4,7 @@
 //! args: STORE_DIR BOARD_URL BOARD_MAC [BOARD_URL BOARD_MAC ...] - one or more
 //! boards plugged into this pretend computer (a computer can have two).
 //! stdin: "unplug" / "plug" (every board), "unplug <MAC>" / "plug <MAC>"
-//! (one), "pair", "quit"; updates (with HIDFI_RELEASES set): "check",
+//! (one), "pair", "quit", "other-ai on|off"; updates (with HIDFI_RELEASES set): "check",
 //! "update <MAC> air|cable", "cancel <MAC>", "restart <MAC>", "get-companion"
 //! stdout: one JSON line per change of what the tray would show.
 
@@ -187,6 +187,10 @@ fn main() {
         };
         let mac = |w: &str| w.replace(':', "").to_uppercase();
         match words.as_slice() {
+            ["other-ai", how] => {
+                let _ = h.tx.send(Cmd::OtherAi(*how == "on"));
+                continue;
+            }
             ["check"] => {
                 upd(UpdCmd::CheckNow);
                 continue;

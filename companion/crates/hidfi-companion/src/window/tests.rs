@@ -40,6 +40,7 @@ fn view(boards: Vec<BoardView>) -> View {
         port: Some(47800),
         name: "Studio Mac".into(),
         problem: None,
+        other_ai: None,
         sound: SoundView::default(),
         updates: UpdView::default(),
         remembered: vec![],
@@ -638,4 +639,55 @@ fn a_board_that_never_confirmed_recovery_mode_is_not_labelled_so() {
         "an unconfirmed link must not read as recovery mode"
     );
     assert_ne!(card(&w, A)["label"], "Recovery mode");
+}
+
+/// D-48: off, one switch and nothing else; on, what it means and texts that work when they are pasted.
+#[test]
+fn the_switch_for_other_ai_apps_says_what_it_means_and_how_to_connect_one() {
+    let mut v = view(vec![]);
+    let w = model(&v);
+    assert_eq!(w.json["other_ai"], json!({"on": false}));
+    assert_eq!(w.action("other-ai"), Some(&Action::OtherAi(true)));
+    v.other_ai = Some("/x".into());
+    let w = model(&v);
+    assert_eq!(w.action("other-ai"), Some(&Action::OtherAi(false)));
+    assert!(w.json["other_ai"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("asks you first"));
+
+    let program = "/Applications/HID-Fi Companion.app/Contents/MacOS/hidfi's";
+    let o = other_ai(Some(program));
+    let config: Value = serde_json::from_str(o["copies"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        config["mcpServers"]["hidfi"],
+        json!({"command": program, "args": ["--mcp"]})
+    );
+    let c = o["copies"][1]["text"].as_str().unwrap();
+    assert!(c.starts_with("claude mcp add ") && c.ends_with(" --mcp"));
+    if !cfg!(windows) {
+        // The shell makes one word of the path, whatever is in it.
+        let out = std::process::Command::new("sh")
+            .args([
+                "-c",
+                &format!("printf '%s|' {}", c.split(" -- ").nth(1).unwrap()),
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            format!("{program}|--mcp|")
+        );
+    }
+}
+
+#[test]
+fn the_tray_shows_the_door_as_a_check_mark_and_not_twice() {
+    let mut v = view(vec![]);
+    for on in [false, true] {
+        v.other_ai = on.then(|| "/x".into());
+        let m = crate::menu::model(&v);
+        assert_eq!(crate::menu::other_ai(&m), on);
+        assert!(!crate::menu::tray_actions(&m).any(|(l, _)| l.contains("other AI apps")));
+    }
 }

@@ -17,7 +17,7 @@ the board 4C39EC, the installed Companion on the owner's Mac and the real Claude
 | A beast in the command line, PowerShell too | macOS done. Windows: rules and remembered tasks proven in the VM, no conversation with the real Claude there | `policy_parser.py`, `recipe_check.py` |
 | Notices without the coloured edge | Done | Design rule in the tests |
 | Fewer calls and tokens than computer use | **Not measured against computer use.** Only against HID-Fi's own earlier Ask | docs/AI_NEXT.md, "Measured" |
-| An MCP that is universal and lacks nothing | **Partly.** tools/hidfi.py and tools/agent serve any MCP client; remembered tasks and the new rules are not offered there yet | |
+| An MCP that is universal and lacks nothing | Built 2026-12-23 (D-48): any MCP client gets the judged commands, remembered tasks, keys and the screen, off until switched on. Tried with one real AI app (Claude Code); Cursor and Claude Desktop not tried | `tests/talk.rs`, `companion/tests/door.py` |
 | Study NOCA and AutoCua in their code | Done, docs/AI_NEXT.md | |
 | Something nobody has | **No claim.** The search for prior art is still to be done | |
 

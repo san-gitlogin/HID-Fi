@@ -267,6 +267,8 @@ pub struct View {
     pub problem: Option<String>,
     /// Sound: what is shared and whether it can be (docs/AUDIO.md).
     pub sound: SoundView,
+    /// The door for other AI apps is open (hidfi_stream::door): the program they start. None: shut.
+    pub other_ai: Option<String>,
     /// Updates: each board's version, what it is offered, what is running.
     pub updates: crate::updates::center::UpdView,
     /// Paired with this computer, not plugged in here (shown as offline).
@@ -325,6 +327,8 @@ pub enum Cmd {
         system: Option<bool>,
         mic: Option<bool>,
     },
+    /// Open or shut the door for other AI apps.
+    OtherAi(bool),
     /// An update action (the person's consent is the click that sends it).
     Update(crate::updates::center::UpdCmd),
     /// Factory reset this board (MAC): the window's countdown ran out.
@@ -438,6 +442,18 @@ pub fn real_source(display: Option<u32>) -> Result<Box<dyn Source>, String> {
     hidfi_stream::screen(display, 30)
 }
 
+/// The door for other AI apps; the board on this computer's USB is the one whose dashboards are asked.
+fn open_door(store: &Store, keys: &Arc<RwLock<Vec<GateKey>>>) -> Option<hidfi_stream::door::Door> {
+    let keys = keys.clone();
+    let board = move || {
+        let k = keys.read().unwrap_or_else(|e| e.into_inner());
+        k.iter().find(|k| k.here).map(|k| k.tag)
+    };
+    hidfi_stream::door::Door::open(store.dir(), Arc::new(board))
+        .map_err(|e| log::warn!("the door for other AI apps cannot be opened: {e}"))
+        .ok()
+}
+
 pub fn start(store: Store, env: Env) -> Handle {
     hidfi_stream::recipe::keep_in(store.dir()); // the tasks this computer remembers
     let mut state = store.state();
@@ -462,6 +478,7 @@ pub fn start(store: Store, env: Env) -> Handle {
             mic: state.share_mic,
             state: None,
         },
+        other_ai: None,
         updates: Default::default(),
         com_only: 0,
         voice: VoiceState::default(),
@@ -805,6 +822,7 @@ fn run(
     // them with "plugged in here now" on each turn.
     let mut paired: Vec<(Mac, PairKey)> = store.keys();
 
+    let mut door = state.other_ai.then(|| open_door(&store, &keys)).flatten();
     loop {
         // What is on this computer's USB now. A board that left stops at once;
         // its pairing stays on disk for when it comes back.
@@ -1185,7 +1203,10 @@ fn run(
             mic: state.share_mic,
             state: hub.as_ref().map(|h| h.state()),
         };
-        set(&|v: &mut View| v.sound = sv.clone());
+        set(&|v: &mut View| {
+            v.sound = sv.clone();
+            v.other_ai = door.as_ref().map(|_| crate::window::this_program());
+        });
         // The update thread's list of boards here: every board on USB, with its
         // address once it answers.
         *upd_boards.lock().unwrap_or_else(|e| e.into_inner()) = on_usb
@@ -1231,6 +1252,21 @@ fn run(
                     "sound: computer {}, microphone {}",
                     state.share_sound,
                     state.share_mic
+                );
+            }
+            Ok(Cmd::OtherAi(on)) => {
+                state.other_ai = on;
+                if let Err(e) = store.save_state(&state) {
+                    log::warn!("could not save state: {e}");
+                }
+                door = on.then(|| open_door(&store, &keys)).flatten();
+                log::info!(
+                    "other AI apps: {}",
+                    if door.is_some() {
+                        "allowed"
+                    } else {
+                        "not allowed"
+                    }
                 );
             }
             Ok(Cmd::Update(c)) => {
