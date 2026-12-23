@@ -1109,3 +1109,5 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **"Turn on my PC and play..."** (D-43): a sleeping computer is woken over the cable and the network, then asked; Stop, a
   refusal and a computer that stays silent are each said plainly. Modelled in the tests only: no real computer was put to
   sleep for it (this session runs on the only one).
+- **Trial builds renewed** (4C39EC and this Mac, from 8288644): "play NBX", waking first, PowerShell rules. Full dashboard
+  run on that commit: 1,306 passed, 2 skipped.
