@@ -93,14 +93,14 @@ def tab(request):
     with tempfile.TemporaryDirectory() as d:
         d = pathlib.Path(d)
         w = d / "claude"
-        w.write_text(f'#!/bin/bash\n"{real}" "$@" | tee -a "{d}/out"\n')
+        w.write_text(f'#!/bin/bash\n"{real}" "$@" | tee -a "{d}/out"\n', encoding="utf-8")
         w.chmod(w.stat().st_mode | stat.S_IXUSR)
         t = time.time()
         r = subprocess.run([str(TASK), request], capture_output=True, text=True, timeout=300, cwd="/tmp",
                            env={**os.environ, "PATH": f"{d}:{os.environ['PATH']}", "ASK_YES": "1"})
         s = time.time() - t
         ev = [json.loads(l.split("s ", 1)[1]) for l in r.stdout.splitlines() if "s {" in l]
-        lines = (d / "out").read_text().splitlines() if (d / "out").exists() else []
+        lines = (d / "out").read_text(encoding="utf-8").splitlines() if (d / "out").exists() else []
     said = next((e["text"] for e in reversed(ev) if e["t"] == "said"), "")
     return {"s": s, "said": said, "calls": sum(e["t"] == "step" for e in ev), "taps": sum(e["t"] == "need_allow" for e in ev), **usage(lines)}
 
@@ -109,7 +109,7 @@ def screen(request):
     server = ROOT / "tools/agent/baseline_server.py"
     with tempfile.TemporaryDirectory() as d:
         conf = pathlib.Path(d) / "mcp.json"
-        conf.write_text(json.dumps({"mcpServers": {"screen": {"command": sys.executable, "args": [str(server)]}}}))
+        conf.write_text(json.dumps({"mcpServers": {"screen": {"command": sys.executable, "args": [str(server)]}}}), encoding="utf-8")
         t = time.time()
         r = subprocess.run(["claude", "-p", request, "--model", MODEL, "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
                             "--mcp-config", str(conf), "--setting-sources", "", "--tools=", "--allowedTools",
@@ -147,7 +147,7 @@ def main():
                         r, good = {"s": 600, "said": "", "calls": 0, "taps": 0, "sent": 0, "written": 0, "usd": 0, "turns": 0, "plan": {}}, False
                     r.update(task=id_, agent=name, ok=bool(good), at=int(time.time()))
                     rows.append(r)
-                    with open(out / "versus.jsonl", "a") as f:
+                    with open(out / "versus.jsonl", "a", encoding="utf-8") as f:
                         f.write(json.dumps(r) + "\n")
                     print(f"{id_:8} {name:7} {'ok  ' if good else 'FAIL'} {r['s']:5.1f} s  {r['calls']} calls  {r['taps']} taps  {r['sent']:7,} sent  "
                           f"${r['usd']:.3f}  {r['said'][:90]!r}", flush=True)
