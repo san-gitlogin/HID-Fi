@@ -251,8 +251,8 @@ or reverts from a known point:
 | Step | What has changed on the board | Cancel does | A power cut here |
 |---|---|---|---|
 | checked | nothing | - | nothing to undo |
-| downloading | the **inactive** slot only | `esp_ota_abort()`; nothing else changed | old version runs; the inactive slot is ignored |
-| verified | same | same | same; on start the record says "download incomplete" |
+| downloading (`dl` = the version, removed when it ends) | the **inactive** slot only | nothing else changed | old version runs; the inactive slot is ignored; `ota_interrupted` names the update until the next try, which starts from 0 (`test_power_lost_while_downloading_costs_nothing_and_is_said`) |
+| verified | same | same | same |
 | switched (boot slot set, not restarted) | `otadata` points at the new slot | sets the boot slot back to the running one | the new version starts in *pending verify*; the self-test decides |
 | pending verify | running the new version, not yet trusted | rolls back (`esp_ota_mark_app_invalid_rollback_and_reboot`) | the bootloader rolls back by itself |
 | valid | done | a downgrade is a new, explicit update | nothing to undo |
@@ -499,7 +499,7 @@ comes after the installers are code-signed (ROADMAP, ten-year upkeep).
 | verify failed: hash, size, chip, older version, NVS format | yes | each | each, old version still running after |
 | installing / restarting / pending_verify / updated | yes | - | install, restart, version reported |
 | rolled back: crashes on start, never comes online | yes | - | a deliberately broken image goes back by itself |
-| power cut mid-download / mid-self-test | yes | - | reset by esptool at each point |
+| power cut mid-download / mid-self-test | yes | a board that vanishes (Companion) | EN pulled at 5, 50 and 95 % (written 2026-12-23: this row claimed it before it existed); reset during the self-test |
 | data kept: settings, PIN, vault, macros, tiles, pairings | yes | schema migration | inventory before/after each case, compared by hash |
 | upgrade path: previous release -> new, then rollback | - | - | flash previous, fill, update, roll back |
 | reboot request during pending_verify | yes | - | mouse mode switch while pending |

@@ -217,6 +217,36 @@ Feature: The Companion's window - a card per board
     When the app shows "checking"
     Then "Checking…" cannot be clicked
 
+  Scenario: Check for updates always gets an answer
+    # Owner, 2026-12-23: "the companion check for updates doesnt say anything if the app is already up to date".
+    When the app shows "checked-up-to-date"
+    Then the window reads "HID-Fi Companion"
+    And the window reads "is up to date"
+    And the window reads "are up to date"
+    When the app shows "check-failed"
+    Then the window reads "Could not check for updates"
+    And the window reads "internet connection"
+    When the app shows "one-online"
+    Then the window does not read "Could not check"
+
+  Scenario: A board that vanishes during its update is said to be gone, not left at a frozen percentage
+    When the app shows "update-lost"
+    Then the window reads "Board not answering"
+    And the window reads "stopped answering at 42% of the update"
+    When I click "Cancel update"
+    Then the app is asked "act:cancel:DCB4D909F7C8"
+
+  Scenario: An update a power cut stopped says so, and is offered again on the same card
+    # Owner, 2026-12-23: cables pulled at mid-download. The card said "Update rolled back" and had nothing to press.
+    When the app shows "checked-after-a-cut-update"
+    Then the window reads "Update did not finish"
+    And the window reads "lost power or restarted during the download"
+    And the window does not read "rolled back"
+    And the window reads "still runs the version it had"
+    And the window reads "can update to 4.2"
+    When I click "Update to 4.2"
+    Then the app is asked "act:update:DCB4D909F7C8"
+
   Scenario: What concerns the computer is a banner, once
     When the app shows "screen-recording"
     Then there is a banner "Allow Screen Recording"

@@ -205,11 +205,12 @@ fn badge(u: &BoardUpd) -> Option<(String, &'static str, Option<u64>)> {
         Job::Cable { bytes, total, .. } => {
             ("Updating by cable".into(), "accent", pct(*bytes, *total))
         }
+        Job::Lost { .. } => ("Board not answering".into(), "warn", None),
         Job::Ready => ("Update ready".into(), "accent", Some(100)),
         Job::Restarting => ("Restarting".into(), "accent", None),
         Job::Verifying => ("Checking new firmware".into(), "accent", None),
         Job::RolledBack => ("Update rolled back".into(), "warn", None),
-        Job::Failed { .. } => ("Update failed".into(), "warn", None),
+        Job::Failed { .. } => ("Update did not finish".into(), "warn", None),
         Job::Done { to } => (format!("Updated to {to}"), "ok", None),
         Job::Stopped | Job::Idle => {
             if u.resumable.is_some() {
@@ -718,7 +719,8 @@ pub fn model(v: &View) -> Window {
             crate::service::VoiceState::Unavailable(why) => json!({"state": "unavailable",
                 "text": format!("Voice is not available: {why}")}),
         },
-        "updates": {"latest": v.updates.latest, "problem": v.updates.problem, "checking": v.updates.checking},
+        "updates": {"latest": v.updates.latest, "problem": v.updates.problem, "checking": v.updates.checking,
+            "answer": check_answer(v)},
         "summary": summary,
         "empty": empty,
         "boards": cards.into_iter().map(|c| c.2).collect::<Vec<_>>(),
@@ -727,6 +729,59 @@ pub fn model(v: &View) -> Window {
         json,
         actions: acts,
     }
+}
+
+/// What "Check for updates" found - always something, also when there is nothing to update (it used to end in
+/// silence, which reads as a button that does not work).
+fn check_answer(v: &View) -> Option<Value> {
+    if !v.updates.answered {
+        return None;
+    }
+    if let Some(p) = &v.updates.problem {
+        return Some(json!({"tone": "warn",
+            "text": format!("Could not check for updates: {p}. Check this computer's internet connection, then try again.")}));
+    }
+    let names = |want: &dyn Fn(&BoardView) -> bool| {
+        v.boards
+            .iter()
+            .filter(|b| want(b))
+            .map(crate::service::board_label)
+            .collect::<Vec<_>>()
+    };
+    let list = |n: &[String]| match n {
+        [one] => one.clone(),
+        [a, b] => format!("{a} and {b}"),
+        more => format!("{} boards", more.len()),
+    };
+    let offer = |b: &BoardView| v.updates.board(&b.mac).map(|u| &u.offer);
+    let mut say = Vec::new();
+    let mut tone = "ok";
+    match &v.updates.companion {
+        CompUpd::Available { to, .. } | CompUpd::Downloading { to } | CompUpd::Ready { to, .. } => {
+            tone = "info";
+            say.push(format!("HID-Fi Companion {to} is available"));
+        }
+        _ => say.push(format!(
+            "HID-Fi Companion {} is up to date",
+            crate::handover::VERSION
+        )),
+    }
+    let newer = names(&|b| matches!(offer(b), Some(Offer::Board { .. })));
+    if !newer.is_empty() {
+        tone = "info";
+        let to = v.updates.latest.as_deref().unwrap_or("the new version");
+        say.push(format!("{} can update to {to}", list(&newer)));
+    }
+    let same = names(&|b| matches!(offer(b), Some(Offer::UpToDate)));
+    if !same.is_empty() {
+        let verb = if same.len() == 1 { "is" } else { "are" };
+        say.push(format!("{} {verb} up to date", list(&same)));
+    }
+    let silent = names(&|b| matches!(offer(b), None | Some(Offer::Unknown)));
+    if !silent.is_empty() {
+        say.push(format!("{} did not answer", list(&silent)));
+    }
+    Some(json!({"tone": tone, "text": format!("{}.", say.join(". "))}))
 }
 
 /// The update, as a panel in its card: what, how big, what is new, how far,
@@ -789,6 +844,21 @@ fn update_panel(u: &BoardUpd, lines: &[String], actions: Vec<Value>) -> Option<V
             .push("The new firmware proves itself (about a minute) - keep it plugged in.".into()),
         (Job::Cable { step, .. }, ..) => text.push(format!("{step} - keep both cables in.")),
         (Job::Done { .. }, ..) => {}
+        // What happened; the button under it is the way forward.
+        (Job::Failed { why }, ..) => {
+            let mut c = why.chars();
+            let first = c.next().map(|f| f.to_uppercase().to_string());
+            text.push(format!(
+                "{}{}. Nothing was changed: it still runs the version it had.",
+                first.unwrap_or_default(),
+                c.as_str()
+            ))
+        }
+        (Job::RolledBack, ..) => text.extend(lines.first().map(|l| format!("{l}."))),
+        (Job::Lost { bytes, total }, ..) => text.push(format!(
+            "It stopped answering at {}% of the update. Is it plugged in, and on your WiFi? It still has the version it had.",
+            (bytes * 100).checked_div(*total).unwrap_or(0).min(100)
+        )),
         _ => text.extend(lines.iter().cloned()),
     }
     Some(

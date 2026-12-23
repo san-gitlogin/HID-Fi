@@ -34,6 +34,7 @@ struct OtaRuntime {
     OtaOutcome outcome = OTA_OUT_NONE;
     String from, to, why;          // the record, as read at start
     String recSlot;                // the slot the recorded update went into
+    String cut;                    // the version whose download a power cut or restart ended (otaWasCut); until the next one
     bool needNetwork = false;      // the board was online when the update began
     OtaSelfTestOut last = {OTA_WAIT, ""};
     bool restartDeferred = false;
@@ -80,7 +81,10 @@ void otaBoot() {
     ota.why  = preferences.getString("why", "");
     ota.recSlot = preferences.getString("slot", "");
     ota.needNetwork = preferences.getBool("net", false);
+    String dl = preferences.isKey("dl") ? preferences.getString("dl", "") : String("");
     preferences.end();
+    if (otaWasCut(dl.c_str(), FW_VERSION)) ota.cut = dl;
+    else if (dl.length()) { preferences.begin("ota", false); preferences.remove("dl"); preferences.end(); }
 
     OtaRecord rec = {step.c_str(), ota.to.c_str(), ota.recSlot.c_str()};
     ota.outcome = otaOutcome(rec, FW_VERSION, ota.slot.c_str(), ota.pending, ota.abortedOther);
@@ -528,7 +532,9 @@ static void otaDoInstall() {
             COM_SERIAL.printf("[OTA] download: no connection (%d at %lu bytes: %s)\n", code,
                               (unsigned long)written, otaFailWhy);
         }
-        if (code == 200 && written) {
+        uint32_t before = written;
+        bool startedOver = code == 200 && written;
+        if (startedOver) {
             // The server ignored Range: start again from byte 0 (the sectors already
             // erased and written are erased again as they are reached).
             mbedtls_sha256_free(&sha); mbedtls_sha256_init(&sha); mbedtls_sha256_starts(&sha, 0);
@@ -577,7 +583,7 @@ static void otaDoInstall() {
         if (writeFailed) { otaSetError("flash_write"); break; }
         if (written >= total) { ok = true; break; }
         if (job.cancel) break;
-        attempts++;
+        attempts = otaAttemptsAfter(attempts, before, written, startedOver);
         long from = otaResumeFrom(written, total, code == 206 || code == 200, attempts);
         if (from < 0) { otaSetError("no_connection"); break; }
         if (from == 0 && written) {
@@ -633,10 +639,23 @@ static void otaDoInstall() {
 // The update task's least free stack so far (bytes): TLS, the HTTP client and the
 // failure note all run on it, and an overflow restarts the board mid-check.
 static volatile uint32_t otaStackFree = 0;
+
+// The note otaWasCut() reads at the next start: two small NVS writes per download, none while it runs. Its own
+// Preferences: this is the update task, and loop() uses the shared one.
+static void otaNoteDownload(const String& version) {
+    Preferences p;
+    p.begin("ota", false);
+    if (version.length()) p.putString("dl", version);
+    else if (p.isKey("dl")) p.remove("dl");
+    p.end();
+    xSemaphoreTake(otaMux, portMAX_DELAY); ota.cut = ""; xSemaphoreGive(otaMux);
+}
+
 static void otaWorker(void*) {
     for (;;) {
         if (job.reqCheck) { job.reqCheck = false; job.cancel = false; otaDoCheck(); }
-        if (job.reqInstall) { job.reqInstall = false; job.cancel = false; otaDoInstall(); }
+        if (job.reqInstall) { job.reqInstall = false; job.cancel = false;
+                              otaNoteDownload(job.version); otaDoInstall(); otaNoteDownload(""); }
         otaStackFree = uxTaskGetStackHighWaterMark(nullptr);
         vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -662,6 +681,9 @@ static const char* otaStepStr() {
     }
 }
 
+#ifdef HIDFI_TEST_OTA_KEY
+static uint32_t otaTestWifiDownUntil = 0;
+#endif
 static bool otaBusy() {
     OtaStep s = job.step;
     return s != OTA_STEP_IDLE && s != OTA_STEP_READY;
@@ -671,6 +693,10 @@ static bool otaBusy() {
 // allowed, applying a ready update at a safe moment, and progress events.
 void otaService() {
     if (!otaMux) return;
+#ifdef HIDFI_TEST_OTA_KEY
+    // Test builds only (tests/board): the home WiFi gone for a while, as out of range - nothing saved is touched.
+    if ((int32_t)(otaTestWifiDownUntil - millis()) > 0 && WiFi.status() == WL_CONNECTED) WiFi.disconnect(false);
+#endif
     static uint32_t onlineSince = 0;
     if (wifiConnected) { if (!onlineSince) onlineSince = millis(); } else onlineSince = 0;
     if (ota.twoSlot && !ota.pending &&
@@ -836,6 +862,12 @@ void handleOtaSource(const JsonDocument& in, bool fromSerial) {
         d["status"] = "ok"; d["reply"] = "ota_source"; d["url"] = otaStoredSource();
         return sendJson(d);
     }
+#ifdef HIDFI_TEST_OTA_KEY
+    if (in["test_wifi_down_s"].is<int>()) {
+        otaTestWifiDownUntil = millis() + 1000UL * (uint32_t)constrain((int)in["test_wifi_down_s"], 0, 300);
+        return otaReply("ota_source");
+    }
+#endif
     String url = String(in["url"] | "");
     if (url.length() && !url.endsWith("/")) url += "/";
     if (url.length() && !url.startsWith("http://") && !url.startsWith("https://")) return otaReply("ota_source", "bad_url");
@@ -862,6 +894,7 @@ void otaJobFields(JsonDocument& doc) {
     xSemaphoreTake(otaMux, portMAX_DELAY);
     doc["ota_available"] = job.available ? job.version : String("");
     doc["ota_error"] = job.error;
+    doc["ota_interrupted"] = ota.cut;
     xSemaphoreGive(otaMux);
 }
 

@@ -6647,13 +6647,16 @@ function paintOta(d){
     sub.textContent='The board restarts once; keyboard and mouse stop for about ten seconds. It waits until nobody is typing.';
     show('btnOtaApply',true);show('btnOtaCancel',true);$('btnOtaCheck').disabled=true;return;
   }
+  // The power went, or the board restarted, while it was downloading: say so until the next try, and that nothing was lost.
+  const cut=OTA.ota_interrupted?'The update to v'+otaVer(OTA.ota_interrupted)+' stopped part way: the board lost power or restarted. '+
+    'Nothing was changed. '+(OTA.ota_available?'Start it again when you are ready.':'Tap Check now to start again.'):'';
   if(OTA.ota_available){
     st.textContent='Update available: '+OTA.ota_available;
-    sub.textContent=err||('You run '+fw+'. Nothing is downloaded until you say so.');
+    sub.textContent=err||cut||('You run '+fw+'. Nothing is downloaded until you say so.');
     show('btnOtaShow',true);return;
   }
   st.textContent='HID-Fi '+fw;
-  sub.textContent=err||OTA.note||(OTA.ota_auto?'Up to date. It looks for updates once a day.':'Tap Check now to look for updates.');
+  sub.textContent=err||cut||OTA.note||(OTA.ota_auto?'Up to date. It looks for updates once a day.':'Tap Check now to look for updates.');
   // Ask the board what happened only when the outcome changes - not on every status poll.
   const res=OTA.ota_result||'none';
   if(res!==OTA.seenResult){OTA.seenResult=res;if(res==='rolled_back'||res==='updated')otaOutcome();}

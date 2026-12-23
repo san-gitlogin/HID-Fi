@@ -127,12 +127,18 @@ fn main() {
         let mut last = String::new();
         loop {
             let v = view.lock().unwrap().clone();
+            // What the window shows of it, in the window's own words.
+            let win = hidfi_companion::window::model(&v).json;
             let line = serde_json::json!({
                 "board": format!("{:?}", v.board), "session": format!("{:?}", v.session),
                 "boards": v.boards.iter().map(|b| serde_json::json!({
                     "mac": b.mac, "board": format!("{:?}", b.board), "session": format!("{:?}", b.session),
                 })).collect::<Vec<_>>(),
                 "watching": v.watching, "port": v.port, "problem": v.problem,
+                "answer": win["updates"]["answer"]["text"],
+                "cards": win["boards"].as_array().map(|b| b.iter().map(|c| serde_json::json!({
+                    "mac": c["mac"], "update": c["update"],
+                })).collect::<Vec<_>>()),
                 "updates": {
                     "latest": v.updates.latest, "problem": v.updates.problem,
                     "companion": format!("{:?}", v.updates.companion),

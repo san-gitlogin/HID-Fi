@@ -186,6 +186,92 @@ def test_a_cancelled_download_changes_nothing(env, app):  # noqa: F811
     assert st["firmware"] == f"hid_fi_v{RUNS}-test" and st["ota_state"] == "valid" and st["ota_step"] == "idle"
 
 
+# ---- what really happens in a home: power, a restart, the WiFi - in the middle of an update ------------------
+# The owner pulled every cable at mid-download, 2026-12-23. The board came back well, and the app said the new
+# version "did not start properly" - it had never arrived - with nothing to press. None of this was tested.
+
+def card(a, v=None):
+    """The board's update panel as the window shows it: (title, all its text, its buttons)."""
+    c = next((c for c in (v or a.last).get("cards") or [] if (c.get("mac") or "").replace(":", "").upper() == a.mac), {})
+    u = c.get("update") or {}
+    return u.get("title") or "", " ".join(u.get("text") or []), [x["label"] for x in u.get("actions") or []]
+
+
+def downloading(env, app, part=0.3):
+    """An update under way, over the air, slowly enough to interrupt; returns the board."""
+    _back_to_base(env)
+    board = env["holder"].get()
+    offered(app)
+    env["srv"].faults["chunk_delay"] = 0.03
+    app.say(f"update {app.mac} air")
+    wait_status(board, lambda s: s.get("ota_bytes", 0) > len(env["img"]) * part, 240, f"{part:.0%} of the download")
+    return board
+
+
+def _says_it_was_cut_and_offers_it_again(app):
+    v = app.wait(lambda v: app.upd(v).get("job", "").startswith(("Failed", "RolledBack", "Done")), 120, "the app's verdict")
+    title, text, _ = card(app, v)
+    assert title == "Update did not finish" and "lost power or restarted" in text, (title, text)
+    v = app.wait(lambda v: f"Update to {NEXT}" in card(app, v)[2], 60, "the update offered again on the same card")
+
+
+def _the_next_try_works(env, app):
+    env["srv"].faults["chunk_delay"] = 0.0
+    app.say(f"update {app.mac} air")
+    app.wait(lambda v: app.upd(v).get("job") == "Ready", 600, "the whole update at the next try")
+    app.say(f"restart {app.mac}")
+    v = app.wait(lambda v: app.upd(v).get("job", "").startswith(("Done", "RolledBack", "Failed")), 300, "the update kept")
+    assert app.upd(v)["job"] == f'Done {{ to: "{NEXT}" }}', app.upd(v)
+    st = env["holder"].get().status()
+    assert (st["firmware"], st["ota_state"], st["ota_interrupted"]) == (f"hid_fi_v{NEXT}-test", "valid", ""), st
+
+
+def test_the_power_goes_in_the_middle_of_an_update(env, app):  # noqa: F811
+    board = downloading(env, app)
+    board.ser.rts = True             # EN held low: the chip is off until it is let go, as with no power
+    try:
+        v = app.wait(lambda v: "Lost" in app.upd(v).get("job", ""), 60, "the app saying the board is gone")
+        title, text, buttons = card(app, v)
+        assert title == "Board not answering" and "plugged in" in text and buttons == ["Cancel update"], card(app, v)
+    finally:
+        board.ser.rts = False
+    _says_it_was_cut_and_offers_it_again(app)
+    st = wait_status(env["holder"].get(), lambda s: s.get("wifi_connected"), 60, "the board back on its network")
+    assert (st["firmware"], st["ota_state"], st["ota_interrupted"]) == (f"hid_fi_v{RUNS}-test", "valid", NEXT), st
+    _the_next_try_works(env, app)
+
+
+def test_the_board_restarts_in_the_middle_of_an_update(env, app):  # noqa: F811
+    board = downloading(env, app)
+    # The firmware's own restart (ESP.restart), not a pulled reset line: what a settings change causes.
+    assert board.cmd({"cmd": "net_sim", "speed": 1, "restart": True}, "net_sim")["status"] == "ok"
+    try:
+        _says_it_was_cut_and_offers_it_again(app)
+    finally:
+        wait_status(env["holder"].get(), lambda s: True, 60, "the board answering")
+        env["holder"].get().cmd({"cmd": "net_sim", "off": True}, "net_sim")
+    app.say("check")
+    v = app.wait(lambda v: v.get("answer"), 60, "an answer to Check for updates")
+    assert f"can update to {NEXT}" in v["answer"], v["answer"]
+    app.wait(lambda v: card(app, v)[0] == f"Update {NEXT}", 30, "the old result making way for the plain offer")
+    _the_next_try_works(env, app)
+
+
+def test_the_wifi_goes_away_in_the_middle_of_an_update_and_comes_back(env, app):  # noqa: F811
+    board = downloading(env, app)
+    n = len(env["srv"].log)
+    r = board.cmd({"cmd": "ota_source", "test_wifi_down_s": 25}, "ota_source")
+    assert r["status"] == "ok", r
+    app.wait(lambda v: "Lost" in app.upd(v).get("job", ""), 60, "the app saying the board is gone")
+    env["srv"].faults["chunk_delay"] = 0.0
+    app.wait(lambda v: "Downloading" in app.upd(v).get("job", ""), 180, "the download going on by itself")
+    app.wait(lambda v: app.upd(v).get("job") == "Ready", 600, "the update complete, nobody pressed anything")
+    image = [(rng, code) for name, rng, code, _ in env["srv"].log[n:] if name.endswith(".bin")]
+    assert any(rng and code == 206 for rng, code in image), f"it went on where it stopped, not from the start: {image}"
+    app.say(f"cancel {app.mac}")
+    app.wait(lambda v: app.upd(v).get("job") == "Stopped", 120, "the ready update withdrawn")
+
+
 def test_a_board_that_cannot_reach_the_release_gets_it_from_the_companion(env, app):  # noqa: F811
     board = env["holder"].get()
     _settle(board)

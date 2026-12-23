@@ -33,6 +33,8 @@ const IMAGE_CAP: usize = 6 * 1024 * 1024 + 0x40_0000;
 const INSTALLER_CAP: usize = 200 * 1024 * 1024;
 /// An update that shows no progress for this long, with nothing to wait for, failed.
 pub const STALL: Duration = Duration::from_secs(10 * 60);
+/// A board that does not answer for this long during a download is said to be gone (WiFi blips are shorter).
+pub const SILENT: Duration = Duration::from_secs(12);
 /// How often the Companion looks for a release on its own.
 pub const CHECK_EVERY: Duration = Duration::from_secs(24 * 3600);
 
@@ -108,6 +110,8 @@ pub struct Seen {
     pub paused: bool,
     pub available: String,
     pub error: String,
+    /// The version whose download a power cut or restart ended (firmware after v4.9).
+    pub interrupted: String,
     pub comp_api: Option<u32>,
     pub uptime: u64,
 }
@@ -130,6 +134,7 @@ impl Seen {
                 .unwrap_or(false),
             available: s("ota_available").unwrap_or_default(),
             error: s("ota_error").unwrap_or_default(),
+            interrupted: s("ota_interrupted").unwrap_or_default(),
             comp_api: v.get("comp_api").and_then(Value::as_u64).map(|x| x as u32),
             uptime: n("uptime_sec"),
         }
@@ -228,6 +233,11 @@ pub enum Job {
         total: u64,
         paused: bool,
     },
+    /// The board stopped answering part way: unplugged, or off the network.
+    Lost {
+        bytes: u64,
+        total: u64,
+    },
     /// Downloaded and checked; the board restarts into it when idle, or now on request.
     Ready,
     Restarting,
@@ -249,17 +259,49 @@ pub enum Job {
     },
 }
 
+/// What was known when an over-the-air update started, and since.
+pub struct AirStart<'a> {
+    pub uptime: u64,
+    /// It has restarted since: seen as it happened (`restarted_between`), and remembered - its uptime soon passes
+    /// the one at the start when the update began just after it was plugged in.
+    pub restarted: bool,
+    pub to: &'a str,
+    /// The board already reported an older update as rolled back.
+    pub old_rollback: bool,
+    /// The download reached its end: the next restart is into the new version.
+    pub switched: bool,
+}
+
+/// Did the board restart between two answers? Its uptime went back - or, off for a while in between, it is less than
+/// the time that passed. (This computer asleep: its clock stands still too, and nothing is claimed.)
+pub fn restarted_between(before: u64, after: u64, passed: Duration) -> bool {
+    after < before || after + 10 < before + passed.as_secs()
+}
+
+/// Why a download that a restart ended did not finish.
+pub const CUT: &str = "the board lost power or restarted during the download";
+
 /// The board's own engine, read from its status, while an over-the-air update runs.
-pub fn air_phase(seen: &Seen, started_uptime: u64, to: &str) -> Job {
-    let restarted = seen.uptime < started_uptime;
+pub fn air_phase(seen: &Seen, start: &AirStart) -> Job {
+    let to = start.to;
+    let restarted = start.restarted || seen.uptime < start.uptime;
+    // Back from a restart before the new version was complete: it never ran, so nothing was "rolled back"
+    // (2026-12-23: a board unplugged at mid-download was reported so). A quick rollback can hide the end of the
+    // download from a poll a second apart; the board then says so itself, and did not when this started.
+    let news_of_rollback = seen.result.as_deref() == Some("rolled_back") && !start.old_rollback;
+    let same = |v: Option<&str>| v.and_then(ota::parse_version) == ota::parse_version(to);
+    if restarted
+        && seen.state.as_deref() == Some("valid")
+        && !same(seen.firmware.as_deref())
+        && (!seen.interrupted.is_empty() || (!start.switched && !news_of_rollback))
+    {
+        return Job::Failed { why: CUT.into() };
+    }
     if restarted || seen.state.as_deref() == Some("pending_verify") {
         return match (seen.state.as_deref(), seen.result.as_deref()) {
             (Some("pending_verify"), _) => Job::Verifying,
             (_, Some("rolled_back")) => Job::RolledBack,
-            (Some("valid"), _)
-                if seen.firmware.as_deref().and_then(ota::parse_version)
-                    == ota::parse_version(to) =>
-            {
+            (Some("valid"), _) if same(seen.firmware.as_deref()) => {
                 Job::Done { to: to.to_string() }
             }
             (Some("valid"), _) => Job::RolledBack,
@@ -568,7 +610,15 @@ pub fn air_job(
     if sh.cancel.load(Ordering::SeqCst) {
         return sh.set(Job::Stopped);
     }
-    let started = seen.uptime;
+    let mut start = AirStart {
+        uptime: seen.uptime,
+        restarted: false,
+        to: &to,
+        old_rollback: seen.result.as_deref() == Some("rolled_back"),
+        switched: false,
+    };
+    let mut answered_at = clock.now();
+    let mut uptime = seen.uptime;
     if let Err(e) = link.ota(base, "install", "") {
         return fail(format!("the board refused the install: {e}"));
     }
@@ -580,18 +630,29 @@ pub fn air_job(
     let mut last = Job::Idle;
     loop {
         if sh.cancel.load(Ordering::SeqCst) && !cancel_sent {
-            cancel_sent = true;
-            let _ = link.ota(base, "cancel", "");
+            // Asked again until the board has heard it: it may be off the network just now.
+            cancel_sent = link.ota(base, "cancel", "").is_ok();
         }
         if sh.restart_now.swap(false, Ordering::SeqCst) {
             let _ = link.ota(base, "apply", "");
         }
         let job = match link.status(base) {
-            Ok(v) => air_phase(&Seen::from_status(&v), started, &to),
+            Ok(v) => {
+                let s = Seen::from_status(&v);
+                let now = clock.now();
+                start.restarted |= restarted_between(uptime, s.uptime, now - answered_at);
+                (answered_at, uptime) = (now, s.uptime);
+                air_phase(&s, &start)
+            }
             // While it restarts the board does not answer: say so, keep waiting.
             Err(_) if matches!(last, Job::Ready | Job::Restarting | Job::Verifying) => {
                 Job::Restarting
             }
+            // Unplugged part way: a percentage that stands still says nothing.
+            Err(_) if clock.now() - answered_at >= SILENT => match last {
+                Job::Downloading { bytes, total, .. } => Job::Lost { bytes, total },
+                _ => last.clone(),
+            },
             Err(_) => last.clone(),
         };
         match &job {
@@ -601,6 +662,7 @@ pub fn air_job(
             Job::Idle if cancel_sent => return sh.set(Job::Stopped),
             _ => {}
         }
+        start.switched |= matches!(job, Job::Ready | Job::Restarting | Job::Verifying);
         let waiting = matches!(job, Job::Ready | Job::Downloading { paused: true, .. });
         if job != last || waiting {
             moved_at = clock.now();
@@ -610,7 +672,11 @@ pub fn air_job(
             last = job;
         }
         if clock.now() - moved_at >= STALL {
-            return fail("the board stopped making progress".into());
+            return fail(if matches!(last, Job::Lost { .. }) {
+                "the board stopped answering during the download - is it plugged in, and on your WiFi?".into()
+            } else {
+                "the board stopped making progress".into()
+            });
         }
         clock.sleep(Duration::from_millis(1000));
     }

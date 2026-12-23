@@ -139,6 +139,16 @@ inline OtaOutcome otaOutcome(const OtaRecord& rec, const char* running, const ch
     return OTA_OUT_NONE;
 }
 
+// "dl" in the record: the version a download was fetching, written when it starts and removed when it ends in any way.
+// Still there at a start: the power went, or the board restarted, part way (2026-12-23: a board unplugged in the
+// middle of a download came back well and said nothing). Unless that version is the one running: it arrived, and
+// only the removal was missed.
+inline bool otaWasCut(const char* dl, const char* running) {
+    if (!dl || !*dl) return false;
+    OtaVersion d = otaParseVersion(dl), r = otaParseVersion(running);
+    return d.ok && r.ok && otaCompare(d, r) != 0;
+}
+
 // May the firmware restart itself now? Not while proving a new version: that
 // reset would roll the update back. The restart waits for the verdict.
 inline bool otaRestartAllowed(bool pending_verify) { return !pending_verify; }
@@ -235,6 +245,15 @@ inline long otaResumeFrom(uint32_t written, uint32_t total, bool range_ok, int a
     if (attempts >= OTA_MAX_ATTEMPTS) return -1;
     if (!range_ok || written == 0 || written >= total) return 0;
     return (long)written;
+}
+
+// Failed attempts so far, once one that began at `before` ended at `written`. Only attempts that get nowhere count
+// toward giving up: on patchy WiFi a download that moves on between drops is working. A server that ignores Range
+// starts over every time - that is no progress, or it would never end.
+const uint32_t OTA_PROGRESS_BYTES = 65536;
+inline int otaAttemptsAfter(int attempts, uint32_t before, uint32_t written, bool started_over) {
+    if (!started_over && written >= before + OTA_PROGRESS_BYTES) return 1;
+    return attempts + 1;
 }
 
 // Wait before attempt n (1-based): 2 s, 4 s, 8 s ... capped at 60 s.

@@ -306,6 +306,39 @@ def test_cancel_when_ready_switches_back(env):
                                         "would then roll into the cancelled image")
 
 
+@pytest.mark.parametrize("at", [0.05, 0.5, 0.95])
+def test_power_lost_while_downloading_costs_nothing_and_is_said(env, at):
+    """As the owner did, 2026-12-23: the board goes down part way. EN is pulled (opening the port does, on macOS):
+    the chip stops as abruptly as with no power, flash writes included. It must start the version it had, say what
+    happened, keep saying so through another start, and take the whole update at the next try."""
+    board = on_base(env)
+    runs = board.status()["firmware"]
+    check(board)
+    env["srv"].faults["chunk_delay"] = 0.02
+    assert board.cmd({"cmd": "ota_install"}, "ota_install")["status"] == "ok"
+    size = len(env["img"])
+    st = wait_status(board, lambda s: s.get("ota_bytes", 0) >= size * at, 240, f"{at:.0%} of the download")
+    assert st["ota_step"] == "downloading", f"it was over before the cut: {st['ota_step']}"
+    for start in ("the first start", "a later start"):
+        env["holder"].release()
+        board = env["holder"].get()
+        if board.boots < 1:
+            pytest.skip("this computer's port open does not reset the board")
+        st = board.status()
+        assert (st["firmware"], st["ota_state"], st["ota_step"]) == (runs, "valid", "idle"), f"{start}: {st}"
+        assert st["ota_interrupted"] == NEXT, f"{start}: {st.get('ota_interrupted')!r}"
+    env["srv"].faults["chunk_delay"] = 0.0
+    wait_status(board, lambda s: s.get("wifi_connected") and s.get("ota_step") == "idle", 90, "back on its network")
+    check(board)
+    assert board.cmd({"cmd": "ota_install"}, "ota_install")["status"] == "ok"
+    st = wait_status(board, lambda s: s.get("ota_step") == "ready", 240, "the whole update at the next try")
+    assert st["ota_interrupted"] == "", "the old note must go when a new install starts"
+    board.cmd({"cmd": "ota_cancel"}, "ota_cancel")
+    env["holder"].release()
+    st = env["holder"].get().status()
+    assert (st["firmware"], st["ota_interrupted"]) == (runs, ""), st
+
+
 def test_a_server_that_ignores_range_makes_the_board_start_over(env):
     board = fresh(env)
     check(board)

@@ -388,7 +388,7 @@ class BoardSim:
         o = self.ota
         return {"ota_step": o["step"], "ota_bytes": o["bytes"], "ota_total": o["total"], "ota_auto": o["auto"],
                 "ota_auto_security": o["auto_security"], "ota_available": o["available"], "ota_error": o["error"],
-                "ota_paused": o.get("paused", False)}
+                "ota_paused": o.get("paused", False), "ota_interrupted": o.get("interrupted", "")}
 
     def ota_command(self, c, body, transport):
         """The update commands, replying as hid_fi/ota.h does. Network work is the
@@ -415,6 +415,7 @@ class BoardSim:
             if not o["available"]:
                 return {"status": "error", "reply": c, "message": "nothing_to_install"}
             o["error"] = ""
+            o["interrupted"] = ""
             o["step"], o["bytes"], o["total"] = "downloading", 0, (o["release"] or {}).get("size", 1600000)
             self.later(0.3, self._ota_progress)
             return OK(c, step="downloading")

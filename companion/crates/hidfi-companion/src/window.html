@@ -59,6 +59,7 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .notes{flex:1 0 100%;display:flex;flex-direction:column;gap:2px;color:var(--fg3);font-size:.88em}
 .vnote{flex:1 0 100%;display:flex;align-items:center;gap:8px;font-size:.88em;color:var(--fg3)}.vnote .ic{width:16px;height:16px;flex:0 0 16px}
 .vnote.ready .ic{color:var(--ok)}.vnote.preparing .ic{color:var(--acc)}.vnote.unavailable{color:var(--warn)}.vnote[hidden]{display:none}
+#canswer{color:var(--fg2);font-size:.92em}#canswer.ok .ic{color:var(--ok)}#canswer.info .ic{color:var(--acc)}#canswer.warn .ic{color:var(--warn)}
 .notes:empty{display:none}
 .link{color:var(--acc);font-weight:560;min-height:var(--btn-h);padding:0 6px;border-radius:8px;white-space:nowrap}
 .link:hover{text-decoration:underline}
@@ -278,6 +279,7 @@ dd span{min-width:0}
     <button class="link" id="pocketBtn" title="Show a code a phone scans to get its HID-Fi Shortcut and Home Screen icons">Add to your phone</button>
     <div class="notes" id="cnotes"></div>
     <div class="vnote" id="vnote" role="status" aria-live="polite" hidden></div>
+    <div class="vnote" id="canswer" role="status" aria-live="polite" hidden></div>
   </section>
   <section class="pocket" id="pocket" aria-label="Add to your phone" hidden>
     <div class="pkqr" id="pkqr" hidden></div>
@@ -526,6 +528,9 @@ window.render=m=>{
     if(m.voice){vn.className="vnote "+m.voice.state;vn.append(icon("i-mic"),el("span",null,m.voice.text));}}
   $("check").hidden=false;set($("check"),m.updates&&m.updates.checking?"Checking…":"Check for updates");
   $("check").disabled=!!(m.updates&&m.updates.checking);
+  const ca=$("canswer"),an=m.updates&&m.updates.answer,ak=sig(an);
+  if(ca.dataset.sig!==ak){ca.dataset.sig=ak;ca.hidden=!an;ca.replaceChildren();
+    if(an){ca.className="vnote "+an.tone;ca.append(icon(an.tone==="ok"?"i-ok":an.tone==="warn"?"i-alert":"i-info"),el("span",null,an.text));}}
   // banners
   const bk=sig(m.banners);const bn=$("banners");
   if(bn.dataset.sig!==bk){bn.dataset.sig=bk;bn.replaceChildren(...m.banners.map(b=>{const d=el("div","banner "+b.tone);d.dataset.id=b.id;

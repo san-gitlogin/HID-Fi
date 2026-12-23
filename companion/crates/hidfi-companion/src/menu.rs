@@ -551,6 +551,9 @@ pub fn board_update(
             Action::Update(UpdCmd::Cancel(mac.clone())),
         )
     };
+    // An update that did not work asks for attention - and is offered again below: a card that only says what went
+    // wrong left the person with nothing to press (the owner, 2026-12-23).
+    let mut attention = false;
     match &u.job {
         Job::Checking => {
             lines.push("Update: the board is checking the release…".into());
@@ -570,6 +573,14 @@ pub fn board_update(
                 } else {
                     ""
                 }
+            ));
+            actions.push(cancel());
+            return false;
+        }
+        Job::Lost { bytes, total } => {
+            lines.push(format!(
+                "Update: the board stopped answering at {}%. Plug it back in - it still has the version it had",
+                pct(*bytes, *total)
             ));
             actions.push(cancel());
             return false;
@@ -617,14 +628,14 @@ pub fn board_update(
                 "The new firmware did not start properly, so HID-Fi went back to the version it had. Nothing was lost"
                     .into(),
             );
-            return true;
+            attention = true;
         }
         Job::Stopped => lines.push("Update cancelled - nothing changed on the board".into()),
         Job::Failed { why } => {
             lines.push(format!(
                 "The update did not finish: {why}. The board keeps the version it has"
             ));
-            return true;
+            attention = true;
         }
         Job::Idle => {}
     }
@@ -702,7 +713,7 @@ pub fn board_update(
         }
         Offer::Unknown => {}
     }
-    false
+    attention
 }
 
 /// This app's own update: once, about this computer.
@@ -1727,6 +1738,26 @@ mod tests {
             .lines
             .iter()
             .any(|l| l.contains("keeps the version it has")));
+    }
+
+    #[test]
+    fn an_update_that_did_not_work_can_be_tried_again_from_the_same_card() {
+        // The owner's board after its cables were pulled: a message, and nothing to press.
+        for job in [
+            Job::RolledBack,
+            Job::Failed {
+                why: crate::updates::CUT.into(),
+            },
+        ] {
+            let m = model(&with_update(offer(true, false), job.clone()));
+            assert!(
+                m.actions
+                    .iter()
+                    .any(|(_, a)| matches!(a, Action::Update(UpdCmd::Update { cable: false, .. }))),
+                "{job:?}: {:?}",
+                m.actions
+            );
+        }
     }
 
     #[test]

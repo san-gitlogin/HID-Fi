@@ -222,6 +222,13 @@ fn the_companion_is_offered_only_its_own_systems_installer() {
 // ---- reading the board's progress ----------------------------------------------------------
 #[test]
 fn the_boards_progress_reads_as_the_person_should_see_it() {
+    let mut at = AirStart {
+        uptime: 400,
+        restarted: false,
+        to: "4.1.0",
+        old_rollback: false,
+        switched: false,
+    };
     let mut s = seen("hid_fi_v4.0.4", Some("two_slot"));
     s.uptime = 500;
     s.step = "downloading".into();
@@ -229,7 +236,7 @@ fn the_boards_progress_reads_as_the_person_should_see_it() {
     s.total = 100;
     s.paused = true;
     assert_eq!(
-        air_phase(&s, 400, "4.1.0"),
+        air_phase(&s, &at),
         Job::Downloading {
             bytes: 10,
             total: 100,
@@ -237,33 +244,43 @@ fn the_boards_progress_reads_as_the_person_should_see_it() {
         }
     );
     s.step = "ready".into();
-    assert_eq!(air_phase(&s, 400, "4.1.0"), Job::Ready);
+    assert_eq!(air_phase(&s, &at), Job::Ready);
     s.step = "idle".into();
     s.error = "hash".into();
-    assert!(matches!(air_phase(&s, 400, "4.1.0"), Job::Failed { .. }));
+    assert!(matches!(air_phase(&s, &at), Job::Failed { .. }));
     s.error = "cancelled".into();
-    assert_eq!(air_phase(&s, 400, "4.1.0"), Job::Stopped);
+    assert_eq!(air_phase(&s, &at), Job::Stopped);
     // After the restart: uptime went back.
     let mut n = seen("hid_fi_v4.1.0", Some("two_slot"));
     n.uptime = 3;
     n.state = Some("pending_verify".into());
-    assert_eq!(air_phase(&n, 400, "4.1.0"), Job::Verifying);
+    assert_eq!(air_phase(&n, &at), Job::Verifying);
     n.state = Some("valid".into());
     n.result = Some("updated".into());
-    assert_eq!(
-        air_phase(&n, 400, "4.1.0"),
-        Job::Done { to: "4.1.0".into() }
-    );
+    assert_eq!(air_phase(&n, &at), Job::Done { to: "4.1.0".into() });
     let mut back = seen("hid_fi_v4.0.4", Some("two_slot"));
     back.uptime = 3;
     back.result = Some("rolled_back".into());
-    assert_eq!(air_phase(&back, 400, "4.1.0"), Job::RolledBack);
+    assert_eq!(air_phase(&back, &at), Job::RolledBack);
     back.result = Some("none".into());
+    at.switched = true;
     assert_eq!(
-        air_phase(&back, 400, "4.1.0"),
+        air_phase(&back, &at),
         Job::RolledBack,
-        "restarted, still the old version: not done"
+        "the new version was complete, and the old one runs"
     );
+    // Unplugged at mid-download (2026-12-23): the new version never ran - not a rollback.
+    at.switched = false;
+    let cut = Job::Failed { why: CUT.into() };
+    assert_eq!(air_phase(&back, &at), cut);
+    // An older rollback still on the board's record is not this update's.
+    back.result = Some("rolled_back".into());
+    at.old_rollback = true;
+    assert_eq!(air_phase(&back, &at), cut);
+    // The board's own word decides, whatever else was seen.
+    at.old_rollback = false;
+    back.interrupted = "4.1.0".into();
+    assert_eq!(air_phase(&back, &at), cut);
 }
 
 // ---- the cable -----------------------------------------------------------------------------
@@ -499,8 +516,11 @@ struct Engine {
     result: String,
     restart_in: Option<u32>,
     verify_in: u32,
+    verify_long: u32,
     self_test_fails: bool,
     pause_for: u32,
+    /// Unplugged once this many bytes are in, for this many polls; then a plain start of the old version.
+    unplug: Option<(u64, u32)>,
     acts: Vec<String>,
 }
 
@@ -511,6 +531,20 @@ impl BoardLink for FakeBoard {
     fn status(&self, _: &str) -> Result<Value, String> {
         let mut e = self.0.lock().unwrap();
         e.uptime += 1;
+        if let Some((at, left)) = e.unplug {
+            if e.bytes >= at && e.step == "downloading" || e.bytes == u64::MAX {
+                e.bytes = u64::MAX;
+                if left > 0 {
+                    e.unplug = Some((at, left - 1));
+                    return Err("no answer".into());
+                }
+                e.unplug = None;
+                e.bytes = 0;
+                e.uptime = 1;
+                e.step = "idle".into();
+                e.available.clear();
+            }
+        }
         // One status poll = one second of the board's life.
         if let Some(n) = e.restart_in.as_mut() {
             if *n == 0 {
@@ -519,7 +553,7 @@ impl BoardLink for FakeBoard {
                 e.state = "pending_verify".into();
                 e.firmware = "hid_fi_v4.1.0".into();
                 e.step = "idle".into();
-                e.verify_in = 3;
+                e.verify_in = 3.max(e.verify_long);
                 return Err("restarting".into());
             }
             *n -= 1;
@@ -723,6 +757,78 @@ fn cancel_while_downloading_stops_and_says_so() {
 }
 
 #[test]
+fn an_update_begun_just_after_plugging_in_is_seen_to_its_end() {
+    // Found on a real board, 2026-12-23: updated within a minute of power-on, its uptime after the update was soon
+    // more than at the start - the app missed the restart, and never said the update was done.
+    let b = board();
+    b.0.lock().unwrap().uptime = 0;
+    let sh = Shared::new();
+    std::thread::scope(|t| {
+        t.spawn(|| run(&b, &sh, &FakeRelay(AtomicBool::new(false))));
+        for _ in 0..4000 {
+            if sh.get() == Job::Ready {
+                b.0.lock().unwrap().verify_long = 30;
+                sh.restart_now.store(true, Ordering::SeqCst);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    });
+    assert_eq!(sh.get(), Job::Done { to: "4.1.0".into() });
+}
+
+#[test]
+fn a_restart_is_known_from_two_answers() {
+    let s = Duration::from_secs;
+    assert!(restarted_between(500, 3, s(12)), "uptime went back");
+    assert!(
+        restarted_between(20, 45, s(90)),
+        "off for a while: less uptime than time that passed"
+    );
+    assert!(!restarted_between(500, 501, s(1)));
+    assert!(
+        !restarted_between(500, 540, s(40)),
+        "only off the network: it kept running"
+    );
+    assert!(
+        !restarted_between(500, 4100, s(5)),
+        "this computer slept, the board did not"
+    );
+}
+
+#[test]
+fn a_board_unplugged_at_mid_download_is_said_to_be_gone_then_what_happened() {
+    // As lived, 2026-12-23: every cable pulled while it downloaded, plugged back in later.
+    let b = board();
+    b.0.lock().unwrap().unplug = Some((500, 90));
+    let sh = Shared::new();
+    let lost = AtomicBool::new(false);
+    std::thread::scope(|t| {
+        let job = t.spawn(|| run(&b, &sh, &FakeRelay(AtomicBool::new(false))));
+        while !job.is_finished() {
+            if matches!(sh.get(), Job::Lost { .. }) {
+                lost.store(true, Ordering::SeqCst);
+            }
+            std::thread::sleep(Duration::from_micros(100));
+        }
+    });
+    assert!(
+        lost.load(Ordering::SeqCst),
+        "nothing said the board was gone"
+    );
+    assert_eq!(sh.get(), Job::Failed { why: CUT.into() });
+}
+
+#[test]
+fn a_board_that_never_comes_back_is_not_waited_for_for_ever() {
+    let b = board();
+    b.0.lock().unwrap().unplug = Some((500, u32::MAX));
+    let sh = Shared::new();
+    run(&b, &sh, &FakeRelay(AtomicBool::new(false)));
+    assert!(matches!(sh.get(), Job::Failed { why } if why.contains("plugged in")));
+}
+
+#[test]
 fn a_failed_self_test_is_reported_as_rolled_back() {
     let b = board();
     b.0.lock().unwrap().self_test_fails = true;
@@ -908,6 +1014,18 @@ fn centre(
     std::sync::mpsc::Sender<super::center::UpdCmd>,
     PathBuf,
 ) {
+    centre_seen(fw, Box::new(|_| {}))
+}
+
+fn centre_seen(
+    fw: &str,
+    publish: Box<dyn Fn(super::center::UpdView) + Send>,
+) -> (
+    Arc<Counting>,
+    Arc<AsleepClock>,
+    std::sync::mpsc::Sender<super::center::UpdCmd>,
+    PathBuf,
+) {
     use super::center::{start, BoardHere, CableFn, CenterEnv};
     let fetch = Arc::new(Counting(source().0, AtomicU64::new(0)));
     let clock = Arc::new(AsleepClock(Mutex::new(std::time::SystemTime::now())));
@@ -947,7 +1065,7 @@ fn centre(
             mac: "DCB4D909F7C8".into(),
             url: Some("http://192.168.0.101".into()),
         }])),
-        Box::new(|_| {}),
+        publish,
     );
     (fetch, clock, tx, dir)
 }
@@ -1030,4 +1148,40 @@ fn ahead_and_due_read_versions_and_times_plainly() {
         release_due(t, t + CHECK_EVERY + Duration::from_secs(1)),
         "set back"
     );
+}
+
+#[test]
+fn a_check_the_person_asked_for_is_always_answered() {
+    use super::center::{UpdCmd, UpdView};
+    let views: Arc<Mutex<Vec<UpdView>>> = Arc::default();
+    let v2 = views.clone();
+    let (f, _clock, tx, dir) = centre_seen(
+        "hid_fi_v4.1.0",
+        Box::new(move |v| v2.lock().unwrap().push(v)),
+    );
+    assert_eq!(looks(&f, 1, Duration::from_secs(5)), 1);
+    std::thread::sleep(Duration::from_millis(2500));
+    assert!(
+        views.lock().unwrap().iter().all(|v| !v.answered),
+        "nobody asked: nothing is announced"
+    );
+    let before = views.lock().unwrap().len();
+    tx.send(UpdCmd::CheckNow).unwrap();
+    let end = Instant::now() + Duration::from_secs(8);
+    while !views.lock().unwrap().last().is_some_and(|v| v.answered) {
+        assert!(Instant::now() < end, "the press was never answered");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let v = views.lock().unwrap();
+    assert!(
+        v[before..].iter().any(|v| v.checking),
+        "no sign it was looking"
+    );
+    let last = v.last().unwrap();
+    assert_eq!(
+        last.boards[0].offer,
+        Offer::UpToDate,
+        "the board was asked too"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

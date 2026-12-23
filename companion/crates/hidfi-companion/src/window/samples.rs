@@ -420,6 +420,54 @@ pub fn all() -> Vec<(&'static str, View)> {
     v.updates.checking = true;
     states.push(("checking", v));
 
+    // What "Check for updates" answers: nothing newer; a board to update; no internet.
+    let two = || {
+        view(vec![
+            b(a, found("192.168.0.104"), Status::Online, Some(12), 0),
+            b(bb, found("192.168.0.115"), Status::Online, Some(14), 0),
+        ])
+    };
+    let mut v = two();
+    v.updates.answered = true;
+    v.updates.latest = Some("4.2".into());
+    v.updates.boards = vec![
+        upd(a, Offer::UpToDate, Job::Idle),
+        upd(bb, Offer::UpToDate, Job::Idle),
+    ];
+    states.push(("checked-up-to-date", v));
+    let mut v = two();
+    v.updates.answered = true;
+    v.updates.latest = Some("4.2".into());
+    v.updates.boards = vec![
+        upd(a, Offer::UpToDate, Job::Idle),
+        upd(
+            bb,
+            offer("4.2", false, true),
+            Job::Failed {
+                why: crate::updates::CUT.into(),
+            },
+        ),
+    ];
+    states.push(("checked-after-a-cut-update", v));
+    let mut v = two();
+    v.updates.answered = true;
+    v.updates.problem = Some("no answer from the update server".into());
+    states.push(("check-failed", v));
+    // Unplugged, or off the WiFi, in the middle of an update.
+    let mut v = two();
+    v.updates.boards = vec![
+        upd(a, Offer::UpToDate, Job::Idle),
+        upd(
+            bb,
+            offer("4.2", false, true),
+            Job::Lost {
+                bytes: 760_000,
+                total: 1_802_848,
+            },
+        ),
+    ];
+    states.push(("update-lost", v));
+
     let mut v = view(vec![b(
         a,
         found("192.168.0.104"),

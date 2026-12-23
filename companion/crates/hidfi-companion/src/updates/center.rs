@@ -59,6 +59,8 @@ pub struct UpdView {
     /// Why no release could be read (shown quietly; boards are still served).
     pub problem: Option<String>,
     pub checking: bool,
+    /// A check the person asked for ended less than a minute ago: say what it found, whatever it was.
+    pub answered: bool,
 }
 
 impl Default for UpdView {
@@ -69,6 +71,7 @@ impl Default for UpdView {
             latest: None,
             problem: None,
             checking: false,
+            answered: false,
         }
     }
 }
@@ -151,6 +154,9 @@ pub fn release_due(now: SystemTime, next: SystemTime) -> bool {
     }
 }
 
+/// How long the answer to "Check for updates" stays.
+const ANSWER_SHOWN: Duration = Duration::from_secs(60);
+
 /// A board runs firmware newer than the newest release known here: a release
 /// came out since the last look (the board was updated from another computer,
 /// or by cable). Worth a look now instead of up to a day later.
@@ -212,6 +218,9 @@ fn run(
     let comp: Arc<Mutex<CompUpd>> = Arc::new(Mutex::new(CompUpd::None));
     let checking = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let problem: Arc<Mutex<Option<String>>> = Arc::default();
+    // "Check for updates" was pressed and its answer is owed; when it was given.
+    let mut asked = false;
+    let mut answered_at: Option<Instant> = None;
     loop {
         let now = env.clock.now();
         let wall = env.clock.wall();
@@ -239,6 +248,7 @@ fn run(
         if let Some(d) = retry_due.lock().unwrap_or_else(|e| e.into_inner()).take() {
             next_release = wall + d;
         }
+        let is_checking = checking.load(Ordering::SeqCst);
         let here = boards.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let busy = jobs.values().any(|j| j.done_at.is_none());
         let every = if busy {
@@ -308,12 +318,18 @@ fn run(
                 c = CompUpd::Available { to, size: a.size };
             }
         }
+        // Answered once the release is read and every board was asked again (just above).
+        if asked && !is_checking {
+            asked = false;
+            answered_at = Some(now);
+        }
         let next = UpdView {
             boards: out,
             companion: c,
             latest: release.as_ref().map(|r| r.0.version.clone()),
             problem: problem.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-            checking: checking.load(Ordering::SeqCst),
+            checking: is_checking || asked,
+            answered: answered_at.is_some_and(|t| now.duration_since(t) < ANSWER_SHOWN),
         };
         if next != view {
             view = next;
@@ -348,7 +364,19 @@ fn run(
         match got {
             Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {}
-            Ok(UpdCmd::CheckNow) => next_release = env.clock.wall(),
+            // Everything it can be about: the release, this app, and every board - whose last update's
+            // result makes way for what can be done now.
+            Ok(UpdCmd::CheckNow) => {
+                next_release = env.clock.wall();
+                asked = true;
+                answered_at = None;
+                seen.clear();
+                jobs.retain(|_, j| j.done_at.is_none());
+                let mut c = comp.lock().unwrap_or_else(|e| e.into_inner());
+                if matches!(*c, CompUpd::Failed { .. }) {
+                    *c = CompUpd::None;
+                }
+            }
             Ok(UpdCmd::Cancel(mac)) => {
                 if let Some(j) = jobs.get(&mac) {
                     j.sh.cancel.store(true, Ordering::SeqCst);

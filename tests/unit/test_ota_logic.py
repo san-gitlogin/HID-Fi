@@ -137,6 +137,32 @@ def test_after_a_restart_the_board_knows_what_happened(bench, given, want):
     assert ask(bench, [f"outcome {given}"]) == [want]
 
 
+# failed attempts so far, where this one began and ended, started over -> failed attempts now
+@pytest.mark.parametrize("given, want", [
+    ("0 0 0 0", "1"),
+    ("6 500000 500000 0", "7"),                  # nowhere: counts toward giving up
+    ("6 500000 510000 0", "7"),                  # a few packets are not progress
+    ("6 500000 600000 0", "1"),                  # patchy WiFi, but moving on
+    ("6 500000 1600000 1", "7"),                 # a server without Range starts over: never endless
+])
+def test_only_attempts_that_get_nowhere_lead_to_giving_up(bench, given, want):
+    assert ask(bench, [f"attempts {given}"]) == [want]
+
+
+# the version being downloaded when the board went down, what runs at the next start
+@pytest.mark.parametrize("given, want", [
+    ("- hid_fi_v4.9", "whole"),                         # no download was running
+    ("4.9.1 hid_fi_v4.9", "cut"),
+    ("4.9.99 hid_fi_v4.9-test", "cut"),
+    ("4.9.1 hid_fi_v4.9.1", "whole"),                   # it arrived; only the note was left behind
+    ("4.9.99 hid_fi_v4.9.99-test", "whole"),
+    ("4.8 hid_fi_v4.9", "cut"),                         # a chosen older version, cut
+    ("garbage hid_fi_v4.9", "whole"),                   # an unreadable note claims nothing
+])
+def test_a_download_the_power_cut_ended_is_known_at_the_next_start(bench, given, want):
+    assert ask(bench, [f"cut {given}"]) == [want]
+
+
 SLOT = 0x640000
 # version min_from chip size downgrade_ok running slot -> verdict
 INSTALL = [

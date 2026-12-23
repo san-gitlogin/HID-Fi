@@ -157,6 +157,14 @@ Feature: Updates - the board tells you about a new version and installs it only 
     Then "#otaSub" eventually contains "it did not start properly"
     And "#otaSub" contains "went back to v4.0.4 by itself"
 
+  Scenario: The board was unplugged in the middle of a download - it says so, and that nothing was lost
+    # Owner, 2026-12-23: every cable pulled at mid-download; the board came back well and said nothing.
+    Given the board lost power while it downloaded "4.9.1"
+    And the dashboard is open
+    When I open the "Settings" tab
+    Then "#otaSub" eventually contains "The update to v4.9.1 stopped part way"
+    And "#otaSub" contains "Nothing was changed"
+
   Scenario: A board still on the single-slot layout needs the cable once
     Given the board has the single-slot layout
     And the dashboard is open

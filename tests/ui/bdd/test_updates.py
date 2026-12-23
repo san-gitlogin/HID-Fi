@@ -104,6 +104,11 @@ def rolled_back(ctx, fw, why):
     ctx["sim"].ota.update(result="rolled_back", to=fw, why=why, fresh=True)
 
 
+@given(parsers.parse('the board lost power while it downloaded "{version}"'))
+def lost_power(ctx, version):
+    ctx["sim"].ota.update(interrupted=version, step="idle", available="", error="")
+
+
 @given("the board has the single-slot layout")
 def single(ctx):
     ctx["sim"].ota.update(layout="single", slot="app0", state="single_slot")

@@ -309,6 +309,11 @@ def _window_reads(win, text):
     assert text in t, f"{text!r} not on the page"
 
 
+@then(parsers.parse('the window does not read "{text}"'))
+def window_not_reads(win, text):
+    assert text.lower() not in win.page.locator("body").inner_text().lower()
+
+
 @then(parsers.parse("there are {n:d} steps and no card"))
 def _steps(win, n):
     assert win.page.locator(".empty li").count() == n
