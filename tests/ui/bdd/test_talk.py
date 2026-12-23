@@ -515,3 +515,24 @@ def opened_on_ai(ctx):
     page = ctx["ui"].page
     page.goto("about:blank")
     page.goto(ctx["sim"].URL + "#ai")
+
+
+@when('I open the "AI" tab as soon as the page is there')
+def ai_at_once(ctx):
+    page = ctx["ui"].page
+    page.reload()
+    page.wait_for_function("()=>wsUp")
+    page.evaluate("go('ai')")
+
+
+@then(parsers.parse('the computer was told "{kind}" exactly once'))
+def told_once(ctx, kind):
+    ctx["ui"].idle(2000)            # the page's own late check comes 1.2 s after it connects
+    assert len([m for m in _pc(ctx).told if m["t"] == kind]) == 1, _pc(ctx).told
+
+
+@when("the dashboard is opened anew on its AI tab, never signed in")
+def opened_unsigned(ctx):
+    ctx["ui"].page.evaluate("sessionStorage.removeItem('pin')")
+    opened_on_ai(ctx)
+    ctx["ui"].idle(1500)

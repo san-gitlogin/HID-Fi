@@ -2846,7 +2846,6 @@ function connect(){
     if(fullTold){fullTold=false;closeSheet();toast('Connected','ok');}
     lostAt=0;lostTold=false;
     wsUp=true;tries=0;link(true);bootDone();apDone();
-    setTimeout(()=>{if(!sessionStorage.getItem('pin'))aiArrive();},1200);     // no PIN: nothing says auth_ok
     const p=sessionStorage.getItem('pin');if(p)send({cmd:'auth',token:p,host:location.hostname});
     send({cmd:'key_release_all'});      // clear anything a previous session left held
     refresh();loadCfg();loadMacros();loadPcs();loadVault();loadSavedNets();loadClients();loadStorage();voiceAvail();
@@ -6019,6 +6018,7 @@ function talkStart(q,fresh){
 }
 // The AI tab is in front and the board answers: by a tap, or because the page began there (a reload, the phone's icon) and
 // has just been let in. The tap alone was not enough: after a reload the remembered tasks were missing (2026-12-23).
+// Called once signed in: without a PIN the board opens no way to the computer (pin_required), so there is nothing to load.
 function aiArrive(){if(curView==='ai'&&wsUp&&authOK){termModeCheck();talkResume();mineLoad();}}
 // The conversation this computer already has, if any (this page was reloaded, or another phone began it).
 function talkResume(){

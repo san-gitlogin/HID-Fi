@@ -465,3 +465,20 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     When I type "ip address" into "#taskAsk"
     And I press Enter in "#taskAsk"
     Then the computer was not told "recipe_run"
+
+  Scenario Outline: The AI tab asks the computer for its remembered tasks once, however it was reached
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When <the tab is reached>
+    Then "#mineList" shows "Latest stream"
+    And the computer was told "recipes" exactly once
+
+    Examples:
+      | the tab is reached                               |
+      | the dashboard is opened anew on its AI tab       |
+      | I open the "AI" tab as soon as the page is there |
+
+  Scenario: Without a PIN the board opens no way to the computer, and the AI tab does not keep trying
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And the board has no access PIN
+    When the dashboard is opened anew on its AI tab, never signed in
+    Then the computer was not told "recipes"
