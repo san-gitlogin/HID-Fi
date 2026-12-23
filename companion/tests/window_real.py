@@ -15,7 +15,7 @@ import os
 import pathlib
 import subprocess
 import sys
-import tempfile
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 exe = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "target" / "release" / (
@@ -29,7 +29,7 @@ def check(name, cond, detail=""):
     print(("ok  " if cond else "FAIL"), name, detail, flush=True)
 
 
-out = pathlib.Path(tempfile.mkdtemp(prefix="hidfi-window-")) / "check.json"
+out = pathlib.Path(tidy.mkdtemp(prefix="hidfi-window-")) / "check.json"
 env = dict(os.environ, HIDFI_HOME=str(out.parent / "home"), HIDFI_NO_AUTOSTART="1")
 r = subprocess.run([exe, "--window-check", str(out)], env=env, timeout=120, capture_output=True, text=True)
 check("the app drew its window and reported", r.returncode == 0 and out.exists(), r.stderr[-400:])

@@ -22,9 +22,10 @@ per computer, and re-pairing one board threw the other's pairing away.
 Run: cargo build --release -p hidfi-companion --example system_app
      python3 companion/tests/boards.py
 """
-import json, os, pathlib, queue, re, socket, subprocess, sys, tempfile, threading, time, urllib.request
+import json, os, pathlib, queue, re, socket, subprocess, sys, threading, time, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from playwright.sync_api import sync_playwright
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = str(ROOT / "target/release/examples" / ("system_app.exe" if os.name == "nt" else "system_app"))
@@ -70,7 +71,7 @@ class Board:
 class App:
     """The real service, with these boards on its pretend USB."""
     def __init__(self, name, boards, store=None):
-        self.store = store or tempfile.mkdtemp(prefix="hidfi-boards-")
+        self.store = store or tidy.mkdtemp(prefix="hidfi-boards-")
         args = [APP, self.store]
         for b in boards:
             args += [b.url, b.mac]

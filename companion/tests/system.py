@@ -10,9 +10,10 @@ dashboard would.
 Run: cargo build --release -p hidfi-companion --example system_app
      python3 companion/tests/system.py
 """
-import json, os, pathlib, queue, re, subprocess, sys, tempfile, threading, time, socket, urllib.request
+import json, os, pathlib, queue, re, subprocess, sys, threading, time, socket, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from playwright.sync_api import sync_playwright
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAC = "02:00:5E:10:00:0A"   # what the model's status reports (never a real board's: see model_board.py)
@@ -41,7 +42,7 @@ def dash(**cmd):
     r = urllib.request.Request(BURL + "/__dash", data=json.dumps(cmd).encode(), method="POST")
     return json.loads(urllib.request.urlopen(r, timeout=5).read())
 
-store = tempfile.mkdtemp(prefix="hidfi-sys-")
+store = tidy.mkdtemp(prefix="hidfi-sys-")
 app = subprocess.Popen([str(ROOT / "target/release/examples" / ("system_app.exe" if os.name == "nt" else "system_app")), store, BURL, MAC],
                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 lines = queue.Queue()

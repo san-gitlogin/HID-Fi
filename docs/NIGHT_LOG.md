@@ -1174,3 +1174,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   goes back to the AI first (D-52). Looking for the same mistake the other way round closed real holes: `case a in(a) rm x`, `print | cmd`,
   GNU's `sed '1e rm x'`, deletes of any program by their word.
 - awk and sed programs that the rules call harmless are run for real in a test: 16,700 of them, none did more.
+- **The tests had left 5 GB in the owner's temporary folder** (343,485 folders, all of them ours, looked at before removing). Every Rust test now has a
+  folder of its own that is removed however it ends (companion/tests/tidy.sh), the Python ones too (tidy.py); the app clears the folders of
+  conversations it never saw the end of. Adding the runner first overwrote `.cargo/config.toml` with its Windows setting; put back before any
+  build or commit, and guarded by a static test.

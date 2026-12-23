@@ -17,8 +17,8 @@ import pathlib
 import signal
 import subprocess
 import sys
-import tempfile
 import time
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 exe = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / "target" / "release" / (
@@ -62,7 +62,7 @@ def how_it_ended(code, since):
     return why
 
 
-out = pathlib.Path(tempfile.mkdtemp(prefix="hidfi-window-life-")) / "life.json"
+out = pathlib.Path(tidy.mkdtemp(prefix="hidfi-window-life-")) / "life.json"
 since = time.time()
 env = dict(os.environ, HIDFI_HOME=str(out.parent / "home"), HIDFI_NO_AUTOSTART="1")
 p = subprocess.Popen([exe, "--window-life", str(out)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

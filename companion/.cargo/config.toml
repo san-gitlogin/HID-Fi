@@ -8,3 +8,8 @@ rustflags = ["-C", "target-feature=+crt-static"]
 
 [target.aarch64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# Every test and example gets a temporary folder of its own, removed when it ends (tests/tidy.sh): the tests had left 343,000
+# folders, 5 GB, in the owner's (2026-12-24). Builds are not touched by this.
+[target.'cfg(unix)']
+runner = "tests/tidy.sh"

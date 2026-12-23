@@ -23,12 +23,12 @@ import queue
 import re
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
 import serial
 import serial.tools.list_ports
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HW_APP = os.environ.get("HW_APP") or str(ROOT / "target/release/examples/hw_app")
@@ -97,7 +97,7 @@ def board_on(timeout=120):
     sys.exit(f"the board did not come online: {st.get('wifi_ssid')}")
 
 
-store = tempfile.mkdtemp(prefix="hidfi-presence-")
+store = tidy.mkdtemp(prefix="hidfi-presence-")
 # HIDFI_SEED_URL: the board's address as a Companion that used it before remembers it. A fresh
 # Companion cannot find a board on another subnet by itself yet (mDNS and the ARP nudge stop at a
 # router): docs/TEST_PLAN_PRESENCE.md 3.7, open.

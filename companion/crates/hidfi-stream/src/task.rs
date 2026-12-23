@@ -345,6 +345,7 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
         return end("failed", "no local port");
     };
     let port = l.local_addr().map_or(0, |a| a.port());
+    clear_old(&std::env::temp_dir(), Duration::from_secs(24 * 3600));
     let dir = std::env::temp_dir().join(format!("hidfi-task-{}", &tok[..12]));
     let conf = json!({"mcpServers": {"hidfi": {"command": st.hands[0], "args": st.hands[1..],
         "env": {"HIDFI_HANDS": format!("{port}:{tok}"),
@@ -513,6 +514,30 @@ fn clip(s: &str, max: usize) -> String {
     let head: String = s.chars().take(a).collect();
     let tail: String = s.chars().skip(n - b).collect();
     format!("{head}\n... {} characters left out ...\n{tail}", n - a - b)
+}
+
+/// The folders of conversations the app did not see the end of (it was killed, the computer went off). Only what is ours beyond
+/// doubt: the name with its 12 hex digits, and nothing in it but the two files.
+fn clear_old(temp: &std::path::Path, age: Duration) {
+    for e in std::fs::read_dir(temp).into_iter().flatten().flatten() {
+        let name = e.file_name();
+        let ours = name
+            .to_str()
+            .and_then(|n| n.strip_prefix("hidfi-task-"))
+            .is_some_and(|x| x.len() == 12 && x.chars().all(|c| c.is_ascii_hexdigit()));
+        let old = e
+            .metadata()
+            .ok()
+            .filter(|m| m.is_dir())
+            .and_then(|m| m.modified().ok()?.elapsed().ok())
+            .is_some_and(|t| t >= age);
+        if ours && old {
+            for f in ["mcp.json", "system.txt"] {
+                let _ = std::fs::remove_file(e.path().join(f));
+            }
+            let _ = std::fs::remove_dir(e.path()); // only when nothing else is in it
+        }
+    }
 }
 
 enum Written {
@@ -2307,6 +2332,33 @@ for line in sys.stdin:
             text: "run echo still here".into(),
         });
         assert!(r.said().contains("still here"));
+    }
+
+    #[test]
+    fn folders_of_conversations_that_never_ended_are_cleared_and_nothing_else() {
+        let t = std::env::temp_dir().join(format!("hidfi-old-{}", std::process::id()));
+        let make = |n: &str, f: &str| {
+            std::fs::create_dir_all(t.join(n)).unwrap();
+            std::fs::write(t.join(n).join(f), "x").unwrap();
+        };
+        make("hidfi-task-0123456789ab", "mcp.json");
+        make("hidfi-task-0123456789ac", "somebody's.txt");
+        make("hidfi-task-notes", "mcp.json");
+        make("task-0123456789ab", "mcp.json");
+        clear_old(&t, Duration::from_secs(3600));
+        assert_eq!(
+            std::fs::read_dir(&t).unwrap().count(),
+            4,
+            "all of them are new"
+        );
+        clear_old(&t, Duration::ZERO);
+        assert!(!t.join("hidfi-task-0123456789ab").exists());
+        assert!(t.join("hidfi-task-0123456789ac/somebody's.txt").exists());
+        assert!(
+            t.join("hidfi-task-notes/mcp.json").exists()
+                && t.join("task-0123456789ab/mcp.json").exists()
+        );
+        let _ = std::fs::remove_dir_all(&t);
     }
 
     /// The book of this test process: one, as in the app.

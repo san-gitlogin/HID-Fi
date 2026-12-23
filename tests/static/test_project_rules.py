@@ -449,3 +449,14 @@ def test_memory_on_a_mac_is_asked_as_activity_monitor_counts_it():
     assert len(macs) > 10
     bad = [c for c in macs if re.search(r"\bps\b.*(\brss\b|\s-m\b)", c)]
     assert not bad, bad
+
+
+def test_the_windows_app_carries_its_runtime_and_tests_tidy_up():
+    """companion/.cargo/config.toml was once overwritten to add the runner (2026-12-24): without crt-static the app does not
+    start on a clean Windows; without the runner the tests leave their folders in the owner's temporary folder."""
+    import tomllib
+    c = tomllib.loads((paths.REPO / "companion/.cargo/config.toml").read_text(encoding="utf-8"))["target"]
+    for t in ("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"):
+        assert "target-feature=+crt-static" in c[t]["rustflags"], t
+    runner = paths.REPO / "companion" / c["cfg(unix)"]["runner"]
+    assert runner.stat().st_mode & 0o111 or sys.platform == "win32", runner

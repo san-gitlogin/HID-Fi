@@ -17,9 +17,9 @@ import pathlib
 import queue
 import subprocess
 import sys
-import tempfile
 import threading
 import time
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 HW_APP = os.environ.get("HW_APP") or str(ROOT / "target/release/examples/hw_app")
@@ -34,7 +34,7 @@ def check(name, cond, detail=""):
     print(f"{'ok  ' if cond else 'FAIL'} {name} {detail}", flush=True)
 
 
-store = pathlib.Path(tempfile.mkdtemp(prefix="hidfi-remembered-"))
+store = pathlib.Path(tidy.mkdtemp(prefix="hidfi-remembered-"))
 (store / "state.json").write_text(json.dumps({"id": os.urandom(16).hex(), "name": "HID-Fi hardware test",
                                               "boards": [{"mac": MAC, "url": STALE, "subnets": [SUBNET]}]}))
 (store / f"pairing-{MAC}.key").write_text(os.urandom(32).hex())

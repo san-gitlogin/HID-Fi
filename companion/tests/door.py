@@ -8,14 +8,14 @@ import os
 import pathlib
 import subprocess
 import sys
-import tempfile
 import time
+import tidy
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EXE = ".exe" if os.name == "nt" else ""
 APP = ROOT / "target/release" / f"hidfi-companion{EXE}"
 SERVICE = ROOT / "target/release/examples" / f"system_app{EXE}"
-store = pathlib.Path(tempfile.mkdtemp(prefix="hidfi-door-"))
+store = pathlib.Path(tidy.mkdtemp(prefix="hidfi-door-"))
 door = store / "door.json"
 ok = True
 
