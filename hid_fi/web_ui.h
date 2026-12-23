@@ -5123,7 +5123,7 @@ const TASKS=[
    windows:"Get-Process | sort CPU -Descending | select -First 12 Id,ProcessName,@{n='CPU s';e={[math]::Round($_.CPU,1)}},@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
    linux:"ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -12"},
   {id:"memhogs",c:"System",t:"What uses the most memory",d:"The apps using the most memory",i:"layers",
-   mac:"ps -Aceo pid,pmem,comm -m | head -12",
+   mac:"top -l 1 -o mem -n 12 -stats pid,command,mem | tail -13",
    windows:"Get-Process | sort WS -Descending | select -First 12 Id,ProcessName,@{n='MB';e={[math]::Round($_.WS/1MB)}} | ft -AutoSize",
    linux:"ps -eo pid,pmem,comm --sort=-rss | head -12"},
   {id:"uptime",c:"System",t:"Time since restart",d:"How long since it was last started",i:"clock",

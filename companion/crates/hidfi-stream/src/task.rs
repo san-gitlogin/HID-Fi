@@ -178,7 +178,7 @@ fn os_rules() -> &'static str {
     if cfg!(windows) {
         "Windows PowerShell 5.1: cmdlets, never Unix tools; plain statements, no here-strings, no splatting; open things with Start-Process"
     } else if cfg!(target_os = "macos") {
-        "zsh on macOS, BSD flags; find files with mdfind; never walk the whole home folder (find ~, du ~)"
+        "zsh on macOS, BSD flags; find files with mdfind; never walk the whole home folder (find ~, du ~); memory per app as Activity Monitor counts it: top -l 1 -o mem -n 10 -stats pid,command,mem (ps rss leaves out what is compressed)"
     } else {
         "bash on Linux, GNU tools"
     }

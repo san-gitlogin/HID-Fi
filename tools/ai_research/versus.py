@@ -57,12 +57,29 @@ TASKS = [
     ("version", "What macOS version is this computer running?", None, lambda s: sh("sw_vers -productVersion") in s),
     ("memory", "How much memory does this Mac have, and which chip?", None,
      lambda s: str(int(sh("sysctl -n hw.memsize")) // 2**30) in s and sh("sysctl -n machdep.cpu.brand_string").replace("Apple ", "") in s),
-    ("biggest", "Which app is using the most memory right now?", None, lambda s: len(s) > 10),
+    ("biggest", "Which app or process is using the most memory right now?", None, lambda s: any(re.search(rf"\b{re.escape(n)}\b", s, re.I) for n in biggest())),
     ("files", "Create a folder named hidfi-versus in my home folder with five empty files a1.txt to a5.txt in it, then rename them all to end in .md",
      tidy, files_ok),
     ("volume", "Set the volume to 23 percent", None, lambda _: abs(int(sh("osascript -e 'output volume of (get volume settings)'")) - 23) <= 1),
     ("web", "What is the title of the newest live stream of the YouTube channel THE NBX (youtube.com/@thenbx8914)?", None, None),
 ]
+
+
+def biggest():
+    """As Activity Monitor counts, and whatever is within a tenth of it: it moves while the question is asked. The first
+    version of this check took any answer, and HID-Fi's was wrong four times (2026-12-23)."""
+    rows = []
+    for l in sh("top -l 1 -o mem -n 5 -stats command,mem | tail -5").splitlines():
+        m = re.match(r"(.+?)\s+([\d.]+)([KMG])", l)
+        if m:
+            rows.append((m[1].strip(), float(m[2]) * {"K": 1, "M": 1e3, "G": 1e6}[m[3]]))
+    top = max(v for _, v in rows)
+    return [n.split()[0] if n.startswith("Google Chrome He") else n for n, v in rows if v > .9 * top]
+
+
+def apps():
+    out = sh("osascript -e 'tell application \"System Events\" to get name of every process whose visible is true'")
+    return {x.strip() for x in out.split(",")}
 
 
 def newest():
@@ -162,7 +179,7 @@ def main():
     out, rounds = pathlib.Path(a[0]), int(a[1]) if len(a) > 1 else 1
     only = next((x.split("=", 1)[1].split(",") for x in sys.argv if x.startswith("--tasks=")), None)
     agents = [("tab", tab)] + ([("screen", screen)] if "--screen" in sys.argv else [])
-    before_tabs = tabs()
+    before_tabs, before_apps = tabs(), apps()
     volume = sh("osascript -e 'output volume of (get volume settings)'")
     rows = []
     try:
@@ -194,6 +211,10 @@ def main():
                         return
     finally:
         close(i for i in tabs() if i not in before_tabs)
+        # Apps the agents started are ended the way macOS ends them at log-out: their old documents stay for next time.
+        for x in sorted(apps() - before_apps - {"hidfi-companion"}):
+            sh(f"pkill -TERM -x '{x}'")
+            print("closed, was not open before:", x)
         sh(f"osascript -e 'set volume output volume {volume}'")
         tidy()
         for name, _ in agents:

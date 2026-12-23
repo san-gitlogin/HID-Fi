@@ -438,3 +438,14 @@ def test_a_test_that_opens_pages_closes_them():
     for name, args, body in re.findall(r"^def (test_\w+)\(([^)]*)\):\n(.*?)(?=^\S|\Z)", src, re.S | re.M):
         if re.search(r"youtube|front_video|https?://(?!\{)", body):
             assert "own_tabs" in args, f"{name} opens pages and does not take own_tabs"
+
+
+def test_memory_on_a_mac_is_asked_as_activity_monitor_counts_it():
+    """`ps` leaves out what is compressed: it named Claude and Chrome while Finder held five times as much (2026-12-23)."""
+    import re
+
+    from support import dashboard
+    macs = re.findall(r'mac:"((?:[^"\\]|\\.)*)"', dashboard.extract_html())
+    assert len(macs) > 10
+    bad = [c for c in macs if re.search(r"\bps\b.*(\brss\b|\s-m\b)", c)]
+    assert not bad, bad
