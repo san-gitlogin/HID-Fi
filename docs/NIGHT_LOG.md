@@ -1127,3 +1127,6 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   not offered to other MCP clients, no prior-art search, no real sleeping computer.
 - Full run without a board on 896b12f's code (rules of 1874797 for the dashboard part): 2,583 passed, 54 skipped (52 need
   PowerShell, 2 are speed tests); Rust 513 passed; speed 4 passed.
+- Planted bugs run again with a 10 s limit (/Volumes/HIDFi-Build/mut/core4, then stream4): some of them loop for ever.
+- Waiting for the owner: may the computer-use half of tools/ai_research/versus.py run (it controls the pointer and sends
+  pictures of the whole screen to Claude)? Not to be run without a yes.

@@ -92,6 +92,22 @@ time when nobody is at the computer. No comparison may be claimed before it has 
    signed in; one PowerShell for a step and its check - each start costs seconds in the VM.)
 6. (done) Notices redesigned.
 
+## Next: any AI app through the same hands (design, not built)
+
+Today another AI app (Claude Desktop, Cursor, Codex...) gets keys and typing (`tools/hidfi.py mcp`), but not the judged
+commands, the remembered tasks or the person's yes. `HID-Fi Companion --mcp` is to give it `run`, `recall`, `press`, `see`.
+
+- **Off until switched on** in the Companion ("Let other AI apps use HID-Fi"), like the microphone. On: a listener on
+  127.0.0.1 with a token in a file only this user can read. Off: listener, token and running commands go at once.
+- **The same rules.** Nothing is judged more mildly than for HID-Fi's own Claude: the same `Shared`, `permit`, `press`.
+- **Who is asked:** an open dashboard first. With none, the AI app itself through MCP's elicitation, if it has said that
+  it can. With neither, a change is refused with the way forward; looking still works. Keys always need a dashboard.
+- **Shown** as a conversation under the app's own name, begun by its first call and not by its start (AI apps start their
+  servers with themselves). It never ends a conversation the person has going: it is told to wait.
+- **Stop means stop:** for five minutes that app gets nothing more.
+- To test: the real `--mcp` process with a stand-in client on all three systems, a wrong token, switched off in the middle
+  of a command, two apps at once, Stop, no dashboard; then one real AI app by hand.
+
 ## Known limit
 
 The rules judge what a command does, not what an address carries. An AI misled by a page could put something it has read
