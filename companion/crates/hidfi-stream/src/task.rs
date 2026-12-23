@@ -7,10 +7,11 @@
 //!
 //! To the dashboard: `Event`s, as JSON. From it: `Tell`.
 
+use crate::recipe::{self, Recipe};
 use hidfi_core::policy::{self, Kind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -58,6 +59,12 @@ pub enum Event {
         question: String,
         choices: Vec<String>,
     },
+    /// The task written down, for the person to look at and keep (`problem`: why it cannot be).
+    Recipe {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recipe: Option<Recipe>,
+        problem: String,
+    },
     /// The answer to the request. The conversation stays open for more.
     Said { text: String },
     /// Over: "stopped", "no_ai", "not_signed_in", "limit", "failed", "too_long".
@@ -79,6 +86,8 @@ pub enum Tell {
     More {
         text: String,
     },
+    /// Write down what was just done, as a recipe.
+    Remember,
     Stop,
 }
 
@@ -99,11 +108,14 @@ struct Shared {
     running: Mutex<Vec<u32>>,
     /// The person said yes to changes for this task - and the web was not read since.
     changes_ok: AtomicBool,
+    /// Claude's ear, while there is a Claude.
+    stdin: Mutex<Option<std::process::ChildStdin>>,
+    /// The next answer is a recipe, not words for the person.
+    learning: AtomicBool,
 }
 
 pub struct Task {
     sh: Arc<Shared>,
-    stdin: Mutex<Option<std::process::ChildStdin>>,
 }
 
 /// How to start what a task needs; tests put their own here.
@@ -161,102 +173,21 @@ fn token() -> Option<String> {
 impl Task {
     /// Starts the conversation. Everything after comes through `out`; dropping the task stops it.
     pub fn start(st: Option<Start>, request: &str, out: Out) -> Option<Task> {
-        let end = |reason, text: &str| {
-            out(Event::Ended {
-                reason,
-                text: text.into(),
-            });
-            None
-        };
-        if request.len() > MAX_REQUEST {
-            return end("too_long", "");
-        }
-        let Some(st) = st else {
-            return end("no_ai", "");
-        };
-        let sh = Arc::new(Shared {
-            out: out.clone(),
-            stop: AtomicBool::new(false),
-            next: AtomicU32::new(1),
-            steps: AtomicU32::new(0),
-            waiting: Mutex::default(),
-            running: Mutex::default(),
-            changes_ok: AtomicBool::new(false),
-        });
-        let (Ok(l), Some(tok)) = (TcpListener::bind("127.0.0.1:0"), token()) else {
-            return end("failed", "no local port");
-        };
-        let port = l.local_addr().ok()?.port();
-        let dir = std::env::temp_dir().join(format!("hidfi-task-{}", &tok[..12]));
-        let conf = json!({"mcpServers": {"hidfi": {"command": st.hands[0], "args": st.hands[1..],
-            "env": {"HIDFI_HANDS": format!("{port}:{tok}")}}}});
-        if private_dir(&dir).is_err()
-            || std::fs::write(dir.join("mcp.json"), conf.to_string()).is_err()
-            || std::fs::write(dir.join("system.txt"), system_prompt()).is_err()
-        {
-            return end("failed", "no temporary folder");
-        }
-        {
-            let (sh, tok) = (sh.clone(), tok.clone());
-            std::thread::spawn(move || serve(l, &tok, sh));
-        }
-        let mut c = Command::new(&st.ai);
-        c.args([
-            "-p",
-            "--model",
-            "sonnet",
-            "--input-format",
-            "stream-json",
-            "--output-format",
-            "stream-json",
-            "--verbose",
-            "--no-session-persistence",
-            "--strict-mcp-config",
-            "--setting-sources",
-            "",
-            "--allowedTools",
-            "mcp__hidfi__run,mcp__hidfi__ask",
-            "--tools=",
-        ])
-        .arg("--mcp-config")
-        .arg(dir.join("mcp.json"))
-        .arg("--system-prompt-file")
-        .arg(dir.join("system.txt"))
-        // A question may wait for the person.
-        .env(
-            "MCP_TOOL_TIMEOUT",
-            (PATIENCE.as_millis() + 60_000).to_string(),
-        )
-        .current_dir(&dir)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-        own_group(&mut c);
-        let Ok(mut child) = c.spawn() else {
-            let _ = std::fs::remove_dir_all(&dir);
-            return end("no_ai", "");
-        };
-        lock(&sh.running).push(child.id());
-        let stdin = child.stdin.take();
-        let t = Task {
-            sh: sh.clone(),
-            stdin: Mutex::new(stdin),
-        };
-        t.say(request);
-        std::thread::spawn(move || {
-            listen(&mut child, &sh);
-            let _ = child.wait();
-            let _ = std::fs::remove_dir_all(&dir);
-        });
-        Some(t)
+        let sh = Shared::new(out);
+        converse(&sh, st, request).then_some(Task { sh })
     }
 
-    fn say(&self, text: &str) {
-        let m = json!({"type": "user", "message": {"role": "user", "content": text}});
-        if let Some(i) = lock(&self.stdin).as_mut() {
-            let _ = writeln!(i, "{m}");
-            let _ = i.flush();
-        }
+    /// Runs a remembered task: no AI. If a step does not work, the person is asked whether the AI should sort it out.
+    pub fn replay(
+        st: Option<Start>,
+        r: Recipe,
+        values: BTreeMap<String, String>,
+        out: Out,
+    ) -> Task {
+        let sh = Shared::new(out);
+        let t = Task { sh: sh.clone() };
+        std::thread::spawn(move || follow(&sh, st, &r, values));
+        t
     }
 
     pub fn tell(&self, t: Tell) {
@@ -270,7 +201,11 @@ impl Task {
             Tell::Answer { id, text } => give(id, Reply::Text(clip(&text, 2000))),
             Tell::More { text } => {
                 self.sh.steps.store(0, Ordering::SeqCst);
-                self.say(&clip(&text, MAX_REQUEST));
+                self.sh.say(&clip(&text, MAX_REQUEST));
+            }
+            Tell::Remember => {
+                self.sh.learning.store(true, Ordering::SeqCst);
+                self.sh.say(recipe::LEARN);
             }
             Tell::Stop => self.stop(),
         }
@@ -288,6 +223,111 @@ impl Task {
             reason: "stopped",
             text: String::new(),
         });
+    }
+}
+
+/// Starts the person's Claude Code on `request`, with this task's hands. False: it could not, and that is said.
+fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
+    let end = |reason, text: &str| {
+        sh.stop.store(true, Ordering::SeqCst);
+        (sh.out)(Event::Ended {
+            reason,
+            text: text.into(),
+        });
+        false
+    };
+    if request.len() > MAX_REQUEST {
+        return end("too_long", "");
+    }
+    let Some(st) = st else {
+        return end("no_ai", "");
+    };
+    let (Ok(l), Some(tok)) = (TcpListener::bind("127.0.0.1:0"), token()) else {
+        return end("failed", "no local port");
+    };
+    let port = l.local_addr().map_or(0, |a| a.port());
+    let dir = std::env::temp_dir().join(format!("hidfi-task-{}", &tok[..12]));
+    let conf = json!({"mcpServers": {"hidfi": {"command": st.hands[0], "args": st.hands[1..],
+        "env": {"HIDFI_HANDS": format!("{port}:{tok}")}}}});
+    if private_dir(&dir).is_err()
+        || std::fs::write(dir.join("mcp.json"), conf.to_string()).is_err()
+        || std::fs::write(dir.join("system.txt"), system_prompt()).is_err()
+    {
+        return end("failed", "no temporary folder");
+    }
+    {
+        let (sh, tok) = (sh.clone(), tok.clone());
+        std::thread::spawn(move || serve(l, &tok, sh));
+    }
+    let mut c = Command::new(&st.ai);
+    c.args([
+        "-p",
+        "--model",
+        "sonnet",
+        "--input-format",
+        "stream-json",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--no-session-persistence",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        "--allowedTools",
+        "mcp__hidfi__run,mcp__hidfi__ask",
+        "--tools=",
+    ])
+    .arg("--mcp-config")
+    .arg(dir.join("mcp.json"))
+    .arg("--system-prompt-file")
+    .arg(dir.join("system.txt"))
+    // A question may wait for the person.
+    .env(
+        "MCP_TOOL_TIMEOUT",
+        (PATIENCE.as_millis() + 60_000).to_string(),
+    )
+    .current_dir(&dir)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+    own_group(&mut c);
+    let Ok(mut child) = c.spawn() else {
+        let _ = std::fs::remove_dir_all(&dir);
+        return end("no_ai", "");
+    };
+    lock(&sh.running).push(child.id());
+    *lock(&sh.stdin) = child.stdin.take();
+    sh.say(request);
+    let sh = sh.clone();
+    std::thread::spawn(move || {
+        listen(&mut child, &sh);
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&dir);
+    });
+    true
+}
+
+impl Shared {
+    fn new(out: Out) -> Arc<Shared> {
+        Arc::new(Shared {
+            out,
+            stop: AtomicBool::new(false),
+            next: AtomicU32::new(1),
+            steps: AtomicU32::new(0),
+            waiting: Mutex::default(),
+            running: Mutex::default(),
+            changes_ok: AtomicBool::new(false),
+            stdin: Mutex::default(),
+            learning: AtomicBool::new(false),
+        })
+    }
+
+    fn say(&self, text: &str) {
+        let m = json!({"type": "user", "message": {"role": "user", "content": text}});
+        if let Some(i) = lock(&self.stdin).as_mut() {
+            let _ = writeln!(i, "{m}");
+            let _ = i.flush();
+        }
     }
 }
 
@@ -374,6 +414,14 @@ fn listen(child: &mut Child, sh: &Shared) {
             let text = v["result"].as_str().unwrap_or("").trim().to_string();
             if v["is_error"] == true {
                 return over(sh, &text);
+            }
+            if sh.learning.swap(false, Ordering::SeqCst) {
+                let (recipe, problem) = match Recipe::read(&text) {
+                    Ok(r) => (Some(r), String::new()),
+                    Err(e) => (None, e),
+                };
+                (sh.out)(Event::Recipe { recipe, problem });
+                continue;
             }
             (sh.out)(Event::Said { text });
         }
@@ -635,7 +683,7 @@ fn run(a: &Value, sh: &Shared) -> String {
         kind: v.kind,
     });
     let t = Instant::now();
-    let (code, text) = execute(&command, sh);
+    let (code, text) = execute(&command, sh, &BTreeMap::new());
     if policy::reads_web(&command) {
         sh.changes_ok.store(false, Ordering::SeqCst);
     }
@@ -651,8 +699,9 @@ fn run(a: &Value, sh: &Shared) -> String {
 
 /// Hidden, from the person's home folder, with the PATH their terminal has. Everything it prints is read, however much:
 /// a pipe nobody empties would hold the command for ever.
-fn execute(command: &str, sh: &Shared) -> (i32, String) {
+fn execute(command: &str, sh: &Shared, vars: &BTreeMap<String, String>) -> (i32, String) {
     let mut c = crate::ask::hidden_shell(command);
+    c.envs(vars);
     own_group(&mut c);
     let Ok(mut child) = c
         .stdin(Stdio::null())
@@ -718,6 +767,112 @@ fn execute(command: &str, sh: &Shared) -> (i32, String) {
         o.push_str(&e);
     }
     (code.unwrap_or(-1), o)
+}
+
+// ---- a remembered task -------------------------------------------------------------------------------------------------
+
+/// Runs the steps one after the other. What the person kept covers its ordinary changes - they saw each command when they
+/// kept it - but a dangerous one is asked about every time, like any other.
+fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<String, String>) {
+    sh.changes_ok.store(true, Ordering::SeqCst);
+    for s in &r.steps {
+        let kind = s.kind();
+        if kind == Kind::Danger {
+            let ok = wait_for(sh, |id| Event::NeedAllow {
+                id,
+                why: s.why.clone(),
+                command: s.run.clone(),
+                reason: s.run.clone(),
+                once: true,
+            });
+            if !matches!(ok, Some(Reply::Allow(true))) {
+                return finish(sh, "Stopped there: that step was not allowed.");
+            }
+        }
+        if sh.stop.load(Ordering::SeqCst) {
+            return;
+        }
+        let n = sh.steps.fetch_add(1, Ordering::SeqCst) + 1;
+        (sh.out)(Event::Step {
+            n,
+            why: s.why.clone(),
+            command: s.run.clone(),
+            kind,
+        });
+        let t = Instant::now();
+        let (code, text) = execute(&s.run, sh, &vars);
+        if !s.save.is_empty() {
+            // Only what it printed, not its complaints: they are shown, never passed on.
+            let printed = text.split("[errors] ").next().unwrap_or("").trim();
+            vars.insert(s.save.clone(), clip(printed, 8000));
+        }
+        // Its own check decides; without one, its exit code.
+        let good = if s.check.is_empty() {
+            code == 0
+        } else {
+            execute(&s.check, sh, &vars).0 == 0
+        };
+        if sh.stop.load(Ordering::SeqCst) {
+            return;
+        }
+        let text = clip(text.trim_end(), SEEN);
+        (sh.out)(Event::StepDone {
+            n,
+            code: if good { 0 } else { code.max(1) },
+            text: text.clone(),
+            ms: t.elapsed().as_millis() as u64,
+        });
+        if !good {
+            return stuck(sh, st, r, s, &vars, &text);
+        }
+    }
+    finish(sh, "Done.");
+}
+
+fn finish(sh: &Shared, text: &str) {
+    if !sh.stop.load(Ordering::SeqCst) {
+        (sh.out)(Event::Said { text: text.into() });
+    }
+}
+
+/// A step did not work: nothing after it ran. The AI is only called if the person wants that.
+fn stuck(
+    sh: &Arc<Shared>,
+    st: Option<Start>,
+    r: &Recipe,
+    s: &recipe::Step,
+    vars: &BTreeMap<String, String>,
+    text: &str,
+) {
+    const YES: &str = "Let Claude sort it out";
+    let said = wait_for(sh, |id| Event::NeedAnswer {
+        id,
+        question: format!(
+            "\"{}\" did not work this time, so nothing after it was done.",
+            s.why
+        ),
+        choices: vec![YES.into(), "Leave it".into()],
+    });
+    match said {
+        Some(Reply::Text(t)) if t != "Leave it" => {
+            sh.changes_ok.store(false, Ordering::SeqCst);
+            let given: Vec<String> = r
+                .params
+                .iter()
+                .map(|p| format!("{} = {}", p.ask, vars.get(&p.name).map_or("", |v| v)))
+                .collect();
+            let more = if t == YES {
+                String::new()
+            } else {
+                format!(" The person adds: {t}.")
+            };
+            let ask = format!(
+                "Do this for me: {}. ({}) A remembered way of doing it stopped at the step \"{}\": `{}` printed: {}.{more} Find out why and get it done.",
+                r.says.first().unwrap_or(&r.name), given.join("; "), s.why, s.run, clip(text, 600));
+            converse(sh, st, &clip(&ask, MAX_REQUEST));
+        }
+        _ => finish(sh, "Left as it is."),
+    }
 }
 
 // ---- the hands, as Claude sees them: `--hands` ------------------------------------------------------------------------
@@ -812,7 +967,17 @@ port, tok = env.split(":")
 s = socket.create_connection(("127.0.0.1", int(port))); f = s.makefile("rw"); f.write(tok + "\n"); f.flush()
 for line in sys.stdin:
     said = []
-    for c in json.loads(line)["message"]["content"].split("\n"):
+    text = json.loads(line)["message"]["content"]
+    if text.startswith("The person wants this computer to remember"):
+        assert "WITHOUT any AI" in text
+        print(json.dumps({"type": "result", "is_error": False, "result": json.dumps({"name": "Say it", "says": ["say it"],
+              "params": [{"name": "WORD", "ask": "Which word?", "default": "hello"}],
+              "steps": [{"why": "say", "run": "echo \"$WORD\"", "save": "OUT", "check": "[[ -n \"$OUT\" ]]"}]})}), flush=True)
+        continue
+    if text.startswith("Do this for me"):
+        print(json.dumps({"type": "result", "is_error": False, "result": "SORTED: " + text}), flush=True)
+        continue
+    for c in text.split("\n"):
         if c == "die": print("Please run /login", file=sys.stderr); sys.exit(1)
         name, _, x = c.partition(" ")
         f.write(json.dumps({"id": 1, "name": name, "args": {"command": x, "why": "w", "question": x, "choices": ["a", "b"]}}) + "\n"); f.flush()
@@ -1050,6 +1215,162 @@ for line in sys.stdin:
             panic!()
         };
         assert_eq!(reason, "not_signed_in");
+    }
+
+    fn recipe(steps: Value) -> Recipe {
+        serde_json::from_value(
+            json!({"name": "T", "says": ["do the thing"], "steps": steps,
+            "params": [{"name": "WHO", "ask": "Who?", "default": "THE NBX"}]}),
+        )
+        .unwrap()
+    }
+
+    fn replay(r: &Run, steps: Value, who: &str) -> (Task, std::sync::mpsc::Receiver<Event>) {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let rec = recipe(steps);
+        rec.sound().unwrap();
+        let v = rec.values(&[("WHO".to_string(), who.to_string())].into());
+        let st = Start {
+            ai: r.dir.join("claude"),
+            hands: vec!["unused".into()],
+        };
+        let t = Task::replay(
+            Some(st),
+            rec,
+            v,
+            Arc::new(move |e| {
+                let _ = lock(&tx).send(e);
+            }),
+        );
+        (t, rx)
+    }
+
+    fn get(rx: &std::sync::mpsc::Receiver<Event>, what: &str) -> Value {
+        loop {
+            let e = json!(rx
+                .recv_timeout(Duration::from_secs(15))
+                .unwrap_or_else(|_| panic!("no {what}")));
+            if e["t"] == what {
+                return e;
+            }
+        }
+    }
+
+    #[test]
+    fn a_remembered_task_runs_alone_and_one_step_feeds_the_next() {
+        let r = start("run true");
+        r.said();
+        let out = r.file("out");
+        let (_t, rx) = replay(
+            &r,
+            json!([{"why": "look up", "run": "echo \"id of $WHO\"", "save": "ID", "check": "[[ \"$ID\" == id* ]]"},
+                   {"why": "write", "run": format!("printf %s \"$ID\" > {out}")}]),
+            "NASA",
+        );
+        assert_eq!(get(&rx, "said")["text"], "Done.");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "id of NASA");
+    }
+
+    #[test]
+    fn what_a_person_fills_in_never_becomes_a_command() {
+        let r = start("run true");
+        r.said();
+        let canary = r.file("canary");
+        for bad in [
+            format!("x\"; touch {canary}; echo \""),
+            format!("$(touch {canary})"),
+            format!("`touch {canary}`"),
+            format!("x\ntouch {canary}"),
+        ] {
+            let (_t, rx) = replay(
+                &r,
+                json!([{"why": "a", "run": "echo \"$WHO\"", "save": "A"}, {"why": "b", "run": "echo \"$A\"", "check": "[[ -n \"$A\" ]]"}]),
+                &bad,
+            );
+            get(&rx, "said");
+            assert!(!std::path::Path::new(&canary).exists(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_step_that_finds_nothing_stops_it_and_the_person_decides() {
+        let r = start("run true");
+        r.said();
+        let out = r.file("never");
+        let steps = json!([{"why": "Find the channel", "run": "true", "save": "ID", "check": "[[ -n \"$ID\" ]]"},
+                           {"why": "open", "run": format!("touch {out}")}]);
+        let (t, rx) = replay(&r, steps.clone(), "nobody");
+        assert_ne!(get(&rx, "step_done")["code"], 0, "it says it did not work");
+        let q = get(&rx, "need_answer");
+        assert!(q["question"].as_str().unwrap().contains("Find the channel"));
+        t.tell(Tell::Answer {
+            id: q["id"].as_u64().unwrap() as u32,
+            text: "Leave it".into(),
+        });
+        assert_eq!(get(&rx, "said")["text"], "Left as it is.");
+        let (t, rx) = replay(&r, steps, "nobody");
+        let q = get(&rx, "need_answer");
+        t.tell(Tell::Answer {
+            id: q["id"].as_u64().unwrap() as u32,
+            text: "Let Claude sort it out".into(),
+        });
+        let s = get(&rx, "said")["text"].as_str().unwrap().to_string();
+        assert!(
+            s.starts_with("SORTED")
+                && s.contains("do the thing")
+                && s.contains("Who? = nobody")
+                && s.contains("Find the channel"),
+            "{s}"
+        );
+        assert!(
+            !std::path::Path::new(&out).exists(),
+            "nothing after the failed step ran"
+        );
+    }
+
+    #[test]
+    fn a_dangerous_step_is_asked_about_every_time_also_when_remembered() {
+        let r = start("run true");
+        r.said();
+        let f = r.file("precious");
+        std::fs::write(&f, "x").unwrap();
+        for yes in [false, true] {
+            let (t, rx) = replay(
+                &r,
+                json!([{"why": "remove", "run": format!("rm {f}")}]),
+                "x",
+            );
+            let q = get(&rx, "need_allow");
+            assert!(q["once"] == true && std::path::Path::new(&f).exists());
+            t.tell(Tell::Allow {
+                id: q["id"].as_u64().unwrap() as u32,
+                yes,
+            });
+            get(&rx, "said");
+            assert_eq!(std::path::Path::new(&f).exists(), !yes);
+        }
+    }
+
+    #[test]
+    fn remember_brings_a_recipe_to_look_at_and_the_conversation_goes_on() {
+        let r = start("run echo hi");
+        r.said();
+        r.t.tell(Tell::Remember);
+        let Event::Recipe {
+            recipe: Some(c), ..
+        } = r.next()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (c.name.as_str(), c.params[0].name.as_str()),
+            ("Say it", "WORD")
+        );
+        r.t.tell(Tell::More {
+            text: "run echo still here".into(),
+        });
+        assert!(r.said().contains("still here"));
     }
 
     #[test]
