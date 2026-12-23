@@ -217,7 +217,26 @@
   "sed ':a;N;$!ba;s/\\n/ /g' f",
   "sed 's/the/we/' f",
   "awk '{x = $1 / 2; y = a[1] / n; print x / y}' f",
-  "awk '{print /a|b/}' f"
+  "awk '{print /a|b/}' f",
+  "echo `echo \\$HOME`",
+  "echo e${(U)x}",
+  "hostname 2>/dev/null",
+  "sed -l 5 's/a/b/' f",
+  "sed --quiet p f",
+  "sed --unbuffered 's/a/b/' f",
+  "sed --expression='s/a/b/' f",
+  "sed 's/a\\/e/b/' f",
+  "sed 's/a/[/' f",
+  "sed '/a/Ip' f",
+  "sed '1i text' f",
+  "sed 'r x' f",
+  "sed '# e x' f",
+  "sed '#a;1e rm x\nP' f",
+  "sed 'bend;p;:end' f",
+  "awk -- '{print}' f",
+  "awk -V",
+  "MSG='a!' ls",
+  "awk '{print ($1+$2)/2}' f"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -235,7 +254,8 @@
   "open /Applications/Safari.app",
   "xdg-open https://a.b",
   "open \"https://www.youtube.com/watch?v=$id\"",
-  "open -a 'Activity Monitor'"
+  "open -a 'Activity Monitor'",
+  "open -g -a Terminal"
  ],
  "change": [
   "osascript -e 'display dialog \"7 lines\"'",
@@ -340,7 +360,9 @@
   "sed 's/a/b/w out' f",
   "sed -n '/a/w out' f",
   "sed -f x.sed f",
-  "sed \"s/a/$(ls)/\" f"
+  "sed \"s/a/$(ls)/\" f",
+  "open -o out.sh https://a.b",
+  "sed '/a/W out' f"
  ],
  "danger": [
   "[[ -n x ]] && rm x",
@@ -678,7 +700,22 @@
   "awk '{print 1,\n2 > \"made\"}' f",
   "awk '{print  /\"/; print | \"ma#>rk\"}' f",
   "awk '{x = /\"/; print | \"sh\"}' f",
-  "awk '{return /\"/; print | \"sh\"}' f"
+  "awk '{return /\"/; print | \"sh\"}' f",
+  "(case x in a || reboot)",
+  "(case a in a) ls;; b || reboot)",
+  "(case a in a) ls;; b |& reboot)",
+  "(case a in a) ls;; b\nreboot)",
+  "sed -l 5 '1e rm x' f",
+  "sed ':a;s/x/y/;ta;1e rm' f",
+  "sed '/x/{b};1e rm x' f",
+  "sed ':a\n1e rm x' f",
+  "awk -F : '{print | \"sh\"}' f",
+  "awk -v a=1 '{print|\"sh\"}' f",
+  "awk -- '{print|\"sh\"}' f",
+  "gawk -e '{print|\"sh\"}' f",
+  "awk '{print ($1)/2; print /a/}' f",
+  "awk '{print ($1)/2 > \"a\"}' f",
+  "gawk --source '{print|\"sh\"}' f"
  ],
  "never": [
   "rm -rf /",

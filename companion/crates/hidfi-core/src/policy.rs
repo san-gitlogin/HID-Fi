@@ -350,7 +350,7 @@ impl Reader {
             n > 2 && x.words.len() == n && x.words[0] == "case" && x.words[2] == "in"
         };
         let words = match c {
-            '|' if !self.at("|") => 4,
+            '|' if !self.at("|") && self.c.get(self.i.wrapping_sub(2)) != Some(&'|') => 4,
             '\n' | '(' => 3,
             _ => 0,
         };
@@ -1391,7 +1391,12 @@ fn awk(a: &[&str]) -> Kind {
             }
             '"' => '"',
             // A pattern, or a division? After a name, a number or an index it divides, after a word of awk's or a sign it does not.
-            '/' if before == Some(')') => return Danger, // could be both
+            '/' if before == Some(')') && c[k + 1..].contains(&'/') => return Danger, // could be both
+            '/' if before == Some(')') => {
+                plain.push('/'); // a pattern would have to end somewhere
+                k += 1;
+                continue;
+            }
             '/' if !before.is_some_and(|b| b.is_ascii_alphanumeric() || "_]$".contains(b))
                 || after_word(&plain) =>
             {
@@ -2247,6 +2252,22 @@ mod tests {
         } else {
             assert!(here_reads_web("curl https://a.b") && !here_reads_web("ls"));
         }
+    }
+
+    #[test]
+    fn only_what_could_not_be_read_goes_back_to_the_ai() {
+        assert!(
+            shell("cat <<E\nx\nE").unread() && super::powershell::judge("class A { }").unread()
+        );
+        for v in [
+            shell("rm x"),
+            shell("eval x"),
+            shell("ls"),
+            super::powershell::judge("Remove-Item x"),
+        ] {
+            assert!(!v.unread(), "{v:?}");
+        }
+        assert_eq!(commands_in("a${b}c d"), Some(vec!["a${b}c".to_string()]));
     }
 
     #[test]
