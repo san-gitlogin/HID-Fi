@@ -141,7 +141,14 @@
   "echo \"a\\\nb\"",
   "find . -exec ls {} + -exec cat {} \\;",
   "a=(x\ny)",
-  "a=($(ls) b)"
+  "a=($(ls) b)",
+  "m=$(( $(sysctl -n hw.memsize) / 1073741824 )) && echo $m",
+  "echo $(($(ls | wc -l)+1))",
+  "echo $(( $(( 1 + 2 )) * $(date +%s) ))",
+  "echo $$",
+  "echo $? $! $#",
+  "echo \"$$ ${A}\"",
+  "echo \"$*\" $@"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -425,7 +432,18 @@
   "a=($(ls\nrm x))",
   "a=(`ls\nrm x`)",
   "a=(x # )\nrm x\n)",
-  "a=(<(ls\nrm x))"
+  "a=(<(ls\nrm x))",
+  "echo $(( 1 + $(( $(rm x) )) ))",
+  "echo $(( $(ls); rm x ))",
+  "echo $(( $(ls) rm x ))",
+  "echo $((rm $(ls)))",
+  "echo $(( `rm x` + 1 ))",
+  "echo $(( $(ls) + $(rm x) ))",
+  "echo $${x\nrm y}",
+  "echo \"$$\"; rm x",
+  "echo $!$(rm x)",
+  "echo \"$$$(rm x)\"",
+  "echo $?`rm x`"
  ],
  "never": [
   "rm -rf /",

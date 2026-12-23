@@ -28,7 +28,7 @@ BITS = ["'", '"', "`", "$", "(", ")", "{", "}", ";", "|", "&", "#", "<", ">", "\
 
 
 # Words the reader passes over to judge what follows as the command. bash refuses the lone keywords; the rest are zsh's.
-PASSED = ("-", "}", "noglob", "nocorrect", "then", "do", "done", "fi", "esac", "in", "else", "elif", "if", "while", "until", "function")
+PASSED = ("-", "}", "{", "noglob", "nocorrect", "then", "do", "done", "fi", "esac", "in", "else", "elif", "if", "while", "until", "function")
 
 
 def texts(n, seed):

@@ -230,6 +230,31 @@ fn glob(t: &str) -> bool {
     plain && (t.contains('|') || !t.contains('e'))
 }
 
+/// `$(( $(sysctl -n hw.memsize) / 1024 ))`: the commands in it, if all the rest is arithmetic.
+fn sum_of(t: &str) -> Option<Vec<String>> {
+    let mut r = Reader {
+        c: t.chars().collect(),
+        i: 0,
+        out: Read::default(),
+        cur: Simple::default(),
+        word: None,
+        quoted: None,
+        into: Into::Word,
+    };
+    let (mut rest, mut inner) = (String::new(), Vec::new());
+    while let Some(c) = r.peek(0) {
+        if r.at("$(") {
+            r.i += 2;
+            inner.push(format!(": $({})", r.inside_parens()?)); // read again as what it is, a sum or a command
+            rest.push('0');
+        } else {
+            rest.push(c);
+            r.i += 1;
+        }
+    }
+    (!inner.is_empty() && arithmetic(&rest)).then_some(inner)
+}
+
 impl Reader {
     fn peek(&self, n: usize) -> Option<char> {
         self.c.get(self.i + n).copied()
@@ -325,12 +350,22 @@ impl Reader {
 
     /// `$…` and backticks, inside double quotes or outside. False: a plain character.
     fn expansion(&mut self) -> Option<bool> {
+        // `$$`, `$!`, `$?`…: complete as they are. `$${x` is the process number and then a brace.
+        if self.at("$") && self.peek(1).is_some_and(|c| "$!?#-*@".contains(c)) && !self.at("$#{") {
+            self.push('$');
+            self.push(self.peek(1)?);
+            self.i += 2;
+            return Some(true);
+        }
         if self.at("$(") {
             self.i += 2;
             let t = self.inside_parens()?;
             // $(( )): arithmetic, which can still hold a command.
             match t.strip_prefix('(').and_then(|x| x.strip_suffix(')')) {
                 Some(a) if arithmetic(a) => {}
+                Some(a) if sum_of(a).is_some() => {
+                    self.out.nested.extend(sum_of(a).unwrap_or_default());
+                }
                 _ => self.out.nested.push(t),
             }
             self.push(RUNTIME);
