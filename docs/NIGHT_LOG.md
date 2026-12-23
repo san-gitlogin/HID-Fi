@@ -1178,7 +1178,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   folder of its own that is removed however it ends (companion/tests/tidy.sh), the Python ones too (tidy.py); the app clears the folders of
   conversations it never saw the end of. Adding the runner first overwrote `.cargo/config.toml` with its Windows setting; put back before any
   build or commit, and guarded by a static test.
-- **Bugs planted in the permission rules, on purpose** (1,577, one at a time): 1,363 noticed, 131 made the reader spin until the time limit, 29 did
-  not build, 54 went unnoticed. Examples written for all that change anything; writing them showed two small mistakes in the rules (a needless
-  question for `(a+b)/2` in awk, `||` partly read as a pattern), both fixed. One time limit looked like a hang the app could have too: 2,976 texts
-  with another program in the first place were timed, none was slow.
+- **Bugs planted in the permission rules, on purpose** (1,577, one at a time). The first count (1,363 noticed, 54 not) was wrong: the test
+  copies used the live `tests` folder, and once new examples were in it that the older code failed, every later bug counted as noticed. Seen
+  when a second run found 23 unnoticed ones in a function where the first had none. A run gets a frozen copy of the tests now
+  (companion/tests/plant.sh); the parts that were counted wrongly are being run again.
