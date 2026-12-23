@@ -56,6 +56,7 @@
   "say hello"
  ],
  "change": [
+  "osascript -e 'display dialog \"7 lines\"'",
   "~/Downloads/ls -la",
   "/tmp/open x",
   "yt-dlp https://y.z",

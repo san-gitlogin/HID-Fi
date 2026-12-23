@@ -48,6 +48,11 @@ fn main() {
     hidfi_stream::look::from(Box::new(|_| {
         Ok(Box::new(Pattern::new(1600, 900)) as Box<dyn Source>)
     }));
+    // And a made-up app in front (HIDFI_FRONT), so nothing depends on what this computer is doing.
+    hidfi_stream::front::from(Box::new(|| {
+        let app = std::env::var("HIDFI_FRONT").unwrap_or("Google Chrome".into());
+        Some(hidfi_stream::front::Front { app, pid: 1 })
+    }));
     // Where remembered tasks go in a test (HIDFI_RECIPES); none kept otherwise.
     if let Some(d) = std::env::var_os("HIDFI_RECIPES") {
         hidfi_stream::recipe::keep_in(std::path::Path::new(&d));
@@ -71,6 +76,7 @@ fn main() {
     let nonces = TicketNonces::default();
     let tn = "1c".repeat(16);
     nonces.announce(tn.clone(), Instant::now());
+    let (again, same) = (nonces.clone(), tn.clone());
     let gate = Arc::new(TicketGate::new(
         Arc::new(RwLock::new(vec![hidfi_stream::server::GateKey {
             tag: 0,
@@ -182,6 +188,7 @@ fn main() {
     });
     loop {
         std::thread::sleep(std::time::Duration::from_secs(1));
+        again.announce(same.clone(), Instant::now()); // as the app does with every heartbeat: tests may take their time
         eprintln!(
             "viewers={} pipeline_viewers={}",
             srv.watchers.count(),

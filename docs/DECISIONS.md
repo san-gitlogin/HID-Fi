@@ -1359,3 +1359,33 @@ In the Windows VM, by hand: policy_parser.py and recipe_check.py in companion/te
 - `tests/ui/bdd/features/talk.feature: Keys pressed once stay pressed once when the phone comes back`
 - `tests/ui/bdd/features/talk.feature: Paused on the board, the AI presses nothing`
 - `tests/ui/bdd/features/talk.feature: The screen is only seen after a yes that says what goes where`
+
+---
+
+## D-45 · 2026-12-23 · Keys are for one app: checked when they are handed out; a remembered task can press them
+
+**Why:** keys go to whatever is in front. A yes to typing into Spotify is no yes to typing into a Terminal that comes to
+the front a second later.
+
+**Decided:**
+- The card names the app the keys go to. The computer checks it again at the moment a dashboard takes the keys: another app
+  in front, and nothing is pressed. Sound and brightness keys mean the same everywhere and are not held to it.
+- Where the system does not tell (Wayland), the card names no app and the person's yes stands alone; a remembered task does
+  not press there at all.
+- A remembered step can be keys for a named app. It waits up to 20 s for that app, needs no AI, and what was dangerous when
+  asked stays asked every time, with the blank's value shown. A value is typed on one line: a line's end would be an Enter.
+- A remembered task's answer is what its last step found out, not "Done.". Boxes that wait for a click are not used.
+- Its own name always means the task as it was learned (this revises D-41: "count lines in a file" once filled the blank
+  with "file").
+
+**Not covered:** an app that comes to the front while a long text is being typed.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/task.rs::another_app_that_comes_to_the_front_after_the_yes_gets_no_key`
+- `companion/crates/hidfi-stream/src/task.rs::the_wrong_app_in_front_is_told_to_the_ai_and_the_person_is_not_asked`
+- `companion/crates/hidfi-stream/src/task.rs::a_remembered_task_waits_for_its_app_and_presses_with_no_ai`
+- `companion/crates/hidfi-stream/src/task.rs::remembered_typing_is_asked_with_its_value_on_one_line`
+- `companion/crates/hidfi-stream/src/task.rs::a_remembered_app_that_does_not_come_to_the_front_stops_it`
+- `companion/crates/hidfi-stream/src/front.rs::an_app_is_known_by_its_name_and_not_by_a_piece_of_a_word`
+- `companion/crates/hidfi-stream/src/recipe.rs::its_own_words_are_never_taken_for_a_value`
+- `tests/ui/bdd/features/talk.feature: A remembered task shows the keys it presses, and in which app`

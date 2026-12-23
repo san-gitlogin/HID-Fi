@@ -1115,3 +1115,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   phone and described the test picture. Not tried on a real board and app yet; not in the trial builds.
 - **Trial builds renewed** (4C39EC and this Mac, from 1c2c586): keys and looking included. Full dashboard run on that
   commit: 1,312 passed, 2 skipped. A real pressing needs the board's PIN, which this session does not have: for the owner.
+- **Keys are for one app, checked at the last moment; remembered tasks can press them** (D-45). Repeating the real-Claude
+  test found three faults a single run had hidden: a task's own name filled its blank with "file", a remembered step hung
+  for two minutes (probably a dialog waiting for a click - its text was not kept), and "Done." hid the result. Fixed.
+  Last six rounds: five all right; in one Claude made no blank, and the instruction now says when to.

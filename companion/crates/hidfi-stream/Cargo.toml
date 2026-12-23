@@ -79,6 +79,8 @@ features = [
     "Win32_System_Ole",
     "Win32_System_Variant",
     "Win32_UI_Shell_PropertiesSystem",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
 ]
 
 # Linux: X11 capture (pure Rust) and H.264 with Cisco's OpenH264, loaded at

@@ -6116,10 +6116,10 @@ function talkPress(m){
 function talkNeed(e){
   const c=talkEl('div','tneed');c.setAttribute('role','group');
   if(e.t==='need_allow'){
-    const see=e.what==='see',press=e.what==='press';
+    const see=e.what==='see',press=e.what==='press',inApp=press&&(/\nin (.+)$/.exec(e.command||'')||[])[1];
     c.appendChild(talkEl('b','',see?'May '+aiName()+' see your screen?':press?(e.once?'Press these keys?':'May it press keys for this task?'):e.once?'Check this one first':'May it change things for this task?'));
     c.appendChild(talkEl('p','',(e.why?e.why+'. ':'')+(see?'A picture of the whole screen goes to '+aiName()+', now and when it needs one again for this task. Close what it should not see.':
-      press&&e.once?'The board presses them in whatever is in front on the computer. Typing and Enter can run or send something, so it is asked every time.':
+      press&&e.once?(inApp?'The board presses them only while '+inApp+' is in front. ':'The board presses them in whatever is in front on the computer. ')+'Typing and Enter can run or send something, so it is asked every time.':
       e.once?'It can delete, end something, use admin rights or send data out - so it is asked every time.'
       :'Your yes covers ordinary changes until this task is done. Deleting is always asked again.')));
     if(e.command)c.appendChild(talkEl('pre','',e.command));
@@ -6186,7 +6186,9 @@ function minePaint(){
     b.onclick=()=>mineSheet(m);box.appendChild(b);});
 }
 function rBlanks(m,id){return (m.params||[]).map((p,i)=>'<label class="rblank"><span>'+esc(p.ask)+'</span><input class="tsinput" id="'+id+i+'" value="'+esc(p.default)+'" autocomplete="off" spellcheck="false" maxlength="300"></label>').join('');}
-function rSteps(m){return '<ol class="rsteps">'+m.steps.map(s=>'<li>'+esc(s.why)+'<pre>'+esc(s.run)+'</pre></li>').join('')+'</ol>';}
+// A step is a command, or keys for one app (D-45).
+function rKeys(s){return s.press.map(p=>p.keys?'press '+p.keys.toUpperCase():p.text?'type "'+p.text+'"':'press '+String(p.media||'').replace(/_/g,' ')).join('\n')+(s.app?'\nin '+s.app:'');}
+function rSteps(m){return '<ol class="rsteps">'+m.steps.map(s=>'<li>'+esc(s.why)+'<pre>'+esc(s.press&&s.press.length?rKeys(s):s.run)+'</pre></li>').join('')+'</ol>';}
 // Which remembered task do these words mean, beyond doubt? The computer decides (src/recipe.rs), nothing runs yet.
 // No answer in 3 s counts as "none", and an answer after that is dropped: words are never lost, a task never starts late.
 function mineMeant(text,done){
@@ -6204,7 +6206,7 @@ function mineOffer(text,left){
 function mineSheet(m,given){
   if(given)m=Object.assign({},m,{params:(m.params||[]).map(p=>Object.assign({},p,{default:given[p.name]||p.default}))});
   sheet(m.name,'<p class="tsd">'+((m.params||[]).length?'Change what you like, or just run it.':'Runs on the '+esc(taskWhere())+', without any AI.')+'</p>'+
-    rBlanks(m,'mv')+(m.asks?'<p class="hint">One of its steps can delete or send something, so it asks you first each time.</p>':'')+
+    rBlanks(m,'mv')+(m.asks?'<p class="hint">One of its steps types, deletes or sends something, so it asks you first each time.</p>':'')+
     '<button class="btn ok blk tsgo" id="btnMineRun">Run it</button>'+
     '<details class="tscmd"><summary>What it does, and change it</summary><label class="rblank"><span>Its name</span><input class="tsinput" id="mineName" value="'+esc(m.name)+'" maxlength="60" autocomplete="off"></label>'+rSteps(m)+
     '<div class="row" style="margin-top:14px"><button class="btn" id="btnMineSave">Save the name and these values</button><button class="btn" id="btnMineForget">Forget it</button></div></details>',

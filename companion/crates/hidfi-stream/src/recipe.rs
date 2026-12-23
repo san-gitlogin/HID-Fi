@@ -5,6 +5,7 @@
 //! What a person fills in reaches the commands as environment variables only, so it can never become a command; and
 //! every step is judged again by `hidfi_core::policy` each time it runs.
 
+use hidfi_core::policy::keys::{self, Press};
 use hidfi_core::policy::{self, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -35,7 +36,14 @@ pub struct Param {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     pub why: String,
+    /// One line for this computer's shell; or `press`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub run: String,
+    /// Real keys instead, pressed by the board, for `app` - which has to be in front.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub press: Vec<Press>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub app: String,
     /// The variable that receives what it printed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub save: String,
@@ -64,7 +72,8 @@ pub fn learn() -> String {
     format!(
         r#"The person wants this computer to remember the task you just did, to repeat it WITHOUT any AI on another day, when the content has changed. Do not run anything now. Reply with ONLY JSON, no code fences:
 {{"name":"2-5 words","says":["3 short ways a person would ask for it"],"params":[{{"name":"UPPER_CASE","ask":"short question","default":"the value from this time"}}],"steps":[{{"why":"3-8 words","run":"{line}","save":"UPPER_CASE variable that receives its trimmed output, or leave out","check":"{test}"}}]}}
-Rules: only commands you saw working here; keys pressed and pictures of the screen cannot be repeated, so a task that needs them is a no. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. Parameters and saved values are environment variables: {vars}. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have. If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
+A step that pressed keys has, instead of run and save: "press":[{{"keys":"F"}},{{"text":"$NAME"}},{{"media":"mute"}}],"app":"the app in front, as the press tool named it". HID-Fi waits until that app is in front and presses nothing otherwise, so such a step needs no check; when a command of yours opened the app, that is the step before, with a sleep if the app needs time. What the person says worked did work.
+Rules: only commands and keys you saw working here; a task that needs you to look at the screen and decide is a no. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. A param for each thing the person named and could want another of next time (a file, a channel, a song, a place). Parameters and saved values are environment variables: {vars}. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have; if that is a fact, it prints one short plain sentence, which HID-Fi shows them (never a dialog or notification: nobody may be there to click). If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
     )
 }
 
@@ -129,7 +138,47 @@ fn variable(n: &str) -> bool {
 
 impl Step {
     pub fn kind(&self) -> Kind {
-        policy::here(&self.run).kind
+        if self.press.is_empty() {
+            return policy::here(&self.run).kind;
+        }
+        keys::judge_all(&self.press).map_or(Kind::Never, |v| v.kind)
+    }
+
+    /// What to press, `$NAME` in a text filled in. A value stays one line: a line's end would be an Enter.
+    pub fn presses(&self, vars: &BTreeMap<String, String>) -> Vec<Press> {
+        let fill = |t: &str| {
+            let mut out = String::new();
+            let mut rest = t;
+            while let Some(i) = rest.find('$') {
+                out.push_str(&rest[..i]);
+                let n = rest[i + 1..]
+                    .find(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+                    .unwrap_or(rest.len() - i - 1);
+                let name = &rest[i + 1..i + 1 + n];
+                match vars.get(name) {
+                    Some(v) => out.extend(v.chars().map(|c| if c.is_control() { ' ' } else { c })),
+                    None => out.push_str(&rest[i..i + 1 + n]),
+                }
+                rest = &rest[i + 1 + n..];
+            }
+            out + rest
+        };
+        self.press
+            .iter()
+            .map(|p| match p {
+                Press::Text(t) => Press::Text(fill(t)),
+                p => p.clone(),
+            })
+            .collect()
+    }
+
+    /// For the person, and for the AI when it did not work.
+    pub fn shown(&self) -> String {
+        if self.press.is_empty() {
+            return self.run.clone();
+        }
+        let all: Vec<String> = self.press.iter().map(Press::shown).collect();
+        format!("{} in {}", all.join(", "), self.app)
     }
 }
 
@@ -173,8 +222,24 @@ impl Recipe {
             }
         }
         for s in &self.steps {
-            if s.run.trim().is_empty() || s.run.len() > 4000 || s.check.len() > 1000 {
+            if s.run.trim().is_empty() == s.press.is_empty()
+                || s.run.len() > 4000
+                || s.check.len() > 1000
+                || s.press.len() > 12
+                || s.app.len() > 80
+            {
                 return no("a step is empty or too long");
+            }
+            if !s.press.is_empty() {
+                if let Err(k) = keys::judge_all(&s.press) {
+                    return Err(format!("the board does not know {k}"));
+                }
+                if s.app.trim().is_empty() && !keys::anywhere(&s.press) {
+                    return no("it does not say which app its keys are for");
+                }
+                if !s.save.is_empty() {
+                    return no("keys print nothing to keep");
+                }
             }
             if s.kind() == Kind::Never {
                 return no("it holds something HID-Fi never does");
@@ -283,6 +348,27 @@ impl Recipe {
         if said.is_empty() || said.len() > 20 {
             return None;
         }
+        let only = |t: &str| -> Vec<String> { telling(t).into_iter().map(|w| w.0).collect() };
+        // Its own name, or a way of asking as it was learned.
+        let asked: Vec<&String> = said.iter().map(|w| &w.0).collect();
+        if said.len() >= 2
+            && self
+                .says
+                .iter()
+                .chain([&self.name])
+                .any(|way| only(way).iter().eq(asked.iter().copied()))
+        {
+            return Some(BTreeMap::new());
+        }
+        // Every word it knows but its blank's: "count lines in a file" does not ask about a file called "file".
+        let known: Vec<String> = self
+            .params
+            .iter()
+            .map(|p| &p.ask)
+            .chain([&self.name])
+            .chain(&self.says)
+            .flat_map(|t| only(t))
+            .collect();
         // One of its ways of asking, with something else in its one blank: "play the newest stream of [NASA]".
         if let [p] = self.params.as_slice() {
             for way in self.says.iter().chain([&self.name]) {
@@ -305,6 +391,9 @@ impl Recipe {
                     && same(&b, &said[a.len() + mid..])
                 {
                     let v = &text[said[a.len()].1.start..said[a.len() + mid - 1].1.end];
+                    if only(v).iter().any(|w| known.contains(w)) && only(v) != only(&p.default) {
+                        return None;
+                    }
                     return Some([(p.name.clone(), v.trim().to_string())].into());
                 }
             }
@@ -467,6 +556,17 @@ mod tests {
         };
         assert!(with(&|_| {}).is_ok());
         assert!(with(&|r| r.steps[0].run = "rm -rf ~".into()).is_err());
+        // Keys: for an app, known to the board, and instead of a command.
+        let keys = |r: &mut Recipe, k: &str, app: &str| {
+            let s = &mut r.steps[0];
+            (s.run, s.save, s.app) = (String::new(), String::new(), app.into());
+            s.press = vec![Press::Keys(k.into())];
+        };
+        assert!(with(&|r| keys(r, "F", "Chrome")).is_ok());
+        assert!(with(&|r| keys(r, "F", "")).is_err());
+        assert!(with(&|r| keys(r, "FOO", "Chrome")).is_err());
+        assert!(with(&|r| r.steps[0].press = vec![Press::Keys("F".into())]).is_err());
+        assert!(with(&|r| r.steps[0].run = String::new()).is_err());
         assert!(with(&|r| r.steps[0].check = "touch /etc/x".into()).is_err());
         for n in [
             "PATH",
@@ -562,6 +662,31 @@ mod tests {
         ] {
             assert_eq!(r.meant(t), None, "{t}");
         }
+    }
+
+    #[test]
+    fn its_own_words_are_never_taken_for_a_value() {
+        let mut r = nbx();
+        r.name = "Count lines in a file".into();
+        r.says = vec![
+            "count the lines in /etc/hosts".into(),
+            "line count of a file".into(),
+        ];
+        r.params[0].default = "/etc/hosts".into();
+        r.params[0].ask = "Which file should I count?".into();
+        let v = |t: &str| r.meant(t).map(|m| m.get("CHANNEL").cloned());
+        assert_eq!(
+            v("Count lines in a file"),
+            Some(None),
+            "its name: as learned"
+        );
+        assert_eq!(v("count the lines in /etc/hosts"), Some(None));
+        assert_eq!(v("count the lines in the file"), Some(None));
+        assert_eq!(v("count the lines in which file"), None);
+        assert_eq!(
+            v("count the lines in notes.txt"),
+            Some(Some("notes.txt".into()))
+        );
     }
 
     #[test]

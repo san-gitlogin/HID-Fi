@@ -79,7 +79,8 @@ Limits: one task learned so far, macOS only, small numbers, and opening on the s
 3. (done) The dashboard: a conversation - what it is doing, one yes for the task, a question card to tap, type or speak into.
 4. (done: save, name, change, run, forget from the dashboard) Remembered tasks. (done) "play NBX" picks the task and fills
    its blank: at once when said or typed, one tap when it comes from the phone's Shortcut (D-41). (done) A sleeping computer is woken first (D-43).
-   (done) The hands `press` and `see` (D-44). Next: remembering a task that needs keys; clicking what `see` shows.
+   (done) The hands `press` and `see` (D-44). (done) Remembering a task that needs keys (D-45). Next: clicking
+   what `see` shows.
 5. The same on Windows, measured in the VM. (done: the rules, remembered tasks without AI. Next: the conversation with Claude
    signed in; one PowerShell for a step and its check - each start costs seconds in the VM.)
 6. (done) Notices redesigned.

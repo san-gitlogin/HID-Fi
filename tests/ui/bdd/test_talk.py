@@ -427,3 +427,22 @@ def ai_asks_press(ctx, shown):
 @when("the AI asks to see the screen")
 def ai_asks_see(ctx):
     _pc(ctx).happen({"t": "need_allow", "id": 6, "why": "Check that it plays", "command": "", "reason": "x", "once": False, "what": "see"})
+
+
+@given(parsers.parse('the computer remembers a task that types and presses keys in "{app}"'))
+def has_keys(ctx, app):
+    _pc(ctx).recipes = [{"id": "k1", "name": "Play it", "says": [], "asks": True, "params": [{"name": "SONG", "ask": "Which song?", "default": "lofi"}],
+                         "steps": [{"why": "Open it", "run": f"open -a {app}"},
+                                   {"why": "Search", "press": [{"keys": "ctrl+l"}, {"text": "$SONG"}, {"keys": "ENTER"}], "app": app}]}]
+
+
+@then("the keys are still in what the computer remembers")
+def keys_kept(ctx):
+    _until(ctx, lambda: _pc(ctx).recipes[0]["name"] == "Evening", "saved")
+    s = _pc(ctx).recipes[0]["steps"][1]
+    assert s["press"] == [{"keys": "ctrl+l"}, {"text": "$SONG"}, {"keys": "ENTER"}] and s["app"] == "Spotify" and "run" not in s
+
+
+@when(parsers.parse('the AI asks to press keys in "{app}"'))
+def ai_asks_in(ctx, app):
+    _pc(ctx).happen({"t": "need_allow", "id": 8, "why": "Search", "command": f"press ENTER\nin {app}", "reason": "x", "once": True, "what": "press"})

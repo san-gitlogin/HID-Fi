@@ -334,3 +334,20 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And the conversation reads "A picture of the whole screen goes to Claude"
     When I tap "No" in the conversation
     Then the computer is told {"t": "allow", "yes": false}
+
+  Scenario: A remembered task shows the keys it presses, and in which app
+    Given the computer remembers a task that types and presses keys in "Spotify"
+    When I open the "AI" tab
+    And I tap "Play it" among the remembered tasks
+    And I open what it does
+    Then "#sheet" shows "press CTRL+L"
+    And "#sheet" shows "type "$SONG""
+    And "#sheet" shows "in Spotify"
+    When I type "Evening" into "#mineName"
+    And I tap the "#btnMineSave" control
+    Then the keys are still in what the computer remembers
+
+  Scenario: The card says which app the keys are for
+    When I ask the computer "search for lofi"
+    And the AI asks to press keys in "Spotify"
+    Then the conversation reads "only while Spotify is in front"

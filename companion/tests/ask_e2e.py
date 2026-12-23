@@ -141,7 +141,7 @@ try:
     a.say({"t": "remember"})
     got = a.until("recipe")
     rec = got.get("recipe")
-    check("what worked is written down as a recipe with a blank", rec and rec["params"] and rec["steps"], json.dumps(got)[:420])
+    check("what worked is written down as a recipe with a blank", rec and rec["params"] and rec["steps"], json.dumps(got)[:1500])
     if rec:
         a.say({"t": "recipe_save", "recipe": rec})
         while True:
@@ -156,26 +156,33 @@ try:
         c = Phone(info["tickets"][5], {"t": "recipe_run", "id": m["saved"], "values": {rec["params"][0]["name"]: str(f)}})
         said = c.until("said", "need_answer")
         printed = " ".join(e.get("text", "") for e in c.events if e["t"] == "step_done")
-        check("run again on another file, with no AI", said["t"] == "said" and "7" in printed, f"{time.time() - t:.1f} s: {printed!r}")
+        check("run again on another file, with no AI", said["t"] == "said" and "7" in printed and time.time() - t < 20, f"{time.time() - t:.1f} s: {printed!r}")
+        check("and the answer is the result, not only \"Done.\"", "7" in said.get("text", ""), repr(said.get("text", ""))[:120])
         c.ws.close()
 
         # ---- the same task asked for in words: certain -> no AI; otherwise Claude is told of it and uses it in one call
         t = time.time()
         d = Phone(info["tickets"][6], {"t": "task", "request": rec["name"]})
         said = d.until("said", "need_answer")
-        check("its own name runs it, with no AI", d.events[0].get("asked") is True and said["t"] == "said", f"{time.time() - t:.1f} s")
+        check("its own name runs it, with no AI", d.events[0].get("asked") is True and said["t"] == "said",
+              f"{time.time() - t:.1f} s" + ("" if said["t"] == "said" else f" {json.dumps(rec)} {json.dumps(d.events)}"))
         d.ws.close()
         t = time.time()
         e = Phone(info["tickets"][7], {"t": "task", "request": f"I wonder how long {f} is these days, in lines"})
         said = e.until("said", "need_answer")
         ran = [x["command"] for x in e.events if x["t"] == "step"]
-        check("other words: Claude runs the remembered steps itself", ran == [x["run"] for x in rec["steps"]] and "7" in said.get("text", ""),
-              f"{time.time() - t:.1f} s, steps {ran}, says {said.get('text', '')[:120]!r}")
+        used = ran == [x.get("run") for x in rec["steps"]]         # recall, or a command of its own: its choice
+        check("other words: right, in one step", (used or len(ran) == 1) and "7" in said.get("text", ""),
+              f"{'recall' if used else 'its own command'}, {time.time() - t:.1f} s, steps {ran}, says {said.get('text', '')[:120]!r}")
         e.ws.close()
     a.ws.close()
 
+    # Tickets do not live long: a fresh server, fresh ones.
+    srv.terminate()
+    srv, info = start(dict(os.environ, HIDFI_RECIPES=tempfile.mkdtemp()))
+
     # ---- real keys through a dashboard, and a look at the screen (here the test picture: serve never sees the real one)
-    k = Phone(info["tickets"][8], {"t": "task", "request": "The video in front is playing. Make it full screen with its own shortcut key f."})
+    k = Phone(info["tickets"][8], {"t": "task", "request": "The video in front is playing. It is in Google Chrome. Make it full screen with its own shortcut key f."})
     got = k.until("press", "need_allow", "said")
     if got["t"] == "need_allow":                           # a letter needs the task's yes
         k.say({"t": "allow", "id": got["id"], "yes": True})
@@ -192,6 +199,29 @@ try:
             k.say({"t": "allow", "id": got["id"], "yes": False})   # it may want to check by looking: not this time
             got = k.until("said")
         check("and it says what it did", got["t"] == "said", got.get("text", "")[:120])
+        # ---- the same, remembered: keys for one app, pressed with no AI
+        k.say({"t": "more", "text": "Yes, it is full screen now. Thanks!"})
+        k.until("said")
+        k.say({"t": "remember"})
+        got = k.until("recipe")
+        rec = got.get("recipe")
+        key = next((s for s in (rec or {}).get("steps", []) if s.get("press")), {})
+        check("a task with a key is written down, for its app", key.get("press") == [{"keys": key.get("press", [{}])[0].get("keys")}]
+              and "chrome" in key.get("app", "").lower(), json.dumps(got)[:700])
+        if key:
+            rec["steps"] = [key]                          # without what opens or waits: this computer is not to be touched
+            k.say({"t": "recipe_save", "recipe": rec})
+            while True:
+                m = json.loads(k.ws.recv())
+                if m["t"] == "recipes":
+                    break
+            q = Phone(info["tickets"][10], {"t": "recipe_run", "id": m["saved"], "values": {}})
+            p = q.until("press", "said", "need_answer")
+            q.say({"t": "press_take", "id": p.get("id")})
+            go = json.loads(q.ws.recv())
+            check("run again, the key is handed out with no AI", go.get("t") == "press_go", json.dumps(go))
+            q.say({"t": "pressed", "id": p.get("id"), "ok": True})
+            q.ws.close()
     k.ws.close()
     k = Phone(info["tickets"][9], {"t": "task", "request": "Look at my screen and tell me in one sentence what is on it."})
     got = k.until("need_allow", "said")

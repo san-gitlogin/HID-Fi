@@ -115,6 +115,23 @@ pub fn judge(p: &Press) -> Result<Verdict, String> {
     })
 }
 
+/// The most serious of them.
+pub fn judge_all(all: &[Press]) -> Result<Verdict, String> {
+    let mut worst: Option<Verdict> = None;
+    for p in all {
+        let v = judge(p)?;
+        if worst.as_ref().is_none_or(|w| v.kind > w.kind) {
+            worst = Some(v);
+        }
+    }
+    worst.ok_or_else(|| "nothing".into())
+}
+
+/// Sound and brightness keys mean the same whatever is in front.
+pub fn anywhere(all: &[Press]) -> bool {
+    all.iter().all(|p| matches!(p, Press::Media(_)))
+}
+
 impl Press {
     /// For the person: what is pressed or typed.
     pub fn shown(&self) -> String {

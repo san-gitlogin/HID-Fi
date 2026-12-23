@@ -855,6 +855,9 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             } else if any(&[
                 "click",
                 "keystroke",
+                "display dialog",
+                "display alert",
+                "choose ",
                 "key code",
                 "save",
                 "duplicate",
