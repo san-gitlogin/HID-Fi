@@ -1,4 +1,9 @@
 {
+ "1400|v-ai|btnTalkMic||": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "1400|v-ai|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -1926,6 +1931,11 @@
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
   ]
  ],
+ "390|v-ai|btnTalkMic||": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
+  ]
+ ],
  "390|v-ai|btnTaskStop||Stop": [
   [
    "J{\"cmd\":\"term_stop\"}"
@@ -3851,6 +3861,11 @@
  "390|v-short||sc=SHIFT+PRINTSCREEN|Whole screenShift+PrtSc": [
   [
    "J{\"cmd\":\"press\",\"keys\":\"SHIFT+PRINTSCREEN\"}"
+  ]
+ ],
+ "820|v-ai|btnTalkMic||": [
+  [
+   "J{\"cmd\":\"companion_list\"}"
   ]
  ],
  "820|v-ai|btnTaskStop||Stop": [

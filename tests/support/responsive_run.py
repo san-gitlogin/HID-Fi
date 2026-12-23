@@ -63,11 +63,28 @@ PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
     ("fullscreen pad", "go('pad');$('btnFs').click()", "$('btnFsExitTop').click()"),
     ("fullscreen deck", "go('pad');$('btnFs').click();if(getComputedStyle($('padkbd')).display==='none')$('btnDeck').click()",
      "if(getComputedStyle($('padkbd')).display!=='none')$('btnDeck').click();$('btnFsExitTop').click()"),
+    # The conversation with the computer's AI: every kind of entry at once, and the two cards that need the person.
+    ("ai conversation", "go('ai');TALK={conv:1,upto:9,ev:[],need:null,busy:true,over:false,tries:0,ws:{send(){},close(){}},pc:{}};"
+     "$('talkCard').hidden=false;$('talkLog').textContent='';[{t:'asked_for',text:'open youtube, find the channel THE NBX and play their latest live stream'},"
+     "{t:'step',n:1,why:'Find the channel THE NBX and its newest stream',command:'curl',kind:'look'},{t:'step_done',n:1,code:0,text:'x',ms:12300},"
+     "{t:'said',text:'**GTA 6 Gameplay** is open on your screen.'},{t:'asked_for',text:'and note its link'},"
+     "{t:'need_allow',id:1,why:'Add the link to notes.txt',command:'echo https://www.youtube.com/watch?v=AAAAAAAAAAA >> ~/Documents/notes.txt',once:false}]"
+     ".forEach(talkEvent);talkPaint()", "talkClose()"),
+    ("ai question", "go('ai');TALK={conv:1,upto:9,ev:[],need:null,busy:true,over:false,tries:0,ws:{send(){},close(){}},pc:{}};"
+     "$('talkCard').hidden=false;$('talkLog').textContent='';[{t:'asked_for',text:'remove the old one'},"
+     "{t:'need_answer',id:1,question:'There are two older links. Which one should go?',choices:['The one from Monday','The one from last week','Both of them']}]"
+     ".forEach(talkEvent);talkPaint()", "talkClose()"),
+    ("ai keep task", "go('ai');TALK={conv:1,upto:9,ev:[],need:null,busy:false,over:false,tries:0,ws:{send(){},close(){}},pc:{}};"
+     "$('talkCard').hidden=false;$('talkLog').textContent='';talkEvent({t:'recipe',recipe:{name:'Watch the latest live stream',says:[],"
+     "params:[{name:'A',ask:'Which YouTube channel?',default:'THE NBX'}],steps:[{why:'Find it',run:'curl'}]}});talkPaint()", "talkClose()"),
 ]
 SHEET_STATES = [
     ("sheet access pin", "askPin()"),
     ("sheet lan locked", "lanToldOnce=false;lanLocked()"),
     ("sheet knob", "knobEditor(0)"),
+    ("sheet remembered task", "mineSheet({id:'r',name:'Watch the latest live stream of my favourite channel',says:['x'],asks:true,"
+     "params:[{name:'A',ask:'Which YouTube channel, exactly as it is written?',default:'THE NBX'}],"
+     "steps:[{why:'Find the channel by its name',run:'curl -sL https://www.youtube.com/results?search_query=THE+NBX | grep channelId'}]})"),
     ("sheet voice blocked", "voiceBlocked('https://192.168.0.5:8787/voice#x')"),
     ("sheet voice heard", "go('pad');VOICE_FROM='pad';voiceHeard('show me my IP address and disk space')"),
     ("sheet voice heard none", "go('screen');VOICE_FROM='screen';voiceHeard('rename my holiday photos by the date taken')"),

@@ -971,6 +971,16 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .tneed .pwrow{margin-top:12px}
 .tnote{font-size:13.5px;line-height:1.5;color:var(--fg2)}
 .tthink{display:flex;align-items:center;gap:11px;font-size:13.5px;color:var(--fg2)}
+.talkkeep{margin-top:14px;min-height:44px}.talkkeep .ic{color:var(--acc)}
+/* Remembered tasks: written down once, run without any AI. */
+.mine{margin-top:16px}.mine h3{margin:0 0 8px}.mine .taskrow .tico{background:rgba(0,210,255,.16);color:var(--acc)}
+.tkeep{padding:16px;border-radius:16px;background:rgba(0,210,255,.05);border:1px solid var(--line2);scroll-margin:16px 0 calc(var(--tab) + 28px)}
+.tkeep>b{display:block;font-size:15.5px}.tkeep p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--fg2)}
+.rblank{display:block;margin-top:14px}.rblank span{display:block;margin-bottom:6px;font-size:13px;color:var(--fg2)}.rblank .tsinput{width:100%;margin:0}.rblank+.tsgo,.rblank+.hint{margin-top:16px}.tneed .pwrow .tsinput{margin:0}
+.rsteps{margin:14px 0 0;padding:0;list-style:none;counter-reset:s}.rsteps li{counter-increment:s;display:block;padding:8px 0 8px 32px;position:relative;font-size:14px;line-height:1.45;color:var(--fg)}
+.rsteps li::before{content:counter(s);position:absolute;left:0;top:8px;width:21px;height:21px;border-radius:50%;background:var(--surface2);color:var(--fg2);font-size:12px;line-height:21px;text-align:center}
+.rsteps pre{margin:6px 0 0;padding:9px 11px;border-radius:9px;background:#05080d;border:1px solid var(--line);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto}
+.tkeep .row{display:flex;gap:8px;margin-top:16px}.tkeep .row .btn{flex:1 1 auto;min-height:48px;white-space:nowrap}
 .talkask{margin-top:16px}.talksend{flex:0 0 auto;width:36px;height:36px;margin-right:-6px;border-radius:50%;background:var(--acc);border-color:transparent}
 .taskfind .talksend .ic{color:#04121a}
 @media (prefers-reduced-motion:reduce){.tdot.run{animation:none!important}}
@@ -2248,6 +2258,7 @@ L.ms=Date.now()-t0;
             <button class="btn sm" id="btnTalkStop">Stop</button>
             <button class="iconbtn" id="btnTalkClose" aria-label="Close this conversation" hidden><svg class="ic"><use href="#i-x"/></svg></button></div>
           <div class="talklog" id="talkLog" role="log" aria-label="The conversation"></div>
+          <button class="chip talkkeep" id="btnTalkKeep" type="button" hidden><svg class="ic ic-sm"><use href="#i-heart"/></svg>Remember this task</button>
           <div class="taskfind talkask" id="talkAsk">
             <input id="talkMore" placeholder="Ask for more" aria-label="Ask for more" autocomplete="off" enterkeyhint="send" maxlength="2000">
             <button class="iconbtn taskmic" id="btnTalkMic" type="button" aria-label="Say it instead" hidden><svg class="ic"><use href="#i-mic"/></svg></button>
@@ -2273,6 +2284,7 @@ L.ms=Date.now()-t0;
               <button class="btn" id="btnAskNext" hidden>Continue</button>
               <button class="btn bad" id="btnAskStop">Stop</button></div>
           </div>
+          <div class="mine" id="mineBox" hidden><h3 class="lbl">Remembered</h3><div class="tasklist" id="mineList"></div></div>
           <div class="tasktabs" id="taskTabs" role="tablist" aria-label="Kinds of task"></div>
           <div class="tasklist" id="taskChips" role="tabpanel" aria-label="Tasks"></div>
           <p class="hint tasknone" id="taskNone" hidden>No task matches that. Claude on the computer can do it for you:</p>
@@ -3558,7 +3570,7 @@ function go(id){
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
   if(id==='setup'&&wsUp)loadClients();
-  if(id==='ai'&&wsUp){termModeCheck();talkResume();}
+  if(id==='ai'&&wsUp){termModeCheck();talkResume();mineLoad();}
   talkBar();
   if(id==='power'&&wsUp)wolList();
 }
@@ -5240,6 +5252,7 @@ function taskMatches(words){
   return scored.sort((a,b)=>b.n-a.n).map(x=>x.t);
 }
 function renderTasks(){
+  minePaint();
   const list=$('taskChips'),tabs=$('taskTabs');if(!list)return;
   // What is in the search, whole, when the box cannot show it (a sentence said by voice).
   const inp=$('taskAsk'),full=$('taskFull');
@@ -5942,6 +5955,7 @@ function talkOpen(pc,first,otherwise){
       let m;try{m=JSON.parse(ev.data);}catch(e){return;}
       if(m.t==='ready')return m.talks?ws.send(JSON.stringify(first)):no();      // an app from before this
       if(m.t==='error')return no();
+      if(m.t==='recipes'){const cb=TALK&&TALK.mineCb;if(cb){TALK.mineCb=null;cb(m);}else if(!known){no();mineGot(m);}else mineGot(m);return;}
       if(m.t!=='task')return;
       clearTimeout(old);
       if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone();return;}
@@ -5973,12 +5987,14 @@ const TALK_END={stopped:'Stopped. Nothing more runs.',gone:'The computer is no l
   too_long:'That is too long for one request. Say it shorter.'};
 function talkEvent(e){
   const log=$('talkLog');TALK.ev.push(e);
-  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;}
+  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;}
+  else if(e.t==='recipe'){TALK.busy=false;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
   else if(e.t==='step'){
     const d=talkEl('details','tstep'),s=talkEl('summary');d.dataset.n=e.n;
     s.appendChild(talkEl('i','tdot run'));s.appendChild(talkEl('span','',e.why||'Working'));s.appendChild(talkEl('em'));
     d.appendChild(s);d.appendChild(talkEl('pre','cmd','$ '+e.command));log.appendChild(d);TALK.busy=true;
   }else if(e.t==='step_done'){
+    if(!e.code)TALK.worked=(TALK.worked||0)+1;
     const all=log.querySelectorAll('.tstep[data-n="'+(e.n|0)+'"]'),d=all[all.length-1];
     if(d){const i=d.querySelector('.tdot');i.className='tdot'+(e.code?' bad':'');i.innerHTML=ico(e.code?'info':'check','ic-sm');
       d.querySelector('em').textContent=e.ms>=950?(e.ms/1000).toFixed(e.ms<9500?1:0)+' s':'';
@@ -6005,7 +6021,7 @@ function talkNeed(e){
     c.appendChild(talkEl('b','',e.question));
     if(e.choices&&e.choices.length){const k=talkEl('div','tpick');e.choices.forEach(x=>{const b=talkEl('button','chip',x);b.onclick=()=>talkAnswer(x);k.appendChild(b);});c.appendChild(k);}
     const r=talkEl('div','pwrow'),i=talkEl('input'),b=talkEl('button','btn ok','Send');
-    i.placeholder='Your answer';i.setAttribute('aria-label','Your answer');i.autocomplete='off';i.enterKeyHint='send';i.maxLength=1000;
+    i.className='tsinput';i.placeholder='Your answer';i.setAttribute('aria-label','Your answer');i.autocomplete='off';i.enterKeyHint='send';i.maxLength=1000;
     i.onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();b.click();}};
     b.onclick=()=>{const v=i.value.trim();if(!v)return toast('Type your answer','bad');talkAnswer(v);};
     r.appendChild(i);r.appendChild(b);c.appendChild(r);
@@ -6018,6 +6034,91 @@ function talkNeedOver(text){const n=TALK.need;if(!n)return;TALK.need=null;if(tex
 function talkAllow(yes){const n=TALK&&TALK.need;if(!n||!n.allow||!talkSay({t:'allow',id:n.id,yes:yes}))return;talkNeedOver(yes?(n.once?'You allowed this one.':'You allowed changes for this task.'):'You said no.');talkPaint();}
 function talkAnswer(v){const n=TALK&&TALK.need;if(!n||n.allow||!talkSay({t:'answer',id:n.id,text:v}))return;
   const q=n.el.querySelector('b').textContent;talkNeedOver(q);$('talkLog').appendChild(talkEl('div','tme',v));talkPaint();}
+// ---- remembered tasks (AUPT): the computer keeps them (src/recipe.rs); a run needs no AI ----
+let MINE=[];
+// One question to the computer that keeps them; `cb` gets the answer, or null.
+function mineAsk(m,cb){
+  if(TALK&&TALK.ws&&talkSay(m)){TALK.mineCb=cb;return;}
+  send({cmd:'companion_list'},r=>{
+    const pc=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.online);if(!pc)return cb(null);
+    send({cmd:'screen_ticket',id:pc.id},t=>{
+      if(!t||t.status!=='ok')return cb(null);
+      let ws,done=false;const end=x=>{if(done)return;done=true;clearTimeout(late);try{ws.close();}catch(e){}cb(x);};
+      const late=setTimeout(()=>end(null),8000);
+      try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return end(null);}
+      ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
+      ws.onerror=ws.onclose=()=>end(null);
+      ws.onmessage=ev=>{let x;try{x=JSON.parse(ev.data);}catch(e){return;}
+        if(x.t==='ready')return x.talks?ws.send(JSON.stringify(m)):end(null);
+        if(x.t==='recipes')end(x);else if(x.t==='error')end(null);};
+    });
+  });
+}
+function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;minePaint();}}
+function mineLoad(){mineAsk({t:'recipes'},mineGot);}
+function mineMatches(){
+  const q=taskQuery().split(/\s+/).filter(w=>w&&!TASK_FILLER.has(w));
+  if(!q.length)return MINE;
+  const hay=m=>(m.name+' '+(m.says||[]).join(' ')+' '+(m.params||[]).map(p=>p.default).join(' ')).toLowerCase();
+  return MINE.filter(m=>q.filter(w=>hay(m).includes(w)).length*2>=q.length);
+}
+function minePaint(){
+  const l=mineMatches(),box=$('mineList');$('mineBox').hidden=!l.length;box.textContent='';
+  l.forEach(m=>{const b=document.createElement('button');b.className='taskrow';b.type='button';
+    const d=(m.params||[]).map(p=>p.default).filter(Boolean).join(', ');
+    b.innerHTML='<span class="tico">'+ico('heart')+'</span><span class="tx"><b>'+esc(m.name)+'</b><span>'+esc(d||(m.says||[])[0]||'Runs without any AI')+'</span></span>'+
+      (m.asks?'<span class="tbadge">Asks first</span>':'')+'<span class="go">'+ico('play')+'</span>';
+    b.onclick=()=>mineSheet(m);box.appendChild(b);});
+}
+function rBlanks(m,id){return (m.params||[]).map((p,i)=>'<label class="rblank"><span>'+esc(p.ask)+'</span><input class="tsinput" id="'+id+i+'" value="'+esc(p.default)+'" autocomplete="off" spellcheck="false" maxlength="300"></label>').join('');}
+function rSteps(m){return '<ol class="rsteps">'+m.steps.map(s=>'<li>'+esc(s.why)+'<pre>'+esc(s.run)+'</pre></li>').join('')+'</ol>';}
+function mineSheet(m){
+  sheet(m.name,'<p class="tsd">'+((m.params||[]).length?'Change what you like, or just run it.':'Runs on the '+esc(taskWhere())+', without any AI.')+'</p>'+
+    rBlanks(m,'mv')+(m.asks?'<p class="hint">One of its steps can delete or send something, so it asks you first each time.</p>':'')+
+    '<button class="btn ok blk tsgo" id="btnMineRun">Run it</button>'+
+    '<details class="tscmd"><summary>What it does, and change it</summary><label class="rblank"><span>Its name</span><input class="tsinput" id="mineName" value="'+esc(m.name)+'" maxlength="60" autocomplete="off"></label>'+rSteps(m)+
+    '<div class="row" style="margin-top:14px"><button class="btn" id="btnMineSave">Save the name and these values</button><button class="btn" id="btnMineForget">Forget it</button></div></details>',
+    ()=>{
+      const vals=()=>(m.params||[]).map((p,i)=>$('mv'+i).value.trim());
+      $('btnMineRun').onclick=()=>{const v={};vals().forEach((x,i)=>{v[m.params[i].name]=x;});closeSheet();mineRun(m,v);};
+      $('btnMineSave').onclick=()=>{
+        const n=JSON.parse(JSON.stringify(m));delete n.asks;n.name=$('mineName').value.trim();vals().forEach((x,i)=>{if(x)n.params[i].default=x;});
+        mineAsk({t:'recipe_save',recipe:n},x=>{mineGot(x);if(x&&x.saved){closeSheet();toast('Saved','ok');}else toast(x&&x.error?'Not saved: '+x.error:'The computer did not answer','bad');});};
+      let armed=0;
+      $('btnMineForget').onclick=()=>{const b=$('btnMineForget');
+        if(Date.now()-armed>5000){armed=Date.now();b.textContent='Tap again to forget it';return;}
+        mineAsk({t:'recipe_forget',id:m.id},x=>{mineGot(x);if(x&&!x.error){closeSheet();toast('Forgotten','ok');}else toast('The computer did not answer','bad');});};
+    });
+}
+function mineRun(m,values){
+  const msg={t:'recipe_run',id:m.id,values:values};
+  if(TALK&&TALK.busy&&!TALK.over)return toast('It is still working on something else - stop that first','bad');
+  if(TALK)talkClose();
+  send({cmd:'companion_list'},r=>{
+    const pc=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.online);
+    if(!pc)return toast('HID-Fi Companion is not running on the computer','bad');
+    talkOpen(pc,msg,()=>toast('The computer did not start it - try again','bad'));
+  });
+}
+// What the AI wrote down, to look at before it is kept.
+function talkRecipe(e){
+  const m=e.recipe;
+  if(!m)return $('talkLog').appendChild(talkEl('p','tnote','This one cannot be remembered: '+(e.problem||'it does not repeat')));
+  const c=talkEl('div','tkeep');c.setAttribute('role','group');
+  c.innerHTML='<b>Keep this task?</b><p>From now on it runs by itself, without any AI, and looks things up fresh each time.</p>'+
+    '<label class="rblank"><span>Its name</span><input class="tsinput" id="keepName" value="'+esc(m.name)+'" maxlength="60" autocomplete="off"></label>'+rBlanks(m,'kv')+
+    '<details class="tscmd"><summary>Its '+m.steps.length+' step'+(m.steps.length===1?'':'s')+'</summary>'+rSteps(m)+'</details>'+
+    '<div class="row"><button class="btn ok" id="btnKeep">Keep it</button><button class="btn" id="btnKeepNot">Not now</button></div>';
+  $('talkLog').appendChild(c);
+  $('btnKeep').onclick=()=>{
+    m.name=$('keepName').value.trim();(m.params||[]).forEach((p,i)=>{const v=$('kv'+i).value.trim();if(v)p.default=v;});
+    mineAsk({t:'recipe_save',recipe:m},x=>{mineGot(x);
+      if(x&&x.saved){c.parentNode.replaceChild(talkEl('p','tnote','Kept as "'+m.name+'". Find it under Remembered, below.'),c);buzz(10);}
+      else toast(x&&x.error?'Not kept: '+x.error:'The computer did not answer','bad');});};
+  $('btnKeepNot').onclick=()=>c.remove();
+  if(curView==='ai')setTimeout(()=>{if(c.parentNode)c.scrollIntoView({block:'nearest'});},60);
+}
+function talkKeep(){if(TALK&&!TALK.busy&&talkSay({t:'remember'})){TALK.busy=true;TALK.worked=0;TALK.think='Writing it down\u2026';talkPaint();}}
 function talkMore(){
   const i=$('talkMore'),v=i.value.trim();if(!v)return i.focus();
   if(!TALK||TALK.over){i.value='';return talkStart(v);}
@@ -6030,13 +6131,15 @@ function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over
   if(on)$('talkBarText').textContent=TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
 function talkPaint(){
   if(!TALK)return;
-  const st=$('talkState'),log=$('talkLog');let th=$('talkThink');
+  $('talkWho').textContent=TALK.mine?'Remembered task':aiName();
+  const st=$('talkState'),log=$('talkLog');let th=log.querySelector('.tthink');
   const busy=TALK.busy&&!TALK.over,state=!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
   st.textContent=state;st.className='talkstate'+(TALK.need?' need':busy?' busy':'');
   $('btnTalkStop').hidden=!busy;$('btnTalkClose').hidden=busy;
   const think=busy&&!TALK.need&&!log.querySelector('.tdot.run');
   if(th&&!think)th.remove();
-  if(think){if(!th){th=talkEl('div','tthink');th.id='talkThink';th.appendChild(talkEl('i','tdot run'));th.appendChild(talkEl('span','','Thinking\u2026'));}log.appendChild(th);}
+  if(think){if(!th){th=talkEl('div','tthink');th.appendChild(talkEl('i','tdot run'));th.appendChild(talkEl('span'));}th.lastChild.textContent=TALK.think||'Thinking\u2026';log.appendChild(th);}
+  $('btnTalkKeep').hidden=busy||TALK.over||TALK.mine||!TALK.worked||!!log.querySelector('.tkeep');
   $('talkAsk').hidden=busy;$('btnTalkMic').hidden=$('btnVoiceTop').hidden;
   $('talkMore').placeholder=TALK.over?'Ask something new':'Ask for more';talkBar();
 }
@@ -7370,6 +7473,7 @@ function bindAll(){
   $('btnAskReply').onclick=askReply;
   $('btnTalkStop').onclick=talkStop;$('btnTalkClose').onclick=talkClose;$('btnTalkSend').onclick=talkMore;$('btnTalkMic').onclick=voiceStart;
   $('talkMore').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();talkMore();}});
+  $('btnTalkKeep').onclick=talkKeep;
   $('btnTalkGo').onclick=()=>go('ai');$('btnTalkBarStop').onclick=talkStop;
   $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});
   $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer

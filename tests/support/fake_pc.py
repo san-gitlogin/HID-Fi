@@ -101,6 +101,7 @@ class FakePc:
         self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
         self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
         self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
+        self.recipes = []        # the tasks this computer remembers
         self.runs = []           # D-28: commands run hidden
         self.run_reply = None    # D-28: {"text": ..., "code": n} or {"error": ...}
         self.showing = {}        # socket -> display id it is shown
@@ -160,7 +161,30 @@ class FakePc:
                 self.talkers.append(ws)
                 at = m.get("from", 0) if m["t"] == "task_since" and m.get("conv") == self.conv else 0
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": self.talk_log[at:]}))
-            elif m.get("t") in ("allow", "answer", "more", "stop") and ws in self.talkers:
+            elif m.get("t") in ("recipes", "recipe_save", "recipe_forget") and self.talks:
+                # src/recipe.rs: always the whole list, as it is now.
+                self.told.append(m)
+                out = {"t": "recipes"}
+                if m["t"] == "recipe_save":
+                    if not m["recipe"].get("name"):
+                        out["error"] = "it needs a name of up to 60 letters"
+                    else:
+                        rec = dict(m["recipe"], id=m["recipe"].get("id") or f"r{len(self.recipes) + 1}")
+                        self.recipes = [x for x in self.recipes if x["id"] != rec["id"]] + [rec]
+                        out["saved"] = rec["id"]
+                if m["t"] == "recipe_forget":
+                    self.recipes = [x for x in self.recipes if x["id"] != m["id"]]
+                ws.send(json.dumps(dict(out, list=self.recipes)))
+                if ws not in self.talkers:
+                    ws.close()
+            elif m.get("t") == "recipe_run" and self.talks:
+                self.told.append(m)
+                rec = next(x for x in self.recipes if x["id"] == m["id"])
+                self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "mine": True, "text": ": ".join(
+                    [rec["name"], ", ".join(m["values"].values())]).rstrip(": ")}]
+                self.talkers.append(ws)
+                ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": 1, "events": self.talk_log}))
+            elif m.get("t") in ("allow", "answer", "more", "stop", "remember") and ws in self.talkers:
                 self.told.append(m)
                 if m["t"] == "more":
                     self.happen({"t": "asked_for", "text": m["text"]})

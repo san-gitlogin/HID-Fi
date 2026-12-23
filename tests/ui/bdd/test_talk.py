@@ -167,7 +167,8 @@ def times(ctx, text, n):
 
 @then("I was not asked to allow anything")
 def nothing_asked(ctx):
-    assert ctx["ui"].page.locator("#talkLog .tneed").count() == 0 and not _pc(ctx).told
+    assert ctx["ui"].page.locator("#talkLog .tneed").count() == 0
+    assert not [m for m in _pc(ctx).told if m["t"] != "recipes"]        # the list is loaded with the tab
 
 
 @then("the board receives no typed command")
@@ -178,3 +179,71 @@ def nothing_typed(ctx):
 @then(parsers.re(r'"(?P<sel>#\w+)" is (?P<no>not )?on the screen'))
 def on_screen(ctx, sel, no):
     _until(ctx, lambda: ctx["ui"].page.locator(sel).is_visible() == (not no), f"{sel} visible: expected {not no}")
+
+
+# ---- remembered tasks ----------------------------------------------------------------------------------------------
+def _recipe(name, ask, value, id=""):
+    return {"id": id, "name": name, "says": ["play the newest stream"], "params": [{"name": "CHANNEL", "ask": ask, "default": value}],
+            "steps": [{"why": "Find it", "run": "echo \"$CHANNEL\"", "save": "ID", "check": "[[ -n \"$ID\" ]]"}]}
+
+
+@when(parsers.parse('Claude writes it down as "{name}" with the blank "{ask}" set to "{value}"'))
+def writes_down(ctx, name, ask, value):
+    _pc(ctx).happen({"t": "recipe", "recipe": _recipe(name, ask, value), "problem": ""})
+    _until(ctx, lambda: ctx["ui"].page.locator("#btnKeep").is_visible(), "the task to keep is shown")
+
+
+@when(parsers.parse('Claude cannot write it down because "{why}"'))
+def cannot_write(ctx, why):
+    _pc(ctx).happen({"t": "recipe", "problem": why})
+
+
+@when(parsers.parse('I name it "{name}"'))
+def name_it(ctx, name):
+    ctx["ui"].page.fill("#keepName", name)
+
+
+@given(parsers.parse('the computer remembers "{name}" with the blank "{ask}" set to "{value}"'))
+def has_one(ctx, name, ask, value):
+    _pc(ctx).recipes = [_recipe(name, ask, value, "r1")]
+
+
+@then("the computer remembers nothing")
+def remembers_none(ctx):
+    _until(ctx, lambda: not _pc(ctx).recipes, lambda: f"it has {_pc(ctx).recipes}")
+
+
+@then(parsers.re(r'the computer remembers "(?P<name>[^"]*)"$'))
+def remembers(ctx, name):
+    _until(ctx, lambda: [r["name"] for r in _pc(ctx).recipes] == [name], lambda: f"it has {_pc(ctx).recipes}")
+
+
+@when(parsers.parse('I tap "{name}" among the remembered tasks'))
+def tap_mine(ctx, name):
+    row = ctx["ui"].page.locator("#mineList .taskrow", has_text=name)
+    _until(ctx, lambda: row.count() == 1, f"{name!r} among the remembered tasks")
+    row.click()
+    ctx["ui"].idle(300)
+
+
+@when("I open what it does")
+def open_details(ctx):
+    ctx["ui"].page.locator("#sheet details.tscmd summary").click()
+
+
+@when(parsers.parse('the remembered task says "{text}"'))
+def replay_says(ctx, text):
+    runs(ctx, "Find it")
+    _pc(ctx).happen({"t": "said", "text": text})
+    ctx["ui"].idle(200)
+
+
+@then(parsers.re(r'"(?P<sel>#\w+)" shows "(?P<text>.*)"'))
+def shows(ctx, sel, text):
+    _until(ctx, lambda: text.lower() in ctx["ui"].page.locator(sel).inner_text().lower(),
+           lambda: f"{sel} shows {ctx['ui'].page.locator(sel).inner_text()!r}")
+
+
+@when("I empty the search")
+def empty_search(ctx):
+    ctx["ui"].page.fill("#taskAsk", "")

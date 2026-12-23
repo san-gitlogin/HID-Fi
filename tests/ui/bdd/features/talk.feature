@@ -107,3 +107,60 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     When I ask the computer "two"
     Then the conversation reads "two"
     And "one" is in the conversation 0 times
+
+  # ---- remembered tasks (AUPT): written down once, run without any AI ------------------------------------------------
+
+  Scenario: A task that worked is remembered, with its name and blanks to change before it is kept
+    When I ask the computer "open the newest stream of THE NBX"
+    And Claude runs "Find the channel" and it works
+    And Claude says "It is open."
+    And I tap the "#btnTalkKeep" control
+    Then the computer is told {"t": "remember"}
+    And the conversation reads "Writing it down"
+    When Claude writes it down as "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    Then the conversation reads "Keep this task?"
+    When I name it "My evening stream"
+    And I tap the "#btnKeep" control
+    Then the computer remembers "My evening stream"
+    And "#mineList" shows "My evening stream"
+    And "#mineList" shows "THE NBX"
+
+  Scenario: A remembered task runs with another value, and no AI is asked
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I type "NASA" into "#mv0"
+    And I tap the "#btnMineRun" control
+    Then the computer is told {"t": "recipe_run", "values": {"CHANNEL": "NASA"}}
+    And the conversation reads "Latest stream: NASA"
+    And "#talkWho" shows "Remembered task"
+    When the remembered task says "Done."
+    Then "#btnTalkKeep" is not on the screen
+
+  Scenario: A remembered task is found by what it is called for, renamed and forgotten
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I type "play my nbx" into "#taskAsk"
+    Then "#mineList" shows "Latest stream"
+    When I type "printer" into "#taskAsk"
+    Then "#mineBox" is not on the screen
+    When I empty the search
+    And I tap "Latest stream" among the remembered tasks
+    And I open what it does
+    And I type "Evening" into "#mineName"
+    And I tap the "#btnMineSave" control
+    Then "#mineList" shows "Evening"
+    When I tap "Evening" among the remembered tasks
+    And I open what it does
+    And I tap the "#btnMineForget" control
+    Then the computer remembers "Evening"
+    When I tap the "#btnMineForget" control
+    Then the computer remembers nothing
+
+  Scenario: One that cannot be repeated says why
+    When I ask the computer "choose the nicest photo"
+    And Claude runs "Look at the photos" and it works
+    And Claude says "This one."
+    And I tap the "#btnTalkKeep" control
+    And Claude cannot write it down because "it needs a person's taste"
+    Then the conversation reads "cannot be remembered: it needs a person's taste"

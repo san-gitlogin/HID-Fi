@@ -499,7 +499,11 @@ const LOG: usize = 400;
 impl Live {
     /// `tag`: the board the viewer came through.
     pub fn begin(&self, tag: u64, start: Option<Start>, request: &str) {
-        self.put(tag, request, |out| Task::start(start, request, out));
+        self.put(
+            tag,
+            json!({"t": "asked_for", "text": clip(request, MAX_REQUEST)}),
+            |out| Task::start(start, request, out),
+        );
     }
 
     /// A remembered task, as a conversation like any other.
@@ -517,16 +521,16 @@ impl Live {
         } else {
             format!("{}: {}", r.name, blanks.join(", "))
         };
-        self.put(tag, &title, |out| Some(Task::replay(start, r, v, out)));
+        // `mine`: it is remembered already.
+        let first = json!({"t": "asked_for", "text": title, "mine": true});
+        self.put(tag, first, |out| Some(Task::replay(start, r, v, out)));
     }
 
-    fn put(&self, tag: u64, title: &str, make: impl FnOnce(Out) -> Option<Task>) {
+    fn put(&self, tag: u64, first: Value, make: impl FnOnce(Out) -> Option<Task>) {
         static N: AtomicU32 = AtomicU32::new(1);
         let old = lock(&self.0).remove(&tag);
         drop(old); // stops it, outside the lock
-        let log: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![
-            json!({"t": "asked_for", "text": clip(title, MAX_REQUEST)}),
-        ]));
+        let log: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![first]));
         let l = log.clone();
         let task = make(Arc::new(move |e| {
             let mut l = lock(&l);
@@ -607,6 +611,8 @@ fn calls(c: TcpStream, tok: &str, sh: &Shared) {
     let _ = c.set_nonblocking(false);
     let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
     let Ok(mut w) = c.try_clone() else { return };
+    crate::keep_to_this_process(&c);
+    crate::keep_to_this_process(&w); // the commands it runs must not hold it (Windows)
     let mut r = BufReader::new(c);
     let mut first = String::new();
     if r.by_ref().take(200).read_line(&mut first).is_err() || first.trim() != tok {
@@ -941,6 +947,7 @@ pub fn hands() {
         return;
     };
     let Ok(back) = c.try_clone() else { return };
+    crate::keep_to_this_process(&back);
     let mut back = BufReader::new(back);
     if writeln!(c, "{tok}").is_err() {
         return;

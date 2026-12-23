@@ -1,9 +1,9 @@
 # The AI tab, next stage: one conversation, HID-Fi's own hands, tasks it remembers
 
-Status: **being built** (2026-12-23): order-of-work item 1 done for macOS and Linux (`hidfi-core/src/policy.rs`), item 2 built
-and tested but not yet reachable from the dashboard (`hidfi-stream/src/task.rs`), item 6 done. Prototype: `tools/ai_research/ask_session/`.
-The owner's brief: fewer "Allow" taps without less safety; the result on the computer, not as text; tasks done by habit
-in one call, changeable and remembered (AUPT); interruptible; the AI asks in a proper place; fewer tokens.
+Status: **being built** (2026-12-23), not released. Done on macOS and Linux: the policy (`hidfi-core/src/policy.rs`), the
+live session (`hidfi-stream/src/task.rs`), the conversation in the AI tab, remembered tasks (`hidfi-stream/src/recipe.rs`),
+the notices. Not done: PowerShell rules (on Windows every command is put to the person), starting a remembered task from
+the phone's Shortcut, filling its blanks from speech, waking the computer first.
 
 ## What was wrong with Ask (D-27, D-28)
 
@@ -72,9 +72,10 @@ Limits: one task learned so far, macOS only, small numbers, and opening on the s
 
 ## Order of work
 
-1. (macOS, Linux done) The policy in Rust, shared by the Companion and the MCP server, with PowerShell and Linux rules of their own.
-2. (built; next: the socket to the dashboard) The live session in the Companion; steps, questions and answers streamed to the dashboard; Stop at any moment.
-3. The dashboard: a conversation - what it is doing, one "Allow for this task", a question card to type or speak into.
-4. Remembered tasks: save, name, run, change, from the dashboard, the phone's Shortcut and voice.
+1. (done: macOS, Linux) The policy in Rust. Next: PowerShell rules of its own, measured in the Windows VM.
+2. (done) The live session in the Companion; steps, questions and answers on the dashboard; Stop at any moment.
+3. (done) The dashboard: a conversation - what it is doing, one yes for the task, a question card to tap, type or speak into.
+4. (done: save, name, change, run, forget from the dashboard) Remembered tasks. Next: "play NBX" said or sent from the
+   phone's Shortcut picks the task and fills its blanks; Wake-on-LAN first when the computer sleeps.
 5. The same on Windows, measured in the VM.
-6. (done) Toasts redesigned (no coloured edge).
+6. (done) Notices redesigned.
