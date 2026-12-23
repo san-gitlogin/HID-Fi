@@ -289,3 +289,48 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     When I tap the "#btnMineWake" control
     And the computer's app answers again
     Then "#mineList" shows "Latest stream"
+
+  # ---- real keys and a look at the screen (D-44) ---------------------------------------------------------------------
+
+  Scenario: The AI has the board press keys, and hears that they were pressed
+    When I ask the computer "make the video full screen"
+    And the AI has the board press {"keys": "F"} and {"media": "volume_up"}
+    Then the board was sent {"cmd": "press", "keys": "F"}
+    And the board was sent {"cmd": "media", "key": "volume_up"}
+    And the computer is told {"t": "pressed", "ok": true}
+
+  Scenario: Keys pressed once stay pressed once when the phone comes back
+    When I ask the computer "make the video full screen"
+    And the AI has the board press {"keys": "F"} and {"keys": "ESC"}
+    Then the computer is told {"t": "pressed", "ok": true}
+    When the phone's line drops and comes back
+    Then the board was sent {"cmd": "press", "keys": "F"} only once
+
+  Scenario: A key the board does not know is told, and nothing after it is pressed
+    When I ask the computer "x"
+    And the AI has the board press {"keys": "CTRL+FOO"} and {"keys": "ESC"}
+    Then the computer is told {"t": "pressed", "ok": false}
+    And the board was not sent {"cmd": "press", "keys": "ESC"}
+
+  Scenario: Paused on the board, the AI presses nothing
+    When I ask the computer "x"
+    And the AI is paused on the board
+    And the AI has the board press {"keys": "F"} and {"keys": "ESC"}
+    Then the computer is told {"t": "pressed", "ok": false}
+    And the board was not sent {"cmd": "press", "keys": "F"}
+
+  Scenario: Typing is shown as it will be typed, and asked about
+    When I ask the computer "search for lofi"
+    And the AI asks to press "type \"lofi beats\"" every time
+    Then the conversation reads "Press these keys?"
+    And the conversation reads "lofi beats"
+    When I tap "Allow this once" in the conversation
+    Then the computer is told {"t": "allow", "yes": true}
+
+  Scenario: The screen is only seen after a yes that says what goes where
+    When I ask the computer "is it playing?"
+    And the AI asks to see the screen
+    Then the conversation reads "see your screen?"
+    And the conversation reads "A picture of the whole screen goes to Claude"
+    When I tap "No" in the conversation
+    Then the computer is told {"t": "allow", "yes": false}

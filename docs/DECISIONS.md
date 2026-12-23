@@ -1327,3 +1327,35 @@ In the Windows VM, by hand: policy_parser.py and recipe_check.py in companion/te
 - `tests/ui/bdd/features/talk.feature: Awake, but its app is not running - nothing is woken`
 - `tests/ui/bdd/features/talk.feature: Off the cable, a computer the board has learned is called over the network`
 - `tests/unit/test_wake_words.py::test_only_a_request_to_turn_the_computer_on_is_split`
+
+---
+
+## D-44 · 2026-12-23 · The AI can have the board press keys and can see the screen, each behind the person's yes
+
+**The owner:** results on the computer; fewer calls and tokens than computer use; no less security.
+
+**Decided:**
+- Commands stay the first choice. `press` and `see` are for what no command can do or tell.
+- Keys go the way the person's own go: the Companion hands them to an open dashboard, which sends them to the board. The
+  Companion gets no way of its own to the keyboard; the agent link (D-20) stays off. With no dashboard open nothing is
+  pressed, and never later.
+- One pressing goes to one dashboard, once. A phone that comes back and is told the whole conversation cannot press it
+  again.
+- What a key can set off decides: moving about, Esc and media keys at once; a letter, Space or a browser shortcut with the
+  task's yes; typed text, Enter and every other combination each time, shown as they will be typed.
+- Paused on the board (D-25), the AI presses nothing.
+- `see` sends one small picture of the screen to the AI, after a yes for the task that says so. It is never saved to disk.
+  After a look, changes are asked about again: a page on the screen may be meant to steer the AI.
+- The AI is told that pressing proves nothing, and has to check.
+- A task that needs keys or a look is not remembered yet.
+
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy/keys.rs::what_can_run_a_command_or_send_is_asked_every_time`
+- `companion/crates/hidfi-core/src/policy/keys.rs::a_name_the_board_does_not_know_is_not_sent_at_all`
+- `companion/crates/hidfi-stream/src/task.rs::a_pressing_goes_to_one_dashboard_once`
+- `companion/crates/hidfi-stream/src/task.rs::with_no_dashboard_nothing_is_pressed_and_never_late`
+- `companion/crates/hidfi-stream/src/task.rs::typing_is_shown_and_asked_every_time_and_a_no_presses_nothing`
+- `companion/crates/hidfi-stream/src/task.rs::the_screen_is_seen_after_one_yes_and_changes_are_asked_again`
+- `tests/ui/bdd/features/talk.feature: Keys pressed once stay pressed once when the phone comes back`
+- `tests/ui/bdd/features/talk.feature: Paused on the board, the AI presses nothing`
+- `tests/ui/bdd/features/talk.feature: The screen is only seen after a yes that says what goes where`

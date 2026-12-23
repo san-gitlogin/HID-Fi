@@ -44,6 +44,10 @@ fn main() {
     if std::env::args().nth(1).is_some_and(|a| a == "--hands") {
         return hidfi_stream::task::hands();
     }
+    // The AI's `see` gets the test picture, never the real screen.
+    hidfi_stream::look::from(Box::new(|_| {
+        Ok(Box::new(Pattern::new(1600, 900)) as Box<dyn Source>)
+    }));
     // Where remembered tasks go in a test (HIDFI_RECIPES); none kept otherwise.
     if let Some(d) = std::env::var_os("HIDFI_RECIPES") {
         hidfi_stream::recipe::keep_in(std::path::Path::new(&d));

@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 mod cmdlets;
+pub mod keys;
 pub mod powershell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

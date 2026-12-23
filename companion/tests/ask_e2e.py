@@ -173,6 +173,33 @@ try:
               f"{time.time() - t:.1f} s, steps {ran}, says {said.get('text', '')[:120]!r}")
         e.ws.close()
     a.ws.close()
+
+    # ---- real keys through a dashboard, and a look at the screen (here the test picture: serve never sees the real one)
+    k = Phone(info["tickets"][8], {"t": "task", "request": "The video in front is playing. Make it full screen with its own shortcut key f."})
+    got = k.until("press", "need_allow", "said")
+    if got["t"] == "need_allow":                           # a letter needs the task's yes
+        k.say({"t": "allow", "id": got["id"], "yes": True})
+        got = k.until("press", "said")
+    check("Claude presses a key where no command helps", got["t"] == "press", json.dumps(k.events)[-200:])
+    if got["t"] == "press":
+        k.say({"t": "press_take", "id": got["id"]})
+        k.say({"t": "press_take", "id": got["id"]})
+        go = json.loads(k.ws.recv())
+        check("this phone gets what to press, once", go.get("t") == "press_go" and go["do"][0].get("keys", "").upper() == "F", json.dumps(go))
+        k.say({"t": "pressed", "id": got["id"], "ok": True})
+        got = k.until("need_allow", "said")
+        if got["t"] == "need_allow":
+            k.say({"t": "allow", "id": got["id"], "yes": False})   # it may want to check by looking: not this time
+            got = k.until("said")
+        check("and it says what it did", got["t"] == "said", got.get("text", "")[:120])
+    k.ws.close()
+    k = Phone(info["tickets"][9], {"t": "task", "request": "Look at my screen and tell me in one sentence what is on it."})
+    got = k.until("need_allow", "said")
+    check("the screen is asked for first", got["t"] == "need_allow" and got.get("what") == "see", json.dumps(got)[:120])
+    k.say({"t": "allow", "id": got["id"], "yes": True})
+    got = k.until("said", "need_allow")
+    check("Claude saw the picture", got["t"] == "said" and not re.search(r"(can't|cannot|unable|couldn't|no picture)", got["text"], re.I), got.get("text", "")[:300])
+    k.ws.close()
 finally:
     srv.terminate()
 

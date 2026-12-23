@@ -15,6 +15,7 @@ pub mod display;
 #[cfg(windows)]
 pub mod dxgi;
 pub mod frame;
+pub mod look;
 #[cfg(windows)]
 pub mod mf;
 #[cfg(target_os = "linux")]

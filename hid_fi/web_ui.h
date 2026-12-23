@@ -6036,6 +6036,7 @@ function talkOpen(pc,first,otherwise){
       let m;try{m=JSON.parse(ev.data);}catch(e){return;}
       if(m.t==='ready')return m.talks?ws.send(JSON.stringify(first)):no();      // an app from before this
       if(m.t==='error')return no();
+      if(m.t==='press_go')return talkPress(m);
       if(m.t==='recipes'){const cb=TALK&&TALK.mineCb;if(cb){TALK.mineCb=null;cb(m);}else if(!known){no();mineGot(m);}else mineGot(m);return;}
       if(m.t!=='task')return;
       clearTimeout(old);
@@ -6075,14 +6076,15 @@ function talkEvent(e){
   else if(e.t==='step'){
     const d=talkEl('details','tstep'),s=talkEl('summary');d.dataset.n=e.n;
     s.appendChild(talkEl('i','tdot run'));s.appendChild(talkEl('span','',e.why||'Working'));s.appendChild(talkEl('em'));
-    d.appendChild(s);d.appendChild(talkEl('pre','cmd','$ '+e.command));log.appendChild(d);TALK.busy=true;
+    d.appendChild(s);d.appendChild(talkEl('pre','cmd',(/^(press |type "|look at the screen)/.test(e.command)?'':'$ ')+e.command));log.appendChild(d);TALK.busy=true;
   }else if(e.t==='step_done'){
     if(!e.code)TALK.worked=(TALK.worked||0)+1;
     const all=log.querySelectorAll('.tstep[data-n="'+(e.n|0)+'"]'),d=all[all.length-1];
     if(d){const i=d.querySelector('.tdot');i.className='tdot'+(e.code?' bad':'');i.innerHTML=ico(e.code?'info':'check','ic-sm');
       d.querySelector('em').textContent=e.ms>=950?(e.ms/1000).toFixed(e.ms<9500?1:0)+' s':'';
       if(e.text)d.appendChild(talkEl('pre','',e.text));}
-  }else if(e.t==='need_allow'||e.t==='need_answer')talkNeed(e);
+  }else if(e.t==='press'){if(TALK.ws)try{TALK.ws.send(JSON.stringify({t:'press_take',id:e.id}));}catch(x){}}   // an old one is no longer given out
+  else if(e.t==='need_allow'||e.t==='need_answer')talkNeed(e);
   else if(e.t==='said'){const p=talkEl('div','tsaid');p.innerHTML=mdLite(e.text);log.appendChild(p);TALK.busy=false;}
   else if(e.t==='ended'){
     log.querySelectorAll('.tdot.run').forEach(i=>{i.className='tdot bad';i.innerHTML=ico('stop','ic-sm');});
@@ -6091,13 +6093,36 @@ function talkEvent(e){
   }
   if(e.t!=='need_allow'&&e.t!=='need_answer'&&TALK.need)talkNeedOver('');   // answered, here or on another phone
 }
+// ---- real keys for the AI (D-44): the computer hands a pressing to one page, once; this page passes it to the board ----
+function talkPress(m){
+  const me=TALK,ws=TALK&&TALK.ws,todo=Array.isArray(m.do)?m.do.slice(0,12):[];
+  const end=(ok,text)=>{try{ws.send(JSON.stringify({t:'pressed',id:m.id,ok:ok,text:text||''}));}catch(e){}};
+  const next=()=>{
+    if(TALK!==me||me.over)return end(false,'stopped');
+    if(AI_HELD)return end(false,'the person paused the AI on the board');
+    const d=todo.shift();if(!d)return end(true);
+    const o=d.keys?{cmd:'press',keys:d.keys}:d.text?{cmd:'type',text:d.text}:d.media?{cmd:'media',key:d.media}:null;
+    if(!o)return end(false,'this dashboard does not know that');
+    send(o,r=>{
+      if(!r||r.status!=='ok')return end(false,(r&&r.message)||'the board did not answer');
+      if(r.unknown&&r.unknown.length)return end(false,'the board does not know '+[].concat(r.unknown).join(', '));
+      if(r.skipped)return end(false,'some characters could not be typed');
+      // Text is typed after the answer: what comes next waits for its last key.
+      setTimeout(next,d.text?150+(r.queued||d.text.length)*1000/(r.cps||50)*1.3:120);
+    });
+  };
+  if(ws)next();
+}
 function talkNeed(e){
   const c=talkEl('div','tneed');c.setAttribute('role','group');
   if(e.t==='need_allow'){
-    c.appendChild(talkEl('b','',e.once?'Check this one first':'May it change things for this task?'));
-    c.appendChild(talkEl('p','',(e.why?e.why+'. ':'')+(e.once?'It can delete, end something, use admin rights or send data out - so it is asked every time.'
+    const see=e.what==='see',press=e.what==='press';
+    c.appendChild(talkEl('b','',see?'May '+aiName()+' see your screen?':press?(e.once?'Press these keys?':'May it press keys for this task?'):e.once?'Check this one first':'May it change things for this task?'));
+    c.appendChild(talkEl('p','',(e.why?e.why+'. ':'')+(see?'A picture of the whole screen goes to '+aiName()+', now and when it needs one again for this task. Close what it should not see.':
+      press&&e.once?'The board presses them in whatever is in front on the computer. Typing and Enter can run or send something, so it is asked every time.':
+      e.once?'It can delete, end something, use admin rights or send data out - so it is asked every time.'
       :'Your yes covers ordinary changes until this task is done. Deleting is always asked again.')));
-    c.appendChild(talkEl('pre','',e.command));
+    if(e.command)c.appendChild(talkEl('pre','',e.command));
     const r=talkEl('div','row'),y=talkEl('button','btn'+(e.once?'':' ok'),e.once?'Allow this once':'Allow for this task'),n=talkEl('button','btn','No');
     y.onclick=()=>talkAllow(true);n.onclick=()=>talkAllow(false);r.appendChild(y);r.appendChild(n);c.appendChild(r);
   }else{
@@ -6109,12 +6134,12 @@ function talkNeed(e){
     b.onclick=()=>{const v=i.value.trim();if(!v)return toast('Type your answer','bad');talkAnswer(v);};
     r.appendChild(i);r.appendChild(b);c.appendChild(r);
   }
-  $('talkLog').appendChild(c);TALK.need={id:e.id,allow:e.t==='need_allow',once:!!e.once,el:c};buzz(20);
+  $('talkLog').appendChild(c);TALK.need={id:e.id,allow:e.t==='need_allow',once:!!e.once,see:e.what==='see',el:c};buzz(20);
   if(curView==='ai')setTimeout(()=>{if(c.parentNode)c.scrollIntoView({block:'nearest'});},60);   // all of it, its buttons too
   if(curView!=='ai')toast((aiName())+' needs an answer from you - in the AI tab','warn');
 }
 function talkNeedOver(text){const n=TALK.need;if(!n)return;TALK.need=null;if(text)n.el.parentNode.replaceChild(talkEl('p','tnote',text),n.el);else n.el.remove();}
-function talkAllow(yes){const n=TALK&&TALK.need;if(!n||!n.allow||!talkSay({t:'allow',id:n.id,yes:yes}))return;talkNeedOver(yes?(n.once?'You allowed this one.':'You allowed changes for this task.'):'You said no.');talkPaint();}
+function talkAllow(yes){const n=TALK&&TALK.need;if(!n||!n.allow||!talkSay({t:'allow',id:n.id,yes:yes}))return;talkNeedOver(yes?(n.see?'You let it see the screen for this task.':n.once?'You allowed this one.':'You allowed changes for this task.'):'You said no.');talkPaint();}
 function talkAnswer(v){const n=TALK&&TALK.need;if(!n||n.allow||!talkSay({t:'answer',id:n.id,text:v}))return;
   const q=n.el.querySelector('b').textContent;talkNeedOver(q);$('talkLog').appendChild(talkEl('div','tme',v));talkPaint();}
 // ---- remembered tasks (AUPT): the computer keeps them (src/recipe.rs); a run needs no AI ----

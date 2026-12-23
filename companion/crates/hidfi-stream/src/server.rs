@@ -270,6 +270,16 @@ enum FromViewer {
     More {
         text: String,
     },
+    /// A dashboard offers to pass a pressing on to the board: the first one gets it (`press_go`), once.
+    PressTake {
+        id: u32,
+    },
+    Pressed {
+        id: u32,
+        ok: bool,
+        #[serde(default)]
+        text: String,
+    },
     Stop,
     /// Write down what was just done (src/recipe.rs).
     Remember,
@@ -643,6 +653,14 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
                 live().begin(tag, Start::here(), &request, fresh);
                 continue;
             }
+            FromViewer::PressTake { id } => {
+                if let Some(todo) = live().take(tag, id) {
+                    let go = serde_json::json!({"t": "press_go", "id": id, "do": todo});
+                    send(ws, go).map_err(|e| e.to_string())?;
+                }
+                continue;
+            }
+            FromViewer::Pressed { id, ok, text } => Tell::Pressed { id, ok, text },
             FromViewer::Bye => return Ok(()),
             _ => continue,
         };

@@ -102,6 +102,7 @@ class FakePc:
         self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
         self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
         self.recipes = []        # the tasks this computer remembers
+        self.presses = {}        # id -> what the board is to press, until a dashboard takes it (task.rs `take`)
         self.mute_meant = False  # never answers which task was meant
         self.meant = None        # {"text", "id", "name", "values"}: words that can only mean one (recipe.rs `meant`)
         self.runs = []           # D-28: commands run hidden
@@ -195,7 +196,11 @@ class FakePc:
                     [rec["name"], ", ".join(m["values"].values())]).rstrip(": ")}]
                 self.talkers.append(ws)
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": 1, "events": self.talk_log}))
-            elif m.get("t") in ("allow", "answer", "more", "stop", "remember") and ws in self.talkers:
+            elif m.get("t") == "press_take" and ws in self.talkers:
+                todo = self.presses.pop(m["id"], None)
+                if todo is not None:
+                    ws.send(json.dumps({"t": "press_go", "id": m["id"], "do": todo}))
+            elif m.get("t") in ("allow", "answer", "more", "stop", "remember", "pressed") and ws in self.talkers:
                 self.told.append(m)
                 if m["t"] == "more":
                     self.happen({"t": "asked_for", "text": m["text"]})
@@ -224,6 +229,11 @@ class FakePc:
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": list(events)}))
             except Exception:
                 self.talkers.remove(ws)
+
+    def press(self, id, todo):
+        """The AI wants something pressed: offered to every dashboard, given to the first."""
+        self.presses[id] = todo
+        self.happen({"t": "press", "id": id})
 
     def drop_line(self):
         """The phone's line to the computer goes (locked, WiFi); the conversation stays."""

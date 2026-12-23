@@ -64,7 +64,7 @@ pub fn learn() -> String {
     format!(
         r#"The person wants this computer to remember the task you just did, to repeat it WITHOUT any AI on another day, when the content has changed. Do not run anything now. Reply with ONLY JSON, no code fences:
 {{"name":"2-5 words","says":["3 short ways a person would ask for it"],"params":[{{"name":"UPPER_CASE","ask":"short question","default":"the value from this time"}}],"steps":[{{"why":"3-8 words","run":"{line}","save":"UPPER_CASE variable that receives its trimmed output, or leave out","check":"{test}"}}]}}
-Rules: only commands you saw working here. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. Parameters and saved values are environment variables: {vars}. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have. If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
+Rules: only commands you saw working here; keys pressed and pictures of the screen cannot be repeated, so a task that needs them is a no. What changes (names, the latest item, dates) is looked up again each time, never copied from the results. Parameters and saved values are environment variables: {vars}. A step that finds nothing must fail its check. A check only reads. As few steps as possible. The last step does what the person wanted to see or have. If this task cannot be repeated like that, reply {{"no":"why, in one plain sentence"}}."#
     )
 }
 

@@ -373,3 +373,57 @@ def comes_to(ctx, text):
 @then(parsers.parse('"{text}" is offered in the conversation'))
 def offered(ctx, text):
     assert ctx["ui"].page.locator("#talkLog button", has_text=text).is_visible()
+
+
+# ---- real keys and a look at the screen (D-44) ---------------------------------------------------------------------
+def _sent(ctx):
+    return [c for _, c in list(ctx["sim"].log) if isinstance(c, dict)]
+
+
+@when(parsers.parse("the AI has the board press {a} and {b}"))
+def ai_presses(ctx, a, b):
+    runs(ctx, "Press it")
+    _pc(ctx).press(71, [json.loads(a), json.loads(b)])
+
+
+@then(parsers.re(r"the board was sent (?P<want>\{.*\})$"))
+def board_sent(ctx, want):
+    want = json.loads(want)
+    _until(ctx, lambda: any(want.items() <= c.items() for c in _sent(ctx)), lambda: f"it was sent {_sent(ctx)[-6:]}")
+
+
+@then(parsers.re(r"the board was sent (?P<want>\{.*\}) only once$"))
+def board_sent_once(ctx, want):
+    want = json.loads(want)
+    ctx["ui"].idle(1500)
+    assert sum(want.items() <= c.items() for c in _sent(ctx)) == 1
+
+
+@then(parsers.re(r"the board was not sent (?P<want>\{.*\})$"))
+def board_not_sent(ctx, want):
+    want = json.loads(want)
+    ctx["ui"].idle(600)
+    assert not any(want.items() <= c.items() for c in _sent(ctx))
+
+
+@when("the phone's line drops and comes back")
+def line_back(ctx):
+    before = len(_pc(ctx).told)
+    _pc(ctx).drop_line()
+    _until(ctx, lambda: any(m["t"] == "task_since" for m in _pc(ctx).told[before:]), "the phone came back")
+    ctx["ui"].idle(500)
+
+
+@when("the AI is paused on the board")
+def ai_paused(ctx):
+    ctx["ui"].page.evaluate("AI_HELD=true")
+
+
+@when(parsers.re(r'the AI asks to press "(?P<shown>.*)" every time$'))
+def ai_asks_press(ctx, shown):
+    _pc(ctx).happen({"t": "need_allow", "id": 5, "why": "Search for it", "command": shown.replace("\\\"", '"'), "reason": "x", "once": True, "what": "press"})
+
+
+@when("the AI asks to see the screen")
+def ai_asks_see(ctx):
+    _pc(ctx).happen({"t": "need_allow", "id": 6, "why": "Check that it plays", "command": "", "reason": "x", "once": False, "what": "see"})

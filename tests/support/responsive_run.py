@@ -70,6 +70,10 @@ PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
      "{t:'said',text:'**GTA 6 Gameplay** is open on your screen.'},{t:'asked_for',text:'and note its link'},"
      "{t:'need_allow',id:1,why:'Add the link to notes.txt',command:'echo https://www.youtube.com/watch?v=AAAAAAAAAAA >> ~/Documents/notes.txt',once:false}]"
      ".forEach(talkEvent);talkPaint()", "talkClose()"),
+    ("ai may see and press", "go('ai');TALK={conv:1,upto:9,ev:[],need:null,busy:true,over:false,tries:0,ws:{send(){},close(){}},pc:{}};"
+     "$('talkCard').hidden=false;$('talkLog').textContent='';[{t:'asked_for',text:'find lofi beats in Spotify'},"
+     "{t:'need_allow',id:7,why:'Search for it',command:'press CTRL+L\\ntype \"https://www.youtube.com/results?search_query=lofi+beats+to+study\"\\npress ENTER',once:true,what:'press'}]"
+     ".forEach(talkEvent);talkPaint()", "talkClose()"),
     ("ai waking", "go('ai');wakeThen({id:'x',name:'SANTHOSH\\'s MacBook Pro',wake:false},false,'turn on my pc and play the latest live stream of THE NBX',null)", "talkClose()"),
     ("ai asleep tasks", "go('ai');$('mineBox').hidden=false;$('mineAsleep').hidden=false;"
      "$('mineAsleepText').textContent='SANTHOSH\\'s MacBook Pro is asleep. Your remembered tasks are kept there.'", "$('mineAsleep').hidden=true;$('mineBox').hidden=true"),

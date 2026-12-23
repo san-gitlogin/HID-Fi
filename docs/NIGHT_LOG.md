@@ -1111,3 +1111,5 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   sleep for it (this session runs on the only one).
 - **Trial builds renewed** (4C39EC and this Mac, from 8288644): "play NBX", waking first, PowerShell rules. Full dashboard
   run on that commit: 1,306 passed, 2 skipped.
+- **The AI can press real keys and look at the screen** (D-44), each behind a yes. Real Claude pressed F through a stand-in
+  phone and described the test picture. Not tried on a real board and app yet; not in the trial builds.

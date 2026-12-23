@@ -16,7 +16,7 @@ Claude signed in), waking a real sleeping computer from a request (only modelled
 ## The three parts
 
 **1. One live session, HID-Fi's hands only.** One Claude process per task, with a system prompt of about 1 KB and no
-tool but HID-Fi's (`run`, `ask`; next: `press`, `see`) over MCP. It keeps its memory of the task. It has no shell of its
+tool but HID-Fi's (`run`, `ask`, `recall`, `press`, `see`: D-44) over MCP. It keeps its memory of the task. It has no shell of its
 own: "elevated permissions" for Claude are not needed and not given.
 
 **2. HID-Fi decides what needs the person, from the command itself** (`policy.py`, 91 cases, from real commands):
@@ -79,7 +79,7 @@ Limits: one task learned so far, macOS only, small numbers, and opening on the s
 3. (done) The dashboard: a conversation - what it is doing, one yes for the task, a question card to tap, type or speak into.
 4. (done: save, name, change, run, forget from the dashboard) Remembered tasks. (done) "play NBX" picks the task and fills
    its blank: at once when said or typed, one tap when it comes from the phone's Shortcut (D-41). (done) A sleeping computer is woken first (D-43).
-   Next: the hands `press` and `see`.
+   (done) The hands `press` and `see` (D-44). Next: remembering a task that needs keys; clicking what `see` shows.
 5. The same on Windows, measured in the VM. (done: the rules, remembered tasks without AI. Next: the conversation with Claude
    signed in; one PowerShell for a step and its check - each start costs seconds in the VM.)
 6. (done) Notices redesigned.
