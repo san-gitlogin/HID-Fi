@@ -1,0 +1,568 @@
+//! The AI tab's channel, whole: a phone's socket, the server, the live session, the `--hands` process and a stand-in
+//! Claude (examples/fake_ai.rs) - the same programs the app starts, on macOS, Windows and Linux, with no AI.
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+use tungstenite::{Message, WebSocket};
+
+struct App {
+    child: Child,
+    port: u16,
+    tn: String,
+    tickets: Vec<Value>,
+    used: std::cell::Cell<usize>,
+    dir: PathBuf,
+}
+
+struct Phone {
+    ws: WebSocket<TcpStream>,
+    events: Vec<Value>,
+    at: (u64, u64),
+    /// Messages that are not the conversation: `press_go`, `recipes`.
+    others: Vec<Value>,
+}
+
+fn example(name: &str) -> PathBuf {
+    let me = std::env::current_exe().unwrap();
+    let p = me.parent().unwrap().parent().unwrap().join("examples");
+    let p = p.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    assert!(
+        p.is_file(),
+        "{} is not built: run `cargo test` without --test, or `cargo build --examples` first",
+        p.display()
+    );
+    p
+}
+
+fn app(recipe: Option<Value>, front: &str) -> App {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("hidfi-talk-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(dir.join("bin")).unwrap();
+    std::fs::create_dir_all(dir.join("book")).unwrap();
+    let ai = dir
+        .join("bin")
+        .join(format!("claude{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(example("fake_ai"), ai).unwrap();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        [dir.join("bin")]
+            .into_iter()
+            .chain(std::env::split_paths(&path)),
+    )
+    .unwrap();
+    let mut c = Command::new(example("serve"));
+    c.args(["320", "180", "5"])
+        .env("PATH", path)
+        .env("HIDFI_RECIPES", dir.join("book"))
+        .env("HIDFI_FRONT", front)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    if let Some(r) = recipe {
+        c.env("FAKE_RECIPE", r.to_string());
+    }
+    let mut child = c.spawn().unwrap();
+    let mut l = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut l)
+        .unwrap();
+    let v: Value = serde_json::from_str(&l).expect("serve says where it is");
+    App {
+        child,
+        port: v["port"].as_u64().unwrap() as u16,
+        tn: v["tn"].as_str().unwrap().into(),
+        tickets: v["tickets"].as_array().unwrap().clone(),
+        used: 0.into(),
+        dir,
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl App {
+    fn phone(&self, first: Value) -> Phone {
+        let t = &self.tickets[self.used.replace(self.used.get() + 1)];
+        let s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(40))).unwrap();
+        let (ws, _) =
+            tungstenite::client::client(format!("ws://127.0.0.1:{}/", self.port), s).unwrap();
+        let mut p = Phone {
+            ws,
+            events: vec![],
+            at: (0, 0),
+            others: vec![],
+        };
+        p.say(json!({"t": "hello", "tn": self.tn, "vn": t["vn"], "ticket": t["ticket"]}));
+        assert_eq!(p.read()["t"], "ready");
+        p.say(first);
+        p
+    }
+    fn task(&self, request: &str) -> Phone {
+        self.phone(json!({"t": "task", "request": request}))
+    }
+    fn file(&self, name: &str) -> String {
+        self.dir.join(name).to_string_lossy().replace('\\', "/")
+    }
+}
+
+impl Phone {
+    fn say(&mut self, m: Value) {
+        self.ws.send(Message::text(m.to_string())).unwrap();
+    }
+    fn read(&mut self) -> Value {
+        loop {
+            if let Message::Text(t) = self.ws.read().expect("the line is up") {
+                return serde_json::from_str(&t).unwrap();
+            }
+        }
+    }
+    /// Until one of these happens; it.
+    fn until(&mut self, kinds: &[&str]) -> Value {
+        let end = Instant::now() + Duration::from_secs(60);
+        loop {
+            assert!(
+                Instant::now() < end,
+                "none of {kinds:?} in {:#?}",
+                self.events
+            );
+            let m = self.read();
+            if m["t"] != "task" {
+                self.others.push(m);
+                continue;
+            }
+            if m["none"] == true {
+                return m;
+            }
+            self.at = (m["conv"].as_u64().unwrap(), m["upto"].as_u64().unwrap());
+            let new = m["events"].as_array().unwrap().clone();
+            self.events.extend(new.iter().cloned());
+            if let Some(e) = new
+                .into_iter()
+                .find(|e| kinds.contains(&e["t"].as_str().unwrap_or("")))
+            {
+                return e;
+            }
+        }
+    }
+    fn said(&mut self) -> String {
+        let e = self.until(&["said", "ended", "need_allow", "need_answer"]);
+        assert_eq!(e["t"], "said", "{e}");
+        e["text"].as_str().unwrap().into()
+    }
+    /// The next message that is not the conversation.
+    fn other(&mut self, t: &str) -> Value {
+        loop {
+            if let Some(i) = self.others.iter().position(|m| m["t"] == t) {
+                return self.others.remove(i);
+            }
+            let m = self.read();
+            assert_ne!(m["t"], "error", "{m}");
+            if m["t"] == "task" {
+                self.events
+                    .extend(m["events"].as_array().cloned().unwrap_or_default());
+            } else {
+                self.others.push(m);
+            }
+        }
+    }
+    fn allow(&mut self, yes: bool) -> Value {
+        let e = self.until(&["need_allow", "said", "ended"]);
+        assert_eq!(e["t"], "need_allow", "{e}");
+        self.say(json!({"t": "allow", "id": e["id"], "yes": yes}));
+        e
+    }
+}
+
+/// Counts, with one blank; the same words in every shell.
+fn greet() -> Value {
+    let v = if cfg!(windows) { "$env:WHO" } else { "$WHO" };
+    json!({"name": "Greet somebody", "says": ["say hello to World"],
+        "params": [{"name": "WHO", "ask": "Who?", "default": "World"}],
+        "steps": [{"why": "greet", "run": format!("echo \"hello {v}\"")}]})
+}
+
+#[test]
+fn a_request_its_steps_its_answer_and_more_of_the_same_conversation() {
+    let a = app(None, "Notes");
+    let mut p = a.task("run echo one");
+    assert!(p.said().contains("one"));
+    let kinds: Vec<&str> = p.events.iter().filter_map(|e| e["t"].as_str()).collect();
+    assert_eq!(kinds, ["asked_for", "step", "step_done", "said"]);
+    p.say(json!({"t": "more", "text": "run echo two"}));
+    assert!(p.said().contains("two"));
+    assert_eq!(p.events.iter().filter(|e| e["t"] == "asked_for").count(), 2);
+}
+
+#[test]
+fn every_hand_is_offered_and_an_unknown_method_is_an_error_as_mcp_says() {
+    let a = app(None, "Notes");
+    let mut p = a.task("tools\nmethod nonsense/call\nmethod ping\nnothing x");
+    let s = p.said();
+    for t in ["run", "ask", "press", "see"] {
+        assert!(s.contains(&format!("\"name\":\"{t}\"")), "{t} in {s}");
+    }
+    assert!(!s.contains("\"recall\""), "nothing is remembered yet");
+    assert!(s.contains("-32601"), "{s}");
+    assert!(s.contains("no such tool"), "{s}");
+}
+
+#[test]
+fn a_change_needs_one_yes_a_delete_each_time_and_no_means_no() {
+    let a = app(None, "Notes");
+    let (d, e) = (a.file("made"), a.file("also"));
+    let mut p = a.task(&format!(
+        "run mkdir {d}\nrun mkdir {e}\nrun rmdir {d}\nrun rmdir {e}"
+    ));
+    let q = p.allow(true);
+    assert_eq!(
+        (q["once"].as_bool(), q["what"].as_str()),
+        (Some(false), Some("run"))
+    );
+    let q = p.allow(true);
+    assert!(
+        q["once"] == true && q["command"].as_str().unwrap().contains("rmdir"),
+        "{q}"
+    );
+    assert!(
+        Path::new(&d).exists() && Path::new(&e).exists(),
+        "the second mkdir was covered, nothing deleted before the yes"
+    );
+    p.allow(false);
+    assert!(p.said().contains("said no"));
+    assert!(!Path::new(&d).exists() && Path::new(&e).exists());
+}
+
+#[test]
+fn what_is_never_done_is_refused_without_asking() {
+    let a = app(None, "Notes");
+    let c = if cfg!(windows) {
+        "Format-Volume -DriveLetter Q"
+    } else {
+        "mkfs /dev/nothing"
+    };
+    assert!(a
+        .task(&format!("run {c}"))
+        .said()
+        .contains("HID-Fi never does this"));
+}
+
+#[test]
+fn a_question_reaches_the_phone_and_the_answer_the_ai() {
+    let a = app(None, "Notes");
+    let mut p = a.task("ask Which one?");
+    let q = p.until(&["need_answer"]);
+    assert_eq!(
+        (&q["question"], &q["choices"]),
+        (&json!("Which one?"), &json!(["a", "b"]))
+    );
+    p.say(json!({"t": "answer", "id": 9999, "text": "to nothing"})); // an old card on another phone
+    p.say(json!({"t": "answer", "id": q["id"], "text": "the blue one"}));
+    assert!(p.said().contains("the blue one"));
+}
+
+#[test]
+fn a_phone_that_comes_back_gets_all_of_it_or_only_what_it_missed() {
+    let a = app(None, "Notes");
+    let mut p = a.task("run echo one\nask Go on?");
+    let q = p.until(&["need_answer"]);
+    let (conv, upto) = p.at;
+    drop(p);
+    let mut b = a.phone(json!({"t": "task_since", "conv": 0, "from": 0}));
+    b.until(&["need_answer"]);
+    assert_eq!(b.events[0]["t"], "asked_for");
+    assert_eq!(b.events.len() as u64, upto);
+    b.say(json!({"t": "answer", "id": q["id"], "text": "yes"}));
+    b.said();
+    let mut c = a.phone(json!({"t": "task_since", "conv": conv, "from": upto}));
+    c.until(&["said"]);
+    assert!(
+        c.events.iter().all(|e| e["t"] != "asked_for"),
+        "only what was missed: {:?}",
+        c.events
+    );
+}
+
+#[test]
+fn two_phones_see_the_same_and_either_can_answer() {
+    let a = app(None, "Notes");
+    let mut p = a.task("ask Go on?");
+    let q = p.until(&["need_answer"]);
+    let mut b = a.phone(json!({"t": "task_since"}));
+    b.until(&["need_answer"]);
+    b.say(json!({"t": "answer", "id": q["id"], "text": "from b"}));
+    assert!(p.said().contains("from b"));
+    assert!(b.said().contains("from b"));
+}
+
+#[test]
+fn nothing_to_come_back_to_is_said() {
+    let a = app(None, "Notes");
+    let mut p = a.phone(json!({"t": "task_since", "conv": 3, "from": 8}));
+    assert_eq!(p.until(&[])["none"], true);
+}
+
+#[test]
+fn stop_ends_the_running_command_at_once() {
+    let a = app(None, "Notes");
+    let c = if cfg!(windows) {
+        "Start-Sleep 60"
+    } else {
+        "sleep 60"
+    };
+    let mut p = a.task(&format!("run {c}\nrun mkdir {}", a.file("late")));
+    p.until(&["step"]);
+    let t = Instant::now();
+    p.say(json!({"t": "stop"}));
+    let e = p.until(&["ended"]);
+    assert_eq!(e["reason"], "stopped");
+    assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!Path::new(&a.file("late")).exists());
+}
+
+#[test]
+fn a_new_request_ends_the_one_before() {
+    let a = app(None, "Notes");
+    let mut p = a.task("ask Still there?");
+    p.until(&["need_answer"]);
+    let first = p.at.0;
+    let mut b = a.task("run echo new");
+    assert!(b.said().contains("new"));
+    assert_ne!(b.at.0, first);
+}
+
+#[test]
+fn an_ai_that_is_not_signed_in_is_said_as_that() {
+    let a = app(None, "Notes");
+    let e = a.task("die").until(&["ended", "said"]);
+    assert_eq!(e["reason"], "not_signed_in", "{e}");
+}
+
+#[test]
+fn a_task_is_remembered_kept_changed_run_meant_and_forgotten() {
+    let a = app(Some(greet()), "Notes");
+    let mut p = a.task("run echo x");
+    p.said();
+    p.say(json!({"t": "remember"}));
+    let r = p.until(&["recipe"])["recipe"].clone();
+    assert_eq!(r["params"][0]["default"], "World", "{r}");
+    p.say(json!({"t": "recipe_save", "recipe": r}));
+    let kept = p.other("recipes");
+    let id = kept["saved"].as_str().expect("kept").to_string();
+
+    // On its own socket, as the list in the tab is read.
+    let list = a.phone(json!({"t": "recipes"})).other("recipes");
+    assert_eq!(
+        (
+            list["list"][0]["name"].as_str(),
+            list["list"][0]["asks"].as_bool()
+        ),
+        (Some("Greet somebody"), Some(false))
+    );
+
+    let mut q = a.phone(
+        json!({"t": "recipe_run", "id": id, "values": {"WHO": "Mars; echo no", "PATH": "/x"}}),
+    );
+    assert_eq!(
+        q.said().trim(),
+        "hello Mars; echo no",
+        "a value is a value, the result the answer"
+    );
+    assert!(
+        q.events[0]["mine"] == true && q.events[0]["text"] == "Greet somebody: Mars; echo no",
+        "{}",
+        q.events[0]
+    );
+
+    // Words: which one is meant (nothing runs), and asked as a request (it runs).
+    let m = a
+        .phone(json!({"t": "recipe_meant", "text": "please say hello to Venus"}))
+        .other("recipes");
+    assert_eq!(m["meant"], json!({"id": id, "values": {"WHO": "Venus"}}));
+    let m = a
+        .phone(json!({"t": "recipe_meant", "text": "never say hello to Venus"}))
+        .other("recipes");
+    assert!(m["meant"].is_null(), "{m}");
+    let mut q = a.task("say hello to Venus");
+    assert_eq!(q.said().trim(), "hello Venus");
+    let mut q = a.phone(json!({"t": "task", "request": "say hello to Venus", "fresh": true}));
+    assert!(
+        q.said().contains("no such tool"),
+        "the AI had it, not the remembered task"
+    );
+
+    // Changed: the same one, under a new name; and it is there after a restart of the app (the file).
+    let mut n = list["list"][0].clone();
+    n["name"] = json!("Say hi");
+    let c = a
+        .phone(json!({"t": "recipe_save", "recipe": n}))
+        .other("recipes");
+    assert_eq!(
+        (c["list"].as_array().unwrap().len(), &c["list"][0]["name"]),
+        (1, &json!("Say hi"))
+    );
+    assert!(
+        std::fs::read_to_string(a.dir.join("book").join("recipes.json"))
+            .unwrap()
+            .contains("Say hi")
+    );
+
+    let f = a
+        .phone(json!({"t": "recipe_forget", "id": id}))
+        .other("recipes");
+    assert_eq!(f["list"], json!([]));
+    let gone = a
+        .phone(json!({"t": "recipe_run", "id": id, "values": {}}))
+        .other("recipes");
+    assert_eq!(gone["list"], json!([]), "running what is gone runs nothing");
+}
+
+#[test]
+fn a_recipe_with_what_hid_fi_never_does_is_not_kept() {
+    let a = app(None, "Notes");
+    let mut r = greet();
+    r["steps"][0]["run"] = json!(if cfg!(windows) {
+        "Format-Volume -DriveLetter Q"
+    } else {
+        "rm -rf ~"
+    });
+    let m = a
+        .phone(json!({"t": "recipe_save", "recipe": r}))
+        .other("recipes");
+    assert!(
+        m["saved"].is_null() && m["error"].as_str().is_some_and(|e| !e.is_empty()),
+        "{m}"
+    );
+    assert_eq!(m["list"], json!([]));
+}
+
+#[test]
+fn what_cannot_be_repeated_says_why() {
+    let a = app(None, "Notes");
+    let mut p = a.task("run echo x");
+    p.said();
+    p.say(json!({"t": "remember"}));
+    let e = p.until(&["recipe"]);
+    assert!(
+        e["recipe"].is_null() && e["problem"] == "nothing to repeat",
+        "{e}"
+    );
+}
+
+#[test]
+fn claude_uses_a_remembered_task_through_the_hands() {
+    let a = app(None, "Notes");
+    let m = a
+        .phone(json!({"t": "recipe_save", "recipe": greet()}))
+        .other("recipes");
+    let mut p = a.task(&format!(
+        "tools\nrecall {{\"id\":\"{}\",\"values\":{{\"WHO\":\"Pluto\"}}}}",
+        m["saved"].as_str().unwrap()
+    ));
+    let s = p.said();
+    assert!(s.contains("\"recall\"") && s.contains("hello Pluto"), "{s}");
+}
+
+#[test]
+fn keys_go_to_the_first_phone_that_takes_them_and_to_no_other() {
+    let a = app(None, "Spotify");
+    let mut p =
+        a.task(r#"press {"do":[{"text":"lofi"},{"keys":"ENTER"}],"app":"Spotify","why":"search"}"#);
+    let q = p.allow(true);
+    assert_eq!(
+        (q["what"].as_str(), q["once"].as_bool()),
+        (Some("press"), Some(true))
+    );
+    assert_eq!(q["command"], "type \"lofi\"\npress ENTER\nin Spotify");
+    let id = p.until(&["press"])["id"].clone();
+    let mut b = a.phone(json!({"t": "task_since"}));
+    b.until(&["press"]); // told all of it, the pressing too
+    p.say(json!({"t": "press_take", "id": id}));
+    assert_eq!(
+        p.other("press_go")["do"],
+        json!([{"text": "lofi"}, {"keys": "ENTER"}])
+    );
+    b.say(json!({"t": "press_take", "id": id}));
+    p.say(json!({"t": "pressed", "id": id, "ok": true}));
+    assert!(p.said().contains("Pressed in Spotify"));
+    b.until(&["said"]);
+    assert!(
+        b.others.is_empty(),
+        "the second phone got nothing: {:?}",
+        b.others
+    );
+}
+
+#[test]
+fn keys_for_an_app_that_is_not_in_front_are_not_even_asked_about() {
+    let a = app(None, "Terminal");
+    let mut p = a.task(r#"press {"do":[{"text":"lofi"}],"app":"Spotify","why":"search"}"#);
+    assert!(p.said().contains("Terminal is in front, not Spotify"));
+}
+
+#[test]
+fn the_screen_is_a_picture_after_a_yes_and_words_after_a_no() {
+    let a = app(None, "Notes");
+    let mut p = a.task("see {\"why\":\"look\"}");
+    assert_eq!(p.allow(false)["what"], "see");
+    assert!(p.said().contains("the person said no"));
+    p.say(json!({"t": "more", "text": "see {\"why\":\"look\"}"}));
+    p.allow(true);
+    let s = p.said();
+    assert!(s.contains("IMAGE /9j/") && s.contains("1366x768"), "{s}");
+}
+
+#[test]
+fn nonsense_from_a_phone_changes_nothing() {
+    let a = app(None, "Notes");
+    let mut p = a.task("ask Go on?");
+    let q = p.until(&["need_answer"]);
+    for m in [
+        json!({"t": "allow"}),
+        json!({"t": "pressed", "id": -1}),
+        json!({"t": "zzz"}),
+        json!([1]),
+        json!({"t": "press_take", "id": 77}),
+        json!({"t": "allow", "id": q["id"], "yes": "maybe"}),
+        json!({"t": "recipe_save", "recipe": {"name": 5}}),
+    ] {
+        p.say(m);
+    }
+    p.ws.send(Message::text("not json at all")).unwrap();
+    p.say(json!({"t": "answer", "id": q["id"], "text": "still here"}));
+    assert!(p.said().contains("still here"));
+}
+
+#[test]
+fn a_stranger_without_a_ticket_gets_nothing() {
+    let a = app(None, "Notes");
+    for hello in [
+        json!({"t": "hello", "tn": a.tn, "vn": "00", "ticket": "00"}),
+        json!({"t": "task", "request": "run echo x"}),
+    ] {
+        let s = TcpStream::connect(("127.0.0.1", a.port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let (mut ws, _) =
+            tungstenite::client::client(format!("ws://127.0.0.1:{}/", a.port), s).unwrap();
+        ws.send(Message::text(hello.to_string())).unwrap();
+        let _ = ws.send(Message::text(
+            json!({"t": "task", "request": "run echo x"}).to_string(),
+        ));
+        while let Ok(m) = ws.read() {
+            if let Message::Text(t) = m {
+                let v: Value = serde_json::from_str(&t).unwrap();
+                assert!(v["t"] != "ready" && v["t"] != "task", "{v}");
+            }
+        }
+    }
+}

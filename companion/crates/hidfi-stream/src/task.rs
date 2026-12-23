@@ -1410,7 +1410,16 @@ pub fn hands() {
                 }
                 json!({"content": content})
             }
-            _ => json!({}),
+            Some("ping") => json!({}),
+            _ => {
+                let e = json!({"code": -32601, "message": "method not found"});
+                if writeln!(out, "{}", json!({"jsonrpc": "2.0", "id": id, "error": e})).is_err()
+                    || out.flush().is_err()
+                {
+                    return;
+                }
+                continue;
+            }
         };
         if writeln!(
             out,
