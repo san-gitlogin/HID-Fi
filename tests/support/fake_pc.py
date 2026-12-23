@@ -102,6 +102,8 @@ class FakePc:
         self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
         self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
         self.recipes = []        # the tasks this computer remembers
+        self.mute_meant = False  # never answers which task was meant
+        self.meant = None        # {"text", "id", "name", "values"}: words that can only mean one (recipe.rs `meant`)
         self.runs = []           # D-28: commands run hidden
         self.run_reply = None    # D-28: {"text": ..., "code": n} or {"error": ...}
         self.showing = {}        # socket -> display id it is shown
@@ -153,15 +155,20 @@ class FakePc:
             elif m.get("t") in ("task", "task_since") and self.talks:
                 # docs/AI_NEXT.md: the conversation, as server.rs `talk` keeps it. What happens is the scenario's (happen()).
                 if m["t"] == "task":
-                    self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "text": m["request"]}]
+                    first = {"t": "asked_for", "text": m["request"]}
+                    if self.meant and m["request"] == self.meant["text"] and not m.get("fresh"):
+                        first.update(mine=True, asked=True, name=self.meant["name"])
+                    self.conv, self.talk_log = self.conv + 1, [first]
                 if not self.talk_log:
                     ws.send(json.dumps({"t": "task", "none": True}))
                     ws.close()
                     return
-                self.talkers.append(ws)
+                self.told.append(m)
+                if ws not in self.talkers:
+                    self.talkers.append(ws)
                 at = m.get("from", 0) if m["t"] == "task_since" and m.get("conv") == self.conv else 0
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": self.talk_log[at:]}))
-            elif m.get("t") in ("recipes", "recipe_save", "recipe_forget") and self.talks:
+            elif m.get("t") in ("recipes", "recipe_save", "recipe_forget", "recipe_meant") and self.talks:
                 # src/recipe.rs: always the whole list, as it is now.
                 self.told.append(m)
                 out = {"t": "recipes"}
@@ -172,6 +179,10 @@ class FakePc:
                         rec = dict(m["recipe"], id=m["recipe"].get("id") or f"r{len(self.recipes) + 1}")
                         self.recipes = [x for x in self.recipes if x["id"] != rec["id"]] + [rec]
                         out["saved"] = rec["id"]
+                if m["t"] == "recipe_meant" and self.mute_meant:
+                    return
+                if m["t"] == "recipe_meant" and self.meant and m["text"] == self.meant["text"]:
+                    out["meant"] = {"id": self.meant["id"], "values": self.meant["values"]}
                 if m["t"] == "recipe_forget":
                     self.recipes = [x for x in self.recipes if x["id"] != m["id"]]
                 ws.send(json.dumps(dict(out, list=self.recipes)))

@@ -265,10 +265,11 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
     let port = l.local_addr().map_or(0, |a| a.port());
     let dir = std::env::temp_dir().join(format!("hidfi-task-{}", &tok[..12]));
     let conf = json!({"mcpServers": {"hidfi": {"command": st.hands[0], "args": st.hands[1..],
-        "env": {"HIDFI_HANDS": format!("{port}:{tok}")}}}});
+        "env": {"HIDFI_HANDS": format!("{port}:{tok}"),
+        "HIDFI_RECALL": if remembered().is_empty() { "" } else { "1" }}}}});
     if private_dir(&dir).is_err()
         || std::fs::write(dir.join("mcp.json"), conf.to_string()).is_err()
-        || std::fs::write(dir.join("system.txt"), system_prompt()).is_err()
+        || std::fs::write(dir.join("system.txt"), system_prompt() + &remembered()).is_err()
     {
         return end("failed", "no temporary folder");
     }
@@ -291,7 +292,7 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
         "--setting-sources",
         "",
         "--allowedTools",
-        "mcp__hidfi__run,mcp__hidfi__ask",
+        "mcp__hidfi__run,mcp__hidfi__ask,mcp__hidfi__recall",
         "--tools=",
     ])
     .arg("--mcp-config")
@@ -498,12 +499,17 @@ const LOG: usize = 400;
 
 impl Live {
     /// `tag`: the board the viewer came through.
-    pub fn begin(&self, tag: u64, start: Option<Start>, request: &str) {
-        self.put(
-            tag,
-            json!({"t": "asked_for", "text": clip(request, MAX_REQUEST)}),
-            |out| Task::start(start, request, out),
-        );
+    /// `fresh`: the AI, whatever is remembered (the person said the remembered task was not what they meant).
+    pub fn begin(&self, tag: u64, start: Option<Start>, request: &str, fresh: bool) {
+        // Meant beyond doubt: no AI, no wait.
+        if let Some((r, v)) = recipe::book()
+            .filter(|_| !fresh)
+            .and_then(|b| b.meant(request))
+        {
+            return self.replay(tag, start, r, &v, Some(request));
+        }
+        let first = json!({"t": "asked_for", "text": clip(request, MAX_REQUEST)});
+        self.put(tag, first, |out| Task::start(start, request, out));
     }
 
     /// A remembered task, as a conversation like any other.
@@ -513,6 +519,7 @@ impl Live {
         start: Option<Start>,
         r: Recipe,
         given: &BTreeMap<String, String>,
+        asked: Option<&str>,
     ) {
         let v = r.values(given);
         let blanks: Vec<&str> = v.values().map(String::as_str).collect();
@@ -522,7 +529,8 @@ impl Live {
             format!("{}: {}", r.name, blanks.join(", "))
         };
         // `mine`: it is remembered already.
-        let first = json!({"t": "asked_for", "text": title, "mine": true});
+        let first = json!({"t": "asked_for", "text": asked.unwrap_or(&title), "mine": true,
+            "name": title, "asked": asked.is_some()});
         self.put(tag, first, |out| Some(Task::replay(start, r, v, out)));
     }
 
@@ -626,6 +634,7 @@ fn calls(c: TcpStream, tok: &str, sh: &Shared) {
         let text = match v["name"].as_str() {
             Some("run") => run(&v["args"], sh),
             Some("ask") => ask(&v["args"], sh),
+            Some("recall") => recall(&v["args"], sh),
             _ => "no such tool".into(),
         };
         if writeln!(w, "{}", json!({"id": v["id"], "text": text})).is_err() {
@@ -812,11 +821,22 @@ fn execute(command: &str, sh: &Shared, vars: &BTreeMap<String, String>) -> (i32,
 
 // ---- a remembered task -------------------------------------------------------------------------------------------------
 
+/// How the steps of a remembered task went.
+enum Went {
+    /// What the last one printed.
+    Well(String),
+    /// The person did not allow a step; nothing after it ran.
+    Refused,
+    /// This step did not work, and what it printed; nothing after it ran.
+    Stuck(usize, String),
+    Stopped,
+}
+
 /// Runs the steps one after the other. What the person kept covers its ordinary changes - they saw each command when they
 /// kept it - but a dangerous one is asked about every time, like any other.
-fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<String, String>) {
-    sh.changes_ok.store(true, Ordering::SeqCst);
-    for s in &r.steps {
+fn steps(sh: &Shared, r: &Recipe, vars: &mut BTreeMap<String, String>) -> Went {
+    let mut last = String::new();
+    for (i, s) in r.steps.iter().enumerate() {
         let kind = s.kind();
         if kind == Kind::Danger {
             let ok = wait_for(sh, |id| Event::NeedAllow {
@@ -827,11 +847,11 @@ fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<St
                 once: true,
             });
             if !matches!(ok, Some(Reply::Allow(true))) {
-                return finish(sh, "Stopped there: that step was not allowed.");
+                return Went::Refused;
             }
         }
         if sh.stop.load(Ordering::SeqCst) {
-            return;
+            return Went::Stopped;
         }
         let n = sh.steps.fetch_add(1, Ordering::SeqCst) + 1;
         (sh.out)(Event::Step {
@@ -841,7 +861,10 @@ fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<St
             kind,
         });
         let t = Instant::now();
-        let (code, text) = execute(&s.run, sh, &vars);
+        let (code, text) = execute(&s.run, sh, vars);
+        if policy::reads_web(&s.run) {
+            sh.changes_ok.store(false, Ordering::SeqCst);
+        }
         if !s.save.is_empty() {
             // Only what it printed, not its complaints: they are shown, never passed on.
             let printed = text.split("[errors] ").next().unwrap_or("").trim();
@@ -851,10 +874,10 @@ fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<St
         let good = if s.check.is_empty() {
             code == 0
         } else {
-            execute(&s.check, sh, &vars).0 == 0
+            execute(&s.check, sh, vars).0 == 0
         };
         if sh.stop.load(Ordering::SeqCst) {
-            return;
+            return Went::Stopped;
         }
         let text = clip(text.trim_end(), SEEN);
         (sh.out)(Event::StepDone {
@@ -864,10 +887,87 @@ fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<St
             ms: t.elapsed().as_millis() as u64,
         });
         if !good {
-            return stuck(sh, st, r, s, &vars, &text);
+            return Went::Stuck(i, text);
         }
+        last = text;
     }
-    finish(sh, "Done.");
+    Went::Well(last)
+}
+
+fn follow(sh: &Arc<Shared>, st: Option<Start>, r: &Recipe, mut vars: BTreeMap<String, String>) {
+    match steps(sh, r, &mut vars) {
+        Went::Well(_) => finish(sh, "Done."),
+        Went::Refused => finish(sh, "Stopped there: that step was not allowed."),
+        Went::Stuck(i, text) => stuck(sh, st, r, &r.steps[i], &vars, &text),
+        Went::Stopped => {}
+    }
+}
+
+/// Claude uses a remembered task: all its steps in one call, instead of finding them out again.
+fn recall(a: &Value, sh: &Shared) -> String {
+    let Some(r) = a["id"].as_str().and_then(|id| recipe::book()?.get(id)) else {
+        return "There is no such remembered task.".into();
+    };
+    let given: BTreeMap<String, String> =
+        serde_json::from_value(a["values"].clone()).unwrap_or_default();
+    let mut vars = r.values(&given);
+    // The person kept its commands - but here the AI chose to run it, and with which values: a web page could have
+    // talked it into that. What changes things needs the task's yes, like any other command of the AI's.
+    let changes = r.steps.iter().any(|s| s.kind() >= Kind::Change);
+    if changes && !sh.changes_ok.load(Ordering::SeqCst) {
+        let with: Vec<String> = r
+            .params
+            .iter()
+            .map(|p| format!("{} {}", p.ask, vars[&p.name]))
+            .collect();
+        let ok = wait_for(sh, |id| Event::NeedAllow {
+            id,
+            why: format!("Run the remembered task \"{}\"", r.name),
+            command: if with.is_empty() {
+                r.name.clone()
+            } else {
+                with.join("\n")
+            },
+            reason: r.name.clone(),
+            once: false,
+        });
+        if !matches!(ok, Some(Reply::Allow(true))) {
+            return "Not run: the person said no.".into();
+        }
+        sh.changes_ok.store(true, Ordering::SeqCst);
+    }
+    match steps(sh, &r, &mut vars) {
+        Went::Well(last) => format!("It ran, every step checked. The last one printed: {}", clip(&last, 1500)),
+        Went::Refused => "The person did not allow one of its steps; nothing after it ran.".into(),
+        Went::Stuck(i, text) => format!(
+            "It stopped at \"{}\" (`{}`), which printed: {}. Nothing after it ran. Do the rest yourself.",
+            r.steps[i].why, r.steps[i].run, clip(&text, 1500)
+        ),
+        Went::Stopped => "Stopped by the person.".into(),
+    }
+}
+
+/// What Claude is told of the remembered tasks: a line each.
+fn remembered() -> String {
+    let all = recipe::book().map(|b| b.list()).unwrap_or_default();
+    if all.is_empty() {
+        return String::new();
+    }
+    let lines: Vec<String> = all
+        .iter()
+        .map(|r| {
+            let blanks: Vec<String> = r
+                .params
+                .iter()
+                .map(|p| format!("{} ({}; usually {})", p.name, p.ask, clip(&p.default, 60)))
+                .collect();
+            format!("- {} \"{}\" {}", r.id, r.name, blanks.join(", "))
+        })
+        .collect();
+    format!(
+        "\n- Tasks this computer remembers. When one does what is asked, use recall with its id and blanks - one call instead of many:\n{}",
+        lines.join("\n")
+    )
 }
 
 fn finish(sh: &Shared, text: &str) {
@@ -918,8 +1018,8 @@ fn stuck(
 
 // ---- the hands, as Claude sees them: `--hands` ------------------------------------------------------------------------
 
-fn tools() -> Value {
-    json!([
+fn tools(recall: bool) -> Value {
+    let mut t = json!([
         {"name": "run",
          "description": "Run one shell command on the person's computer; returns its exit code and output. Several checks at once: join them in one command - fewer calls are better.",
          "inputSchema": {"type": "object", "properties": {
@@ -932,7 +1032,18 @@ fn tools() -> Value {
              "question": {"type": "string"},
              "choices": {"type": "array", "items": {"type": "string"}}},
              "required": ["question"]}}
-    ])
+    ]);
+    if recall {
+        if let Some(l) = t.as_array_mut() {
+            l.push(json!({"name": "recall",
+                "description": "Run a task this computer remembers (listed in your instructions), all its steps at once.",
+                "inputSchema": {"type": "object", "properties": {
+                    "id": {"type": "string"},
+                    "values": {"type": "object", "description": "its blanks by name; leave out what stays as usual"}},
+                    "required": ["id"]}}));
+        }
+    }
+    t
 }
 
 /// The MCP server Claude starts: JSON-RPC lines on stdin and stdout, each call passed on to the app that owns the task.
@@ -964,7 +1075,9 @@ pub fn hands() {
             Some("initialize") => json!({"protocolVersion": m["params"]["protocolVersion"],
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "hidfi", "version": env!("CARGO_PKG_VERSION")}}),
-            Some("tools/list") => json!({"tools": tools()}),
+            Some("tools/list") => {
+                json!({"tools": tools(std::env::var("HIDFI_RECALL").is_ok_and(|v| !v.is_empty()))})
+            }
             Some("tools/call") => {
                 let call = json!({"id": id, "name": m["params"]["name"], "args": m["params"]["arguments"]});
                 let mut got = String::new();
@@ -1002,7 +1115,7 @@ mod tests {
     const FAKE: &str = r#"#!/usr/bin/env python3
 import json, socket, sys, time
 a = sys.argv
-assert "--tools=" in a and a[a.index("--allowedTools")+1] == "mcp__hidfi__run,mcp__hidfi__ask" and "--strict-mcp-config" in a
+assert "--tools=" in a and a[a.index("--allowedTools")+1] == "mcp__hidfi__run,mcp__hidfi__ask,mcp__hidfi__recall" and "--strict-mcp-config" in a
 assert not any("dangerously" in x or "bypass" in x for x in a)
 env = json.load(open(a[a.index("--mcp-config")+1]))["mcpServers"]["hidfi"]["env"]["HIDFI_HANDS"]
 port, tok = env.split(":")
@@ -1423,6 +1536,92 @@ for line in sys.stdin:
         assert!(r.said().contains("still here"));
     }
 
+    /// The book of this test process: one, as in the app.
+    fn kept(name: &str, says: &str, run: &str) -> String {
+        static D: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        D.get_or_init(|| {
+            let d = std::env::temp_dir().join(format!("hidfi-book-task-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            recipe::keep_in(&d);
+        });
+        let r = serde_json::from_value(json!({"name": name, "says": [says],
+            "params": [{"name": "WHAT", "ask": "What?", "default": "zebra"}],
+            "steps": [{"why": "do it", "run": run, "save": "OUT", "check": "[[ -n \"$OUT\" ]]"}]}))
+        .unwrap();
+        recipe::book().unwrap().save(r).unwrap()
+    }
+
+    #[test]
+    fn a_request_that_can_only_mean_a_remembered_task_needs_no_ai() {
+        kept(
+            "Paint a zebra",
+            "paint the zebra slowly",
+            "echo \"painted $WHAT\"",
+        );
+        let live = Live::default();
+        let end = |tag| loop {
+            let (l, _) = live.since(tag, (0, 0)).unwrap();
+            if let Some(e) = l
+                .iter()
+                .find(|e| ["said", "ended"].contains(&e["t"].as_str().unwrap()))
+            {
+                return (l.clone(), e.clone());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        // No AI at all on this computer: it still works.
+        live.begin(1, None, "paint zebra", false);
+        let (l, e) = end(1);
+        assert_eq!(e["text"], "Done.");
+        assert!(
+            l[0]["mine"] == true
+                && l[0]["text"] == "paint zebra"
+                && l[0]["name"] == "Paint a zebra: zebra",
+            "{l:?}"
+        );
+        live.begin(2, None, "please paint the giraffe slowly", false);
+        assert!(json!(end(2).0).to_string().contains("painted giraffe"));
+        // Not meant, or the person wants the AI: the AI (here: none).
+        live.begin(3, None, "don't paint zebra", false);
+        assert_eq!(end(3).1["reason"], "no_ai");
+        live.begin(4, None, "paint zebra", true);
+        assert_eq!(end(4).1["reason"], "no_ai");
+    }
+
+    #[test]
+    fn the_ai_uses_a_remembered_task_in_one_call_but_not_to_change_things_unasked() {
+        let look = kept("Look at walrus", "look at walrus", "echo \"saw $WHAT\"");
+        let r = start("run true");
+        r.said();
+        let sh = r.t.sh.clone();
+        assert!(recall(
+            &json!({"id": look, "values": {"WHAT": "otter", "PATH": "/x"}}),
+            &sh
+        )
+        .contains("saw otter"));
+        assert!(recall(&json!({"id": "nope"}), &sh).contains("no such"));
+        let f = r.file("w");
+        let writes = kept(
+            "Write walrus",
+            "write walrus",
+            &format!("echo \"$WHAT\" | tee {f}"),
+        );
+        let (sh2, id) = (sh.clone(), writes.clone());
+        let t = std::thread::spawn(move || {
+            recall(
+                &json!({"id": id, "values": {"WHAT": "from a web page"}}),
+                &sh2,
+            )
+        });
+        let (id, once, shown) = r.need();
+        assert!(!once && shown.contains("from a web page"), "{shown}");
+        assert!(!std::path::Path::new(&f).exists());
+        r.t.tell(Tell::Allow { id, yes: false });
+        assert!(t.join().unwrap().contains("said no"));
+        assert!(!std::path::Path::new(&f).exists());
+    }
+
     #[test]
     fn a_phone_that_comes_back_gets_everything_and_goes_on() {
         let r = start("run true"); // only for its stand-in
@@ -1447,7 +1646,7 @@ for line in sys.stdin:
         };
         let new = (0, 0);
         assert!(live.since(7, new).is_none(), "nothing yet");
-        live.begin(7, st(), "run echo one");
+        live.begin(7, st(), "run echo one", false);
         let (l, n) = until(7, new, "said");
         assert_eq!(l[0]["t"], "asked_for");
         // Away; back from the start: the same story. Back from where it was: only what is new.
@@ -1468,7 +1667,7 @@ for line in sys.stdin:
             "another board's viewers see nothing of it"
         );
         // Another phone starts something else: this one, far along in the old one, gets the new one from its start.
-        live.begin(7, st(), "run echo three");
+        live.begin(7, st(), "run echo three", false);
         let (l, _) = until(7, (n.0, 99), "said");
         assert_eq!(l[0]["text"], "run echo three");
         assert!(

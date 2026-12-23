@@ -1097,3 +1097,6 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **One style rule cost every tab switch 6 ms** (`.talklog>*+*`); the speed test caught it. Guarded in the static tier.
 - Full runs: dashboard 1,291 passed, Rust 448 passed. Trial builds on the board and the Mac are from b73ee43, before the
   style fix.
+- **"Play NBX" runs the remembered task** (D-41): sure words need no AI (0.1 s in the end-to-end test); other words, real
+  Claude used it in one call (2.8 s). Real playback of the YouTube task is still for the owner to see. Not on the board or
+  the Mac's app yet: their trial builds are from b73ee43.

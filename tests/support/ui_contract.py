@@ -38,7 +38,7 @@ KEYS = ("touched", "inventory", "ran", "seen")
 def reset():
     PARTS.mkdir(parents=True, exist_ok=True)
     for f in PARTS.glob("*.json"):
-        f.unlink()
+        f.unlink(missing_ok=True)       # another run starting at the same moment may have cleared it first
 
 
 def _runs(cov):

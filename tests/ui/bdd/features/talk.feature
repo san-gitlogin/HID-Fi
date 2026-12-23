@@ -164,3 +164,57 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I tap the "#btnTalkKeep" control
     And Claude cannot write it down because "it needs a person's taste"
     Then the conversation reads "cannot be remembered: it needs a person's taste"
+
+  Scenario: "Play NBX" said out loud runs the remembered task at once, with the channel it heard
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And "play the newest stream of NASA" can only mean it, with "NASA"
+    When I open the "AI" tab
+    And I open the "Media" tab
+    And "play the newest stream of NASA" is heard
+    Then the computer is told {"t": "recipe_run", "values": {"CHANNEL": "NASA"}}
+    And I see the message "Running "Latest stream""
+
+  Scenario: Typed, it runs too - and says which task it took, with a way to say no
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And "play nbx" can only mean it, with "THE NBX"
+    When I ask the computer "play nbx"
+    Then the conversation reads "You taught it this"
+    When the remembered task says "Done."
+    And I tap the "#btnTalkFresh" control
+    Then the computer is told {"t": "task", "request": "play nbx", "fresh": true}
+
+  Scenario: Words that do not surely mean a remembered task run nothing
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I open the "Media" tab
+    And "do not play nbx" is heard
+    Then I see "You said"
+    And the computer was not told "recipe_run"
+
+  Scenario: Words that come with a link are shown ready to run, never run by themselves
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And "play the newest stream of NASA" can only mean it, with "NASA"
+    When the dashboard is opened by a link that says "play the newest stream of NASA"
+    Then "#mv0" holds "NASA"
+    And the computer was not told "recipe_run"
+    When I tap the "#btnMineRun" control
+    Then the computer is told {"t": "recipe_run", "values": {"CHANNEL": "NASA"}}
+
+  Scenario: A computer that does not say which task was meant loses no words
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And the computer never says which task is meant
+    When I open the "AI" tab
+    And I open the "Media" tab
+    And "play nbx" is heard
+    Then I see "You said"
+    And the computer was not told "recipe_run"
+
+  Scenario: Something open on the screen is not run over by a spoken task
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And "play nbx" can only mean it, with "THE NBX"
+    When I open the "AI" tab
+    And I open the "Media" tab
+    And a sheet is open
+    And "play nbx" is heard
+    Then I see the message "it is in the AI tab"
+    And the computer was not told "recipe_run"

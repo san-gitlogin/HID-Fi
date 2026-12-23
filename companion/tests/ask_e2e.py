@@ -7,13 +7,15 @@ board's screen_ticket. Real Claude Code answers with the person's own subscripti
   3. a second socket with the same ticket is refused (a ticket works once)
   4. a request as a conversation (docs/AI_NEXT.md): steps and the answer arrive; the phone drops off while it works,
      comes back with another ticket and gets all of it; a follow-up is understood; a delete asks; Stop ends it
-  5. with Claude Code nowhere to be found (PATH and HOME emptied) -> {"t":"asked","error":"no_claude"}
+  5. a task is remembered, run on another file with no AI, asked for by name with no AI, and used by Claude (recall)
+  6. with Claude Code nowhere to be found (PATH and HOME emptied) -> {"t":"asked","error":"no_claude"}
 
 Run: cargo build --release -p hidfi-stream --example serve && python3 companion/tests/ask_e2e.py
 """
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -118,7 +120,7 @@ try:
     b = Phone(info["tickets"][3], {"t": "task_since", "conv": 0, "from": 0})
     said = b.until("said")
     check("a phone that dropped off comes back to the whole conversation", b.events[0]["t"] == "asked_for" and
-          any(e["t"] == "step_done" for e in b.events) and "GB" in said["text"], said["text"][:120])
+          any(e["t"] == "step_done" for e in b.events) and re.search(r"\d.*Gi?B", said["text"]), said["text"][:120])
     b.say({"t": "more", "text": "and is that less than half of the disk? yes or no first"})
     said = b.until("said")
     check("a follow-up is understood", "yes" in said["text"].lower()[:20], said["text"][:120])
@@ -156,6 +158,20 @@ try:
         printed = " ".join(e.get("text", "") for e in c.events if e["t"] == "step_done")
         check("run again on another file, with no AI", said["t"] == "said" and "7" in printed, f"{time.time() - t:.1f} s: {printed!r}")
         c.ws.close()
+
+        # ---- the same task asked for in words: certain -> no AI; otherwise Claude is told of it and uses it in one call
+        t = time.time()
+        d = Phone(info["tickets"][6], {"t": "task", "request": rec["name"]})
+        said = d.until("said", "need_answer")
+        check("its own name runs it, with no AI", d.events[0].get("asked") is True and said["t"] == "said", f"{time.time() - t:.1f} s")
+        d.ws.close()
+        t = time.time()
+        e = Phone(info["tickets"][7], {"t": "task", "request": f"I wonder how long {f} is these days, in lines"})
+        said = e.until("said", "need_answer")
+        ran = [x["command"] for x in e.events if x["t"] == "step"]
+        check("other words: Claude runs the remembered steps itself", ran == [x["run"] for x in rec["steps"]] and "7" in said.get("text", ""),
+              f"{time.time() - t:.1f} s, steps {ran}, says {said.get('text', '')[:120]!r}")
+        e.ws.close()
     a.ws.close()
 finally:
     srv.terminate()

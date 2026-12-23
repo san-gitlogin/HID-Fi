@@ -89,6 +89,7 @@ SHEET_STATES = [
     ("sheet voice heard", "go('pad');VOICE_FROM='pad';voiceHeard('show me my IP address and disk space')"),
     ("sheet voice heard none", "go('screen');VOICE_FROM='screen';voiceHeard('rename my holiday photos by the date taken')"),
     ("sheet voice heard running", "go('pad');VOICE_FROM='pad';taskBanner('Disk space');voiceHeard('empty the trash')"),
+    ("sheet voice shown", "go('pad');VOICE_FROM='pad';voiceShow('play the newest stream of my favourite channel')"),
     ("sheet voice needs update", "voiceNeedsUpdate('SANTHOSH\\'s MacBook Pro')"),
     ("sheet action", "quickEditor(0)"),
     ("sheet macro", "macroEditor(0)"),

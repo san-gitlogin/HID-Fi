@@ -248,6 +248,9 @@ enum FromViewer {
     /// docs/AI_NEXT.md: a request to do on this computer, as a conversation (src/task.rs).
     Task {
         request: String,
+        /// Not a remembered task, even if it sounds like one.
+        #[serde(default)]
+        fresh: bool,
     },
     /// The conversation this board has, from entry `from` on: a phone that comes back.
     TaskSince {
@@ -272,6 +275,10 @@ enum FromViewer {
     Remember,
     /// The remembered tasks; keep one (new, or changed); forget one; run one with its blanks filled in.
     Recipes,
+    /// Which one do these words mean, if any (nothing runs).
+    RecipeMeant {
+        text: String,
+    },
     RecipeSave {
         recipe: crate::recipe::Recipe,
     },
@@ -545,7 +552,7 @@ fn run_recipe(tag: u64, id: &str, values: &std::collections::BTreeMap<String, St
     let Some(r) = crate::recipe::book().and_then(|b| b.get(id)) else {
         return false;
     };
-    crate::task::live().replay(tag, crate::task::Start::here(), r, values);
+    crate::task::live().replay(tag, crate::task::Start::here(), r, values, None);
     true
 }
 
@@ -555,7 +562,14 @@ fn recipes(m: FromViewer) -> serde_json::Value {
     let Some(b) = crate::recipe::book() else {
         return serde_json::json!({"t":"recipes","list":[],"error":"this computer keeps no tasks"});
     };
+    let mut meant = None;
     let done = match m {
+        FromViewer::RecipeMeant { text } => {
+            meant = b
+                .meant(&text)
+                .map(|(r, v)| serde_json::json!({"id": r.id, "values": v}));
+            Ok(None)
+        }
         FromViewer::RecipeSave { recipe } => b.save(recipe).map(Some),
         FromViewer::RecipeForget { id } => b.remove(&id).map(|()| None),
         _ => Ok(None),
@@ -574,6 +588,9 @@ fn recipes(m: FromViewer) -> serde_json::Value {
         })
         .collect();
     let mut v = serde_json::json!({"t":"recipes","list":list});
+    if let Some(m) = meant {
+        v["meant"] = m;
+    }
     match done {
         Ok(Some(id)) => v["saved"] = id.into(),
         Ok(None) => {}
@@ -612,6 +629,7 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
             FromViewer::Stop => Tell::Stop,
             FromViewer::Remember => Tell::Remember,
             m @ (FromViewer::Recipes
+            | FromViewer::RecipeMeant { .. }
             | FromViewer::RecipeSave { .. }
             | FromViewer::RecipeForget { .. }) => {
                 send(ws, recipes(m)).map_err(|e| e.to_string())?;
@@ -621,8 +639,8 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
                 run_recipe(tag, &id, &values);
                 continue;
             }
-            FromViewer::Task { request } => {
-                live().begin(tag, Start::here(), &request);
+            FromViewer::Task { request, fresh } => {
+                live().begin(tag, Start::here(), &request, fresh);
                 continue;
             }
             FromViewer::Bye => return Ok(()),
@@ -760,12 +778,13 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
                 let _ = ws.close(None);
                 return Ok(());
             }
-            Ok(Got::Msg(Some(FromViewer::Task { request }))) => {
-                crate::task::live().begin(tag, crate::task::Start::here(), &request);
+            Ok(Got::Msg(Some(FromViewer::Task { request, fresh }))) => {
+                crate::task::live().begin(tag, crate::task::Start::here(), &request, fresh);
                 return talk(&mut ws, tag, (0, 0));
             }
             Ok(Got::Msg(Some(
                 m @ (FromViewer::Recipes
+                | FromViewer::RecipeMeant { .. }
                 | FromViewer::RecipeSave { .. }
                 | FromViewer::RecipeForget { .. }),
             ))) => {

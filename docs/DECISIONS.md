@@ -1252,3 +1252,31 @@ calls - never parsed markup.
 one board's menu says "Ask Claude"; a Mac not signed in to iCloud (Apple signs shared Shortcuts through it) says so
 and the phone gets the icons; Android's widget shows each board as a row with a coloured dot, name and state, and the
 app has an adaptive icon; the APK is signed with HID-Fi's own key (`tools/release_keys.json` "android_signing").
+
+---
+
+## D-41 · 2026-12-23 · A task the computer remembers runs without any AI - when the words can only mean it
+
+**The owner:** habits "in one call", changeable, remembered; fewer Allow taps without less security; results on the
+computer; no wrong assumptions.
+
+**Decided:**
+- The person keeps a task after seeing its name, its blanks and every command. From then on it runs without any AI. Its
+  ordinary changes are covered by that yes; a dangerous step (deleting, sending...) is asked about at every run.
+- Words start it only when every telling word is explained by the task's own words, or they fill its one blank in a way
+  it was asked for before; and only one task fits. "Don't play NBX", "play NBX music": never. In any doubt the AI decides,
+  with the list of remembered tasks and one tool (`recall`) that runs one.
+- Said or typed on the dashboard, a sure match runs at once, names the task it took, and offers "Not that - ask Claude".
+- Words that arrive in a link (`#voice=`: the voice page, the phone's Shortcut) are only laid out ready to run: any web
+  page can hold a link.
+- When the AI chose the task, one that changes things needs the task's yes first, with the values shown: a web page it
+  read could have talked it into them.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/recipe.rs::a_request_that_can_only_mean_it_is_known_with_its_blank`
+- `companion/crates/hidfi-stream/src/recipe.rs::anything_it_does_not_know_is_left_to_the_ai`
+- `companion/crates/hidfi-stream/src/recipe.rs::two_that_could_be_meant_are_none`
+- `companion/crates/hidfi-stream/src/task.rs::a_request_that_can_only_mean_a_remembered_task_needs_no_ai`
+- `companion/crates/hidfi-stream/src/task.rs::the_ai_uses_a_remembered_task_in_one_call_but_not_to_change_things_unasked`
+- `tests/ui/bdd/features/talk.feature: Words that come with a link are shown ready to run, never run by themselves`
+- `tests/ui/bdd/features/talk.feature: A computer that does not say which task was meant loses no words`

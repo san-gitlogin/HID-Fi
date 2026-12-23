@@ -2,8 +2,9 @@
 
 Status: **being built** (2026-12-23), not released. Done on macOS and Linux: the policy (`hidfi-core/src/policy.rs`), the
 live session (`hidfi-stream/src/task.rs`), the conversation in the AI tab, remembered tasks (`hidfi-stream/src/recipe.rs`),
-the notices. Not done: PowerShell rules (on Windows every command is put to the person), starting a remembered task from
-the phone's Shortcut, filling its blanks from speech, waking the computer first.
+the notices. "Play NBX", said or typed, runs the
+remembered task with its blank filled (D-41). Not done: PowerShell rules (on Windows every command is put to the person),
+waking the computer first.
 
 ## What was wrong with Ask (D-27, D-28)
 
@@ -75,7 +76,7 @@ Limits: one task learned so far, macOS only, small numbers, and opening on the s
 1. (done: macOS, Linux) The policy in Rust. Next: PowerShell rules of its own, measured in the Windows VM.
 2. (done) The live session in the Companion; steps, questions and answers on the dashboard; Stop at any moment.
 3. (done) The dashboard: a conversation - what it is doing, one yes for the task, a question card to tap, type or speak into.
-4. (done: save, name, change, run, forget from the dashboard) Remembered tasks. Next: "play NBX" said or sent from the
-   phone's Shortcut picks the task and fills its blanks; Wake-on-LAN first when the computer sleeps.
+4. (done: save, name, change, run, forget from the dashboard) Remembered tasks. (done) "play NBX" picks the task and fills
+   its blank: at once when said or typed, one tap when it comes from the phone's Shortcut (D-41). Next: Wake-on-LAN first.
 5. The same on Windows, measured in the VM.
 6. (done) Notices redesigned.

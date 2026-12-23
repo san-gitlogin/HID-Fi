@@ -948,7 +948,7 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .talkstate{margin-left:auto;font-size:13px;color:var(--fg2);white-space:nowrap}
 .talkstate.need{color:var(--warn);font-weight:600}.talkstate.busy{color:var(--acc)}
 /* Each named: "* + *" here made the browser look at every element of the page in every tab switch (6 ms of 34). */
-.talklog{margin-top:2px}.tme,.tsaid,.tstep,.tneed,.tkeep,.tnote,.tthink{margin-top:12px}
+.talklog{margin-top:2px}.tme,.tsaid,.tstep,.tneed,.tkeep,.talklog>.tnote,.tthink{margin-top:12px}
 .tme{margin-left:auto;width:fit-content;max-width:86%;padding:10px 15px;border-radius:18px 18px 5px 18px;background:rgba(0,210,255,.13);
   color:var(--fg);font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
 .tsaid{max-width:66ch;font-size:15.5px;line-height:1.55;color:var(--fg);overflow-wrap:anywhere}.tsaid p{margin:0}.tsaid p+p,.tsaid ul{margin-top:8px}
@@ -2259,6 +2259,7 @@ L.ms=Date.now()-t0;
             <button class="btn sm" id="btnTalkStop">Stop</button>
             <button class="iconbtn" id="btnTalkClose" aria-label="Close this conversation" hidden><svg class="ic"><use href="#i-x"/></svg></button></div>
           <div class="talklog" id="talkLog" role="log" aria-label="The conversation"></div>
+          <button class="chip talkkeep" id="btnTalkFresh" type="button" hidden>Not that - ask Claude</button>
           <button class="chip talkkeep" id="btnTalkKeep" type="button" hidden><svg class="ic ic-sm"><use href="#i-heart"/></svg>Remember this task</button>
           <div class="taskfind talkask" id="talkAsk">
             <input id="talkMore" placeholder="Ask for more" aria-label="Ask for more" autocomplete="off" enterkeyhint="send" maxlength="2000">
@@ -5735,6 +5736,10 @@ window.addEventListener('message',ev=>{
 // with what matched, so they keep seeing the screen (or whatever they were on). Nothing runs without a tap.
 function voiceHeard(text){
   if(talkHeard(text))return;
+  // "Play NBX": a task this computer remembers, said by voice, runs at once - no tap, no AI.
+  mineMeant(text,(m,v)=>{if(m&&!(TALK&&TALK.busy&&!TALK.over)&&!$('sheet').classList.contains('on')){$('taskAsk').value='';renderTasks();mineRun(m,v||{});toast('Running "'+m.name+'"','ok');}else voiceShow(text);});
+}
+function voiceShow(text){
   const a=$('taskAsk');a.value=text;renderTasks();
   if(VOICE_FROM==='ai'||curView==='ai'){if(curView!=='ai')go('ai');a.focus();return;}
   // A card already open (a PIN prompt, a task asking to be tapped twice, a form half filled) is never replaced:
@@ -5928,11 +5933,11 @@ function askAutoOn(){try{return localStorage.getItem('askAuto')==='1';}catch(e){
 // command, and what needs the person comes here. The computer keeps the conversation: this page only shows it, and gets
 // all of it again after a lock, a reload or a lost line. An older Companion, or none: the old way (askOld).
 let TALK=null;
-function talkStart(q){
+function talkStart(q,fresh){
   if(!taskOsKnown())return askShow('The board does not know which computer this is yet. Choose it in Settings > Computer, then ask again.','',false,false);
   send({cmd:'companion_list'},r=>{
     const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online);
-    const next=()=>{const pc=pcs.shift();if(!pc)return askOld(q);talkOpen(pc,{t:'task',request:q},next);};
+    const next=()=>{const pc=pcs.shift();if(!pc)return askOld(q);talkOpen(pc,{t:'task',request:q,fresh:!!fresh},next);};
     next();
   });
 }
@@ -5988,7 +5993,8 @@ const TALK_END={stopped:'Stopped. Nothing more runs.',gone:'The computer is no l
   too_long:'That is too long for one request. Say it shorter.'};
 function talkEvent(e){
   const log=$('talkLog');TALK.ev.push(e);
-  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;}
+  if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;
+    TALK.asked=e.mine&&e.asked?e.text:'';if(TALK.asked)log.appendChild(talkEl('p','tnote','You taught it this: "'+e.name+'"'));}
   else if(e.t==='recipe'){TALK.busy=false;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
   else if(e.t==='step'){
     const d=talkEl('details','tstep'),s=talkEl('summary');d.dataset.n=e.n;
@@ -6073,7 +6079,21 @@ function minePaint(){
 }
 function rBlanks(m,id){return (m.params||[]).map((p,i)=>'<label class="rblank"><span>'+esc(p.ask)+'</span><input class="tsinput" id="'+id+i+'" value="'+esc(p.default)+'" autocomplete="off" spellcheck="false" maxlength="300"></label>').join('');}
 function rSteps(m){return '<ol class="rsteps">'+m.steps.map(s=>'<li>'+esc(s.why)+'<pre>'+esc(s.run)+'</pre></li>').join('')+'</ol>';}
-function mineSheet(m){
+// Which remembered task do these words mean, beyond doubt? The computer decides (src/recipe.rs), nothing runs yet.
+// No answer in 3 s counts as "none", and an answer after that is dropped: words are never lost, a task never starts late.
+function mineMeant(text,done){
+  if(!MINE.length)return done(null);
+  let over=false;const cb=(m,v)=>{if(over)return;over=true;clearTimeout(late);done(m,v);},late=setTimeout(()=>cb(null),3000);
+  mineAsk({t:'recipe_meant',text:text},x=>{const w=x&&x.meant,m=w&&MINE.find(r=>r.id===w.id);cb(m||null,w&&w.values);});
+}
+// Words that came with a link (the phone's Shortcut, the voice page): shown ready to run, never run by themselves -
+// any page can hold a link.
+function mineOffer(text,left){
+  if(!wsUp||!authOK){if(left>0)setTimeout(()=>mineOffer(text,left-1),500);return;}
+  mineAsk({t:'recipes'},x=>{mineGot(x);mineMeant(text,(m,v)=>{if(m&&!$('sheet').classList.contains('on'))mineSheet(m,v);});});
+}
+function mineSheet(m,given){
+  if(given)m=Object.assign({},m,{params:(m.params||[]).map(p=>Object.assign({},p,{default:given[p.name]||p.default}))});
   sheet(m.name,'<p class="tsd">'+((m.params||[]).length?'Change what you like, or just run it.':'Runs on the '+esc(taskWhere())+', without any AI.')+'</p>'+
     rBlanks(m,'mv')+(m.asks?'<p class="hint">One of its steps can delete or send something, so it asks you first each time.</p>':'')+
     '<button class="btn ok blk tsgo" id="btnMineRun">Run it</button>'+
@@ -6142,6 +6162,7 @@ function talkPaint(){
   if(th&&!think)th.remove();
   if(think){if(!th){th=talkEl('div','tthink');th.appendChild(talkEl('i','tdot run'));th.appendChild(talkEl('span'));}th.lastChild.textContent=TALK.think||'Thinking\u2026';log.appendChild(th);}
   $('btnTalkKeep').hidden=busy||TALK.over||TALK.mine||!TALK.worked||!!log.querySelector('.tkeep');
+  $('btnTalkFresh').textContent='Not that - ask '+aiName();$('btnTalkFresh').hidden=busy||!TALK.asked;
   $('talkAsk').hidden=busy;$('btnTalkMic').hidden=$('btnVoiceTop').hidden;
   $('talkMore').placeholder=TALK.over?'Ask something new':'Ask for more';talkBar();
 }
@@ -7476,6 +7497,7 @@ function bindAll(){
   $('btnTalkStop').onclick=talkStop;$('btnTalkClose').onclick=talkClose;$('btnTalkSend').onclick=talkMore;$('btnTalkMic').onclick=voiceStart;
   $('talkMore').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();talkMore();}});
   $('btnTalkKeep').onclick=talkKeep;
+  $('btnTalkFresh').onclick=()=>{const q=TALK&&TALK.asked;if(q&&!talkSay({t:'task',request:q,fresh:true}))talkStart(q,true);};
   $('btnTalkGo').onclick=()=>go('ai');$('btnTalkBarStop').onclick=talkStop;
   $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});
   $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer
@@ -9121,7 +9143,7 @@ renderQuick();renderKnobs();renderMacros();renderSC();gpSync();FS.sync();paintOs
 const VOICE_IN=(location.hash.match(/^#voice=(.*)$/)||[])[1];
 go(VIEWS.some(v=>v.id===location.hash.replace('#',''))?location.hash.replace('#',''):(VOICE_IN!==undefined?'ai':'pad'));
 if(VOICE_IN!==undefined){let t='';try{t=decodeURIComponent(VOICE_IN).slice(0,300).trim();}catch(e){}
-  if(t){$('taskAsk').value=t;renderTasks();toast('Heard: '+t,'ok');}}
+  if(t){$('taskAsk').value=t;renderTasks();toast('Heard: '+t,'ok');mineOffer(t,40);}}
 if(WATCH.on)watchEnter();
 if(WALL.on)wallEnter();
 connect();

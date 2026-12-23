@@ -168,7 +168,7 @@ def times(ctx, text, n):
 @then("I was not asked to allow anything")
 def nothing_asked(ctx):
     assert ctx["ui"].page.locator("#talkLog .tneed").count() == 0
-    assert not [m for m in _pc(ctx).told if m["t"] != "recipes"]        # the list is loaded with the tab
+    assert not [m for m in _pc(ctx).told if m["t"] in ("allow", "answer")]        # the list is loaded with the tab
 
 
 @then("the board receives no typed command")
@@ -247,3 +247,38 @@ def shows(ctx, sel, text):
 @when("I empty the search")
 def empty_search(ctx):
     ctx["ui"].page.fill("#taskAsk", "")
+
+
+@given(parsers.parse('"{text}" can only mean it, with "{value}"'))
+def can_only_mean(ctx, text, value):
+    r = _pc(ctx).recipes[0]
+    _pc(ctx).meant = {"text": text, "id": r["id"], "name": f"{r['name']}: {value}", "values": {"CHANNEL": value}}
+
+
+@when(parsers.parse('the dashboard is opened by a link that says "{text}"'))
+def by_link(ctx, text):
+    import urllib.parse
+    page = ctx["ui"].page
+    page.goto("about:blank")
+    page.goto(ctx["sim"].URL + "#voice=" + urllib.parse.quote(text))
+    _until(ctx, lambda: page.locator("#mv0").count() == 1, "the task, ready to run", tries=120)
+
+
+@then(parsers.parse('"{sel}" holds "{value}"'))
+def holds(ctx, sel, value):
+    assert ctx["ui"].page.input_value(sel) == value
+
+
+@then(parsers.parse('I see "{text}"'))
+def see_text(ctx, text):
+    _until(ctx, lambda: text in ctx["ui"].page.locator("body").inner_text(), f"{text!r} on the page")
+
+
+@given("the computer never says which task is meant")
+def mute_meant(ctx):
+    _pc(ctx).mute_meant = True
+
+
+@when("a sheet is open")
+def a_sheet(ctx):
+    ctx["ui"].page.evaluate("sheet('Half filled','<input>')")

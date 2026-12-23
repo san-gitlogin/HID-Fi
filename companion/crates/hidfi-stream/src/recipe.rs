@@ -175,6 +175,136 @@ impl Recipe {
     }
 }
 
+// ---- "play nbx": which remembered task is meant, without any AI -------------------------------------------------------
+
+/// Words that carry nothing in a request. Not here on purpose: "not", "don't", "stop", "without" - they turn it around.
+const FILLER: &[&str] = &[
+    "a",
+    "an",
+    "the",
+    "my",
+    "me",
+    "i",
+    "to",
+    "of",
+    "on",
+    "in",
+    "for",
+    "from",
+    "by",
+    "at",
+    "and",
+    "please",
+    "can",
+    "could",
+    "you",
+    "want",
+    "would",
+    "like",
+    "just",
+    "now",
+    "it",
+    "is",
+    "hey",
+    "ok",
+    "okay",
+    "hidfi",
+    "computer",
+    "mac",
+    "pc",
+    "up",
+    "some",
+    "something",
+    "s",
+    "again",
+    "with",
+    "this",
+    "that",
+];
+
+/// (the word to compare, where it stands in the text)
+fn words(t: &str) -> Vec<(String, std::ops::Range<usize>)> {
+    let mut out = Vec::new();
+    let mut from = None;
+    for (i, c) in t.char_indices().chain([(t.len(), ' ')]) {
+        // "don't" stays one word; "NASA's" gives "nasa" and a filler "s".
+        let quote = matches!(c, '\'' | '\u{2019}');
+        let inside = c.is_alphanumeric() || (quote && t[i + c.len_utf8()..].starts_with("t"));
+        match (from, inside) {
+            (None, true) => from = Some(i),
+            (Some(a), false) => {
+                out.push((t[a..i].to_lowercase().replace('\u{2019}', "'"), a..i));
+                from = None;
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn telling(t: &str) -> Vec<(String, std::ops::Range<usize>)> {
+    words(t)
+        .into_iter()
+        .filter(|(w, _)| !FILLER.contains(&w.as_str()))
+        .collect()
+}
+
+impl Recipe {
+    /// The blanks for `text`, if it can only mean this task - every telling word of it must be explained by the task's own
+    /// words. None: not this one, or not certain; then the AI decides, never a guess.
+    fn meant(&self, text: &str) -> Option<BTreeMap<String, String>> {
+        let said = telling(text);
+        if said.is_empty() || said.len() > 20 {
+            return None;
+        }
+        // One of its ways of asking, with something else in its one blank: "play the newest stream of [NASA]".
+        if let [p] = self.params.as_slice() {
+            for way in self.says.iter().chain([&self.name]) {
+                let (lw, ld) = (way.to_lowercase(), p.default.to_lowercase());
+                let Some(at) = lw
+                    .find(&ld)
+                    .filter(|_| !ld.trim().is_empty() && lw.len() == way.len())
+                else {
+                    continue;
+                };
+                let (a, b) = (telling(&way[..at]), telling(&way[at + ld.len()..]));
+                let mid = said.len().saturating_sub(a.len() + b.len());
+                let same = |x: &[(String, std::ops::Range<usize>)],
+                            y: &[(String, std::ops::Range<usize>)]| {
+                    x.iter().map(|w| &w.0).eq(y.iter().map(|w| &w.0))
+                };
+                if a.len() + b.len() >= 2
+                    && (1..=6).contains(&mid)
+                    && same(&a, &said[..a.len()])
+                    && same(&b, &said[a.len() + mid..])
+                {
+                    let v = &text[said[a.len()].1.start..said[a.len() + mid - 1].1.end];
+                    return Some([(p.name.clone(), v.trim().to_string())].into());
+                }
+            }
+        }
+        // As it was learned: nothing said that the task does not know, and enough of it to be sure.
+        let own: Vec<String> = self
+            .says
+            .iter()
+            .chain([&self.name])
+            .chain(self.params.iter().map(|p| &p.default))
+            .flat_map(|t| telling(t))
+            .map(|w| w.0)
+            .collect();
+        let value: Vec<String> = self
+            .params
+            .iter()
+            .flat_map(|p| telling(&p.default))
+            .map(|w| w.0)
+            .collect();
+        let all = said.iter().all(|(w, _)| own.contains(w));
+        let named = said.iter().any(|(w, _)| value.contains(w));
+        (all && said.len() >= 2 && (named || said.len() >= 3 || self.params.is_empty()))
+            .then(BTreeMap::new)
+    }
+}
+
 /// `recipes.json` in the app's own folder: on this computer only.
 pub struct Book {
     file: PathBuf,
@@ -210,6 +340,14 @@ impl Book {
 
     pub fn list(&self) -> Vec<Recipe> {
         self.lock().clone()
+    }
+
+    /// The one task `text` can only mean, with its blanks. Two that could be meant: none.
+    pub fn meant(&self, text: &str) -> Option<(Recipe, BTreeMap<String, String>)> {
+        let all = self.lock();
+        let mut hits = all.iter().filter_map(|r| Some((r.clone(), r.meant(text)?)));
+        let one = hits.next()?;
+        hits.next().is_none().then_some(one)
     }
 
     pub fn get(&self, id: &str) -> Option<Recipe> {
@@ -333,6 +471,86 @@ mod tests {
         let extra = v("PATH", "/tmp");
         assert!(!extra.contains_key("PATH") && extra.len() == 1);
         assert_eq!(v("CHANNEL", &"x".repeat(9999))["CHANNEL"].len(), MAX_VALUE);
+    }
+
+    fn nbx() -> Recipe {
+        let mut r = stream();
+        r.name = "Watch latest live stream".into();
+        r.says = vec![
+            "Open THE NBX's latest live stream".into(),
+            "Play the latest live from THE NBX".into(),
+        ];
+        r
+    }
+
+    #[test]
+    fn a_request_that_can_only_mean_it_is_known_with_its_blank() {
+        let r = nbx();
+        let v = |t: &str| {
+            r.meant(t)
+                .map(|m| m.get("CHANNEL").cloned().unwrap_or("(as learned)".into()))
+        };
+        for t in [
+            "play nbx",
+            "Play the NBX",
+            "open the latest live stream of the nbx please",
+            "watch NBX live",
+            "nbx stream",
+        ] {
+            assert_eq!(v(t).as_deref(), Some("(as learned)"), "{t}");
+        }
+        for (t, want) in [
+            ("Play the latest live from NASA", "NASA"),
+            (
+                "play the latest live from Marques Brownlee",
+                "Marques Brownlee",
+            ),
+            ("please open NASA\u{2019}s latest live stream", "NASA"),
+            (
+                "Open Bank of England's latest live stream",
+                "Bank of England",
+            ),
+        ] {
+            assert_eq!(v(t).as_deref(), Some(want), "{t}");
+        }
+    }
+
+    #[test]
+    fn anything_it_does_not_know_is_left_to_the_ai() {
+        let r = nbx();
+        for t in [
+            "don't play nbx",
+            "do not play nbx",
+            "stop nbx",
+            "play nbx music",
+            "delete the nbx stream",
+            "play nasa",
+            "nbx",
+            "play",
+            "",
+            "play the latest",
+            "play nbx and turn the volume down",
+            "how many subscribers has the nbx",
+            "never open THE NBX's latest live stream",
+            "record the latest live from THE NBX",
+        ] {
+            assert_eq!(r.meant(t), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn two_that_could_be_meant_are_none() {
+        let d = std::env::temp_dir().join(format!("hidfi-meant-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let b = Book::open(&d);
+        b.save(nbx()).unwrap();
+        assert!(b.meant("play nbx").is_some());
+        let mut other = nbx();
+        other.name = "Play NBX podcast".into();
+        b.save(other).unwrap();
+        assert!(b.meant("play nbx").is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
