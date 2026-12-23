@@ -1066,15 +1066,23 @@ fn program(p: &str, a: &[&str]) -> Kind {
     if first_is(a, &["--version", "-V", "-v", "--help"]) && a.len() == 1 {
         return Look;
     }
-    let l = a.join(" ").to_lowercase();
+    // Asking which system or computer this is, starts nothing.
+    let l = a
+        .join(" ")
+        .to_lowercase()
+        .replace("platform.system", "")
+        .replace("socket.gethostname", "");
     let does = [
         "remove",
         "unlink",
         "rmtree",
         "rmdir",
         "rmsync",
-        "rm(",
-        "rm ",
+        ".rm(",
+        " rm ",
+        "'rm ",
+        "\"rm ",
+        "(rm ",
         "delete",
         "truncate",
         "system",
@@ -1083,30 +1091,54 @@ fn program(p: &str, a: &[&str]) -> Kind {
         "popen",
         "subprocess",
         "child_process",
-        "kill",
+        ".kill",
+        "killpg",
+        "kill(",
+        "kill ",
         "eval",
         "ctypes",
         "shutil",
         "socket",
         "requests",
-        "urllib",
-        "http",
+        "urllib.request",
+        "urllib2",
+        "urlopen",
+        "urlretrieve",
+        "http.client",
+        "http.server",
+        "httpx",
+        "aiohttp",
+        "http.get",
+        "https.get",
+        "http.request",
+        "https.request",
+        "net::http",
+        "open-uri",
+        "lwp",
         "smtp",
         "fetch(",
-        "base64",
-        "`",
-        "%x",
+        "b64decode",
+        "atob(",
         "__import__",
         "importlib",
         "chmod",
         "chown",
     ];
+    // Between backticks Perl, Ruby and PHP run a command; in JavaScript it is only text.
+    let runs = ["ruby", "perl", "php"].contains(&p)
+        && ["`", "%x(", "%x[", "%x{", "qx"]
+            .iter()
+            .any(|d| l.contains(d));
     let inline = p == "php" && has(a, &["-r"])
         || a.iter().any(|x| {
             x.starts_with('-') && !x.starts_with("--") && x.contains(['c', 'e', 'p', 'E'])
         })
         || has(a, &["--eval", "--print"]);
-    when(inline && does.iter().any(|d| l.contains(d)), Danger, Change)
+    when(
+        inline && (runs || does.iter().any(|d| l.replace("skill", "").contains(d))),
+        Danger,
+        Change,
+    )
 }
 
 /// What a shell is told to run.

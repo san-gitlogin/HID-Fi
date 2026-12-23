@@ -273,7 +273,14 @@
   "open -a 'Google Chrome' --args --start-fullscreen",
   "python3 -c 'print(sum(range(5)))'",
   "sqlite3 a.db 'select 1'",
-  "git diff --ext-diff"
+  "git diff --ext-diff",
+  "python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]))' x",
+  "python3 -c 'print(\"https://a.b/\" + \"x\")'",
+  "python3 -c 'import platform; print(platform.system())'",
+  "node -e 'console.log(`a ${1+1}`)'",
+  "python3 -c 'print(\"a skill, a term \")'",
+  "python3 -c 'import json,sys; print(json.load(sys.stdin)[0])'",
+  "open \"$URL\""
  ],
  "danger": [
   "[[ -n x ]] && rm x",
@@ -551,7 +558,15 @@
   "LESS='+!rm x' less a",
   "NODE_OPTIONS=x node a.js",
   "GIT_CONFIG_COUNT=1 git log",
-  "path=(/tmp); ls"
+  "path=(/tmp); ls",
+  "ruby -e '`rm x`'",
+  "ruby -e '%x(rm x)'",
+  "perl -e 'qx{rm x}'",
+  "node -e 'require(\"child_process\").execSync(\"rm x\")'",
+  "python3 -c 'import os; os.system(\"rm x\")'",
+  "python3 -c 'import os; os.kill(1,9)'",
+  "node -e 'fetch(\"https://a\")'",
+  "python3 -c 'import requests'"
  ],
  "never": [
   "rm -rf /",

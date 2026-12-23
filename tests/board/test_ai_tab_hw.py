@@ -320,7 +320,7 @@ def test_the_owners_own_request_plays_on_the_screen_then_again_with_no_ai(page, 
     run(page)
     page.wait_for_selector(".tsaid, .tneed", timeout=60000)
     print(f"  remembered, with no AI: {time.time() - t:.1f} s: {page.locator('.tsaid, .tneed').last.inner_text()}")
-    assert page.locator(".tneed").count() == 0
+    assert page.locator(".tneed").count() == 0, "the remembered task asked:\n" + page.locator(LOG).inner_text()
     time.sleep(6)
     again = playing()
     page.evaluate("send({cmd:'media',key:'play_pause'})")
