@@ -429,3 +429,12 @@ def test_tests_that_run_commands_hold_none_that_could_do_harm():
         bad = [l.strip() for l in (paths.REPO / f).read_text(encoding="utf-8").splitlines() if harm.search(l)]
         assert not bad, (f, bad)
     assert harm.search('run("rm -rf ~")') and harm.search("rm -rf /") and not harm.search("rm -rf ./x")
+
+
+def test_a_test_that_opens_pages_closes_them():
+    """Tests that ask the real AI to open something in the person's own browser take `own_tabs` (2026-12-23: 20 left open)."""
+    import re
+    src = (paths.REPO / "tests/board/test_ai_tab_hw.py").read_text(encoding="utf-8")
+    for name, args, body in re.findall(r"^def (test_\w+)\(([^)]*)\):\n(.*?)(?=^\S|\Z)", src, re.S | re.M):
+        if re.search(r"youtube|front_video|https?://(?!\{)", body):
+            assert "own_tabs" in args, f"{name} opens pages and does not take own_tabs"

@@ -25,6 +25,8 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+from support.browser_tabs import close, tabs  # noqa: E402
 TASK = ROOT / "companion/target/release/examples/ask_task"
 MODEL = "sonnet"
 STOP = float(os.environ.get("HIDFI_USAGE_STOP", "0.80"))
@@ -130,12 +132,16 @@ PRIVATE = {"WhatsApp", "iPhone Mirroring", "Messages", "Mail", "Photos", "Signal
            "Microsoft Teams", "AnyDesk", "TeamViewer", "QuickTime Player"}
 
 
+# --allow="iPhone Mirroring": the owner keeps it open for tests on the phone, and said so (2026-12-23).
+ALLOWED = set(next((x.split("=", 1)[1].split(",") for x in sys.argv if x.startswith("--allow=")), []))
+
+
 def not_now():
     """Why the screen may not be photographed and the pointer not taken now; None: it may."""
     out = sh("osascript -e 'tell application \"System Events\" to get name of every process whose visible is true'")
     if not out:
         return "it cannot be seen which apps are open"
-    seen = {x.strip() for x in out.split(",")} & PRIVATE
+    seen = {x.strip() for x in out.split(",")} & PRIVATE - ALLOWED
     if seen:
         return "open on the screen: " + ", ".join(sorted(seen))
     sys.path.insert(0, str(ROOT / "tools/agent"))
@@ -156,6 +162,7 @@ def main():
     out, rounds = pathlib.Path(a[0]), int(a[1]) if len(a) > 1 else 1
     only = next((x.split("=", 1)[1].split(",") for x in sys.argv if x.startswith("--tasks=")), None)
     agents = [("tab", tab)] + ([("screen", screen)] if "--screen" in sys.argv else [])
+    before_tabs = tabs()
     volume = sh("osascript -e 'output volume of (get volume settings)'")
     rows = []
     try:
@@ -186,6 +193,7 @@ def main():
                         print("stopped: the plan is at", r["plan"])
                         return
     finally:
+        close(i for i in tabs() if i not in before_tabs)
         sh(f"osascript -e 'set volume output volume {volume}'")
         tidy()
         for name, _ in agents:

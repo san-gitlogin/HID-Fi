@@ -259,21 +259,22 @@ def playing():
             and re.search(r"[Vv]ideo|[Aa]udio|[Pp]lay", l)]
 
 
-def tabs():
-    """{id: address} of Chrome's tabs."""
-    out = sh("""osascript -e 'set o to ""' -e 'tell application "Google Chrome" to repeat with w in windows' -e 'repeat with t in tabs of w'"""
-             """ -e 'set o to o & (id of t) & " " & (URL of t) & linefeed' -e 'end repeat' -e 'end repeat' -e 'return o'""")
-    return dict(l.split(" ", 1) for l in out.splitlines() if " " in l)
+from support.browser_tabs import close, tabs  # noqa: E402
 
 
 @pytest.fixture
 def own_tabs():
-    """Closes the YouTube tabs that were opened during the test, and no other."""
+    """Whatever the test opened in the person's browser is closed again, whatever happens; a tab left behind fails it.
+    (The owner found 20 YouTube tabs after a day of these runs, 2026-12-23.)"""
+    ran = sh("pgrep -x 'Google Chrome'")
     before = tabs()
     yield
-    for i, url in tabs().items():
-        if i not in before and "youtu" in url:
-            sh(f"""osascript -e 'tell application "Google Chrome" to repeat with w in windows' -e 'close (tabs of w whose id is {i})' -e 'end repeat'""")
+    time.sleep(1)
+    close(i for i in tabs() if i not in before)
+    left = {i: u for i, u in tabs().items() if i not in before}
+    if not ran:
+        sh("osascript -e 'tell application \"Google Chrome\" to if (count windows) is 0 then quit'")
+    assert not left, f"left open: {left}"
 
 
 def front_video():
