@@ -255,6 +255,17 @@ impl Book {
     }
 }
 
+static BOOK: std::sync::OnceLock<Book> = std::sync::OnceLock::new();
+
+/// Where this computer keeps them: the app's own folder, told once at its start.
+pub fn keep_in(dir: &Path) {
+    let _ = BOOK.set(Book::open(dir));
+}
+
+pub fn book() -> Option<&'static Book> {
+    BOOK.get()
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;

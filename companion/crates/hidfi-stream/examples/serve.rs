@@ -44,6 +44,10 @@ fn main() {
     if std::env::args().nth(1).is_some_and(|a| a == "--hands") {
         return hidfi_stream::task::hands();
     }
+    // Where remembered tasks go in a test (HIDFI_RECIPES); none kept otherwise.
+    if let Some(d) = std::env::var_os("HIDFI_RECIPES") {
+        hidfi_stream::recipe::keep_in(std::path::Path::new(&d));
+    }
     START.get_or_init(Instant::now);
     let level = if debug() {
         log::LevelFilter::Debug

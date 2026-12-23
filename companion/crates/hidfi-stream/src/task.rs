@@ -116,9 +116,12 @@ struct Shared {
 
 pub struct Task {
     sh: Arc<Shared>,
+    /// For a remembered task: Claude is called in only if the person asks for something more.
+    later: Option<(Option<Start>, String)>,
 }
 
 /// How to start what a task needs; tests put their own here.
+#[derive(Clone)]
 pub struct Start {
     pub ai: PathBuf,
     /// The hands, as Claude starts them: this app with `--hands`.
@@ -174,7 +177,7 @@ impl Task {
     /// Starts the conversation. Everything after comes through `out`; dropping the task stops it.
     pub fn start(st: Option<Start>, request: &str, out: Out) -> Option<Task> {
         let sh = Shared::new(out);
-        converse(&sh, st, request).then_some(Task { sh })
+        converse(&sh, st, request).then_some(Task { sh, later: None })
     }
 
     /// Runs a remembered task: no AI. If a step does not work, the person is asked whether the AI should sort it out.
@@ -185,7 +188,10 @@ impl Task {
         out: Out,
     ) -> Task {
         let sh = Shared::new(out);
-        let t = Task { sh: sh.clone() };
+        let t = Task {
+            sh: sh.clone(),
+            later: Some((st.clone(), r.name.clone())),
+        };
         std::thread::spawn(move || follow(&sh, st, &r, values));
         t
     }
@@ -201,7 +207,18 @@ impl Task {
             Tell::Answer { id, text } => give(id, Reply::Text(clip(&text, 2000))),
             Tell::More { text } => {
                 self.sh.steps.store(0, Ordering::SeqCst);
-                self.sh.say(&clip(&text, MAX_REQUEST));
+                let nobody = lock(&self.sh.stdin).is_none();
+                match &self.later {
+                    Some((st, name)) if nobody => {
+                        // The yes for the recipe's own changes does not cover what is asked now.
+                        self.sh.changes_ok.store(false, Ordering::SeqCst);
+                        let ask = format!(
+                            "(This computer just ran the remembered task \"{name}\".) {text}"
+                        );
+                        converse(&self.sh, st.clone(), &clip(&ask, MAX_REQUEST));
+                    }
+                    _ => self.sh.say(&clip(&text, MAX_REQUEST)),
+                }
             }
             Tell::Remember => {
                 self.sh.learning.store(true, Ordering::SeqCst);
@@ -482,24 +499,42 @@ const LOG: usize = 400;
 impl Live {
     /// `tag`: the board the viewer came through.
     pub fn begin(&self, tag: u64, start: Option<Start>, request: &str) {
+        self.put(tag, request, |out| Task::start(start, request, out));
+    }
+
+    /// A remembered task, as a conversation like any other.
+    pub fn replay(
+        &self,
+        tag: u64,
+        start: Option<Start>,
+        r: Recipe,
+        given: &BTreeMap<String, String>,
+    ) {
+        let v = r.values(given);
+        let blanks: Vec<&str> = v.values().map(String::as_str).collect();
+        let title = if blanks.is_empty() {
+            r.name.clone()
+        } else {
+            format!("{}: {}", r.name, blanks.join(", "))
+        };
+        self.put(tag, &title, |out| Some(Task::replay(start, r, v, out)));
+    }
+
+    fn put(&self, tag: u64, title: &str, make: impl FnOnce(Out) -> Option<Task>) {
         static N: AtomicU32 = AtomicU32::new(1);
         let old = lock(&self.0).remove(&tag);
         drop(old); // stops it, outside the lock
         let log: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![
-            json!({"t": "asked_for", "text": clip(request, MAX_REQUEST)}),
+            json!({"t": "asked_for", "text": clip(title, MAX_REQUEST)}),
         ]));
         let l = log.clone();
-        let task = Task::start(
-            start,
-            request,
-            Arc::new(move |e| {
-                let mut l = lock(&l);
-                // Past the limit only its end is kept: a phone must always learn that.
-                if l.len() < LOG || matches!(e, Event::Ended { .. }) {
-                    l.push(json!(e));
-                }
-            }),
-        );
+        let task = make(Arc::new(move |e| {
+            let mut l = lock(&l);
+            // Past the limit only its end is kept: a phone must always learn that.
+            if l.len() < LOG || matches!(e, Event::Ended { .. }) {
+                l.push(json!(e));
+            }
+        }));
         lock(&self.0).insert(
             tag,
             Talk {
@@ -1262,7 +1297,7 @@ for line in sys.stdin:
         let r = start("run true");
         r.said();
         let out = r.file("out");
-        let (_t, rx) = replay(
+        let (t, rx) = replay(
             &r,
             json!([{"why": "look up", "run": "echo \"id of $WHO\"", "save": "ID", "check": "[[ \"$ID\" == id* ]]"},
                    {"why": "write", "run": format!("printf %s \"$ID\" > {out}")}]),
@@ -1270,6 +1305,14 @@ for line in sys.stdin:
         );
         assert_eq!(get(&rx, "said")["text"], "Done.");
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "id of NASA");
+        // Something more: now the AI is called in, and told what just ran.
+        t.tell(Tell::More {
+            text: "x\nrun echo now-claude".into(),
+        });
+        assert!(get(&rx, "said")["text"]
+            .as_str()
+            .unwrap()
+            .contains("now-claude"));
     }
 
     #[test]

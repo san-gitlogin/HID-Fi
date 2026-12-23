@@ -439,6 +439,7 @@ pub fn real_source(display: Option<u32>) -> Result<Box<dyn Source>, String> {
 }
 
 pub fn start(store: Store, env: Env) -> Handle {
+    hidfi_stream::recipe::keep_in(store.dir()); // the tasks this computer remembers
     let mut state = store.state();
     if let Err(e) = store.migrate(&mut state) {
         log::warn!("could not move the pairing to its board's file: {e}");

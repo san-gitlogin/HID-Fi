@@ -17,6 +17,9 @@
 //!            {"t":"allow","id","yes"} {"t":"answer","id","text"} {"t":"more","text"} {"t":"stop"}
 //!   viewer → {"t":"task_since","conv","from"}     the conversation going on, for a phone that comes back
 //!   app    → {"t":"task","conv","upto","events":[...]} | {"t":"task","none":true}
+//!   viewer → {"t":"remember"} in a conversation     -> an event "recipe" to look at, then "recipe_save"
+//!   viewer → {"t":"recipes"} | {"t":"recipe_save","recipe"} | {"t":"recipe_forget","id"} | {"t":"recipe_run","id","values"}
+//!   app    → {"t":"recipes","list","saved"?,"error"?}  (src/recipe.rs); a run is a conversation
 //!   viewer → {"t":"run","command"}                  instead of an offer (D-28): one allowed command, hidden
 //!   app    → {"t":"ran","text","code"} | {"t":"ran","error":"busy"|"too_long"|"timeout"}
 //!   app    → {"t":"end","reason"}                   then closes
@@ -265,6 +268,21 @@ enum FromViewer {
         text: String,
     },
     Stop,
+    /// Write down what was just done (src/recipe.rs).
+    Remember,
+    /// The remembered tasks; keep one (new, or changed); forget one; run one with its blanks filled in.
+    Recipes,
+    RecipeSave {
+        recipe: crate::recipe::Recipe,
+    },
+    RecipeForget {
+        id: String,
+    },
+    RecipeRun {
+        id: String,
+        #[serde(default)]
+        values: std::collections::BTreeMap<String, String>,
+    },
     /// D-28: run one command the person allowed, hidden, and send back its output.
     Run {
         command: String,
@@ -523,6 +541,47 @@ fn send(ws: &mut WebSocket<TcpStream>, v: serde_json::Value) -> tungstenite::Res
     ws.send(Message::text(v.to_string()))
 }
 
+fn run_recipe(tag: u64, id: &str, values: &std::collections::BTreeMap<String, String>) -> bool {
+    let Some(r) = crate::recipe::book().and_then(|b| b.get(id)) else {
+        return false;
+    };
+    crate::task::live().replay(tag, crate::task::Start::here(), r, values);
+    true
+}
+
+/// app -> {"t":"recipes","list":[...],"saved":id?,"error":why?}: always the whole list, as it is now. Each step says its
+/// kind, so a dashboard can show what will ask.
+fn recipes(m: FromViewer) -> serde_json::Value {
+    let Some(b) = crate::recipe::book() else {
+        return serde_json::json!({"t":"recipes","list":[],"error":"this computer keeps no tasks"});
+    };
+    let done = match m {
+        FromViewer::RecipeSave { recipe } => b.save(recipe).map(Some),
+        FromViewer::RecipeForget { id } => b.remove(&id).map(|()| None),
+        _ => Ok(None),
+    };
+    let list: Vec<serde_json::Value> = b
+        .list()
+        .iter()
+        .map(|r| {
+            let mut v = serde_json::json!(r);
+            v["asks"] = r
+                .steps
+                .iter()
+                .any(|s| s.kind() == hidfi_core::policy::Kind::Danger)
+                .into();
+            v
+        })
+        .collect();
+    let mut v = serde_json::json!({"t":"recipes","list":list});
+    match done {
+        Ok(Some(id)) => v["saved"] = id.into(),
+        Ok(None) => {}
+        Err(e) => v["error"] = e.into(),
+    }
+    v
+}
+
 /// The conversation of the board `tag`, until the viewer leaves. The conversation itself stays (task::Live).
 /// app -> {"t":"task","conv","upto","events":[...]} as things happen; {"t":"task","none":true}: there is none.
 fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result<(), String> {
@@ -551,6 +610,17 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
             FromViewer::Answer { id, text } => Tell::Answer { id, text },
             FromViewer::More { text } => Tell::More { text },
             FromViewer::Stop => Tell::Stop,
+            FromViewer::Remember => Tell::Remember,
+            m @ (FromViewer::Recipes
+            | FromViewer::RecipeSave { .. }
+            | FromViewer::RecipeForget { .. }) => {
+                send(ws, recipes(m)).map_err(|e| e.to_string())?;
+                continue;
+            }
+            FromViewer::RecipeRun { id, values } => {
+                run_recipe(tag, &id, &values);
+                continue;
+            }
             FromViewer::Task { request } => {
                 live().begin(tag, Start::here(), &request);
                 continue;
@@ -692,6 +762,23 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
             }
             Ok(Got::Msg(Some(FromViewer::Task { request }))) => {
                 crate::task::live().begin(tag, crate::task::Start::here(), &request);
+                return talk(&mut ws, tag, (0, 0));
+            }
+            Ok(Got::Msg(Some(
+                m @ (FromViewer::Recipes
+                | FromViewer::RecipeSave { .. }
+                | FromViewer::RecipeForget { .. }),
+            ))) => {
+                let _ = send(&mut ws, recipes(m));
+                let _ = ws.close(None);
+                return Ok(());
+            }
+            Ok(Got::Msg(Some(FromViewer::RecipeRun { id, values }))) => {
+                if !run_recipe(tag, &id, &values) {
+                    let _ = send(&mut ws, recipes(FromViewer::Recipes));
+                    let _ = ws.close(None);
+                    return Ok(());
+                }
                 return talk(&mut ws, tag, (0, 0));
             }
             Ok(Got::Msg(Some(FromViewer::TaskSince { conv, from }))) => {

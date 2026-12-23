@@ -71,7 +71,7 @@ def ask(info, ticket, prompt, timeout=200):
 PROMPT = ('Reply with ONLY JSON, no code fences, no other words: {"command":"ONE line, never interactive, for zsh on '
           'macOS, BSD flags","explain":"one plain sentence","danger":false} Request: how much space is left on my disk')
 
-srv, info = start()
+srv, info = start(dict(os.environ, HIDFI_RECIPES=tempfile.mkdtemp()))
 try:
     t0 = info["tickets"][0]
     a = ask(info, t0, PROMPT)
@@ -132,6 +132,31 @@ try:
     end = b.until("ended")
     check("Stop ends it, and the file is still there", end["reason"] == "stopped" and gone.exists())
     b.ws.close()
+
+    # ---- do it, remember it, run it without any AI
+    a = Phone(info["tickets"][4], {"t": "task", "request": "how many lines does the file /etc/hosts have? also open to other files later"})
+    a.until("said")
+    a.say({"t": "remember"})
+    got = a.until("recipe")
+    rec = got.get("recipe")
+    check("what worked is written down as a recipe with a blank", rec and rec["params"] and rec["steps"], json.dumps(got)[:420])
+    if rec:
+        a.say({"t": "recipe_save", "recipe": rec})
+        while True:
+            m = json.loads(a.ws.recv())
+            if m["t"] == "recipes":
+                break
+        check("it is kept", m.get("saved") and len(m["list"]) == 1, json.dumps(m)[:80])
+        f = pathlib.Path(tempfile.mkdtemp()) / "seven.txt"
+        f.write_text("x\n" * 7)
+        import time
+        t = time.time()
+        c = Phone(info["tickets"][5], {"t": "recipe_run", "id": m["saved"], "values": {rec["params"][0]["name"]: str(f)}})
+        said = c.until("said", "need_answer")
+        printed = " ".join(e.get("text", "") for e in c.events if e["t"] == "step_done")
+        check("run again on another file, with no AI", said["t"] == "said" and "7" in printed, f"{time.time() - t:.1f} s: {printed!r}")
+        c.ws.close()
+    a.ws.close()
 finally:
     srv.terminate()
 
