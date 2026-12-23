@@ -19,7 +19,8 @@ import pytest
 
 from support import paths
 
-pytestmark = pytest.mark.android
+# alone: beside the parallel dashboard tests the emulator went offline and 91 tests failed (2026-12-23); alone, none.
+pytestmark = [pytest.mark.android, pytest.mark.alone]
 
 SDK = os.environ.get("ANDROID_HOME") or "/Volumes/HIDFi-Build/Android/sdk"
 ENV = dict(os.environ, ANDROID_HOME=SDK, ANDROID_SDK_ROOT=SDK,

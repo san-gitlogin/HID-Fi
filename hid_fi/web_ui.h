@@ -203,7 +203,7 @@ body.rail-slim .railtoggle .ic{transform:rotate(180deg)}
 .seg button:active{transform:scale(.95)}
 .seg button .ic{flex:0 0 auto}
 
-main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp);
+main{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp);--mt:var(--sp);
   padding-bottom:calc(var(--sp) + var(--sab));
   padding-right:calc(var(--sp) + var(--sar))}
 /* No `contain:layout` here. Layout containment makes an element a containing block
@@ -945,6 +945,9 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
    needs them - a card that cannot be missed. */
 .talk [hidden]{display:none!important}
 .talk .ch{gap:10px}.talk .ch h2{flex:0 1 auto}
+/* Stop stays in reach while it works, however long the conversation has grown. */
+.talk.live .ch{position:-webkit-sticky;position:sticky;top:calc(-1*var(--mt)); /* over main's own padding: nothing shows above it */
+  z-index:3;margin:-8px -10px 5px;padding:8px 10px;background:#10141d;border-radius:0 0 12px 12px}
 .talkstate{margin-left:auto;font-size:13px;color:var(--fg2);white-space:nowrap}
 .talkstate.need{color:var(--warn);font-weight:600}.talkstate.busy{color:var(--acc)}
 /* Each named: "* + *" here made the browser look at every element of the page in every tab switch (6 ms of 34). */
@@ -1454,7 +1457,7 @@ main::after{height:var(--flpad,0px)}
    win at any width. RAIL.init() decides which applies. */
 @media(max-width:767px){
   .rail{display:none}
-  main{padding:12px;padding-bottom:calc(var(--tab) + 12px + var(--sab));
+  main{padding:12px;--mt:12px;padding-bottom:calc(var(--tab) + 12px + var(--sab));
        padding-left:calc(12px + var(--sal));padding-right:calc(12px + var(--sar))}
   .topbar{padding:10px 12px;padding-top:calc(10px + var(--sat));
           padding-left:calc(12px + var(--sal));padding-right:calc(12px + var(--sar))}
@@ -1503,7 +1506,7 @@ main::after{height:var(--flpad,0px)}
   .rail{padding-top:calc(8px + var(--sat));padding-bottom:calc(8px + var(--sab));gap:2px}
   .navbtn{padding:8px 0}
   .linkstat{padding:7px 0}
-  main{padding-top:9px}
+  main{padding-top:9px;--mt:9px}
   .card{padding:12px}
   /* 38vh of 400px is 152px, which is not a trackpad. Take the room from the
      viewport instead, minus the topbar and the card's own padding. */
@@ -6055,7 +6058,7 @@ function talkOpen(pc,first,otherwise){
         if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;$('talkCard').scrollIntoView({block:'nearest'});}}
       if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
       if(!TALK.ev.length)$('talkLog').textContent='';
-      TALK.upto=m.upto;(m.events||[]).forEach(talkEvent);talkPaint();
+      const follow=talkAtEnd();TALK.upto=m.upto;(m.events||[]).forEach(talkEvent);talkPaint();if(follow)talkFollow();
     };
     ws.onclose=ws.onerror=()=>{
       if(!known){known=true;clearTimeout(old);return otherwise();}
@@ -6066,6 +6069,11 @@ function talkOpen(pc,first,otherwise){
     };
   });
 }
+// Somebody who sees the end of the conversation goes on seeing it; somebody who scrolled up to read is left there.
+function talkBelow(){const l=$('talkLog').lastElementChild,m=document.querySelector('main');      // how far its end is under the edge; the tab bar covers main's padding
+  return l?l.getBoundingClientRect().bottom-m.getBoundingClientRect().bottom+(parseFloat(getComputedStyle(m).paddingBottom)||0):0;}
+function talkAtEnd(){return curView==='ai'&&!!$('talkLog').lastElementChild&&talkBelow()<40;}
+function talkFollow(){const by=talkBelow();if(by>0&&!TALK.need)document.querySelector('main').scrollTop+=by+8;}
 function talkAgain(){if(TALK&&!TALK.ws&&!TALK.over)talkOpen(TALK.pc,{t:'task_since',conv:TALK.conv,from:TALK.upto},()=>talkGone());}
 // 'closed': the computer answers and no longer keeps it. Else it does not answer - for now.
 function talkGone(why){
@@ -6298,7 +6306,7 @@ function talkPaint(){
   const st=$('talkState'),log=$('talkLog');let th=log.querySelector('.tthink');
   const busy=TALK.busy&&!TALK.over,state=TALK.waking?'':!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
   st.textContent=state;st.className='talkstate'+(TALK.need?' need':busy?' busy':'');
-  $('btnTalkStop').hidden=!busy;$('btnTalkClose').hidden=busy;
+  $('btnTalkStop').hidden=!busy;$('btnTalkClose').hidden=busy;$('talkCard').classList.toggle('live',busy);
   const think=busy&&!TALK.need&&!log.querySelector('.tdot.run');
   if(th&&!think)th.remove();
   if(think){if(!th){th=talkEl('div','tthink');th.appendChild(talkEl('i','tdot run'));th.appendChild(talkEl('span'));}th.lastChild.textContent=TALK.think||'Thinking\u2026';log.appendChild(th);}

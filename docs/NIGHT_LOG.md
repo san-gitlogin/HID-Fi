@@ -1155,3 +1155,8 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Full run** on a42fc8a: 1,888 passed, 73 failed, 20 errors. 91 of the 93 were the Android emulator going offline under the load of the rest: run
   alone from now on. One was mine (a late check that asked a board without a PIN for what it never gives; removed), one the
   firmware's size (2.08 MB, 32 % of a slot; meant).
+- **Android alone**: 103 passed, 1 skipped (no Chrome in the Android 26 image). It carries the marker `alone` now, so `tests/run.py` never runs
+  it beside the dashboard again.
+- **More from the iPhone** (deleting asked and refused, a question answered by a tap, Stop: the command was gone within 1.5 s): after two
+  hours asleep the page said the computer was "no longer reachable" - it was; the conversation now comes back by itself, or is called
+  closed when it is. Stop stays in reach in a long conversation; the page follows somebody who is at its end, and nobody else.

@@ -501,3 +501,22 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     Then the conversation reads "It is late."
     And the conversation no longer reads "does not answer"
     And the conversation has the request "what time is it" once
+
+  Scenario: Stop stays in reach while a long conversation works
+    When I ask the computer "tidy up"
+    And the conversation grows far longer than the screen and goes on working
+    Then Stop can be tapped without scrolling
+    When I tap "Stop"
+    Then the computer is told {"t": "stop"}
+
+  Scenario: The page follows the conversation for somebody at its end
+    When I ask the computer "tidy up"
+    And 25 steps come one after the other
+    Then the newest step is in view
+
+  Scenario: Somebody who scrolled up to read is left there
+    When I ask the computer "tidy up"
+    And 25 steps come one after the other
+    And I scroll up to the first step
+    And 3 steps come one after the other
+    Then the first step is still in view

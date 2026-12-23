@@ -565,3 +565,59 @@ def reachable_again(ctx, text):
 def request_once(ctx, text):
     mine = ctx["ui"].page.locator("#talkLog .tme").all_inner_texts()
     assert mine == [text], mine
+
+
+@when("the conversation grows far longer than the screen and goes on working")
+def grows_long(ctx):
+    pc = _pc(ctx)
+    for i in range(12):
+        pc.happen({"t": "said", "text": f"Part {i}: " + "a sentence that fills a line or two. " * 4})
+    pc.happen({"t": "asked_for", "text": "and more"}, {"t": "step", "n": 9, "why": "Tidying", "command": "ls"})
+    _until(ctx, lambda: "Tidying" in _log(ctx), lambda: _log(ctx))
+    ctx["ui"].page.evaluate("document.querySelector('#talkLog').lastElementChild.scrollIntoView({block:'end'})")
+    ctx["ui"].idle(300)
+
+
+@then("Stop can be tapped without scrolling")
+def stop_in_reach(ctx):
+    top = ctx["ui"].page.evaluate("""() => { const b = document.getElementById('btnTalkStop'), r = b.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return {top: r.top, bar: document.querySelector('main').getBoundingClientRect().top, hit: b === at || b.contains(at),
+                scrolled: document.querySelector('main').scrollTop,
+                gap: b.closest('.ch').getBoundingClientRect().top - document.querySelector('main').getBoundingClientRect().top}; }""")
+    assert top["hit"] and top["top"] >= top["bar"] - 1 and top["scrolled"] > 300, top
+    assert abs(top["gap"]) < 1, f"text shows above the header: {top}"
+
+
+@when(parsers.parse("{n:d} steps come one after the other"))
+def steps_come(ctx, n):
+    page, pc = ctx["ui"].page, _pc(ctx)
+    at = page.locator("#talkLog .tstep").count()
+    for i in range(at + 1, at + n + 1):
+        pc.happen({"t": "step", "n": i, "why": f"Step {i}", "command": "ls"})
+        pc.happen({"t": "step_done", "n": i, "code": 0, "ms": 10, "text": "x"})
+        ctx["ui"].idle(30)
+    _until(ctx, lambda: page.locator("#talkLog .tstep").count() == at + n, "the steps are there")
+    ctx["ui"].idle(150)
+
+
+@when("I scroll up to the first step")
+def to_the_first(ctx):
+    ctx["ui"].page.evaluate("document.querySelector('#talkLog .tstep').scrollIntoView({block:'center'})")
+    ctx["ui"].idle(200)
+
+
+def _step_seen(ctx, which):
+    return ctx["ui"].page.evaluate("""w => { const a = document.querySelectorAll('#talkLog .tstep'), e = a[w < 0 ? a.length - 1 : w],
+        r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + 40, r.top + r.height / 2);
+        return e.contains(at); }""", which)
+
+
+@then("the newest step is in view")
+def newest_seen(ctx):
+    assert _step_seen(ctx, -1)
+
+
+@then("the first step is still in view")
+def first_seen(ctx):
+    assert _step_seen(ctx, 0)
