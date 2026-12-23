@@ -139,7 +139,9 @@
   "ls ;",
   "ls \\\n-l",
   "echo \"a\\\nb\"",
-  "find . -exec ls {} + -exec cat {} \\;"
+  "find . -exec ls {} + -exec cat {} \\;",
+  "a=(x\ny)",
+  "a=($(ls) b)"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -419,7 +421,11 @@
   "echo 'a'\"b\"c; rm x",
   "find . -exec ls {} \\; -exec rm {} \\;",
   "find . -exec ls {} + -exec rm {} +",
-  "find . -exec rm {}"
+  "find . -exec rm {}",
+  "a=($(ls\nrm x))",
+  "a=(`ls\nrm x`)",
+  "a=(x # )\nrm x\n)",
+  "a=(<(ls\nrm x))"
  ],
  "never": [
   "rm -rf /",

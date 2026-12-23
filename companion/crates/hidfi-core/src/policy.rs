@@ -486,6 +486,11 @@ impl Reader {
                     let list = self.word.as_deref().is_some_and(|w| w.ends_with('='));
                     let t = self.inside_parens()?;
                     if list {
+                        // Lines in a list are only blanks - but not inside a `$( )` in it, nor after a `#`.
+                        let inner = ["$(", "`", "<(", ">("].iter().any(|x| t.contains(x));
+                        if t.contains('#') || (inner && t.contains('\n')) {
+                            return None;
+                        }
                         // a=(…): words, not a command; what stands in `$( )` in them is one.
                         self.out
                             .nested
