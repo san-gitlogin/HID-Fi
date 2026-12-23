@@ -1164,3 +1164,8 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   passed three more times). On the iPhone: the page follows, Stop stays on top, Stop during a question.
 - **A gap in the rules that the parsers could not show** (D-50): the words were read right, but what a program does with them was not
   asked. Closed for every program; 531 Rust tests, 150,000 fresh shell texts, none missed. The Windows half needs the VM once more.
+- **A phone was locked out for ten minutes after the app was replaced** (round 1 of three on bc31989: eight tests, none got through; in v4.9 too).
+  Found, reproduced in a test, fixed (D-51).
+- **Claude asked to see the screen to check its own work** (round 2): it is told now that checking goes by command.
+- The Windows half of D-50, on Windows: rules 62 of 62, conversation 40 of 40, remembered tasks 9 of 9, the door 12 of 12, 250,000 texts against
+  its own parser with none missed.

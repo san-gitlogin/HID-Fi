@@ -206,7 +206,7 @@ pub fn route(
                     json(serde_json::json!({"session": sessions.open(), "name": name}))
                 }
                 Admit::Closed => deny("not_here"),
-                Admit::No => deny("ticket"),
+                Admit::Old | Admit::No => deny("ticket"),
             }
         }
         ("POST", "/voice/stt") => {
@@ -286,6 +286,7 @@ mod tests {
             match self.0 {
                 Admit::Yes(t) => Admit::Yes(t),
                 Admit::Closed => Admit::Closed,
+                Admit::Old => Admit::Old,
                 Admit::No => Admit::No,
             }
         }

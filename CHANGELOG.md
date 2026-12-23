@@ -26,7 +26,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **Interrupted updates**: a board whose update was cut off by power, a restart or the WiFi says so and offers it again.
   "Check for updates" always answers.
 - **Notices** are a soft capsule without a coloured edge.
-- **Fixes**: HID-Fi Companion on a Mac no longer crashes when it quits after voice was used. "What uses the memory" on a
+- **Fixes**: after HID-Fi Companion restarted or updated, a phone could be refused for ten minutes; now it is back within
+  seconds. HID-Fi Companion on a Mac no longer crashes when it quits after voice was used. "What uses the memory" on a
   Mac counts as Activity Monitor does.
 
 ## v4.9 - 2026-12-23

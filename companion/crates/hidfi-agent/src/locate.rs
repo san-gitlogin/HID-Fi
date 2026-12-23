@@ -225,6 +225,23 @@ pub fn find_all_in(
         .filter(|(m, _)| macs.contains(m))
         .map(|(_, u)| u.clone())
         .collect();
+    // Every board of this USB answers where it was last time: nothing else to look for. Going through the network all the same
+    // kept a restarted app from its boards for 30 s, and phones were sent to the app that had gone (2026-12-24).
+    if macs.iter().all(|m| remembered.iter().any(|(r, _)| r == m)) {
+        let mut here: Vec<NetBoard> = Vec::new();
+        for b in urls.iter().filter_map(|u| probe_why(http, u).ok()) {
+            if macs.contains(&b.mac) && !here.iter().any(|h| h.mac == b.mac) {
+                here.push(b);
+            }
+        }
+        if here.len() == macs.len() {
+            here.sort_by_key(|b| b.mac);
+            return FoundAll {
+                here,
+                ..FoundAll::default()
+            };
+        }
+    }
     for u in candidates(&macs, None, &browse.boards()) {
         if !urls.contains(&u) {
             urls.push(u);
@@ -613,6 +630,40 @@ mod tests {
             &[vec![Mac::parse(M1).unwrap()]],
             "asked only for the missing board"
         );
+    }
+
+    /// Searching the network cost a restarted app 30 s before it told its board where it is.
+    #[test]
+    fn boards_that_answer_where_they_were_are_not_searched_for() {
+        struct Never;
+        impl Browse for Never {
+            fn boards(&self) -> Vec<String> {
+                panic!("nothing is missing: no search")
+            }
+        }
+        let mut http = FakeHttp::default();
+        http.status
+            .insert("http://10.0.0.2/api/status".into(), status(M1));
+        http.status
+            .insert("http://10.0.0.3/api/status".into(), status(M2));
+        let at = |a: &str, b: &str| {
+            [
+                (Mac::parse(M1).unwrap(), a.to_string()),
+                (Mac::parse(M2).unwrap(), b.to_string()),
+            ]
+        };
+        let two = FakeUsb(vec![usb(M1), usb(M2)]);
+        let f = find_all(
+            &two,
+            &http,
+            &Never,
+            &at("http://10.0.0.2", "http://10.0.0.3"),
+        );
+        assert_eq!((f.here.len(), f.offline.len()), (2, 0));
+        // Another board has the address now, or one of two is not known: the search goes on as before.
+        let b = FakeBrowse(vec!["http://10.0.0.3".into()]);
+        let f = find_all(&two, &http, &b, &at("http://10.0.0.2", "http://10.0.0.2"));
+        assert_eq!(f.here.len(), 2, "found by the search");
     }
 
     #[test]

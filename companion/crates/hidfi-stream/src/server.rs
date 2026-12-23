@@ -68,6 +68,9 @@ pub enum Admit {
     Yes(u64),
     /// A good ticket, from a board that is not plugged into this computer now.
     Closed,
+    /// Really signed by a paired board, only too old: the board hands out tickets for the app that ran before a restart until
+    /// the new one has announced itself. Refused, but nobody's attack: five of them shut a phone out for ten minutes (2026-12-24).
+    Old,
     No,
 }
 
@@ -133,9 +136,6 @@ impl TicketGate {
 
     fn admit_as(&self, voice: bool, tn: &str, vn: &str, ticket: &[u8]) -> Admit {
         let now = Instant::now();
-        if !self.nonces.is_live(tn, now) {
-            return Admit::No;
-        }
         let (tag, here) = {
             let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
             match keys
@@ -146,6 +146,9 @@ impl TicketGate {
                 None => return Admit::No,
             }
         };
+        if !self.nonces.is_live(tn, now) {
+            return Admit::Old;
+        }
         if !here {
             return Admit::Closed;
         }
@@ -772,8 +775,10 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
             let _ = ws.close(None);
             return Err("its board is not plugged in here".into());
         }
-        Admit::No => {
-            c.strike(peer.ip());
+        refused @ (Admit::Old | Admit::No) => {
+            if refused == Admit::No {
+                c.strike(peer.ip());
+            }
             let _ = send(&mut ws, serde_json::json!({"t":"error","reason":"ticket"}));
             let _ = ws.close(None);
             return Err("bad ticket".into());
@@ -1190,6 +1195,75 @@ mod gate_tests {
             "a screen ticket buys no voice"
         );
         assert!(matches!(gate.admit("tn", "v2", &screen), Admit::Yes(1)));
+    }
+
+    /// The board hands out tickets for the app that ran before a restart until the new one has announced itself.
+    #[test]
+    fn old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do() {
+        let (k, stranger) = (PairKey::from_bytes([7; 32]), PairKey::from_bytes([8; 32]));
+        let nonces = TicketNonces::default();
+        nonces.announce("now".into(), Instant::now());
+        let keys = Arc::new(RwLock::new(vec![GateKey {
+            tag: 1,
+            key: k.clone(),
+            here: true,
+        }]));
+        let gate = Arc::new(TicketGate::new(keys, nonces));
+        assert_eq!(
+            gate.admit("before", "v", &ticket(&k, "before", "v")),
+            Admit::Old
+        );
+        assert_eq!(
+            gate.admit("before", "v", &ticket(&stranger, "before", "v")),
+            Admit::No,
+            "age never excuses a forged one"
+        );
+
+        let pipeline = Arc::new(Pipeline::start(
+            5,
+            100_000,
+            |_| Err("no picture here".into()),
+            |_, _, _, _| Err("no picture here".into()),
+        ));
+        let srv = start(
+            Some(0),
+            gate,
+            pipeline,
+            None,
+            crate::rtc::new_cert().unwrap(),
+            Box::new(Vec::new),
+        )
+        .unwrap();
+        let hello = |tn: &str, vn: &str, by: &PairKey| -> Option<String> {
+            let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}/", srv.port)).ok()?;
+            let t = hex::encode(ticket(by, tn, vn));
+            ws.send(Message::Text(
+                serde_json::json!({"t":"hello","tn":tn,"vn":vn,"ticket":t})
+                    .to_string()
+                    .into(),
+            ))
+            .ok()?;
+            Some(ws.read().ok()?.to_text().ok()?.to_string())
+        };
+        for i in 0..12 {
+            assert!(hello("before", &format!("o{i}"), &k)
+                .unwrap()
+                .contains("ticket"));
+        }
+        assert!(
+            hello("now", "good", &k).unwrap().contains("ready"),
+            "still welcome"
+        );
+        for i in 0..BAD_LIMIT {
+            assert!(hello("now", &format!("f{i}"), &stranger)
+                .unwrap()
+                .contains("ticket"));
+        }
+        assert_eq!(
+            hello("now", "late", &k),
+            None,
+            "a stranger's guesses shut the door"
+        );
     }
 
     #[test]

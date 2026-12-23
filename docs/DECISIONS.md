@@ -1506,3 +1506,15 @@ needless question for `arch` on the owner's iPhone; never released.
 - On the other side, `arch`, `machine`, `crontab -l`, `xcode-select -p` and a few more only look and are no longer asked about.
 
 Held by: `a_delete_handed_to_another_program_is_asked_about` and tests/vectors/ask_policy_sh.json, ask_policy_ps.json.
+
+## D-51 · 2026-12-24 · A phone is never locked out for the app's own restart
+
+After an app was replaced, a phone that went on trying was refused for ten minutes, though everything ran. The board hands out tickets for the
+app it last heard from; the new one took 30 s to announce itself; five such tickets counted as five guesses by a stranger.
+
+- **A ticket really signed by a paired board but too old is refused and not counted.** The signature is checked before the age, so a forged
+  ticket is a forged ticket at any age: five of those still shut the address out for ten minutes.
+- **A restarted app goes straight to its boards**: when every board on this computer's USB answers at the address it had last time (its MAC
+  decides), the network is not searched. Anything missing, and it is searched as before.
+
+Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do`, `boards_that_answer_where_they_were_are_not_searched_for`.
