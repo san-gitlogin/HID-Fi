@@ -545,18 +545,27 @@ fn written(sh: &Shared, text: &str, attempt: u32) -> Written {
             ))
         }
     };
-    // It would be asked about at every run, for nothing that was found in it.
-    let unread = |s: &recipe::Step| !s.run.is_empty() && policy::here(&s.run).unread();
-    if let Some(i) = r
+    // Asked about at every run: the AI hears it once, and can write it another way if it only means to look. What it keeps
+    // is meant so (a delete), and the person is told that this task asks.
+    let asked = |s: &recipe::Step| {
+        let v = policy::here(&s.run);
+        (!s.run.is_empty() && v.kind == Kind::Danger).then_some(v)
+    };
+    let found = r
         .steps
         .iter()
-        .position(unread)
-        .filter(|_| attempt < ATTEMPTS)
-    {
-        return Written::Ask(format!(
-            "HID-Fi cannot keep that: it cannot read step {} for certain. {PLAIN} Reply with ONLY the corrected JSON, whole.",
-            i + 1
-        ));
+        .enumerate()
+        .find_map(|(i, s)| Some((i, s.run.clone(), asked(s)?)));
+    if let Some((i, line, v)) = found.filter(|_| attempt < ATTEMPTS) {
+        let mut back = lock(&sh.sent_back);
+        if !back.contains(&line) {
+            back.push(line);
+            return Written::Ask(format!(
+                "HID-Fi cannot keep that yet: the person would be asked about step {} at every run ({}). If it only looks, write it another way. {PLAIN} If it has to delete, end or send something, leave it. Reply with ONLY the JSON, whole.",
+                i + 1,
+                if v.unread() { "it cannot be read for certain" } else { &v.why }
+            ));
+        }
     }
     let Some(report) = rehearse(sh, &mut r) else {
         return Written::Kept(r); // nothing in it only looks: there is nothing to compare

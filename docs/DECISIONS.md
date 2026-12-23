@@ -1528,7 +1528,9 @@ Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do
 
 - **A command that could not be read for certain** (`Verdict::unread`; not one something was found in) is sent back once with what to avoid,
   before the person sees anything. Nothing runs. The same text again, or a third one in the same request, and the person is asked as before.
-- **A task is not remembered with such a step** while the AI can still correct it: it would be asked about at every run.
+- **A step that would be asked about at every run** goes back to the AI once before the task is offered, with the reason: read wrongly or
+  not, it can be written another way if it only looks. A step that really deletes comes back the same and is kept; the task asks.
+- **awk and sed programs are read**, not searched for signs: `index($0,"|")` was taken for a pipe, and `sed '1e rm x'` for a look.
 - `case` patterns are read as patterns. `case a in(a) rm x;; esac` had hidden its command; closed.
 
 Held by: `what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person`,

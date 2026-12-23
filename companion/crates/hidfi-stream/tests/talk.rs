@@ -1233,3 +1233,19 @@ fn a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept()
         "{e}"
     );
 }
+
+#[test]
+fn a_task_that_really_deletes_is_kept_when_the_ai_leaves_it_so() {
+    let mut r = greet();
+    r["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"why": "clear it", "run": "rmdir never-made-here"}));
+    let a = app_with(Some(r.clone()), "Notes", &[r.to_string()]);
+    let e = learned(&a);
+    assert_eq!(
+        e["recipe"]["steps"].as_array().map(Vec::len),
+        r["steps"].as_array().map(Vec::len),
+        "{e}"
+    );
+}

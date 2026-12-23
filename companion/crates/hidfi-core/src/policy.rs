@@ -1229,6 +1229,194 @@ fn opened(a: &[&str]) -> Kind {
     worst.max(given)
 }
 
+/// sed prints what it changed, unless it writes the file itself (-i, `w`) or, in GNU's, runs something (`1e rm x`, `s/a/b/e`).
+fn sed(a: &[&str]) -> Kind {
+    let (mut i, mut scripts, mut worst, mut named) = (0, Vec::new(), Look, false);
+    while i < a.len() {
+        match a[i] {
+            "-e" | "--expression" => {
+                scripts.push(*a.get(i + 1).unwrap_or(&""));
+                named = true;
+                i += 1;
+            }
+            "-l" => i += 1,
+            x if x.starts_with("--expression=") => {
+                scripts.push(&x[13..]);
+                named = true;
+            }
+            "--version" | "--help" | "--quiet" | "--silent" | "--posix" | "--debug" => {}
+            "--regexp-extended" | "--null-data" | "--separate" | "--unbuffered" => {}
+            x if x.starts_with('-') && x.len() > 1 => {
+                if x.starts_with("--") || !x[1..].chars().all(|c| "nErsuaz".contains(c)) {
+                    worst = Change; // -i, -f, or not known
+                }
+                named |= x.contains('f');
+                if x.contains('e') {
+                    return Danger; // `-ne '…'`: which word is the script, is not certain
+                }
+            }
+            x if !named && scripts.is_empty() => scripts.push(x),
+            _ => {}
+        }
+        i += 1;
+    }
+    scripts
+        .iter()
+        .map(|s| sed_script(s))
+        .max()
+        .unwrap_or(Look)
+        .max(worst)
+}
+
+fn sed_script(t: &str) -> Kind {
+    let c: Vec<char> = t.chars().collect();
+    let (mut k, mut worst) = (0, when(t.contains(RUNTIME), Change, Look));
+    // Past the next `d`, a backslash before it respected, and `[…]` too, where it may stand as it is.
+    let past = |mut k: usize, d: char, sets: bool| -> Option<usize> {
+        let mut set = false;
+        loop {
+            match *c.get(k)? {
+                '\\' => k += 1,
+                '[' if sets && !set => {
+                    set = true;
+                    k += usize::from(c.get(k + 1) == Some(&'^'));
+                    k += usize::from(c.get(k + 1) == Some(&']'));
+                }
+                ']' if set => set = false,
+                x if x == d && !set => return Some(k + 1),
+                _ => {}
+            }
+            k += 1;
+        }
+    };
+    while let Some(&x) = c.get(k) {
+        k += 1;
+        match x {
+            ' ' | '\t' | '\n' | ';' | '{' | '}' | '!' | ',' | '$' | '~' | '+' | '0'..='9' => {}
+            '/' => match past(k, '/', true) {
+                Some(n) => {
+                    k = n;
+                    while c.get(k).is_some_and(|f| "IM".contains(*f)) {
+                        k += 1;
+                    }
+                }
+                None => return Danger,
+            },
+            's' | 'y' => {
+                let Some(&d) = c.get(k) else { return Danger };
+                let Some(n) = past(k + 1, d, true).and_then(|n| past(n, d, false)) else {
+                    return Danger;
+                };
+                k = n;
+                while let Some(&f) = c.get(k).filter(|f| f.is_ascii_alphanumeric()) {
+                    k += 1;
+                    match f {
+                        'e' => return Danger,
+                        'w' => {
+                            worst = Change; // the rest of the line is a file's name
+                            while c.get(k).is_some_and(|x| *x != '\n') {
+                                k += 1;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            'p' | 'd' | 'q' | 'Q' | '=' | 'D' | 'G' | 'g' | 'H' | 'h' | 'N' | 'n' | 'P' | 'x'
+            | 'l' | 'z' | 'F' => {}
+            // Their text, label or file goes to the end of the line.
+            'a' | 'i' | 'c' | 'r' | 'R' | 'w' | 'W' => {
+                worst = worst.max(when(x == 'w' || x == 'W', Change, Look));
+                while c.get(k).is_some_and(|x| *x != '\n') {
+                    k += 1;
+                }
+            }
+            'b' | 't' | 'T' | ':' | '#' => {
+                while c
+                    .get(k)
+                    .is_some_and(|y| *y != '\n' && (x == '#' || *y != ';' && *y != '}'))
+                {
+                    k += 1;
+                }
+            }
+            _ => return Danger, // `e`, or not known
+        }
+    }
+    worst
+}
+
+/// awk only reads, unless its program starts a command (`| "sh"`, `system()`) or writes a file (`print > f`). Those signs count
+/// outside its strings and patterns only: `index($0,"|")` was taken for a pipe (2026-12-24).
+fn awk(a: &[&str]) -> Kind {
+    let mut i = 0;
+    while let Some(x) = a.get(i).filter(|x| x.starts_with('-') && x.len() > 1) {
+        match *x {
+            "-F" | "-v" => i += 1,
+            "--" => {
+                i += 1;
+                break;
+            }
+            x if x.starts_with("-F") || x.starts_with("-v") => {}
+            "--version" | "-V" => return Look,
+            x if x.starts_with("-e") || x.starts_with("--source") => return Danger, // a program in another place
+            _ => return Change, // a program from a file, writing in place
+        }
+        i += 1;
+    }
+    let Some(prog) = a.get(i) else { return Look };
+    if prog.contains(RUNTIME) {
+        return Danger; // part of the program is only known when it runs
+    }
+    let c: Vec<char> = prog.chars().collect();
+    let (mut plain, mut k) = (String::new(), 0);
+    while k < c.len() {
+        let before = plain.trim_end_matches([' ', '\t']).chars().last();
+        let end = match c[k] {
+            '#' => {
+                while c.get(k).is_some_and(|x| *x != '\n') {
+                    k += 1;
+                }
+                continue;
+            }
+            '"' => '"',
+            '/' if before.is_none_or(|b| "~(,!&|{};\n".contains(b)) => '/',
+            '/' if before == Some(')') => return Danger, // a pattern or a division: not certain
+            x => {
+                plain.push(x);
+                k += 1;
+                continue;
+            }
+        };
+        k += 1;
+        loop {
+            match c.get(k) {
+                None | Some('\n') => return Danger, // it does not end: read wrongly
+                Some('\\') => k += 2,
+                Some(x) if *x == end => break,
+                Some(_) => k += 1,
+            }
+        }
+        k += 1;
+        plain.push('_');
+    }
+    let words = plain.replace("||", " ");
+    // `print a > b` writes, `if (a > b) print` compares: what stands between a print and the end of its statement, outside brackets.
+    // A line's end does not always end it (after a comma, in brackets), so it is not taken for one.
+    let writes = words.split(['{', '}', ';']).any(|st| {
+        st.match_indices("print").any(|(at, _)| {
+            let mut deep = 0;
+            st[at..].chars().any(|x| {
+                deep += i32::from(x == '(') - i32::from(x == ')');
+                x == '>' && deep <= 0
+            })
+        })
+    });
+    let starts = ["|", "system", "getline", "@", "close(", "fflush"]
+        .iter()
+        .any(|x| words.contains(x));
+    when(writes || starts, Danger, Look)
+}
+
 /// `python3 -c …`, `perl -e …`: a program in a line, read only for what it must not do unasked.
 fn program(p: &str, a: &[&str]) -> Kind {
     if first_is(a, &["--version", "-V", "-v", "--help"]) && a.len() == 1 {
@@ -1397,25 +1585,8 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
             Look,
             Change,
         ),
-        "sed" | "gsed" => when(
-            opt(a, "i", &["--in-place"]),
-            Change,
-            when(
-                a.iter().any(|x| x.ends_with("/e") || x.contains("w /")),
-                Change,
-                Look,
-            ),
-        ),
-        "awk" | "gawk" => when(
-            all.contains("system(")
-                || all.contains("| \"")
-                || all.contains("|\"")
-                || all.contains("> \"")
-                || all.contains(">\"")
-                || all.contains("| getline"),
-            Danger,
-            Look,
-        ),
+        "sed" | "gsed" => sed(a),
+        "awk" | "gawk" | "mawk" | "nawk" => awk(a),
         "date" | "hostname" | "sysctl" | "mount" => {
             let sets = match p {
                 "date" => {
