@@ -1322,6 +1322,32 @@ mod tests {
     }
 
     #[test]
+    fn too_deep_is_asked_about_and_as_deep_as_people_write_is_not() {
+        let nest =
+            |n: usize, inner: &str| (0..n).fold(inner.to_string(), |c, _| format!("echo $({c})"));
+        assert_eq!(shell(&nest(MAX_DEPTH, "ls")).kind, Look);
+        assert_eq!(shell(&nest(MAX_DEPTH + 1, "ls")).kind, Danger);
+        assert_eq!(shell(&nest(3, "rm x")).kind, Danger);
+        // `sh -c` counts too, inside and outside.
+        assert_eq!(shell("bash -c \"bash -c 'ls'\"").kind, Look);
+    }
+
+    #[test]
+    fn the_first_of_the_worst_is_named() {
+        assert_eq!(shell("rm a; rm b").why, "rm a");
+        assert_eq!(shell("ls; touch a; rm b; touch c").why, "rm b");
+    }
+
+    #[test]
+    fn this_computers_own_shell_decides() {
+        if cfg!(windows) {
+            assert!(here_reads_web("iwr https://a.b") && !here_reads_web("Get-Date"));
+        } else {
+            assert!(here_reads_web("curl https://a.b") && !here_reads_web("ls"));
+        }
+    }
+
+    #[test]
     fn what_cannot_be_read_is_dangerous() {
         for c in [
             "echo 'x",
