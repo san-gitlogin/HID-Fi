@@ -250,6 +250,31 @@
       "name": "an old rollback of the version now running is still reported",
       "find": "        if (r.ok && t.ok && otaCompare(r, t) == 0) return OTA_OUT_NONE;\n        return OTA_OUT_ROLLED_BACK;",
       "replace": "        return OTA_OUT_ROLLED_BACK;"
+    },
+    {
+      "name": "a finished update is called interrupted",
+      "find": "return d.ok && r.ok && otaCompare(d, r) != 0;",
+      "replace": "return d.ok && r.ok;"
+    },
+    {
+      "name": "an interrupted download goes unsaid",
+      "find": "if (!dl || !*dl) return false;",
+      "replace": "return false;"
+    },
+    {
+      "name": "patchy WiFi that moves on still gives up",
+      "find": "if (!started_over && written >= before + OTA_PROGRESS_BYTES) return 1;",
+      "replace": ""
+    },
+    {
+      "name": "a server without Range downloads for ever",
+      "find": "if (!started_over && written",
+      "replace": "if (written"
+    },
+    {
+      "name": "a few packets count as progress",
+      "find": "const uint32_t OTA_PROGRESS_BYTES = 65536;",
+      "replace": "const uint32_t OTA_PROGRESS_BYTES = 1;"
     }
   ]
 }
