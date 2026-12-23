@@ -566,3 +566,61 @@ fn a_stranger_without_a_ticket_gets_nothing() {
         }
     }
 }
+
+#[test]
+fn a_remembered_task_is_extended_and_the_ai_knows_all_its_steps() {
+    let a = app(Some(greet()), "Notes");
+    let m = a
+        .phone(json!({"t": "recipe_save", "recipe": greet()}))
+        .other("recipes");
+    let id = m["saved"].as_str().unwrap();
+    let mut p = a.phone(json!({"t": "recipe_change", "id": id, "text": "run echo and more"}));
+    assert!(p.said().contains("and more"));
+    let first = &p.events[0];
+    assert_eq!(
+        (
+            &first["from"]["id"],
+            &first["from"]["name"],
+            &first["change"]
+        ),
+        (&json!(id), &json!("Greet somebody"), &json!(true))
+    );
+    assert_eq!(
+        first["text"], "run echo and more",
+        "the person's words only"
+    );
+
+    // After a run, "more" reaches an AI that is told the steps; `echo_request` shows what it was given.
+    let mut p = a.phone(json!({"t": "recipe_run", "id": id, "values": {"WHO": "Mars"}}));
+    p.said();
+    assert_eq!(p.events[0]["from"]["id"], json!(id));
+    p.say(json!({"t": "more", "text": "echo_request"}));
+    let s = p.said();
+    assert!(
+        s.contains("greet") && s.contains("hello") && s.contains("Mars"),
+        "{s}"
+    );
+
+    for bad in [
+        json!({"t": "recipe_change", "id": "nope", "text": "x"}),
+        json!({"t": "recipe_change", "id": id, "text": " "}),
+    ] {
+        assert_eq!(
+            a.phone(bad).other("recipes")["list"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1,
+            "nothing starts"
+        );
+    }
+}
+
+#[test]
+fn a_request_that_is_too_long_says_so() {
+    let a = app(None, "Notes");
+    let e = a
+        .task(&format!("run echo {}", "x".repeat(5000)))
+        .until(&["ended", "said"]);
+    assert_eq!(e["reason"], "too_long", "{e}");
+}

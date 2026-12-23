@@ -25,6 +25,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const MAX_REQUEST: usize = 4000;
+/// What HID-Fi itself adds to a request: a remembered task, written out.
+const MAX_TOLD: usize = 20_000;
 /// What Claude sees of a command's output, and the person of it.
 const SEEN: usize = 4000;
 const RUN_LIMIT: Duration = Duration::from_secs(120);
@@ -193,6 +195,13 @@ fn system_prompt() -> String {
     )
 }
 
+/// A remembered task for the AI: its steps, and what was in its blanks.
+fn told(r: &Recipe, values: &BTreeMap<String, String>) -> String {
+    let t =
+        json!({"name": r.name, "blanks": r.params, "steps": r.steps, "values this time": values});
+    clip(&t.to_string(), MAX_TOLD - 1000)
+}
+
 fn token() -> Option<String> {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).ok()?;
@@ -203,7 +212,25 @@ impl Task {
     /// Starts the conversation. Everything after comes through `out`; dropping the task stops it.
     pub fn start(st: Option<Start>, request: &str, out: Out) -> Option<Task> {
         let sh = Shared::new(out);
+        if request.len() > MAX_REQUEST {
+            (sh.out)(Event::Ended {
+                reason: "too_long",
+                text: String::new(),
+            });
+            return None;
+        }
         converse(&sh, st, request).then_some(Task { sh, later: None })
+    }
+
+    /// A remembered task is to be different: the AI does it once that way, and can then write it down again.
+    pub fn change(st: Option<Start>, r: &Recipe, text: &str, out: Out) -> Option<Task> {
+        let ask = format!(
+            "(This computer remembers a task: {})\nThe person wants it changed or extended. Do the whole task once the new way, so that it can be remembered again; keep what they did not mention as it is. They say:\n{}",
+            told(r, &r.values(&BTreeMap::new())),
+            clip(text, MAX_REQUEST)
+        );
+        let sh = Shared::new(out);
+        converse(&sh, st, &ask).then_some(Task { sh, later: None })
     }
 
     /// Runs a remembered task: no AI. If a step does not work, the person is asked whether the AI should sort it out.
@@ -216,7 +243,7 @@ impl Task {
         let sh = Shared::new(out);
         let t = Task {
             sh: sh.clone(),
-            later: Some((st.clone(), r.name.clone())),
+            later: Some((st.clone(), told(&r, &values))),
         };
         std::thread::spawn(move || follow(&sh, st, &r, values));
         t
@@ -258,13 +285,14 @@ impl Task {
                 self.sh.steps.store(0, Ordering::SeqCst);
                 let nobody = lock(&self.sh.stdin).is_none();
                 match &self.later {
-                    Some((st, name)) if nobody => {
+                    Some((st, ran)) if nobody => {
                         // The yes for the recipe's own changes does not cover what is asked now.
                         self.sh.changes_ok.store(false, Ordering::SeqCst);
+                        let text = clip(&text, MAX_REQUEST);
                         let ask = format!(
-                            "(This computer just ran the remembered task \"{name}\".) {text}"
+                            "(This computer just ran a task it remembers: {ran})\nThe person now says:\n{text}"
                         );
-                        converse(&self.sh, st.clone(), &clip(&ask, MAX_REQUEST));
+                        converse(&self.sh, st.clone(), &ask);
                     }
                     _ => self.sh.say(&clip(&text, MAX_REQUEST)),
                 }
@@ -302,7 +330,7 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
         });
         false
     };
-    if request.len() > MAX_REQUEST {
+    if request.len() > MAX_REQUEST + MAX_TOLD {
         return end("too_long", "");
     }
     let Some(st) = st else {
@@ -581,8 +609,15 @@ impl Live {
         };
         // `mine`: it is remembered already.
         let first = json!({"t": "asked_for", "text": asked.unwrap_or(&title), "mine": true,
-            "name": title, "asked": asked.is_some()});
+            "name": title, "asked": asked.is_some(), "from": {"id": r.id, "name": r.name}});
         self.put(tag, first, |out| Some(Task::replay(start, r, v, out)));
+    }
+
+    /// `text`: what should be different about it from now on.
+    pub fn change(&self, tag: u64, start: Option<Start>, r: &Recipe, text: &str) {
+        let first = json!({"t": "asked_for", "text": clip(text, MAX_REQUEST), "change": true,
+            "from": {"id": r.id, "name": r.name}});
+        self.put(tag, first, |out| Task::change(start, r, text, out));
     }
 
     fn put(&self, tag: u64, first: Value, make: impl FnOnce(Out) -> Option<Task>) {

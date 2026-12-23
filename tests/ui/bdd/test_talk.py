@@ -446,3 +446,8 @@ def keys_kept(ctx):
 @when(parsers.parse('the AI asks to press keys in "{app}"'))
 def ai_asks_in(ctx, app):
     _pc(ctx).happen({"t": "need_allow", "id": 8, "why": "Search", "command": f"press ENTER\nin {app}", "reason": "x", "once": True, "what": "press"})
+
+
+@then(parsers.parse('the computer remembers both "{a}" and "{b}"'))
+def remembers_both(ctx, a, b):
+    _until(ctx, lambda: sorted(r["name"] for r in _pc(ctx).recipes) == sorted([a, b]), lambda: f"it has {_pc(ctx).recipes}")

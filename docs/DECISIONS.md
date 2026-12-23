@@ -1389,3 +1389,24 @@ the front a second later.
 - `companion/crates/hidfi-stream/src/front.rs::an_app_is_known_by_its_name_and_not_by_a_piece_of_a_word`
 - `companion/crates/hidfi-stream/src/recipe.rs::its_own_words_are_never_taken_for_a_value`
 - `tests/ui/bdd/features/talk.feature: A remembered task shows the keys it presses, and in which app`
+
+---
+
+## D-46 · 2026-12-23 · A remembered task can grow, and its whole channel is tested without an AI
+
+**The owner:** "say they wanna add something more that must also be possible"; "automation testing is the key".
+
+**Decided:**
+- A task is extended in words: from its page, or by asking for more right after a run. The AI is told its steps, does it
+  once the new way, and the person then updates the same task or keeps both. Nothing changes without that tap.
+- The channel between phone and computer is tested by `cargo test`, on macOS, Windows and Linux: the real server, the
+  real `--hands` process, and a stand-in Claude (examples/fake_ai.rs) that uses them as Claude does.
+- An MCP method the hands do not know is answered with the protocol's error.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/tests/talk.rs::a_remembered_task_is_extended_and_the_ai_knows_all_its_steps`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_task_is_remembered_kept_changed_run_meant_and_forgotten`
+- `companion/crates/hidfi-stream/tests/talk.rs::keys_go_to_the_first_phone_that_takes_them_and_to_no_other`
+- `companion/crates/hidfi-stream/tests/talk.rs::every_hand_is_offered_and_an_unknown_method_is_an_error_as_mcp_says`
+- `tests/ui/bdd/features/talk.feature: Something is added to a remembered task from its page, and the same task is updated`
+- `tests/ui/bdd/features/talk.feature: Added right after a run - and kept beside the old one`

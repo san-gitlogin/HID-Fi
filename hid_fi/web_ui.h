@@ -6071,6 +6071,7 @@ const TALK_END={stopped:'Stopped. Nothing more runs.',gone:'The computer is no l
 function talkEvent(e){
   const log=$('talkLog');TALK.ev.push(e);
   if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;
+    if(e.from)TALK.from=e.from;if(e.change)log.appendChild(talkEl('p','tnote','A change to "'+e.from.name+'": it is done once this way, then you can keep it.'));
     TALK.asked=e.mine&&e.asked?e.text:'';if(TALK.asked)log.appendChild(talkEl('p','tnote','You taught it this: "'+e.name+'"'));}
   else if(e.t==='recipe'){TALK.busy=false;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
   else if(e.t==='step'){
@@ -6209,10 +6210,13 @@ function mineSheet(m,given){
     rBlanks(m,'mv')+(m.asks?'<p class="hint">One of its steps types, deletes or sends something, so it asks you first each time.</p>':'')+
     '<button class="btn ok blk tsgo" id="btnMineRun">Run it</button>'+
     '<details class="tscmd"><summary>What it does, and change it</summary><label class="rblank"><span>Its name</span><input class="tsinput" id="mineName" value="'+esc(m.name)+'" maxlength="60" autocomplete="off"></label>'+rSteps(m)+
+    '<label class="rblank"><span>Add to it, or change what it does</span><input class="tsinput" id="mineChange" placeholder="and also set the volume to 30" autocomplete="off" maxlength="2000" enterkeyhint="send"></label><button class="btn blk" id="btnMineChange">'+esc(aiName())+' tries it this way</button>'+
     '<div class="row" style="margin-top:14px"><button class="btn" id="btnMineSave">Save the name and these values</button><button class="btn" id="btnMineForget">Forget it</button></div></details>',
     ()=>{
       const vals=()=>(m.params||[]).map((p,i)=>$('mv'+i).value.trim());
       $('btnMineRun').onclick=()=>{const v={};vals().forEach((x,i)=>{v[m.params[i].name]=x;});closeSheet();mineRun(m,v);};
+      const change=()=>{const t=$('mineChange').value.trim();if(!t)return $('mineChange').focus();closeSheet();mineStart({t:'recipe_change',id:m.id,text:t},t);};
+      $('btnMineChange').onclick=change;$('mineChange').onkeydown=k=>{if(k.key==='Enter'){k.preventDefault();change();}};
       $('btnMineSave').onclick=()=>{
         const n=JSON.parse(JSON.stringify(m));delete n.asks;n.name=$('mineName').value.trim();vals().forEach((x,i)=>{if(x)n.params[i].default=x;});
         mineAsk({t:'recipe_save',recipe:n},x=>{mineGot(x);if(x&&x.saved){closeSheet();toast('Saved','ok');}else toast(x&&x.error?'Not saved: '+x.error:'The computer did not answer','bad');});};
@@ -6223,12 +6227,15 @@ function mineSheet(m,given){
     });
 }
 function mineRun(m,values){
-  const msg={t:'recipe_run',id:m.id,values:values};
+  const v=(m.params||[]).map(p=>(values||{})[p.name]||p.default).filter(Boolean).join(', ');
+  mineStart({t:'recipe_run',id:m.id,values:values},m.name+(v?': '+v:''));
+}
+// A run of a remembered task, or a change to it: a conversation of its own.
+function mineStart(msg,what){
   if(TALK&&TALK.busy&&!TALK.over)return toast('It is still working on something else - stop that first','bad');
   if(TALK)talkClose();
   send({cmd:'companion_list'},r=>{
     const pc=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.online);
-    const v=(m.params||[]).map(p=>(values||{})[p.name]||p.default).filter(Boolean).join(', '),what=m.name+(v?': '+v:'');
     if(!pc)return wakeOr(what,msg,()=>toast('HID-Fi Companion is not running on the computer','bad'));
     talkOpen(pc,msg,()=>wakeOr(what,msg,()=>toast('The computer did not start it - try again','bad')));
   });
@@ -6237,17 +6244,19 @@ function mineRun(m,values){
 function talkRecipe(e){
   const m=e.recipe;
   if(!m)return $('talkLog').appendChild(talkEl('p','tnote','This one cannot be remembered: '+(e.problem||'it does not repeat')));
-  const c=talkEl('div','tkeep');c.setAttribute('role','group');
-  c.innerHTML='<b>Keep this task?</b><p>From now on it runs by itself, without any AI, and looks things up fresh each time.</p>'+
-    '<label class="rblank"><span>Its name</span><input class="tsinput" id="keepName" value="'+esc(m.name)+'" maxlength="60" autocomplete="off"></label>'+rBlanks(m,'kv')+
+  const c=talkEl('div','tkeep'),was=TALK&&TALK.from&&MINE.some(r=>r.id===TALK.from.id)?TALK.from:null;c.setAttribute('role','group');
+  c.innerHTML=(was?'<b>Update "'+esc(was.name)+'"?</b><p>It then runs this new way, by itself and without any AI. Or keep both.</p>':'<b>Keep this task?</b><p>From now on it runs by itself, without any AI, and looks things up fresh each time.</p>')+
+    '<label class="rblank"><span>Its name</span><input class="tsinput" id="keepName" value="'+esc(was?was.name:m.name)+'" maxlength="60" autocomplete="off"></label>'+rBlanks(m,'kv')+
     '<details class="tscmd"><summary>Its '+m.steps.length+' step'+(m.steps.length===1?'':'s')+'</summary>'+rSteps(m)+'</details>'+
-    '<div class="row"><button class="btn ok" id="btnKeep">Keep it</button><button class="btn" id="btnKeepNot">Not now</button></div>';
+    '<div class="row"><button class="btn ok" id="btnKeep">'+(was?'Update it':'Keep it')+'</button>'+(was?'<button class="btn" id="btnKeepNew">Keep both</button>':'')+'<button class="btn" id="btnKeepNot">Not now</button></div>';
   $('talkLog').appendChild(c);
-  $('btnKeep').onclick=()=>{
+  const keep=id=>{
+    m.id=id;if(!id&&was&&$('keepName').value.trim()===was.name)$('keepName').value=m.name===was.name?m.name.slice(0,58)+' 2':m.name;     // two of one name cannot be told apart
     m.name=$('keepName').value.trim();(m.params||[]).forEach((p,i)=>{const v=$('kv'+i).value.trim();if(v)p.default=v;});
     mineAsk({t:'recipe_save',recipe:m},x=>{mineGot(x);
-      if(x&&x.saved){c.parentNode.replaceChild(talkEl('p','tnote','Kept as "'+m.name+'". Find it under Remembered, below.'),c);buzz(10);}
+      if(x&&x.saved){c.parentNode.replaceChild(talkEl('p','tnote',(id?'Updated "':'Kept as "')+m.name+'". Find it under Remembered, below.'),c);buzz(10);}
       else toast(x&&x.error?'Not kept: '+x.error:'The computer did not answer','bad');});};
+  $('btnKeep').onclick=()=>keep(was?was.id:'');if(was)$('btnKeepNew').onclick=()=>keep('');
   $('btnKeepNot').onclick=()=>c.remove();
   if(curView==='ai')setTimeout(()=>{if(c.parentNode)c.scrollIntoView({block:'nearest'});},60);
 }

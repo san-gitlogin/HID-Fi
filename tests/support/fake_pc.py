@@ -189,10 +189,17 @@ class FakePc:
                 ws.send(json.dumps(dict(out, list=self.recipes)))
                 if ws not in self.talkers:
                     ws.close()
+            elif m.get("t") == "recipe_change" and self.talks:
+                self.told.append(m)
+                rec = next(x for x in self.recipes if x["id"] == m["id"])
+                self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "text": m["text"], "change": True,
+                                                            "from": {"id": rec["id"], "name": rec["name"]}}]
+                self.talkers.append(ws)
+                ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": 1, "events": self.talk_log}))
             elif m.get("t") == "recipe_run" and self.talks:
                 self.told.append(m)
                 rec = next(x for x in self.recipes if x["id"] == m["id"])
-                self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "mine": True, "text": ": ".join(
+                self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "mine": True, "from": {"id": rec["id"], "name": rec["name"]}, "text": ": ".join(
                     [rec["name"], ", ".join(m["values"].values())]).rstrip(": ")}]
                 self.talkers.append(ws)
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": 1, "events": self.talk_log}))

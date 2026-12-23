@@ -351,3 +351,47 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     When I ask the computer "search for lofi"
     And the AI asks to press keys in "Spotify"
     Then the conversation reads "only while Spotify is in front"
+
+  # ---- a remembered task grows (D-46) --------------------------------------------------------------------------------
+
+  Scenario: Something is added to a remembered task from its page, and the same task is updated
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I open what it does
+    And I type "and also set the volume to 30" into "#mineChange"
+    And I tap the "#btnMineChange" control
+    Then the computer is told {"t": "recipe_change", "id": "r1", "text": "and also set the volume to 30"}
+    And the conversation reads "A change to "Latest stream""
+    When Claude runs "Do it with the volume" and it works
+    And Claude says "Playing, at volume 30."
+    And I tap the "#btnTalkKeep" control
+    And Claude writes it down as "Stream at 30" with the blank "Which channel?" set to "THE NBX"
+    Then the conversation reads "Update "Latest stream"?"
+    When I tap the "#btnKeep" control
+    Then the computer remembers "Latest stream"
+    And the conversation reads "Updated "Latest stream""
+
+  Scenario: Added right after a run - and kept beside the old one
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I tap the "#btnMineRun" control
+    And the remembered task says "Playing."
+    And I type "make it full screen too" into "#talkMore"
+    And I tap the "#btnTalkSend" control
+    Then the computer is told {"t": "more", "text": "make it full screen too"}
+    When Claude runs "Full screen" and it works
+    And Claude says "Done, full screen."
+    And I tap the "#btnTalkKeep" control
+    And Claude writes it down as "Stream, full screen" with the blank "Which channel?" set to "THE NBX"
+    And I tap the "#btnKeepNew" control
+    Then the computer remembers both "Latest stream" and "Stream, full screen"
+
+  Scenario: Nothing typed - nothing is asked
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I open what it does
+    And I tap the "#btnMineChange" control
+    Then the computer was not told "recipe_change"

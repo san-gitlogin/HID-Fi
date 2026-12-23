@@ -75,6 +75,7 @@ fn main() {
                     eprintln!("Invalid API key - Please run /login");
                     std::process::exit(1);
                 }
+                "echo_request" => said.push(text.clone()),
                 "tools" => {
                     let t = call("tools/list", json!({}));
                     said.push(t["result"]["tools"].to_string());
@@ -103,4 +104,6 @@ fn main() {
         }
         say(&said.join("\n---\n"));
     }
+    drop(to);
+    let _ = hands.wait();
 }

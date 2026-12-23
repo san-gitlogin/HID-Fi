@@ -300,6 +300,11 @@ enum FromViewer {
         #[serde(default)]
         values: std::collections::BTreeMap<String, String>,
     },
+    /// What should be different about a remembered task: the AI does it once that way (task.rs `change`).
+    RecipeChange {
+        id: String,
+        text: String,
+    },
     /// D-28: run one command the person allowed, hidden, and send back its output.
     Run {
         command: String,
@@ -566,6 +571,17 @@ fn run_recipe(tag: u64, id: &str, values: &std::collections::BTreeMap<String, St
     true
 }
 
+fn change_recipe(tag: u64, id: &str, text: &str) -> bool {
+    let Some(r) = crate::recipe::book().and_then(|b| b.get(id)) else {
+        return false;
+    };
+    if text.trim().is_empty() {
+        return false;
+    }
+    crate::task::live().change(tag, crate::task::Start::here(), &r, text);
+    true
+}
+
 /// app -> {"t":"recipes","list":[...],"saved":id?,"error":why?}: always the whole list, as it is now. Each step says its
 /// kind, so a dashboard can show what will ask.
 fn recipes(m: FromViewer) -> serde_json::Value {
@@ -647,6 +663,10 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
             }
             FromViewer::RecipeRun { id, values } => {
                 run_recipe(tag, &id, &values);
+                continue;
+            }
+            FromViewer::RecipeChange { id, text } => {
+                change_recipe(tag, &id, &text);
                 continue;
             }
             FromViewer::Task { request, fresh } => {
@@ -812,6 +832,14 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
             }
             Ok(Got::Msg(Some(FromViewer::RecipeRun { id, values }))) => {
                 if !run_recipe(tag, &id, &values) {
+                    let _ = send(&mut ws, recipes(FromViewer::Recipes));
+                    let _ = ws.close(None);
+                    return Ok(());
+                }
+                return talk(&mut ws, tag, (0, 0));
+            }
+            Ok(Got::Msg(Some(FromViewer::RecipeChange { id, text }))) => {
+                if !change_recipe(tag, &id, &text) {
                     let _ = send(&mut ws, recipes(FromViewer::Recipes));
                     let _ = ws.close(None);
                     return Ok(());
