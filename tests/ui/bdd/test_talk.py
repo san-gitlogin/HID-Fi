@@ -451,3 +451,19 @@ def ai_asks_in(ctx, app):
 @then(parsers.parse('the computer remembers both "{a}" and "{b}"'))
 def remembers_both(ctx, a, b):
     _until(ctx, lambda: sorted(r["name"] for r in _pc(ctx).recipes) == sorted([a, b]), lambda: f"it has {_pc(ctx).recipes}")
+
+
+@when(parsers.parse('I tap the "{sel}" control and more arrives for it at that moment'))
+def close_and_more(ctx, sel):
+    page = ctx["ui"].page
+    ctx["notes"]["errors"] = []
+    page.on("pageerror", lambda e: ctx["notes"]["errors"].append(str(e)))
+    # What the socket's own handler gets when the close and a message cross on the way.
+    page.evaluate("""s=>{const h=TALK.ws.onmessage,c=TALK.conv,u=TALK.upto;document.querySelector(s).click();
+      setTimeout(()=>h({data:JSON.stringify({t:'task',conv:c,upto:u+1,events:[{t:'said',text:'late'}]})}),0);}""", sel)
+    ctx["ui"].idle(300)
+
+
+@then("the page had no error")
+def no_error(ctx):
+    assert not ctx["notes"]["errors"], ctx["notes"]["errors"]

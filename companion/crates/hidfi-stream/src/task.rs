@@ -136,8 +136,9 @@ struct Shared {
     presses: Mutex<HashMap<u32, Meant>>,
     /// Claude's ear, while there is a Claude.
     stdin: Mutex<Option<std::process::ChildStdin>>,
-    /// The next answer is a recipe, not words for the person.
-    learning: AtomicBool,
+    /// The next answer is a recipe, not words for the person: which attempt at it (0: none), and the one rehearsed.
+    learning: AtomicU32,
+    draft: Mutex<Option<Recipe>>,
 }
 
 pub struct Task {
@@ -298,7 +299,8 @@ impl Task {
                 }
             }
             Tell::Remember => {
-                self.sh.learning.store(true, Ordering::SeqCst);
+                *lock(&self.sh.draft) = None;
+                self.sh.learning.store(1, Ordering::SeqCst);
                 self.sh.say(&recipe::learn());
             }
             Tell::Stop => self.stop(),
@@ -415,7 +417,8 @@ impl Shared {
             see_ok: AtomicBool::new(false),
             presses: Mutex::default(),
             stdin: Mutex::default(),
-            learning: AtomicBool::new(false),
+            learning: AtomicU32::new(0),
+            draft: Mutex::default(),
         })
     }
 
@@ -489,6 +492,123 @@ fn clip(s: &str, max: usize) -> String {
     format!("{head}\n... {} characters left out ...\n{tail}", n - a - b)
 }
 
+enum Written {
+    /// To be asked of the AI, before the person sees anything.
+    Ask(String),
+    Kept(Recipe),
+    No(String),
+}
+
+/// How often a recipe may be corrected before it is given up.
+const ATTEMPTS: u32 = 4;
+
+/// The AI's recipe, or its word on the rehearsal. Nothing is offered to the person that did not find, without the AI, what
+/// was found with it: a remembered "newest stream" once opened one from three months before (2026-12-23).
+fn written(sh: &Shared, text: &str, attempt: u32) -> Written {
+    let same = text
+        .trim()
+        .trim_end_matches('.')
+        .eq_ignore_ascii_case("same");
+    if let Some(r) = lock(&sh.draft).take().filter(|_| same) {
+        return Written::Kept(r);
+    }
+    let r = match Recipe::read(text) {
+        Ok(r) => r,
+        // Its own no is the answer; a slip (a check that writes, an unknown key) it can put right.
+        Err(e) if attempt >= ATTEMPTS || Recipe::declined(text) => return Written::No(e),
+        Err(e) => {
+            return Written::Ask(format!(
+                "HID-Fi cannot keep that: {e}. Reply with ONLY the corrected JSON, whole."
+            ))
+        }
+    };
+    let Some(report) = rehearse(sh, &r) else {
+        return Written::Kept(r); // nothing in it only looks: there is nothing to compare
+    };
+    if attempt >= ATTEMPTS {
+        return Written::No("repeated without the AI, it did not come out the same".into());
+    }
+    *lock(&sh.draft) = Some(r);
+    Written::Ask(report)
+}
+
+/// Runs its steps as it will run without the AI, with the usual values, up to the first that does more than look. What came
+/// of it, for the AI to compare; None: the first step already does more.
+fn rehearse(sh: &Shared, r: &Recipe) -> Option<String> {
+    let mut vars = r.values(&BTreeMap::new());
+    let mut said = Vec::new();
+    for (i, s) in r.steps.iter().enumerate() {
+        if s.kind() != Kind::Look {
+            said.push(format!(
+                "{}. {}: not tried, it does more than look: {}",
+                i + 1,
+                s.why,
+                s.shown()
+            ));
+            break;
+        }
+        let (code, text) = command(sh, s, &vars);
+        let good = keep(sh, s, code, &text, &mut vars);
+        said.push(format!(
+            "{}. {}: {}, printed: {}{}",
+            i + 1,
+            s.why,
+            if good { "worked" } else { "FAILED its check" },
+            clip(text.trim(), 1200),
+            if s.save.is_empty() {
+                String::new()
+            } else {
+                format!(" (kept as {})", s.save)
+            }
+        ));
+        if !good || sh.stop.load(Ordering::SeqCst) {
+            break;
+        }
+    }
+    (r.steps.first()?.kind() == Kind::Look).then(|| format!(
+        "HID-Fi tried the steps that only look, with the usual values, as it will do without you:\n{}\nCompare it with what you found for the person this time. The very same item and facts, and every step worked? Then reply with only the word SAME. If anything differs (another item, an older one, another order, an error), find out why - you may run commands that only look - and reply with ONLY the corrected JSON, whole.",
+        said.join("\n")
+    ))
+}
+
+/// Runs a step's command, as it runs without the AI.
+fn command(sh: &Shared, s: &recipe::Step, vars: &BTreeMap<String, String>) -> (i32, String) {
+    let got = if cfg!(windows) {
+        // PowerShell goes on after an error and calls it a success: a remembered step ends at the first one.
+        execute(
+            &format!("$ErrorActionPreference='Stop'; {}", s.run),
+            sh,
+            vars,
+        )
+    } else {
+        execute(&s.run, sh, vars)
+    };
+    if policy::here_reads_web(&s.run) {
+        sh.changes_ok.store(false, Ordering::SeqCst);
+    }
+    got
+}
+
+/// Keeps what a step printed for the next ones, and says whether it worked: its own check, or else its exit code.
+fn keep(
+    sh: &Shared,
+    s: &recipe::Step,
+    code: i32,
+    text: &str,
+    vars: &mut BTreeMap<String, String>,
+) -> bool {
+    if !s.save.is_empty() {
+        // Only what it printed, not its complaints: they are shown, never passed on.
+        let printed = text.split("[errors] ").next().unwrap_or("").trim();
+        vars.insert(s.save.clone(), clip(printed, 8000));
+    }
+    if s.check.is_empty() || !s.press.is_empty() && code != 0 {
+        code == 0
+    } else {
+        execute(&s.check, sh, vars).0 == 0
+    }
+}
+
 /// Claude's own words: the answer to each request, or why there is none.
 fn listen(child: &mut Child, sh: &Shared) {
     let err = child.stderr.take().map(|e| {
@@ -512,10 +632,16 @@ fn listen(child: &mut Child, sh: &Shared) {
             if v["is_error"] == true {
                 return over(sh, &text);
             }
-            if sh.learning.swap(false, Ordering::SeqCst) {
-                let (recipe, problem) = match Recipe::read(&text) {
-                    Ok(r) => (Some(r), String::new()),
-                    Err(e) => (None, e),
+            let attempt = sh.learning.swap(0, Ordering::SeqCst);
+            if attempt > 0 {
+                let (recipe, problem) = match written(sh, &text, attempt) {
+                    Written::Ask(again) => {
+                        sh.learning.store(attempt + 1, Ordering::SeqCst);
+                        sh.say(&again);
+                        continue;
+                    }
+                    Written::Kept(r) => (Some(r), String::new()),
+                    Written::No(why) => (None, why),
                 };
                 (sh.out)(Event::Recipe { recipe, problem });
                 continue;
@@ -1181,33 +1307,13 @@ fn steps(sh: &Shared, r: &Recipe, vars: &mut BTreeMap<String, String>) -> Went {
             kind,
         });
         let t = Instant::now();
-        // PowerShell goes on after an error and calls it a success: a remembered step ends at the first one.
-        let (code, text) = if !todo.is_empty() {
+        let (code, text) = if todo.is_empty() {
+            command(sh, s, vars)
+        } else {
             let (ok, text) = hand_out(sh, todo, front);
             (i32::from(!ok), text)
-        } else if cfg!(windows) {
-            execute(
-                &format!("$ErrorActionPreference='Stop'; {}", s.run),
-                sh,
-                vars,
-            )
-        } else {
-            execute(&s.run, sh, vars)
         };
-        if !s.run.is_empty() && policy::here_reads_web(&s.run) {
-            sh.changes_ok.store(false, Ordering::SeqCst);
-        }
-        if !s.save.is_empty() {
-            // Only what it printed, not its complaints: they are shown, never passed on.
-            let printed = text.split("[errors] ").next().unwrap_or("").trim();
-            vars.insert(s.save.clone(), clip(printed, 8000));
-        }
-        // Its own check decides; without one, its exit code.
-        let good = if s.check.is_empty() || !s.press.is_empty() && code != 0 {
-            code == 0
-        } else {
-            execute(&s.check, sh, vars).0 == 0
-        };
+        let good = keep(sh, s, code, &text, vars);
         if sh.stop.load(Ordering::SeqCst) {
             return Went::Stopped;
         }
@@ -1491,6 +1597,10 @@ for line in sys.stdin:
         print(json.dumps({"type": "result", "is_error": False, "result": json.dumps({"name": "Say it", "says": ["say it"],
               "params": [{"name": "WORD", "ask": "Which word?", "default": "hello"}],
               "steps": [{"why": "say", "run": "echo \"$WORD\"", "save": "OUT", "check": "[[ -n \"$OUT\" ]]"}]})}), flush=True)
+        continue
+    if text.startswith("HID-Fi tried"):
+        open(sys.argv[0] + ".tried", "a").write(text)
+        print(json.dumps({"type": "result", "is_error": False, "result": "SAME"}), flush=True)
         continue
     if text.startswith("Do this for me"):
         print(json.dumps({"type": "result", "is_error": False, "result": "SORTED: " + text}), flush=True)

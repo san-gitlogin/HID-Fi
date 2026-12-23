@@ -199,6 +199,16 @@ impl Recipe {
         Ok(r)
     }
 
+    /// Did the AI say that it cannot be repeated?
+    pub fn declined(text: &str) -> bool {
+        let part = text
+            .find('{')
+            .zip(text.rfind('}'))
+            .and_then(|(a, b)| text.get(a..=b));
+        part.and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+            .is_some_and(|v| v["no"].is_string())
+    }
+
     /// May it be kept and run? Also asked of what a dashboard sends back after editing.
     pub fn sound(&self) -> Result<(), String> {
         let no = |s: &str| Err(s.to_string());

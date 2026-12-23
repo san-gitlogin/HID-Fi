@@ -1410,3 +1410,32 @@ the front a second later.
 - `companion/crates/hidfi-stream/tests/talk.rs::every_hand_is_offered_and_an_unknown_method_is_an_error_as_mcp_says`
 - `tests/ui/bdd/features/talk.feature: Something is added to a remembered task from its page, and the same task is updated`
 - `tests/ui/bdd/features/talk.feature: Added right after a run - and kept beside the old one`
+
+---
+
+## D-47 · 2026-12-23 · A task is rehearsed before it is offered, and the shell rules are held against another parser
+
+**The owner:** "it shall never assume anything and say task is complete while what user expected would be different".
+
+**What happened:** on the real board the owner's own request was remembered, and then opened a stream from September instead
+of yesterday's. The test had passed: something played. Planting bugs in the rules, and comparing them with shfmt's parser,
+found deletes that would have run after one yes (`function f { rm x; }; f`) or with none (`$(case a in a) rm x;; esac)`).
+
+**Decided:**
+- Before a task is offered for keeping, HID-Fi runs its steps that only look, as it will without the AI, and the AI has to
+  confirm that they find the very same thing, or correct the task. What never comes out the same is not offered.
+- A slip in what the AI wrote goes back to the AI, not to the person.
+- What a remembered task opens is compared with what the first run opened (tests/board/test_ai_tab_hw.py).
+- The zsh/bash reader is compared with shfmt's on every CI run, with other scrambled commands each time.
+- An unknown program given the name of a dangerous one is asked about each time (`setsid rm x`).
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/tests/talk.rs::a_task_is_rehearsed_without_the_ai_before_the_person_sees_it`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_rehearsal_that_finds_something_else_is_corrected_first`
+- `companion/crates/hidfi-stream/tests/talk.rs::what_never_comes_out_the_same_is_not_offered`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_rehearsal_only_looks_and_says_when_a_check_fails`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_slip_in_what_the_ai_wrote_goes_back_to_the_ai_not_to_the_person`
+- `companion/crates/hidfi-core/src/policy.rs::every_listed_command_is_judged_as_listed`
+- `companion/crates/hidfi-core/src/policy.rs::hiding_a_dangerous_command_never_makes_it_harmless`
+- `tests/board/test_ai_tab_hw.py::test_the_owners_own_request_plays_on_the_screen_then_again_with_no_ai`
+- `tests/board/test_ai_tab_hw.py::test_real_keys_change_the_real_volume_once_with_two_phones_open`

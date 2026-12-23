@@ -187,6 +187,8 @@ struct Reader {
     out: Read,
     cur: Simple,
     word: Option<String>,
+    /// How long the word was when its first quote or backslash came.
+    quoted: Option<usize>,
     into: Into,
 }
 
@@ -197,6 +199,7 @@ fn read(cmd: &str) -> Option<Read> {
         out: Read::default(),
         cur: Simple::default(),
         word: None,
+        quoted: None,
         into: Into::Word,
     };
     r.all()?;
@@ -232,8 +235,34 @@ impl Reader {
         self.word.get_or_insert_with(String::new).push(c);
     }
 
+    fn quote(&mut self) {
+        let n = self.word.get_or_insert_with(String::new).len();
+        self.quoted.get_or_insert(n);
+    }
+
+    /// `"if"`, `f\i`, `'A=1'`: with a quote in it, a word before the command is no keyword and no assignment but the name
+    /// of a program.
+    fn quoted_name(&self, w: &str, at: usize) -> bool {
+        let words: Vec<&str> = self.cur.words.iter().map(String::as_str).collect();
+        let first = matches!(bare(&words), Ok(None));
+        let plain = !matches!(bare(&[w]), Ok(Some(_)));
+        first && plain && w.find('=').is_none_or(|i| at <= i)
+    }
+
+    /// `2>`, `0<`: the number is the stream, not a word.
+    fn stream_number(&mut self) {
+        let number = |w: &str| w.chars().all(|c| c.is_ascii_digit());
+        if self.quoted.is_none() && self.word.as_deref().is_some_and(number) {
+            self.word = None;
+        }
+    }
+
     fn end_word(&mut self) {
-        if let Some(w) = self.word.take() {
+        let quoted = self.quoted.take();
+        if let Some(mut w) = self.word.take() {
+            if self.into == Into::Word && quoted.is_some_and(|at| self.quoted_name(&w, at)) {
+                w.insert(0, RUNTIME); // not certain what it is: asked about
+            }
             match self.into {
                 Into::Word => self.cur.words.push(w),
                 Into::From => self.cur.reads.push(w),
@@ -278,7 +307,12 @@ impl Reader {
             }
             self.i += 1;
         }
-        Some(self.c[from..self.i - 1].iter().collect())
+        let t: String = self.c[from..self.i - 1].iter().collect();
+        // `$(case a in a) rm x;; esac)`: that `)` ends a pattern, not the part.
+        let case = t
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| w == "case");
+        (!case).then_some(t)
     }
 
     /// `$…` and backticks, inside double quotes or outside. False: a plain character.
@@ -298,7 +332,7 @@ impl Reader {
             self.i += 1;
             let mut t = String::new();
             while self.peek(0)? != '`' {
-                if self.peek(0) == Some('\\') {
+                if self.peek(0) == Some('\\') && matches!(self.peek(1), Some('$' | '`' | '\\')) {
                     self.i += 1;
                 }
                 t.push(self.peek(0)?);
@@ -308,6 +342,13 @@ impl Reader {
             self.out.nested.push(t);
             self.push(RUNTIME);
             return Some(true);
+        }
+        // zsh: `${(e)x}` runs what x says.
+        if self.at("${(") {
+            let flags = self.c[self.i + 3..].iter().take_while(|c| **c != ')');
+            if flags.clone().any(|c| *c == 'e') {
+                return None;
+            }
         }
         if self.at("${") {
             self.push('$');
@@ -335,15 +376,17 @@ impl Reader {
             }
             match c {
                 '\\' => {
-                    if let Some(n) = self.peek(1) {
-                        if n != '\n' {
-                            self.push(n);
-                        }
+                    let n = self.peek(1)?; // a backslash at the very end
+                    if n != '\n' {
+                        self.quote();
+                    }
+                    if n != '\n' {
+                        self.push(n);
                     }
                     self.i += 2;
                 }
                 '\'' => {
-                    self.word.get_or_insert_with(String::new);
+                    self.quote();
                     self.i += 1;
                     while self.peek(0)? != '\'' {
                         self.push(self.peek(0)?);
@@ -352,14 +395,22 @@ impl Reader {
                     self.i += 1;
                 }
                 '"' => {
-                    self.word.get_or_insert_with(String::new);
+                    self.quote();
                     self.i += 1;
                     while self.peek(0)? != '"' {
                         if self.expansion()? {
                             continue;
                         }
+                        // In double quotes a backslash only escapes these, and joins lines.
                         if self.peek(0) == Some('\\') {
-                            self.i += 1;
+                            match self.peek(1)? {
+                                '\n' => {
+                                    self.i += 2;
+                                    continue;
+                                }
+                                '$' | '`' | '"' | '\\' => self.i += 1,
+                                _ => {}
+                            }
                         }
                         self.push(self.peek(0)?);
                         self.i += 1;
@@ -382,12 +433,14 @@ impl Reader {
                     self.push(RUNTIME);
                 }
                 '<' if self.at("<<<") => {
+                    self.stream_number();
                     self.end_word();
                     self.i += 3;
                     self.into = Into::From;
                 }
                 '<' if self.at("<<") => return None, // a here-document: its lines are not commands
                 '<' => {
+                    self.stream_number();
                     self.end_word();
                     self.i += 1;
                     self.into = Into::From;
@@ -399,14 +452,7 @@ impl Reader {
                     self.push(RUNTIME);
                 }
                 '>' => {
-                    // 2> : the number is the stream, not a word.
-                    if self
-                        .word
-                        .as_deref()
-                        .is_some_and(|w| w.chars().all(|c| c.is_ascii_digit()))
-                    {
-                        self.word = None;
-                    }
+                    self.stream_number();
                     self.end_word();
                     self.i += 1;
                     while self.at(">") || self.at("|") {
@@ -426,6 +472,14 @@ impl Reader {
                         self.i += 1;
                     }
                     self.into = Into::To;
+                }
+                // `*(e:'rm x':)`: zsh runs that for every file. `f()` and `a=(…)` are what they seem.
+                '(' if self
+                    .word
+                    .as_ref()
+                    .is_some_and(|w| !w.ends_with('=') && !self.at("()")) =>
+                {
+                    return None;
                 }
                 '|' | ';' | '&' | '\n' | '(' | ')' => {
                     self.end_command()?;
@@ -560,7 +614,8 @@ const LOOK: &[&str] = &[
     "vmstat",
 ];
 const SHOW: &[&str] = &["open", "say", "afplay", "xdg-open"];
-/// Ask every time, whatever their arguments.
+/// Ask every time, whatever their arguments. The first ones also when another program is given their name.
+const DANGER_BY_NAME: usize = 20;
 const DANGER: &[&str] = &[
     "rm", "rmdir", "unlink", "srm", "shred", "truncate", "kill", "killall", "pkill", "shutdown",
     "reboot", "halt", "poweroff", "sudo", "doas", "su", "chown", "chmod", "chflags", "ssh", "scp",
@@ -608,9 +663,10 @@ fn after_options<'a, 'b>(mut a: &'b [&'a str], takes: &[&str]) -> &'b [&'a str] 
     a
 }
 
-fn simple(words: &[&str], depth: usize) -> Kind {
+/// The command itself, past the shell's words and assignments before it. None: only a list of words (`for x in …`) or
+/// nothing; Err: an assignment that decides what the next words mean.
+fn bare<'a, 'b>(words: &'b [&'a str]) -> Result<Option<&'b [&'a str]>, ()> {
     let mut w = words;
-    // Shell words and assignments before the command itself.
     while let Some(f) = w.first() {
         let assigns = f.split_once('=').is_some_and(|(n, _)| {
             !n.is_empty()
@@ -624,20 +680,70 @@ fn simple(words: &[&str], depth: usize) -> Kind {
                 || name.starts_with("DYLD_")
                 || name.starts_with("LD_")
             {
-                return Danger; // decides what the next words mean
+                return Err(());
             }
         } else if ["for", "case", "select"].contains(f) {
-            return Look; // a list of words; its body is read as commands of its own
+            return Ok(None); // a list of words; its body is read as commands of its own
+        } else if *f == "function" {
+            w = &w[1..]; // and its name
+            if w.is_empty() {
+                return Ok(None);
+            }
         } else if ![
-            "if", "then", "else", "elif", "fi", "do", "done", "while", "until", "esac", "!", "{",
-            "}", "function", "time", "in",
+            "if",
+            "then",
+            "else",
+            "elif",
+            "fi",
+            "do",
+            "done",
+            "while",
+            "until",
+            "esac",
+            "!",
+            "{",
+            "}",
+            "time",
+            "in",
+            "coproc",
+            "noglob",
+            "nocorrect",
+            "-",
         ]
         .contains(f)
         {
-            break;
+            return Ok(Some(w));
         }
         w = &w[1..];
     }
+    Ok(None)
+}
+
+/// The names of the commands it would run, those inside others too; compared with another shell parser
+/// (companion/tests/shell_reader.py).
+pub fn commands_in(cmd: &str) -> Option<Vec<String>> {
+    let r = read(cmd)?;
+    let mut out = Vec::new();
+    for c in &r.commands {
+        let words: Vec<&str> = c.words.iter().map(String::as_str).collect();
+        match bare(&words) {
+            Ok(Some(w)) => out.push(w[0].to_string()),
+            Ok(None) => {}
+            Err(()) => return None,
+        }
+    }
+    for n in &r.nested {
+        out.extend(commands_in(n)?);
+    }
+    Some(out)
+}
+
+fn simple(words: &[&str], depth: usize) -> Kind {
+    let w = match bare(words) {
+        Ok(Some(w)) => w,
+        Ok(None) => return Look,
+        Err(()) => return Danger,
+    };
     let Some((name, a)) = w.split_first() else {
         return Look;
     };
@@ -660,7 +766,11 @@ fn simple(words: &[&str], depth: usize) -> Kind {
         return simple(&[&[p], a].concat(), depth).max(Change);
     }
     if LOOK.contains(&p) || p.starts_with("((") {
-        return Look;
+        // `[[ 'a[$(rm x)]' -eq 1 ]]`: a number is worked out, and what stands in the quotes is run.
+        let counts = ["[[", "[", "test", "printf", "read", "unset", "local"].contains(&p)
+            || p.starts_with("((");
+        let hides = w.iter().any(|x| x.contains("$(") || x.contains('`'));
+        return when(counts && hides, Danger, Look);
     }
     if SHOW.contains(&p) {
         return Show;
@@ -771,9 +881,11 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             when(sets, Danger, Look)
         }
         "curl" | "wget" => {
+            // -XGET is no option T.
+            let options: Vec<&str> = a.iter().copied().filter(|x| !x.starts_with("-X")).collect();
             let sends =
                 opt(
-                    a,
+                    &options,
                     "dFT",
                     &[
                         "--data",
@@ -963,6 +1075,7 @@ fn simple(words: &[&str], depth: usize) -> Kind {
                     "is-enabled",
                     "show",
                     "list-timers",
+                    "--status-all",
                 ],
             ) && !all.contains(" start")
                 && !all.contains(" stop")
@@ -1071,7 +1184,13 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             };
             when(gone, Never, Danger)
         }
-        _ => Change,
+        // An unknown program that is handed the name of a dangerous one probably runs it: setsid rm x, parallel kill.
+        _ => when(
+            a.iter()
+                .any(|x| DANGER[..DANGER_BY_NAME].contains(&x.rsplit('/').next().unwrap_or(x))),
+            Danger,
+            Change,
+        ),
     }
 }
 

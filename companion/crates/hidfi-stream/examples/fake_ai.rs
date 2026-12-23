@@ -60,11 +60,26 @@ fn main() {
         );
         let _ = std::io::stdout().flush();
     };
+    let mut tried = 0;
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let m: Value = serde_json::from_str(&line).expect("a message");
         let text = m["message"]["content"].as_str().unwrap_or("").to_string();
         if text.starts_with("The person wants this computer to remember") {
             say(&std::env::var("FAKE_RECIPE").unwrap_or(r#"{"no":"nothing to repeat"}"#.into()));
+            continue;
+        }
+        if text.starts_with("HID-Fi tried") || text.starts_with("HID-Fi cannot keep") {
+            // FAKE_TRIED: what it says to each rehearsal, in turn ("SAME" when that runs out); `@`: what it was told.
+            let all: Vec<String> = std::env::var("FAKE_TRIED")
+                .ok()
+                .and_then(|v| serde_json::from_str(&v).ok())
+                .unwrap_or_default();
+            let a = all.get(tried).cloned().unwrap_or("SAME".into());
+            tried += 1;
+            if let Ok(f) = std::env::var("FAKE_TOLD") {
+                let _ = std::fs::write(f, &text);
+            }
+            say(&a);
             continue;
         }
         let mut said = Vec::new();

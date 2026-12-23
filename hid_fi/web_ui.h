@@ -6036,6 +6036,7 @@ function talkOpen(pc,first,otherwise){
       let m;try{m=JSON.parse(ev.data);}catch(e){return;}
       if(m.t==='ready')return m.talks?ws.send(JSON.stringify(first)):no();      // an app from before this
       if(m.t==='error')return no();
+      if(known&&(!TALK||TALK.ws!==ws))return;       // closed here meanwhile, or another one took its place
       if(m.t==='press_go')return talkPress(m);
       if(m.t==='recipes'){const cb=TALK&&TALK.mineCb;if(cb){TALK.mineCb=null;cb(m);}else if(!known){no();mineGot(m);}else mineGot(m);return;}
       if(m.t!=='task')return;
@@ -6260,7 +6261,7 @@ function talkRecipe(e){
   $('btnKeepNot').onclick=()=>c.remove();
   if(curView==='ai')setTimeout(()=>{if(c.parentNode)c.scrollIntoView({block:'nearest'});},60);
 }
-function talkKeep(){if(TALK&&!TALK.busy&&talkSay({t:'remember'})){TALK.busy=true;TALK.worked=0;TALK.think='Writing it down\u2026';talkPaint();}}
+function talkKeep(){if(TALK&&!TALK.busy&&talkSay({t:'remember'})){TALK.busy=true;TALK.worked=0;TALK.think='Writing it down, and trying it once without me\u2026';talkPaint();}}
 function talkMore(){
   const i=$('talkMore'),v=i.value.trim();if(!v)return i.focus();
   if(!TALK||TALK.over){i.value='';return talkStart(v);}

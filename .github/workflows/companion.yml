@@ -47,6 +47,11 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Rust tests
         run: cargo test --workspace
+      - name: The permission rules read the shell as another parser does (D-47)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y shfmt
+          python tests/shell_reader.py 6000 $GITHUB_RUN_NUMBER
       - name: Build the app and the test streamers
         # --bins too: with --examples alone cargo builds no app binary at all.
         run: cargo build --release -p hidfi-companion -p hidfi-stream --bins --examples

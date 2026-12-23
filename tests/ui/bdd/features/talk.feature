@@ -395,3 +395,10 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I open what it does
     And I tap the "#btnMineChange" control
     Then the computer was not told "recipe_change"
+
+  Scenario: Something still arrives for a conversation that was just closed - nothing breaks, nothing comes back
+    When I ask the computer "open the calendar"
+    And Claude says "It is open."
+    And I tap the "#btnTalkClose" control and more arrives for it at that moment
+    Then "#talkCard" is not on the screen
+    And the page had no error

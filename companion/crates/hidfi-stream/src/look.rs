@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 /// The long side of the picture: enough to read a page's text, and about 1,500 tokens.
 const LONG: usize = 1366;
 
+/// A capture's first picture can take a moment.
+const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 400 } else { 5000 });
+
 pub struct Picture {
     pub jpeg: Vec<u8>,
     pub width: usize,
@@ -22,11 +25,14 @@ pub fn from(open: Open) {
 }
 
 pub fn picture(display: Option<u32>) -> Result<Picture, String> {
-    let mut s = match INSTEAD.get() {
+    take(match INSTEAD.get() {
         Some(open) => open(display)?,
         None => crate::screen(display, 10)?,
-    };
-    let until = Instant::now() + Duration::from_secs(5);
+    })
+}
+
+fn take(mut s: Box<dyn Source>) -> Result<Picture, String> {
+    let until = Instant::now() + PATIENCE;
     let mut got = None;
     while got.is_none() {
         s.grab(true, &mut |f| got = small(f))?;
@@ -111,6 +117,74 @@ mod tests {
         assert_eq!((sw, sh, rgb.len()), (1366, 910, 1366 * 910 * 3));
         assert_eq!(rgb[..3], [255, 0, 0]);
         assert_eq!(rgb[rgb.len() - 3..], [0, 0, 255]);
+    }
+
+    #[test]
+    fn every_pixel_is_the_average_of_its_own() {
+        let (w, h) = (2732usize, 1366usize);
+        let v = |x: usize, y: usize, c: usize| ((x * 7 + y * 13 + c * 31) % 251) as u32;
+        let mut b = vec![255u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                for c in 0..3 {
+                    b[(y * w + x) * 4 + c] = v(x, y, c) as u8;
+                }
+            }
+        }
+        let f = Frame {
+            width: w as u32,
+            height: h as u32,
+            stride: w * 4,
+            bgra: &b,
+        };
+        let (rgb, sw, sh) = small(&f).unwrap();
+        assert_eq!((sw, sh), (1366, 683));
+        for y in 0..sh {
+            for x in 0..sw {
+                for c in 0..3 {
+                    let four = v(2 * x, 2 * y, c)
+                        + v(2 * x + 1, 2 * y, c)
+                        + v(2 * x, 2 * y + 1, c)
+                        + v(2 * x + 1, 2 * y + 1, c);
+                    assert_eq!(
+                        rgb[(y * sw + x) * 3 + 2 - c] as u32,
+                        four / 4,
+                        "{x},{y},{c}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Gives its picture at the nth asking.
+    struct Slow(u32);
+    impl Source for Slow {
+        fn size(&self) -> (u32, u32) {
+            (2, 1)
+        }
+        fn grab(&mut self, _: bool, f: &mut dyn FnMut(&Frame)) -> Result<bool, String> {
+            self.0 = self.0.saturating_sub(1);
+            if self.0 > 0 {
+                return Ok(false);
+            }
+            let b = [1u8, 2, 3, 255, 4, 5, 6, 255];
+            f(&Frame {
+                width: 2,
+                height: 1,
+                stride: 8,
+                bgra: &b,
+            });
+            Ok(true)
+        }
+    }
+
+    #[test]
+    fn a_screen_that_takes_a_moment_is_waited_for_and_one_that_never_answers_is_not() {
+        let p = take(Box::new(Slow(5))).unwrap();
+        assert_eq!((p.width, p.height, &p.jpeg[..2]), (2, 1, &[0xff, 0xd8][..]));
+        let t = Instant::now();
+        assert!(take(Box::new(Slow(u32::MAX))).is_err());
+        assert!(t.elapsed() >= PATIENCE && t.elapsed() < PATIENCE * 10);
     }
 
     #[test]

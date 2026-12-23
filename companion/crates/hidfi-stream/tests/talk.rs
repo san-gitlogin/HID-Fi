@@ -38,6 +38,11 @@ fn example(name: &str) -> PathBuf {
 }
 
 fn app(recipe: Option<Value>, front: &str) -> App {
+    app_with(recipe, front, &[])
+}
+
+/// `tried`: what the stand-in says to each rehearsal of its recipe, in turn.
+fn app_with(recipe: Option<Value>, front: &str, tried: &[String]) -> App {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("hidfi-talk-{}-{n}", std::process::id()));
@@ -59,6 +64,8 @@ fn app(recipe: Option<Value>, front: &str) -> App {
         .env("PATH", path)
         .env("HIDFI_RECIPES", dir.join("book"))
         .env("HIDFI_FRONT", front)
+        .env("FAKE_TRIED", json!(tried).to_string())
+        .env("FAKE_TOLD", dir.join("told"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -623,4 +630,104 @@ fn a_request_that_is_too_long_says_so() {
         .task(&format!("run echo {}", "x".repeat(5000)))
         .until(&["ended", "said"]);
     assert_eq!(e["reason"], "too_long", "{e}");
+}
+
+/// Asks, remembers; the `recipe` event.
+fn learned(a: &App) -> Value {
+    let mut p = a.task("run echo x");
+    p.said();
+    p.say(json!({"t": "remember"}));
+    p.until(&["recipe"])
+}
+
+#[test]
+fn a_task_is_rehearsed_without_the_ai_before_the_person_sees_it() {
+    let a = app(Some(greet()), "Notes");
+    assert_eq!(learned(&a)["recipe"]["name"], "Greet somebody");
+    let told = std::fs::read_to_string(a.dir.join("told")).expect("it was rehearsed");
+    assert!(
+        told.contains("greet: worked, printed: hello World"),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_rehearsal_that_finds_something_else_is_corrected_first() {
+    let mut better = greet();
+    better["name"] = json!("Greet the right one");
+    let a = app_with(Some(greet()), "Notes", &[better.to_string()]);
+    assert_eq!(learned(&a)["recipe"]["name"], "Greet the right one");
+}
+
+#[test]
+fn what_never_comes_out_the_same_is_not_offered() {
+    let again = vec![greet().to_string(); 9];
+    let e = learned(&app_with(Some(greet()), "Notes", &again));
+    assert!(
+        e["recipe"].is_null()
+            && e["problem"]
+                .as_str()
+                .unwrap()
+                .contains("did not come out the same"),
+        "{e}"
+    );
+    let e = learned(&app_with(
+        Some(greet()),
+        "Notes",
+        &[r#"{"no":"the order changes each time"}"#.into()],
+    ));
+    assert_eq!(e["problem"], "the order changes each time");
+}
+
+#[test]
+fn a_rehearsal_only_looks_and_says_when_a_check_fails() {
+    let probe = std::env::temp_dir().join(format!("hidfi-rehearsal-{}", std::process::id()));
+    let f = probe.to_string_lossy().replace('\\', "/");
+    let _ = std::fs::remove_dir(&probe);
+    let mut r = greet();
+    r["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"why": "make it", "run": format!("mkdir {f}")}));
+    let a = app(Some(r), "Notes");
+    learned(&a);
+    let told = std::fs::read_to_string(a.dir.join("told")).unwrap();
+    assert!(
+        told.contains("make it: not tried") && !probe.exists(),
+        "{told}"
+    );
+
+    let mut r = greet();
+    r["steps"][0]["check"] = json!(if cfg!(windows) { "exit 1" } else { "false" });
+    let a = app(Some(r), "Notes");
+    learned(&a);
+    assert!(std::fs::read_to_string(a.dir.join("told"))
+        .unwrap()
+        .contains("greet: FAILED its check"));
+}
+
+#[test]
+fn a_task_that_only_changes_is_offered_without_a_rehearsal() {
+    let mut r = greet();
+    r["steps"][0]["run"] = json!("mkdir never-made-here");
+    let a = app(Some(r), "Notes");
+    assert_eq!(learned(&a)["recipe"]["name"], "Greet somebody");
+    assert!(!a.dir.join("told").exists());
+}
+
+#[test]
+fn a_slip_in_what_the_ai_wrote_goes_back_to_the_ai_not_to_the_person() {
+    let mut slip = greet();
+    slip["steps"][0]["check"] = json!("mkdir x"); // a check may only look
+    let a = app_with(Some(slip.clone()), "Notes", &[greet().to_string()]);
+    assert_eq!(learned(&a)["recipe"]["name"], "Greet somebody");
+    let again = vec![slip.to_string(); 9];
+    let e = learned(&app_with(Some(slip), "Notes", &again));
+    assert!(
+        e["problem"]
+            .as_str()
+            .unwrap()
+            .contains("a check may only look"),
+        "{e}"
+    );
 }
