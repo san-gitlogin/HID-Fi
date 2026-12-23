@@ -1368,6 +1368,17 @@ fn awk(a: &[&str]) -> Kind {
         return Danger; // part of the program is only known when it runs
     }
     let c: Vec<char> = prog.chars().collect();
+    let after_word = |plain: &str| {
+        let t = plain.trim_end();
+        let at = t
+            .rfind(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .map_or(0, |i| i + 1);
+        [
+            "print", "printf", "return", "in", "else", "do", "exit", "getline", "case", "BEGIN",
+            "END",
+        ]
+        .contains(&&t[at..])
+    };
     let (mut plain, mut k) = (String::new(), 0);
     while k < c.len() {
         let before = plain.trim_end_matches([' ', '\t']).chars().last();
@@ -1379,8 +1390,13 @@ fn awk(a: &[&str]) -> Kind {
                 continue;
             }
             '"' => '"',
-            '/' if before.is_none_or(|b| "~(,!&|{};\n".contains(b)) => '/',
-            '/' if before == Some(')') => return Danger, // a pattern or a division: not certain
+            // A pattern, or a division? After a name, a number or an index it divides, after a word of awk's or a sign it does not.
+            '/' if before == Some(')') => return Danger, // could be both
+            '/' if !before.is_some_and(|b| b.is_ascii_alphanumeric() || "_]$".contains(b))
+                || after_word(&plain) =>
+            {
+                '/'
+            }
             x => {
                 plain.push(x);
                 k += 1;

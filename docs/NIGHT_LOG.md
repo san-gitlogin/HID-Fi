@@ -1169,3 +1169,8 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Claude asked to see the screen to check its own work** (round 2): it is told now that checking goes by command.
 - The Windows half of D-50, on Windows: rules 62 of 62, conversation 40 of 40, remembered tasks 9 of 9, the door 12 of 12, 250,000 texts against
   its own parser with none missed.
+- **Needless questions for the owner's own request**, one cause after the other, each found by asking the real Claude again and again: `pgrep`
+  unknown, `case ... *)` misread, `index($0,"|")` in awk taken for a pipe. All fixed, and what cannot be read, or would be asked about at every run,
+  goes back to the AI first (D-52). Looking for the same mistake the other way round closed real holes: `case a in(a) rm x`, `print | cmd`,
+  GNU's `sed '1e rm x'`, deletes of any program by their word.
+- awk and sed programs that the rules call harmless are run for real in a test: 16,700 of them, none did more.

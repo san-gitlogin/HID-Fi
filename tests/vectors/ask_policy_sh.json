@@ -215,7 +215,9 @@
   "sed '/^$/d; s/ *$//' f",
   "sed 'N;P;D' f",
   "sed ':a;N;$!ba;s/\\n/ /g' f",
-  "sed 's/the/we/' f"
+  "sed 's/the/we/' f",
+  "awk '{x = $1 / 2; y = a[1] / n; print x / y}' f",
+  "awk '{print /a|b/}' f"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -673,7 +675,10 @@
   "sed --expression='1e rm x' f",
   "sed 's/x/ls/e' a.txt",
   "awk '{printf(\"%s\", \n1) > \"made\"}' f",
-  "awk '{print 1,\n2 > \"made\"}' f"
+  "awk '{print 1,\n2 > \"made\"}' f",
+  "awk '{print  /\"/; print | \"ma#>rk\"}' f",
+  "awk '{x = /\"/; print | \"sh\"}' f",
+  "awk '{return /\"/; print | \"sh\"}' f"
  ],
  "never": [
   "rm -rf /",
