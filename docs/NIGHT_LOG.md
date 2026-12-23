@@ -1089,3 +1089,11 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   the start); a kept connection closing under the second file failed the whole check - also the cause of the
   "release server stops accepting" failures open since v4.8.
 - **Live session, real Claude:** first answer 4.6 s, a follow-up 1.7 s, a delete stopped to ask. Not on the dashboard yet.
+- **WiFi gone for 30 s in the middle of an update** (4C39EC): the app says so, the board goes on by itself - and began from
+  byte 0 every time, because "not reached" was read as "this server cannot resume". It resumes now, proven on the board.
+- **The AI tab is a conversation, and tasks are remembered** (docs/AI_NEXT.md): on 4C39EC and this Mac as a trial build, the
+  released Companion kept on the SSD (HIDFi-backups/companion-v4.9.0-released). Real Claude: a task written down, kept, and
+  run on another file in 0.1 s with no AI. The YouTube task has not been run from the dashboard yet.
+- **One style rule cost every tab switch 6 ms** (`.talklog>*+*`); the speed test caught it. Guarded in the static tier.
+- Full runs: dashboard 1,291 passed, Rust 448 passed. Trial builds on the board and the Mac are from b73ee43, before the
+  style fix.

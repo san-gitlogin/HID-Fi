@@ -396,3 +396,15 @@ def test_no_tab_name_is_also_a_visible_element_id():
     bad = [m.group(0) for m in re.finditer(r"<(\w+)[^>]*\bid=\"([a-z]+)\"[^>]*>", html)
            if m.group(2) in views and " hidden" not in m.group(0)]
     assert not bad, "an element the browser will scroll to when that tab opens:\n" + "\n".join(bad)
+
+
+def test_no_style_rule_makes_the_browser_look_at_every_element():
+    """`.talklog>*+*` - one short rule for one card - cost every tab switch 6 ms of 34 on a slow phone (2026-12-23): a
+    sibling rule that ends in * is tried on every element of the page. Name the elements instead."""
+    import re
+
+    from support import dashboard
+    css = re.sub(r"/\*.*?\*/", "", "".join(re.findall(r"<style.*?>(.*?)</style>", dashboard.extract_html(), re.S)), flags=re.S)
+    bad = [sel.strip() for rule in re.findall(r"([^{}]+)\{", css) for sel in rule.split(",")
+           if re.search(r"[+~]\s*\*\s*$", sel)]
+    assert not bad, bad

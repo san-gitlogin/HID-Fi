@@ -947,7 +947,8 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .talk .ch{gap:10px}.talk .ch h2{flex:0 1 auto}
 .talkstate{margin-left:auto;font-size:13px;color:var(--fg2);white-space:nowrap}
 .talkstate.need{color:var(--warn);font-weight:600}.talkstate.busy{color:var(--acc)}
-.talklog{margin-top:14px}.talklog>*+*{margin-top:12px}
+/* Each named: "* + *" here made the browser look at every element of the page in every tab switch (6 ms of 34). */
+.talklog{margin-top:2px}.tme,.tsaid,.tstep,.tneed,.tkeep,.tnote,.tthink{margin-top:12px}
 .tme{margin-left:auto;width:fit-content;max-width:86%;padding:10px 15px;border-radius:18px 18px 5px 18px;background:rgba(0,210,255,.13);
   color:var(--fg);font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
 .tsaid{max-width:66ch;font-size:15.5px;line-height:1.55;color:var(--fg);overflow-wrap:anywhere}.tsaid p{margin:0}.tsaid p+p,.tsaid ul{margin-top:8px}
@@ -6127,7 +6128,8 @@ function talkMore(){
 }
 function talkStop(){if(TALK&&!TALK.over)talkSay({t:'stop'});}
 function talkClose(){const w=TALK&&TALK.ws;TALK=null;if(w)try{w.close();}catch(e){}$('talkCard').hidden=true;$('talkLog').textContent='';talkBar();}
-function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over&&(TALK.busy||TALK.need)&&curView!=='ai';b.hidden=!on;
+function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over&&(TALK.busy||TALK.need)&&curView!=='ai';
+  if(b.hidden===on)b.hidden=!on;      // only when it changes: this runs in every tab switch, and a write costs a layout
   if(on)$('talkBarText').textContent=TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
 function talkPaint(){
   if(!TALK)return;
