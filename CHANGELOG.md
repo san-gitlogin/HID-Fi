@@ -7,6 +7,28 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## Next version (not released)
+
+- **Ask in the AI tab and it is a conversation** (D-41 to D-47): each step in plain words with its time, the answer on
+  the phone, and "Ask for more" to go on. Stop ends it at any moment; when the AI needs to know something it asks with
+  buttons to tap. Needs HID-Fi Companion and Claude Code on the computer.
+- **Fewer questions, same care**: looking something up runs at once. Changing something needs one yes for the task.
+  Deleting is asked every time, and some things are never done. What HID-Fi cannot read for certain, it asks about.
+  Mac, Linux and Windows PowerShell each have their own rules.
+- **Remembered tasks**: tap "Remember this task" and it runs next time by itself, without any AI - typed ("play nbx" and
+  Enter), spoken or tapped. It is tried out before it is offered to you, looks things up fresh each time, and stops when a
+  step does not come out right. Change its values, extend it, or forget it whenever you like.
+- **A sleeping computer is woken first** when you ask it something and it allows that.
+- **The AI can press keys and look at the screen** through the board - each only after your yes, and keys only for the
+  app they were meant for.
+- **Other AI apps can use the same hands** (D-48): switch on "Let other AI apps use HID-Fi" in HID-Fi Companion and
+  copy the setup text into an app that speaks MCP. Off unless you switch it on; the same questions are asked.
+- **Interrupted updates**: a board whose update was cut off by power, a restart or the WiFi says so and offers it again.
+  "Check for updates" always answers.
+- **Notices** are a soft capsule without a coloured edge.
+- **Fixes**: HID-Fi Companion on a Mac no longer crashes when it quits after voice was used. "What uses the memory" on a
+  Mac counts as Activity Monitor does.
+
 ## v4.9 - 2026-12-23
 
 - **HID-Fi Pocket - your boards on your phone** (D-40): in HID-Fi Companion tap **Add to your phone** and point the
