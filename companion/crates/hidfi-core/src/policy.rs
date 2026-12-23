@@ -1188,6 +1188,11 @@ fn simple(words: &[&str], depth: usize) -> Kind {
             when(a.is_empty(), Danger, Look),
         ),
         "pmset" => when(first_is(a, &["-g"]), Look, Danger),
+        "lsappinfo" => when(
+            a.is_empty() || first_is(a, &["info", "front", "list", "find", "visibleProcessList"]),
+            Look,
+            Change,
+        ),
         "softwareupdate" => when(first_is(a, &["-l", "--list", "--history"]), Look, Danger),
         "route" => when(a.contains(&"get"), Look, Danger),
         "ip" => when(

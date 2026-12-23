@@ -2846,6 +2846,7 @@ function connect(){
     if(fullTold){fullTold=false;closeSheet();toast('Connected','ok');}
     lostAt=0;lostTold=false;
     wsUp=true;tries=0;link(true);bootDone();apDone();
+    setTimeout(()=>{if(!sessionStorage.getItem('pin'))aiArrive();},1200);     // no PIN: nothing says auth_ok
     const p=sessionStorage.getItem('pin');if(p)send({cmd:'auth',token:p,host:location.hostname});
     send({cmd:'key_release_all'});      // clear anything a previous session left held
     refresh();loadCfg();loadMacros();loadPcs();loadVault();loadSavedNets();loadClients();loadStorage();voiceAvail();
@@ -2903,7 +2904,7 @@ function connect(){
     // was refused, so after signing in a person saw the default tiles - and an
     // edit saved those over the board's real layout. Not in syncAll(), which
     // runs after every write and would redraw tiles and knobs under a finger.
-    if(m.reply==='auth_ok'){authOK=true;pinAskDone(true);toast('Unlocked','ok');syncAll();loadCfg();netWhere();voiceAvail();}
+    if(m.reply==='auth_ok'){authOK=true;pinAskDone(true);toast('Unlocked','ok');syncAll();loadCfg();netWhere();voiceAvail();aiArrive();}
     if(m.reply==='auth_failed'){authOK=false;sessionStorage.removeItem('pin');
       askPin();pinAskDone(false,m.retry_in?('Wrong PIN. Locked for '+m.retry_in+'s.'):'That PIN was not right.');}
     // Refused unchecked, so it may be wrong: kept, it would be re-sent on every
@@ -3573,7 +3574,7 @@ function go(id){
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
   if(id==='setup'&&wsUp)loadClients();
-  if(id==='ai'&&wsUp){termModeCheck();talkResume();mineLoad();}
+  if(id==='ai'&&wsUp){termModeCheck();talkResume();mineLoad();}      // signed out, this asks for the PIN
   talkBar();
   if(id==='power'&&wsUp)wolList();
 }
@@ -6016,6 +6017,9 @@ function talkStart(q,fresh){
     next();
   });
 }
+// The AI tab is in front and the board answers: by a tap, or because the page began there (a reload, the phone's icon) and
+// has just been let in. The tap alone was not enough: after a reload the remembered tasks were missing (2026-12-23).
+function aiArrive(){if(curView==='ai'&&wsUp&&authOK){termModeCheck();talkResume();mineLoad();}}
 // The conversation this computer already has, if any (this page was reloaded, or another phone began it).
 function talkResume(){
   if(TALK||!wsUp)return;
@@ -6265,7 +6269,7 @@ function talkRecipe(e){
   $('btnKeepNot').onclick=()=>c.remove();
   if(curView==='ai')setTimeout(()=>{if(c.parentNode)c.scrollIntoView({block:'nearest'});},60);
 }
-function talkKeep(){if(TALK&&!TALK.busy&&talkSay({t:'remember'})){TALK.busy=true;TALK.worked=0;TALK.think='Writing it down, and trying it once without me\u2026';talkPaint();}}
+function talkKeep(){if(TALK&&!TALK.busy&&talkSay({t:'remember'})){TALK.busy=true;TALK.worked=0;TALK.think='Writing it down, and trying whether it works by itself\u2026';talkPaint();}}
 function talkMore(){
   const i=$('talkMore'),v=i.value.trim();if(!v)return i.focus();
   if(!TALK||TALK.over){i.value='';return talkStart(v);}
@@ -7631,7 +7635,11 @@ function bindAll(){
   $('askReply').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();askReply();}});
   $('taskAsk').addEventListener('keydown',e=>{     // Enter asks Claude only when no task matches; else the list is the answer
     if(e.key!=='Enter')return;e.preventDefault();
-    const first=$('taskChips').querySelector('.taskrow');if(first&&taskQuery())first.focus();else askStart();});
+    // "Play nbx" that can only mean a remembered task: run, as when it is said aloud.
+    const q=$('taskAsk').value.trim();if(q)return mineMeant(q,(m,v)=>{if(m&&!(TALK&&TALK.busy&&!TALK.over)){$('taskAsk').value='';$('taskAsk').blur();renderTasks();mineRun(m,v||{});}else taskEnter();});
+    taskEnter();});
+  const taskEnter=()=>{
+    const first=$('taskChips').querySelector('.taskrow');if(first&&taskQuery())first.focus();else askStart();};
   $('btnAskRun').onclick=()=>askRun(false);
   $('btnAskNext').onclick=()=>{if(ASK){ASK.stopped=false;askAI();}};
   $('btnAskStop').onclick=askStop;

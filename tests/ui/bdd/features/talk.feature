@@ -441,3 +441,27 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I type "tell me a joke" into "#taskAsk"
     Then "#btnTaskAsk" is on the screen
     And "#tAskAuto" is not on the screen
+
+  Scenario: The page begins on the AI tab - the remembered tasks and the running conversation are there without a tap
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And another AI app "Cursor" is using the computer
+    When the dashboard is opened anew on its AI tab
+    Then "#mineList" shows "Latest stream"
+    And the conversation reads "Cursor is using this computer"
+
+  Scenario: "Play nbx" and Enter plays
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And "play nbx" can only mean it, with "THE NBX"
+    When I open the "AI" tab
+    Then "#mineList" shows "Latest stream"
+    When I type "play nbx" into "#taskAsk"
+    And I press Enter in "#taskAsk"
+    Then the computer is told {"t": "recipe_run", "values": {"CHANNEL": "THE NBX"}}
+
+  Scenario: Enter on words that match but do not surely mean a task runs nothing
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    Then "#mineList" shows "Latest stream"
+    When I type "ip address" into "#taskAsk"
+    And I press Enter in "#taskAsk"
+    Then the computer was not told "recipe_run"

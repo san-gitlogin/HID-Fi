@@ -150,7 +150,8 @@
   "echo \"$$ ${A}\"",
   "echo \"$*\" $@",
   "echo ${x@Q}",
-  "echo ${#x} ${x:0:2} ${x%.*} ${x[@]}"
+  "echo ${#x} ${x:0:2} ${x%.*} ${x[@]}",
+  "lsappinfo info -only name $(lsappinfo front)"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -226,7 +227,8 @@
   "\"to\\\nuch\" x",
   "echo $((a_ b))",
   "echo $((1 2))",
-  "find . -exec ls {} \\; -exec touch {} \\;"
+  "find . -exec ls {} \\; -exec touch {} \\;",
+  "lsappinfo setinfo x"
  ],
  "danger": [
   "[[ -n x ]] && rm x",

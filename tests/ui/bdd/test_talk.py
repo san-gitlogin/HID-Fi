@@ -508,3 +508,10 @@ def mark_new(ctx):
     now = ctx["ui"].page.evaluate("(()=>{const d=document.querySelector('#talkLog .tstep .tdot');return{same:d===window.__dot,turns:d.getAnimations().length,"
                                   "tf:getComputedStyle(d).transform}})()")
     assert now == {"same": False, "turns": 0, "tf": "none"}, now
+
+
+@when("the dashboard is opened anew on its AI tab")
+def opened_on_ai(ctx):
+    page = ctx["ui"].page
+    page.goto("about:blank")
+    page.goto(ctx["sim"].URL + "#ai")
