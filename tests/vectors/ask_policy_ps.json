@@ -114,7 +114,14 @@
   "\"a,b\" -split ','",
   "New-Object System.Random",
   "$x.ToString(\"N1\")",
-  "iwr https://a.b -Method Head"
+  "iwr https://a.b -Method Head",
+  "1..5 | % { $_ }",
+  "$x = .5; $x * 2",
+  "1.5 + .25",
+  "(1..3)[0]",
+  "-32 + 5",
+  "-1.5",
+  "$x = -3; $x"
  ],
  "show": [
   "Start-Process 'https://www.youtube.com/watch?v=abc'",
@@ -361,7 +368,15 @@
   "Get-Credential",
   "powercfg /change monitor-timeout-ac 5",
   "wsl rm x",
-  "msiexec /i a.msi"
+  "msiexec /i a.msi",
+  ".1oProfile x",
+  "1.\"\"5",
+  "& -Nam x",
+  "ls | .1o",
+  "-32b x",
+  "1.5.Delete()",
+  "if ($true) { 1 }.ssh/id_rsa",
+  "$x = &.5; $x"
  ],
  "never": [
   "Format-Volume -DriveLetter D",

@@ -151,7 +151,8 @@
   "echo \"$*\" $@",
   "echo ${x@Q}",
   "echo ${#x} ${x:0:2} ${x%.*} ${x[@]}",
-  "lsappinfo info -only name $(lsappinfo front)"
+  "lsappinfo info -only name $(lsappinfo front)",
+  "[ a = b ]"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -453,7 +454,11 @@
   "x=${| rm x; }",
   "echo ${\nrm x; }",
   "x='$(rm y)'; echo ${x@P}",
-  "echo \"${x@P}\""
+  "echo \"${x@P}\"",
+  "echo $(c\\\nase a in a) rm x;; esac)",
+  "r[m] x",
+  "r!(x) y",
+  "r@(m) x"
  ],
  "never": [
   "rm -rf /",

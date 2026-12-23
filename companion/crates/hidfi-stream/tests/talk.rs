@@ -581,7 +581,7 @@ fn a_remembered_task_is_extended_and_the_ai_knows_all_its_steps() {
         .phone(json!({"t": "recipe_save", "recipe": greet()}))
         .other("recipes");
     let id = m["saved"].as_str().unwrap();
-    let mut p = a.phone(json!({"t": "recipe_change", "id": id, "text": "run echo and more"}));
+    let mut p = a.phone(json!({"t": "recipe_change", "id": id, "text": "run echo 'and more'"}));
     assert!(p.said().contains("and more"));
     let first = &p.events[0];
     assert_eq!(
@@ -593,7 +593,7 @@ fn a_remembered_task_is_extended_and_the_ai_knows_all_its_steps() {
         (&json!(id), &json!("Greet somebody"), &json!(true))
     );
     assert_eq!(
-        first["text"], "run echo and more",
+        first["text"], "run echo 'and more'",
         "the person's words only"
     );
 
@@ -1078,11 +1078,15 @@ fn the_persons_stop_ends_its_command_and_keeps_it_away() {
         "sleep 50"
     };
     let id = g.begin("run", json!({"command": c, "why": "wait"}));
-    while !p.until(&["step"])["command"]
-        .as_str()
-        .unwrap()
-        .contains("50")
-    {}
+    // It may come in one message with the step before it.
+    let runs = |p: &Phone| {
+        p.events
+            .iter()
+            .any(|e| e["command"].as_str().is_some_and(|c| c.contains("50")))
+    };
+    while !runs(&p) {
+        p.until(&["step"]);
+    }
     let t = Instant::now();
     p.say(json!({"t": "stop"}));
     g.answer(id);

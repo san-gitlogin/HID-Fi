@@ -342,7 +342,9 @@ impl Reader {
         }
         let t: String = self.c[from..self.i - 1].iter().collect();
         // `$(case a in a) rm x;; esac)`: that `)` ends a pattern, not the part.
+        // A line break after a backslash is nothing at all, also inside the word.
         let case = t
+            .replace("\\\n", "")
             .split(|c: char| !c.is_ascii_alphanumeric())
             .any(|w| w == "case");
         (!case).then_some(t)
@@ -817,7 +819,10 @@ fn simple(words: &[&str], depth: usize) -> Kind {
     let Some((name, a)) = w.split_first() else {
         return Look;
     };
-    if name.contains('$') || name.contains(RUNTIME) || name.contains(['*', '?']) {
+    // `r*`, `r[m]`, `r!(x)`: a pattern, which may turn out to be any program. `[`, `[[` and `((` are the shell's own.
+    let own_sign = ["[", "[["].contains(name) || name.starts_with("((");
+    let pattern = name.contains(['*', '?', '[', '(']);
+    if name.contains('$') || name.contains(RUNTIME) || (pattern && !own_sign) {
         return Danger; // which program it is, is only known when it runs
     }
     let (dir, p) = name.rsplit_once('/').unwrap_or(("", name));

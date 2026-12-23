@@ -68,11 +68,12 @@ def main():
         d = pathlib.Path(d)
         (d / "in.json").write_text(json.dumps([{"t": x["t"]} for x in ours]), encoding="utf-8")
         ssh = ["ssh", *OPT, "-p", PORT, "hidfi@127.0.0.1"]
-        vm(*ssh, "New-Item -ItemType Directory -Force C:/hidfi/policy | Out-Null")
-        vm("scp", "-q", *OPT, "-P", PORT, str(d / "in.json"), str(HERE / "policy_parser.ps1"), "hidfi@127.0.0.1:C:/hidfi/policy/")
-        vm(*ssh, "powershell -NoProfile -ExecutionPolicy Bypass -File C:/hidfi/policy/policy_parser.ps1 "
-                 "-In C:/hidfi/policy/in.json -Out C:/hidfi/policy/out.json")
-        vm("scp", "-q", *OPT, "-P", PORT, "hidfi@127.0.0.1:C:/hidfi/policy/out.json", str(d / "out.json"))
+        vm(*ssh, f"New-Item -ItemType Directory -Force C:/hidfi/policy/{os.getpid()} | Out-Null")
+        vm("scp", "-q", *OPT, "-P", PORT, str(d / "in.json"), str(HERE / "policy_parser.ps1"), f"hidfi@127.0.0.1:C:/hidfi/policy/{os.getpid()}/")
+        vm(*ssh, f"powershell -NoProfile -ExecutionPolicy Bypass -File C:/hidfi/policy/{os.getpid()}/policy_parser.ps1 "
+                 f"-In C:/hidfi/policy/{os.getpid()}/in.json -Out C:/hidfi/policy/{os.getpid()}/out.json")
+        vm("scp", "-q", *OPT, "-P", PORT, f"hidfi@127.0.0.1:C:/hidfi/policy/{os.getpid()}/out.json", str(d / "out.json"))
+        vm(*ssh, f"Remove-Item -Recurse C:/hidfi/policy/{os.getpid()}")      # its own folder: rounds may run side by side
         real = json.loads((d / "out.json").read_text(encoding="utf-8-sig"))
     assert len(real) == len(ours), (len(real), len(ours))
     bad, count = [], collections.Counter()

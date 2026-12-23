@@ -71,7 +71,7 @@ try:
     s.stdin.write("other-ai on\n")
     s.stdin.flush()
     check("the switch opens it", until(door.exists))
-    r = m.run("echo hi there")
+    r = m.run("echo 'hi there'")
     check("then a command runs", "hi there" in r["content"][0]["text"], r)
     r = m.run(f"mkdir {(store / 'no').as_posix()}")
     check("a change is refused with nobody to ask", "Not run" in r["content"][0]["text"] and not (store / "no").exists(), r)

@@ -318,6 +318,14 @@ impl Reader {
                 None // a line that starts with `2>`
             }
             // `-not $x`, `-1`; anything else is a command whose name starts with a dash.
+            // `-32b` is a name, `-32` a number.
+            '-' if next.is_some_and(|n| n.is_ascii_digit()) => {
+                self.i += 1;
+                if self.starts_like_a_name() {
+                    return None;
+                }
+                self.expression()
+            }
             '-' if next.is_some_and(|n| n.is_ascii_alphabetic()) => {
                 let w: String = self.c[self.i + 1..]
                     .iter()
@@ -332,6 +340,17 @@ impl Reader {
             }
             '$' | '\'' | '"' | '(' | '[' | '@' | '-' | '+' | '!' | ',' | '{' | '0'..='9' => {
                 if c.is_ascii_digit() && self.starts_like_a_name() {
+                    // `1.5.Delete()` calls something on a number; only Windows knows it from a name.
+                    let rest = self.c[self.i..]
+                        .iter()
+                        .skip_while(|c| c.is_ascii_digit() || **c == '.');
+                    let before = self.c[self.i..]
+                        .iter()
+                        .take_while(|c| c.is_ascii_digit() || **c == '.')
+                        .last();
+                    if before == Some(&'.') && rest.clone().next().is_some() {
+                        return None;
+                    }
                     return self.command(); // 7z, 2to3
                 }
                 self.expression()
@@ -481,7 +500,10 @@ impl Reader {
                 }
                 '{' => {
                     // The body of `if (…)`, `switch`'s `'a'`, `try`: what follows is read as a statement again.
-                    self.value()?;
+                    // `if (1) { }.ssh/x` starts a program after the block.
+                    if matches!(self.value()?.0, Value::Member) {
+                        return None;
+                    }
                     return Some(());
                 }
                 '\'' | '"' | '$' | '(' | '[' | '@' => last = self.value()?.0,
@@ -497,10 +519,28 @@ impl Reader {
                     self.i += 1;
                     self.blanks_and_lines()?;
                 }
-                '+' | '*' | '/' | '%' | '!' | '.' => self.i += 1,
+                // `1..5` and `.5`; `.1oProfile` and `1.""5` are names.
+                '.' if self.at("..") => self.i += 2,
+                '.' => {
+                    self.i += 1;
+                    if !self.peek(0).is_some_and(|c| c.is_ascii_digit())
+                        || self.starts_like_a_name()
+                    {
+                        return None;
+                    }
+                }
+                '+' | '*' | '/' | '%' | '!' => self.i += 1,
                 '0'..='9' => {
                     while self.peek(0).is_some_and(|c| c.is_ascii_alphanumeric()) {
                         self.i += 1;
+                    }
+                    // `1.5.Delete()` calls something on a number.
+                    if self.at(".")
+                        && self
+                            .peek(1)
+                            .is_some_and(|c| !c.is_ascii_digit() && c != '.')
+                    {
+                        return None;
                     }
                     // `1''x` is a name, not a number.
                     if self
@@ -927,9 +967,12 @@ impl Reader {
                     // In a name, `>` is a letter like any other.
                     // `& 5`: a number is no name.
                     let end = std::mem::replace(&mut self.i, at);
-                    let number = self.c[at].is_ascii_digit() && !self.starts_like_a_name();
+                    let digit = self.c[at].is_ascii_digit()
+                        || (self.c[at] == '.'
+                            && self.c.get(at + 1).is_some_and(|c| c.is_ascii_digit()));
+                    let number = digit && !self.starts_like_a_name();
                     self.i = end;
-                    let odd = |w: &str| w.starts_with(']') || number;
+                    let odd = |w: &str| w.starts_with([']', '-']) || number;
                     if words.is_empty()
                         && self.c[at] == '.'
                         && matches!(self.c.get(at + 1), Some('\'' | '"'))
