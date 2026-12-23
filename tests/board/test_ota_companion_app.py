@@ -267,7 +267,7 @@ def test_the_wifi_goes_away_in_the_middle_of_an_update_and_comes_back(env, app):
     n = len(env["srv"].log)
     env["srv"].faults["chunk_delay"] = 0.1               # nowhere near done when the WiFi goes
     r = board.cmd({"cmd": "ota_source", "test_wifi_down_s": 30}, "ota_source")
-    assert r["status"] == "ok", r
+    assert r.get("test_wifi_down_s") == 30, f"the test build did not take it: {r}"
     st = wait_status(board, lambda s: not s.get("wifi_connected"), 20, "the WiFi going away")
     assert st["ota_step"] == "downloading", st["ota_step"]
     app.wait(lambda v: "Lost" in app.upd(v).get("job", ""), 60, "the app saying the board is gone")

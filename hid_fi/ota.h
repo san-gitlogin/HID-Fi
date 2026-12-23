@@ -861,18 +861,20 @@ void handleOtaSettings(const JsonDocument& in) {
 // USB only: where to look for releases (tests serve them from this computer).
 // The signature rules do not change - only keys the firmware trusts count.
 void handleOtaSource(const JsonDocument& in, bool fromSerial) {
+#ifdef HIDFI_TEST_OTA_KEY
+    if (in["test_wifi_down_s"].is<int>()) {
+        otaTestWifiDownUntil = millis() + 1000UL * (uint32_t)constrain((int)in["test_wifi_down_s"], 0, 300);
+        StaticJsonDocument<128> t;
+        t["status"] = "ok"; t["reply"] = "ota_source"; t["test_wifi_down_s"] = in["test_wifi_down_s"].as<int>();
+        return sendJson(t);
+    }
+#endif
     if (!fromSerial) return otaReply("ota_source", "usb_only");
     if (in["url"].isNull()) {                 // no url: only read it
         StaticJsonDocument<256> d;
         d["status"] = "ok"; d["reply"] = "ota_source"; d["url"] = otaStoredSource();
         return sendJson(d);
     }
-#ifdef HIDFI_TEST_OTA_KEY
-    if (in["test_wifi_down_s"].is<int>()) {
-        otaTestWifiDownUntil = millis() + 1000UL * (uint32_t)constrain((int)in["test_wifi_down_s"], 0, 300);
-        return otaReply("ota_source");
-    }
-#endif
     String url = String(in["url"] | "");
     if (url.length() && !url.endsWith("/")) url += "/";
     if (url.length() && !url.startsWith("http://") && !url.startsWith("https://")) return otaReply("ota_source", "bad_url");
