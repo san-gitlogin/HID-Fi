@@ -101,6 +101,9 @@ class FakePc:
         self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
         self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
         self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
+        self.slow_look = False   # "what were we talking about?" is answered late: see let_look()
+        self.look_waits = False  # ... later still: only when the scenario says so
+        self.held = []           # the sockets that wait for it, each with the answer as it was when asked
         self.recipes = []        # the tasks this computer remembers
         self.presses = {}        # id -> what the board is to press, until a dashboard takes it (task.rs `take`)
         self.mute_meant = False  # never answers which task was meant
@@ -155,7 +158,11 @@ class FakePc:
                     ws.close()
             elif m.get("t") in ("task", "task_since") and self.talks:
                 # docs/AI_NEXT.md: the conversation, as server.rs `talk` keeps it. What happens is the scenario's (happen()).
+                if m["t"] == "task_since" and self.slow_look:
+                    self.held.append((ws, json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": self.talk_log})))
+                    return
                 if m["t"] == "task":
+                    self.let_look()         # at the worst moment: just before the answer to the new request
                     first = {"t": "asked_for", "text": m["request"]}
                     if self.meant and m["request"] == self.meant["text"] and not m.get("fresh"):
                         first.update(mine=True, asked=True, name=self.meant["name"])
@@ -198,6 +205,7 @@ class FakePc:
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": 1, "events": self.talk_log}))
             elif m.get("t") == "recipe_run" and self.talks:
                 self.told.append(m)
+                self.let_look()
                 rec = next(x for x in self.recipes if x["id"] == m["id"])
                 self.conv, self.talk_log = self.conv + 1, [{"t": "asked_for", "mine": True, "from": {"id": rec["id"], "name": rec["name"]}, "text": ": ".join(
                     [rec["name"], ", ".join(m["values"].values())]).rstrip(": ")}]
@@ -236,6 +244,19 @@ class FakePc:
                 ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": list(events)}))
             except Exception:
                 self.talkers.remove(ws)
+
+    def let_look(self, now=False):
+        """The late answers arrive: what was so when they were asked, or (`now`) the conversation as it is by now."""
+        if self.look_waits and not now:
+            return
+        for ws, then in self.held:
+            try:
+                ws.send(json.dumps({"t": "task", "conv": self.conv, "upto": len(self.talk_log), "events": self.talk_log}) if now else then)
+            except Exception:
+                pass                        # the page has hung up: that is right
+            if now and ws not in self.talkers:
+                self.talkers.append(ws)
+        self.held = []
 
     def press(self, id, todo):
         """The AI wants something pressed: offered to every dashboard, given to the first."""

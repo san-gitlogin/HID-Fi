@@ -5936,7 +5936,7 @@ function askAutoOn(){try{return localStorage.getItem('askAuto')==='1';}catch(e){
 // One request, one Claude on the computer, for as long as it takes: it works with HID-Fi's hands only, HID-Fi judges each
 // command, and what needs the person comes here. The computer keeps the conversation: this page only shows it, and gets
 // all of it again after a lock, a reload or a lost line. An older Companion, or none: the old way (askOld).
-let TALK=null;
+let TALK=null,talkLook=0;   // talkLook: counts what makes a quiet look for the conversation before pointless
 // ---- waking the computer first (D-43) ----
 // "Turn on my PC and play NBX": the first half is the board's to do. What is left is what the computer is asked.
 const WAKE_ASK=/^\s*(?:please\s+)?(?:(?:turn|switch|power)\s+on|wake(?:\s+up)?|(?:turn|switch|power|wake)(?=\s+(?:my|the|this)?\s*(?:pc|computer|mac|macbook|laptop)\s+(?:on|up)\b))\s+(?:(?:my|the|this)\s+)?(?:pc|computer|mac|macbook|laptop)(?:\s+(?:on|up))?\s*(?:$|[.!]\s*$|(?:,|\band\b|\bthen\b)[\s,]*(?:(?:and|then)\b[\s,]*)*)/i;
@@ -6006,7 +6006,7 @@ function wakeOr(what,first,or){
   });
 }
 function talkStart(q,fresh){
-  const said=q,w=wakeSplit(q);q=w.rest;
+  const said=q,w=wakeSplit(q);q=w.rest;if(q)talkLook++;
   if(!taskOsKnown())return askShow('The board does not know which computer this is yet. Choose it in Settings > Computer, then ask again.','',false,false);
   send({cmd:'companion_list'},r=>{
     const pcs=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).filter(p=>p.online);
@@ -6028,13 +6028,16 @@ function talkResume(){
   // Given up on while the phone slept or the WiFi was away: asked for once more, now that somebody looks.
   if(TALK&&TALK.lost&&!TALK.ws&&wsUp){const was=TALK;was.lost=false;return talkOpen(was.pc,{t:'task_since',conv:was.conv,from:0,back:1},()=>{was.lost=true;});}
   if(TALK||!wsUp)return;
+  // Somebody who asks something before this is answered wants that, not the answer to the request before (2026-12-24).
+  const n=++talkLook,still=()=>n===talkLook&&!TALK;
   send({cmd:'companion_list'},r=>{
-    if(TALK||!r||r.status!=='ok'||!Array.isArray(r.paired))return;
-    const pc=r.paired.find(p=>p.online);if(pc)talkOpen(pc,{t:'task_since',conv:0,from:0},()=>{});
+    if(!still()||!r||r.status!=='ok'||!Array.isArray(r.paired))return;
+    const pc=r.paired.find(p=>p.online);if(pc)talkOpen(pc,{t:'task_since',conv:0,from:0},()=>{},still);
   });
 }
-function talkOpen(pc,first,otherwise){
+function talkOpen(pc,first,otherwise,still){
   send({cmd:'screen_ticket',id:pc.id},t=>{
+    if(still&&!still())return;
     if(!t||t.status!=='ok')return otherwise();
     let ws,known=false;
     try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return otherwise();}
@@ -6051,9 +6054,11 @@ function talkOpen(pc,first,otherwise){
       if(m.t!=='task')return;
       clearTimeout(old);
       if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone('closed');return;}
+      // Too late, or this conversation is open on another line already: it would be shown twice.
+      if(!known&&((still&&!still())||(first.t==='task_since'&&TALK&&TALK.ws&&TALK.conv===m.conv))){known=true;try{ws.close();}catch(e){}return;}
       if(!known){known=true;
         if(TALK&&TALK.waking)toast(pc.name+' is awake','ok');
-        if(!TALK||TALK.waking||first.back||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
+        if(!TALK||TALK.waking||first.back||first.t!=='task_since'||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
         TALK.pc=pc;TALK.ws=ws;TALK.tries=0;$('talkCard').hidden=false;
         if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;$('talkCard').scrollIntoView({block:'nearest'});}}
       if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
@@ -6260,6 +6265,7 @@ function mineRun(m,values){
 function mineStart(msg,what){
   if(TALK&&TALK.busy&&!TALK.over)return toast('It is still working on something else - stop that first','bad');
   if(TALK)talkClose();
+  talkLook++;
   send({cmd:'companion_list'},r=>{
     const pc=(r&&r.status==='ok'&&Array.isArray(r.paired)?r.paired:[]).find(p=>p.online);
     if(!pc)return wakeOr(what,msg,()=>toast('HID-Fi Companion is not running on the computer','bad'));

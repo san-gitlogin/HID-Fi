@@ -621,3 +621,50 @@ def newest_seen(ctx):
 @then("the first step is still in view")
 def first_seen(ctx):
     assert _step_seen(ctx, 0)
+
+
+@when("the computer is slow to say what the conversation before was")
+def slow_look(ctx):
+    pc, page = _pc(ctx), ctx["ui"].page
+    pc.slow_look = True
+    opened_on_ai(ctx)
+    _until(ctx, lambda: pc.held, "the page asks for the conversation before")
+    # Everything the conversation shows from here on, however briefly.
+    page.evaluate("""()=>{window.__seen='';new MutationObserver(()=>{window.__seen+=$('talkLog').textContent+'\\n'})
+                     .observe($('talkLog'),{childList:true,subtree:true,characterData:true})}""")
+
+
+@when("the page looks for the conversation a second time")
+def looks_twice(ctx):
+    n = len(_pc(ctx).held)
+    ctx["ui"].page.evaluate("talkResume()")
+    _until(ctx, lambda: len(_pc(ctx).held) > n, "it asks again")
+
+
+@when("the late answer arrives now")
+def late_answer(ctx):
+    _pc(ctx).let_look(now=True)
+    ctx["ui"].idle(400)
+
+
+@then(parsers.parse('"{text}" was never shown, not even for a moment'))
+def never_shown(ctx, text):
+    ctx["ui"].idle(400)
+    seen = ctx["ui"].page.evaluate("window.__seen")
+    assert seen and text not in seen, seen
+
+
+@when("it says so only after the next request has begun")
+def look_waits(ctx):
+    _pc(ctx).look_waits = True
+
+
+@when(parsers.parse('I tap "Run it" on its sheet'))
+def run_it(ctx):
+    ctx["ui"].page.click("#btnMineRun")
+
+
+@when("the app is started again, with nothing kept")
+def app_again(ctx):
+    _pc(ctx).conv = 0
+    forgotten(ctx)

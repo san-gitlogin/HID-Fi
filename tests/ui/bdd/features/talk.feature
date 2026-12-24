@@ -520,3 +520,56 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I scroll up to the first step
     And 3 steps come one after the other
     Then the first step is still in view
+
+  Scenario: Asked before the page knows the conversation before - its answer is never taken for the new one
+    # On the real board, 2026-12-24: "how many cores?" - "it is there", the answer to the request before.
+    When I ask the computer "what time is it"
+    And Claude says "It is late."
+    And the computer is slow to say what the conversation before was
+    And I ask the computer "how many cores"
+    And Claude says "It has 11."
+    Then the conversation reads "It has 11."
+    And "It is late." was never shown, not even for a moment
+    And the conversation has the request "how many cores" once
+
+  Scenario: The same with a remembered task
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I ask the computer "what time is it"
+    And Claude says "It is late."
+    And the computer is slow to say what the conversation before was
+    And I tap "Latest stream" among the remembered tasks
+    And I tap "Run it" on its sheet
+    Then the conversation reads "Latest stream"
+    And "It is late." was never shown, not even for a moment
+
+  Scenario: The late answer is about the conversation that is open already - nothing appears twice
+    When I ask the computer "what time is it"
+    And the computer is slow to say what the conversation before was
+    And it says so only after the next request has begun
+    And I ask the computer "how many cores"
+    And Claude runs "Count them" and it works
+    And the late answer arrives now
+    Then "Count them" is in the conversation once
+    And the conversation has the request "how many cores" once
+
+  Scenario: Two looks at once show the conversation once
+    When I ask the computer "what time is it"
+    And Claude says "It is late."
+    And the computer is slow to say what the conversation before was
+    And the page looks for the conversation a second time
+    And the late answer arrives now
+    Then the conversation has the request "what time is it" once
+    And "It is late." is in the conversation once
+    When Claude says "Later still."
+    Then "Later still." is in the conversation once
+
+  Scenario: The app was started again and counts its conversations from one - a new request begins an empty page
+    When I ask the computer "what time is it"
+    And Claude says "It is late."
+    And the app is started again, with nothing kept
+    Then the conversation reads "This conversation is closed on the computer"
+    When I ask the computer "how many cores"
+    And Claude says "It has 11."
+    Then the conversation reads "It has 11."
+    And the conversation no longer reads "It is late."
+    And the conversation has the request "how many cores" once
