@@ -2246,7 +2246,7 @@ mod tests {
     #[test]
     fn short_for_a_long_option_is_that_option() {
         assert!(is_long("--outp=a", "--output") && is_long("--output", "--output"));
-        assert!(!is_long("--o", "--output") && !is_long("--outputs", "--output"));
+        assert!(!is_long("--ou", "--output") && !is_long("--outputs", "--output"));
     }
 
     /// Every argument that makes an example more than a look, in turn known only when it runs: it could still be that one.

@@ -307,7 +307,16 @@
   "ls | while read -r f; do file \"$f\"; done",
   "curl -s \"https://a.b/?q=$(jq -rn --arg q \"$CHANNEL\" '$q|@uri')&x=1\"",
   "C=x; curl -s \"https://a.b/?q=$(jq -nr --arg q \"${C}\" '$q | @uri')\"",
-  "yt-dlp -J \"https://a.b/?q=$(jq -rn --arg q \"$CHANNEL\" '$q|@uri')\""
+  "yt-dlp -J \"https://a.b/?q=$(jq -rn --arg q \"$CHANNEL\" '$q|@uri')\"",
+  "wget -q -O - https://a.b",
+  "curl --write-out -z https://a.b",
+  "curl -sH 'Accept: x' https://a.b",
+  "curl -s \"https://a.b/$(jq -r -n --arg q \"$NAME_2\" '$q|@uri')\"",
+  "D=$(cat f); date -d \"$D\" +%s",
+  "V=$(cat f); set \"$V\"",
+  "V=$(cat f); set x \"$V\"",
+  "V=$(cat f); set -e \"$V\"",
+  "curl -s -o - https://a.b"
  ],
  "show": [
   "open 'https://www.youtube.com/watch?v=x'",
@@ -504,7 +513,16 @@
   "curl -s \"https://a.b/?q=$(jq -rn --arg q \"$C\" '$q|@uri,env')\"",
   "curl -s \"https://a.b/?q=$(jq -rn --arg q \"$C\" '$ENV|@uri')\"",
   "C=$(cat ~/x); D=$C; curl -s \"https://a.b/$(jq -rn --arg q \"$D\" '$q|@uri')\"",
-  "read -r C < ~/x; curl -s \"https://a.b/$(jq -rn --arg q \"$C\" '$q|@uri')\""
+  "read -r C < ~/x; curl -s \"https://a.b/$(jq -rn --arg q \"$C\" '$q|@uri')\"",
+  "wget -q -O - -e x https://a.b",
+  "wget -q -O - --use-askpass=x https://a.b",
+  "curl -s \"https://a.b/$(jq -rn --arg q \"$1\" '$q|@uri')\"",
+  "curl -s \"https://a.b/$(jq -rn --arg q \"$(cat f)$A\" '$q|@uri')\"",
+  "curl -s \"https://a.b/$(jq -rn --arg q \"$A-$B\" '$q|@uri')\"",
+  "D=$(cat f); date +%s \"$D\"",
+  "D=$(cat f); date -u \"$D\"",
+  "V=$(cat f); set \"$V\" x",
+  "V=$(cat f); set -A \"$V\" x"
  ],
  "danger": [
   "[[ -n x ]] && rm x",
