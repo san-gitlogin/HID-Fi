@@ -19,6 +19,7 @@ import json
 import os
 import pathlib
 import plistlib
+import re
 import shutil
 import signal
 import subprocess
@@ -29,7 +30,7 @@ import time
 
 COMP = pathlib.Path(__file__).resolve().parents[1]
 REPO = COMP.parent
-NEW_VERSION = "4.99.0"
+NEW_VERSION = "999.0.0"     # newer than any release: "4.99.0" was older than v5.0 when that came
 sys.path.insert(0, str(REPO / "tools"))
 import ota_release as R  # noqa: E402
 
@@ -99,8 +100,9 @@ key = serialization.load_pem_private_key(vec["test_private_key_pem"].encode(), p
 img = (REPO / "hid_fi" / "build" / "hid_fi.ino.bin").read_bytes()
 table = (REPO / "hid_fi" / "build" / "hid_fi.ino.partitions.bin").read_bytes()
 comp = {"version": NEW_VERSION, "assets": R.companion_assets(rel, NEW_VERSION)}
-m = R.canonical(R.build_manifest("4.1", img, "4.0.4", "3.3.12", "5.5.5", "## v4.1 - 2026-10-29\n\nA test release.\n",
-                                 companion=comp, table_bytes=table, image_name="hid_fi-4.1.bin",
+fw = re.search(rb"hid_fi_v([0-9]+(?:\.[0-9]+)+)", img).group(1).decode()     # whatever was built last, not v4.1 for ever
+m = R.canonical(R.build_manifest(fw, img, "4.0.4", "3.3.12", "5.5.5", f"## v{fw} - 2026-10-29\n\nA test release.\n",
+                                 companion=comp, table_bytes=table, image_name=f"hid_fi-{fw}.bin",
                                  _tests_allow_test_build=True))
 (rel / "hidfi-ota.json").write_bytes(m)
 (rel / "hidfi-ota.sig").write_text(json.dumps(R.sign(m, key)), encoding="utf-8")

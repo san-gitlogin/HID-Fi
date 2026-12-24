@@ -815,6 +815,8 @@ struct Talk {
 
 /// Without anyone looking for this long, a conversation is over (Claude's process is not kept for nobody).
 const FORGET: Duration = Duration::from_secs(900);
+/// How often that is looked at.
+const SWEEP: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 60_000 });
 const LOG: usize = 400;
 
 impl Live {
@@ -995,7 +997,15 @@ impl Live {
 
 pub fn live() -> &'static Live {
     static L: std::sync::OnceLock<Live> = std::sync::OnceLock::new();
-    L.get_or_init(Live::default)
+    L.get_or_init(|| {
+        // By the clock, not only when the next phone comes: after the last request of the day Claude's process (250 MB)
+        // stayed until somebody asked again (seen on the owner's Mac, 2026-12-25).
+        std::thread::spawn(|| loop {
+            std::thread::sleep(SWEEP);
+            live().tidy();
+        });
+        Live::default()
+    })
 }
 
 // ---- the hands, on this side --------------------------------------------------------------------------------------
@@ -3137,6 +3147,24 @@ for line in sys.stdin:
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn a_conversation_nobody_looks_at_ends_without_the_next_one() {
+        let (old, new) = (0xF0F0_0001, 0xF0F0_0002);
+        for tag in [old, new] {
+            live().put(tag, json!({"t": "asked_for", "text": "x"}), |_| None);
+        }
+        let long_ago = Instant::now().checked_sub(FORGET + Duration::from_secs(1));
+        let Some(long_ago) = long_ago else { return }; // a computer that started just now
+        lock(&live().0).get_mut(&old).unwrap().seen = long_ago;
+        let t = Instant::now();
+        while live().conv(old).is_some() {
+            assert!(t.elapsed() < Duration::from_secs(5), "still there");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(live().conv(new).is_some(), "one that was looked at stays");
+        lock(&live().0).remove(&new);
     }
 
     #[test]
