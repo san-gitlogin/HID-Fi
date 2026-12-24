@@ -24,12 +24,13 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// In letters, as the dashboard counts them: in bytes, a Hindi or Kannada request was over after a third (2026-12-24).
 pub const MAX_REQUEST: usize = 4000;
 /// What HID-Fi itself adds to a request: a remembered task, written out.
-const MAX_TOLD: usize = 20_000;
+const MAX_TOLD: usize = 19_000;
 /// What Claude sees of a command's output, and the person of it.
 const SEEN: usize = 4000;
-const RUN_LIMIT: Duration = Duration::from_secs(120);
+const RUN_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 10 } else { 120 });
 /// How long a question waits for the person.
 const PATIENCE: Duration = Duration::from_secs(600);
 /// Commands in one turn: past this something goes round in circles.
@@ -212,7 +213,7 @@ fn system_prompt() -> String {
 fn told(r: &Recipe, values: &BTreeMap<String, String>) -> String {
     let t =
         json!({"name": r.name, "blanks": r.params, "steps": r.steps, "values this time": values});
-    clip(&t.to_string(), MAX_TOLD - 1000)
+    clip(&t.to_string(), MAX_TOLD)
 }
 
 pub(crate) fn token() -> Option<String> {
@@ -225,7 +226,7 @@ impl Task {
     /// Starts the conversation. Everything after comes through `out`; dropping the task stops it.
     pub fn start(st: Option<Start>, request: &str, out: Out) -> Option<Task> {
         let sh = Shared::new(out);
-        if request.len() > MAX_REQUEST {
+        if request.chars().count() > MAX_REQUEST {
             (sh.out)(Event::Ended {
                 reason: "too_long",
                 text: String::new(),
@@ -335,9 +336,6 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
         });
         false
     };
-    if request.len() > MAX_REQUEST + MAX_TOLD {
-        return end("too_long", "");
-    }
     let Some(st) = st else {
         return end("no_ai", "");
     };
@@ -1350,9 +1348,10 @@ fn hand_out(sh: &Shared, all: Vec<Press>, front: Option<Front>) -> (bool, String
         (sh.out)(Event::Press { id });
     }
     let first = rx.recv_timeout(TAKE);
-    // Nobody may take it from here on: what was not pressed in time is never pressed late.
+    // Nobody may take it from here on: what was not pressed in time is never pressed late. And what nobody took was not
+    // pressed, whatever a dashboard says of it.
     let left = lock(&sh.presses).remove(&id).is_some();
-    let got = if left && first.is_err() {
+    let got = if left {
         (
             false,
             "no dashboard was there to pass it to the board: nothing was pressed".into(),
@@ -1442,7 +1441,7 @@ const PLAIN: &str = if cfg!(windows) {
 fn run(a: &Value, sh: &Shared) -> String {
     let command = a["command"].as_str().unwrap_or("").trim().to_string();
     let why = clip(a["why"].as_str().unwrap_or(""), 120);
-    if command.is_empty() || command.len() > MAX_REQUEST {
+    if command.is_empty() || command.chars().count() > MAX_REQUEST {
         return "Not run: empty, or too long.".into();
     }
     let v = policy::here(&command);
@@ -1910,11 +1909,14 @@ import json, socket, sys, time
 a = sys.argv
 assert "--tools=" in a and a[a.index("--allowedTools")+1] == "mcp__hidfi__run,mcp__hidfi__ask,mcp__hidfi__recall,mcp__hidfi__press,mcp__hidfi__see" and "--strict-mcp-config" in a
 assert not any("dangerously" in x or "bypass" in x for x in a)
+import os
+assert int(os.environ["MCP_TOOL_TIMEOUT"]) == 660000, "longer than a question waits for the person"
 env = json.load(open(a[a.index("--mcp-config")+1]))["mcpServers"]["hidfi"]["env"]["HIDFI_HANDS"]
 port, tok = env.split(":")
 s = socket.create_connection(("127.0.0.1", int(port))); f = s.makefile("rw"); f.write(tok + "\n"); f.flush()
 for line in sys.stdin:
     said = []
+    print(json.dumps({"type": "assistant", "message": {"content": "thinking"}}), flush=True)
     text = json.loads(line)["message"]["content"]
     if text.startswith("The person wants this computer to remember"):
         assert "WITHOUT any AI" in text
@@ -2221,6 +2223,7 @@ for line in sys.stdin:
                    {"why": "write", "run": format!("printf %s \"$ID\" > {out}")}]),
             "NASA",
         );
+        assert_eq!(get(&rx, "step")["n"], 1);
         assert_eq!(get(&rx, "said")["text"], "Done.");
         assert_eq!(std::fs::read_to_string(&out).unwrap(), "id of NASA");
         // Something more: now the AI is called in, and told what just ran.
@@ -2231,6 +2234,12 @@ for line in sys.stdin:
             .as_str()
             .unwrap()
             .contains("now-claude"));
+        // And more again: the same Claude hears the words alone; a second one is not started.
+        t.tell(Tell::More {
+            text: "run echo the-same".into(),
+        });
+        let s = get(&rx, "said")["text"].as_str().unwrap().to_string();
+        assert!(s.contains("the-same") && !s.contains("no such tool"), "{s}");
     }
 
     #[test]
@@ -2345,10 +2354,12 @@ for line in sys.stdin:
         make("hidfi-task-0123456789ac", "somebody's.txt");
         make("hidfi-task-notes", "mcp.json");
         make("task-0123456789ab", "mcp.json");
+        make("hidfi-task-notes-of-me1", "mcp.json"); // 12 letters
+        make("hidfi-task-0123", "mcp.json");
         clear_old(&t, Duration::from_secs(3600));
         assert_eq!(
             std::fs::read_dir(&t).unwrap().count(),
-            4,
+            6,
             "all of them are new"
         );
         clear_old(&t, Duration::ZERO);
@@ -2357,6 +2368,8 @@ for line in sys.stdin:
         assert!(
             t.join("hidfi-task-notes/mcp.json").exists()
                 && t.join("task-0123456789ab/mcp.json").exists()
+                && t.join("hidfi-task-notes-of-me1/mcp.json").exists()
+                && t.join("hidfi-task-0123/mcp.json").exists()
         );
         let _ = std::fs::remove_dir_all(&t);
     }
@@ -2644,15 +2657,15 @@ for line in sys.stdin:
 
     #[test]
     fn the_screen_is_seen_after_one_yes_and_changes_are_asked_again() {
-        crate::look::from(Box::new(|_| {
-            Ok(Box::new(crate::pattern::Pattern::new(320, 180))
-                as Box<dyn crate::pipeline::Source>)
+        crate::look::from(Box::new(|d| {
+            let (w, h) = if d == Some(1) { (640, 360) } else { (320, 180) };
+            Ok(Box::new(crate::pattern::Pattern::new(w, h)) as Box<dyn crate::pipeline::Source>)
         }));
         let r = start("run true");
         r.said();
         let f = r.file("f");
         r.t.tell(Tell::More {
-            text: format!("run touch {f}\nsee {{\"why\":\"is it playing\"}}\nsee {{\"why\":\"x\"}}\nrun touch {f}"),
+            text: format!("run touch {f}\nsee {{\"why\":\"is it playing\"}}\nsee {{\"why\":\"x\"}}\nsee {{\"why\":\"x\",\"screen\":1}}\nrun touch {f}"),
         });
         let (id, _, _) = r.need();
         r.t.tell(Tell::Allow { id, yes: true });
@@ -2668,7 +2681,8 @@ for line in sys.stdin:
         r.t.tell(Tell::Allow { id, yes: true });
         let s = r.said();
         assert_eq!(s.matches("320x180").count(), 2, "{s}");
-        assert_eq!(s.matches("JPEG /9j/").count(), 2, "{s}");
+        assert_eq!(s.matches("640x360").count(), 1, "the screen asked for: {s}");
+        assert_eq!(s.matches("JPEG /9j/").count(), 3, "{s}");
     }
 
     #[test]
@@ -2745,5 +2759,227 @@ for line in sys.stdin:
         let mut s = String::new();
         let _ = c.read_to_string(&mut s);
         assert_eq!(s, "", "nothing is done or said to a stranger");
+    }
+
+    fn alone() -> (Arc<Shared>, std::sync::mpsc::Receiver<Event>) {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let out: Out = Arc::new(move |e| {
+            let _ = lock(&tx).send(e);
+        });
+        (Shared::new(out), rx)
+    }
+
+    #[test]
+    fn a_request_is_measured_in_letters_as_the_dashboard_does() {
+        let why = |n: usize| {
+            let (tx, rx) = channel();
+            let tx = Mutex::new(tx);
+            let out: Out = Arc::new(move |e| {
+                let _ = lock(&tx).send(e);
+            });
+            assert!(Task::start(None, &"\u{0c95}".repeat(n), out).is_none());
+            match rx.recv().unwrap() {
+                Event::Ended { reason, .. } => reason,
+                e => panic!("{e:?}"),
+            }
+        };
+        assert_eq!(why(MAX_REQUEST), "no_ai", "long enough to be heard");
+        assert_eq!(why(MAX_REQUEST + 1), "too_long");
+        assert_eq!(why(MAX_REQUEST * 2), "too_long");
+        let long = format!("run echo {}", "\u{0c95}".repeat(MAX_REQUEST - 9));
+        assert!(start(&long).said().contains("exit 0"));
+    }
+
+    #[test]
+    fn dropping_a_task_stops_it() {
+        let r = start("run true");
+        r.said();
+        let (t, rx) = replay(&r, json!([{"why": "wait", "run": "sleep 30"}]), "x");
+        get(&rx, "step");
+        drop(t);
+        assert_eq!(get(&rx, "ended")["reason"], "stopped");
+    }
+
+    #[test]
+    fn a_long_text_keeps_two_thirds_of_its_start_and_a_third_of_its_end() {
+        let s: String = ('a'..='z').collect();
+        assert_eq!(clip(&s, 26), s);
+        assert_eq!(clip(&s, 9), "abcdef\n... 17 characters left out ...\nxyz");
+    }
+
+    #[test]
+    fn what_would_be_asked_at_every_run_goes_back_to_the_ai_once() {
+        let (sh, _rx) = alone();
+        let t = json!({"name": "T", "steps": [{"why": "look", "run": "echo hi"}, {"why": "clear", "run": "rm x"}]}).to_string();
+        let ask = |t: &str, n| match written(&sh, t, n) {
+            Written::Ask(s) => s,
+            Written::Kept(_) => "kept".into(),
+            Written::No(s) => format!("no: {s}"),
+        };
+        let s = ask(&t, 1);
+        assert!(s.contains("asked about step 2 at every run"), "{s}");
+        let s = ask(&t, 2);
+        assert!(s.contains("HID-Fi tried the steps"), "it means it: {s}");
+        lock(&sh.sent_back).clear();
+        let s = ask(&t, ATTEMPTS);
+        assert!(s.starts_with("no: "), "not for ever: {s}");
+        let s = ask(&t, ATTEMPTS + 1);
+        assert!(s.starts_with("no: "), "{s}");
+    }
+
+    #[test]
+    fn a_rehearsal_names_what_it_did_not_try_and_ends_where_a_step_fails() {
+        let (sh, _rx) = alone();
+        let report = |steps: Value| rehearse(&sh, &mut recipe(steps)).unwrap();
+        let s = report(json!([{"why": "one", "run": "date +%s; sleep 1.1"},
+            {"why": "two", "run": "touch /nonexistent/x"}]));
+        assert!(
+            s.contains("2. two: not tried") && s.contains("On a second try step 1"),
+            "{s}"
+        );
+        let s = report(
+            json!([{"why": "one", "run": "ls /nonexistent"}, {"why": "two", "run": "echo two"}]),
+        );
+        assert!(s.contains("1. one: FAILED") && !s.contains("2. two"), "{s}");
+    }
+
+    #[test]
+    fn a_check_decides_unless_the_keys_were_not_pressed() {
+        let (sh, _rx) = alone();
+        let went = |code: i32, check: &str| {
+            let s = serde_json::from_value(
+                json!({"why": "", "press": [{"keys": "F"}], "app": "A", "check": check}),
+            )
+            .unwrap();
+            keep(&sh, &s, code, "", &mut BTreeMap::new())
+        };
+        assert!(went(0, "") && !went(1, ""));
+        assert!(went(0, "true") && !went(0, "false"));
+        assert!(
+            !went(1, "true"),
+            "nothing was pressed: the check finds an older result"
+        );
+    }
+
+    #[test]
+    fn what_a_command_printed_and_complained_of_stand_apart() {
+        let (sh, _rx) = alone();
+        let x = |c: &str| execute(c, &sh, &BTreeMap::new());
+        assert_eq!(
+            x("printf one; echo two >&2"),
+            (0, "one\n[errors] two\n".into())
+        );
+        assert_eq!(
+            x("echo one; echo two >&2"),
+            (0, "one\n[errors] two\n".into())
+        );
+        assert_eq!(x("echo two >&2"), (0, "[errors] two\n".into()));
+        assert_eq!(x("kill -9 $$").0, -1);
+        assert!(
+            lock(&sh.running).is_empty(),
+            "Stop must not end a stranger that got an old number"
+        );
+        sh.stop.store(true, Ordering::SeqCst);
+        assert_eq!(x("sleep 30"), (-1, String::new()));
+    }
+
+    #[test]
+    fn a_command_that_never_ends_is_ended() {
+        let (sh, _rx) = alone();
+        let t = Instant::now();
+        let (code, text) = execute("sleep 60", &sh, &BTreeMap::new());
+        assert!(code == -1 && text.contains("did not finish"), "{text}");
+        assert!(t.elapsed() < RUN_LIMIT * 3);
+    }
+
+    #[test]
+    fn going_round_in_circles_ends_at_the_limit() {
+        let (sh, _rx) = alone();
+        for n in 1..=MAX_STEPS {
+            assert_eq!(next_step(&sh), Ok(n));
+        }
+        for _ in 0..2 {
+            assert!(next_step(&sh).unwrap_err().contains("too many steps"));
+        }
+    }
+
+    #[test]
+    fn the_hands_hold_their_limits_exactly() {
+        let (sh, _rx) = alone();
+        sh.stop.store(true, Ordering::SeqCst); // nothing runs: how far it got tells
+        let keys = |n: usize| press(&json!({"do": vec![json!({"media": "mute"}); n]}), &sh);
+        assert_eq!(keys(12), "Stopped by the person.");
+        assert!(keys(13).contains("1 to 12") && keys(0).contains("1 to 12"));
+        let cmd = |n: usize| {
+            run(
+                &json!({"command": format!("echo {}", "a".repeat(n - 5))}),
+                &sh,
+            )
+        };
+        assert_eq!(cmd(MAX_REQUEST), "Stopped by the person.");
+        assert!(cmd(MAX_REQUEST + 1).contains("too long"));
+        assert!(cmd(MAX_REQUEST * 2).contains("too long"));
+        assert!(run(&json!({"command": " "}), &sh).contains("empty"));
+        assert_eq!(
+            permit(&sh, &policy::here("touch x"), "", "", "run"),
+            Err("Not run: the person did not answer.".into()),
+            "and nothing about another AI app"
+        );
+    }
+
+    #[test]
+    fn a_flood_of_events_is_cut_but_its_end_is_kept() {
+        let live = Live::default();
+        live.put(1, json!({"t": "asked_for"}), |out| {
+            for _ in 0..LOG * 2 {
+                out(Event::Answered { id: 1 });
+            }
+            out(Event::Ended {
+                reason: "failed",
+                text: String::new(),
+            });
+            None
+        });
+        let (l, _) = live.since(1, (0, 0)).unwrap();
+        assert_eq!((l.len(), &l[LOG]["t"]), (LOG + 1, &json!("ended")));
+    }
+
+    #[test]
+    fn a_dashboard_that_took_nothing_pressed_nothing() {
+        let _g = stage("Notes");
+        let r = start(r#"press {"do":[{"keys":"ESC"}],"why":"x"}"#);
+        let id = offered(&r);
+        r.t.tell(Tell::Pressed {
+            id,
+            ok: true,
+            text: String::new(),
+        });
+        loop {
+            match r.next() {
+                Event::StepDone { code, text, .. } => {
+                    assert_eq!(code, 1);
+                    assert!(text.contains("nothing was pressed"), "{text}");
+                    break;
+                }
+                Event::Said { text } => panic!("{text}"),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn remembered_sound_keys_wait_for_no_app() {
+        let _g = stage("Terminal");
+        let (mut r, rx) = keyed(json!([{"media": "mute"}]));
+        r.rx = rx;
+        let p = offered(&r);
+        assert!(r.t.take(p).is_some());
+        r.t.tell(Tell::Pressed {
+            id: p,
+            ok: true,
+            text: String::new(),
+        });
+        assert_eq!(r.said(), "after");
     }
 }

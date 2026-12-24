@@ -76,7 +76,8 @@ fn take(mut s: Box<dyn Source>) -> Result<Picture, String> {
     })
 }
 
-/// RGB, each pixel the average of those it stands for: thin letters stay readable.
+/// RGB, each pixel the average of those it stands for: thin letters stay readable. Never made larger, so each stands for
+/// at least one.
 fn small(f: &Frame) -> Option<(Vec<u8>, usize, usize)> {
     if !f.is_valid() {
         return None;
@@ -90,9 +91,9 @@ fn small(f: &Frame) -> Option<(Vec<u8>, usize, usize)> {
     };
     let mut out = Vec::with_capacity(w * h * 3);
     for y in 0..h {
-        let (y0, y1) = (y * sh / h, ((y + 1) * sh / h).max(y * sh / h + 1));
+        let (y0, y1) = (y * sh / h, (y + 1) * sh / h);
         for x in 0..w {
-            let (x0, x1) = (x * sw / w, ((x + 1) * sw / w).max(x * sw / w + 1));
+            let (x0, x1) = (x * sw / w, (x + 1) * sw / w);
             let mut sum = [0u32; 3];
             for sy in y0..y1 {
                 let row = &f.bgra[sy * f.stride + x0 * 4..sy * f.stride + x1 * 4];

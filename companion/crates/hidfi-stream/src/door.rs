@@ -21,7 +21,8 @@ pub type Board = Arc<dyn Fn() -> Option<u64> + Send + Sync>;
 
 pub struct Door {
     shut: Arc<AtomicBool>,
-    guests: Arc<Mutex<Vec<TcpStream>>>,
+    /// Who is inside, by number: each is taken out by its own thread when it leaves.
+    guests: Arc<Mutex<Vec<(u64, TcpStream)>>>,
     file: PathBuf,
 }
 
@@ -44,6 +45,7 @@ impl Door {
         };
         let (shut, guests) = (d.shut.clone(), d.guests.clone());
         std::thread::spawn(move || {
+            let mut n = 0u64;
             while !shut.load(Ordering::SeqCst) {
                 let Ok((c, _)) = l.accept() else {
                     std::thread::sleep(Duration::from_millis(50));
@@ -55,16 +57,19 @@ impl Door {
                 crate::keep_to_this_process(&mine);
                 {
                     let mut g = guests.lock().unwrap_or_else(|e| e.into_inner());
-                    g.retain(|x| x.take_error().is_ok() && x.peer_addr().is_ok());
                     if g.len() >= 8 {
                         continue;
                     }
-                    g.push(mine);
+                    n += 1;
+                    g.push((n, mine));
                 }
+                let (guests, me) = (guests.clone(), n);
                 let (token, board, shut) = (token.clone(), board.clone(), shut.clone());
                 std::thread::spawn(move || {
                     crate::task::guest(&c, &token, &board, &shut);
                     let _ = c.shutdown(Shutdown::Both);
+                    let mut g = guests.lock().unwrap_or_else(|e| e.into_inner());
+                    g.retain(|(n, _)| *n != me);
                 });
             }
         });
@@ -77,7 +82,7 @@ impl Drop for Door {
     fn drop(&mut self) {
         self.shut.store(true, Ordering::SeqCst);
         let _ = std::fs::remove_file(&self.file);
-        for c in self
+        for (_, c) in self
             .guests
             .lock()
             .unwrap_or_else(|e| e.into_inner())

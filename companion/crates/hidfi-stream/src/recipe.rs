@@ -762,4 +762,121 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn every_limit_holds_exactly_where_it_is_said() {
+        let with = |f: &dyn Fn(&mut Recipe)| {
+            let mut r = stream();
+            f(&mut r);
+            r.sound().is_ok()
+        };
+        let blank = |i: usize| Param {
+            name: format!("P_{i}"),
+            ask: "?".into(),
+            default: String::new(),
+        };
+        let keys = |r: &mut Recipe, n: usize, app: usize| {
+            let s = &mut r.steps[0];
+            (s.run, s.save, s.check) = Default::default();
+            s.press = vec![Press::Keys("F".into()); n];
+            s.app = "a".repeat(app);
+        };
+        type Set<'a> = &'a dyn Fn(&mut Recipe, usize);
+        let limits: [(&str, usize, Set); 10] = [
+            ("name", 60, &|r, n| r.name = "\u{0c95}".repeat(n)),
+            ("steps", 20, &|r, n| r.steps = vec![r.steps[0].clone(); n]),
+            ("blanks", 8, &|r, n| r.params = (0..n).map(blank).collect()),
+            ("ways", 8, &|r, n| r.says = vec!["x".into(); n]),
+            ("run", 4000, &|r, n| {
+                r.steps[0].run = format!("echo {}", "a".repeat(n - 5))
+            }),
+            ("check", 1000, &|r, n| {
+                r.steps[0].check = format!("[[ -n {} ]]", "a".repeat(n - 9))
+            }),
+            ("found", 8000, &|r, n| r.steps[0].found = "a".repeat(n)),
+            ("keys", 12, &|r, n| keys(r, n, 3)),
+            ("app", 80, &|r, n| keys(r, 1, n)),
+            ("variable", 40, &|r, n| r.steps[0].save = "A".repeat(n)),
+        ];
+        for (what, most, set) in limits {
+            assert!(with(&|r| set(r, most)), "{what}: {most} are fine");
+            assert!(!with(&|r| set(r, most + 1)), "{what}: one more is not");
+            assert!(
+                !with(&|r| set(r, most * 2 + 1)),
+                "{what}: nor twice as many"
+            );
+        }
+        assert!(!with(&|r| r.name = "  ".into()));
+        assert!(with(&|r| r.steps[0].same = true));
+        assert!(!with(&|r| {
+            r.steps[0].same = true;
+            r.steps[0].save.clear();
+        }));
+        assert!(!with(&|r| {
+            r.steps[0].same = true;
+            r.steps[0].run = "touch x".into();
+        }));
+        assert!(!with(&|r| {
+            keys(r, 1, 3);
+            r.steps[0].save = "ID".into();
+        }));
+    }
+
+    #[test]
+    fn a_step_is_shown_as_what_it_does() {
+        let mut s = stream().steps[0].clone();
+        assert_eq!(s.shown(), "echo \"id-$CHANNEL\"");
+        s.press = vec![Press::Keys("ctrl+l".into()), Press::Text("$MY_2".into())];
+        s.app = "Chrome".into();
+        assert_eq!(s.shown(), "press CTRL+L, type \"$MY_2\" in Chrome");
+        let v = [
+            ("MY_2".to_string(), "two".to_string()),
+            ("MY".into(), "one".into()),
+        ]
+        .into();
+        assert_eq!(s.presses(&v)[1], Press::Text("two".into()));
+    }
+
+    #[test]
+    fn a_very_long_request_is_the_ais_and_no_blank_is_guessed_without_a_usual_value() {
+        let mut r = nbx();
+        let nbx = |n: usize| ["nbx"; 20].iter().take(n).copied().collect::<Vec<_>>();
+        assert!(r.meant(&nbx(20).join(" ")).is_some());
+        assert_eq!(r.meant(&format!("{} live", nbx(20).join(" "))), None);
+        r.params[0].default = String::new();
+        assert_eq!(r.meant("NASA play latest live from THE NBX"), None);
+        // Its lower case is longer than it is: places in one are not places in the other.
+        r.params[0].default = "nasa".into();
+        r.says = vec!["\u{130}\u{130}\u{130} play stream nasa".into()];
+        assert_eq!(r.meant("\u{130}\u{130}\u{130} play stream esa"), None);
+    }
+
+    #[test]
+    fn three_words_it_knows_are_enough_two_without_the_blank_are_not() {
+        let mut r = nbx();
+        r.name = "Count lines in a file".into();
+        r.says = vec!["line count of a file".into()];
+        assert!(r.meant("count file line").is_some());
+        assert_eq!(r.meant("count line"), None);
+    }
+
+    #[test]
+    fn changing_one_task_leaves_the_others_alone() {
+        let d = std::env::temp_dir().join(format!("hidfi-others-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let b = Book::open(&d);
+        let ids: Vec<String> = ["One", "Two", "Three"]
+            .map(|n| {
+                let mut r = stream();
+                r.name = n.into();
+                b.save(r).unwrap()
+            })
+            .into();
+        let mut two = b.get(&ids[1]).unwrap();
+        two.name = "Second".into();
+        assert_eq!(b.save(two).unwrap(), ids[1]);
+        let names: Vec<String> = Book::open(&d).list().into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["One", "Second", "Three"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

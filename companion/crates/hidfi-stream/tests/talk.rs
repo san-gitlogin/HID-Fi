@@ -810,6 +810,8 @@ struct Guest {
     /// What its person says to an elicitation; None: it has said that it cannot ask.
     says: Option<Value>,
     asked: Vec<String>,
+    /// The ids of what it was asked: MCP wants a new one each time.
+    ids: Vec<Value>,
 }
 
 impl App {
@@ -850,6 +852,7 @@ impl App {
             n: 0,
             says,
             asked: vec![],
+            ids: vec![],
         };
         let can = if g.says.is_some() {
             json!({"elicitation": {}})
@@ -882,7 +885,11 @@ impl Guest {
             if v["method"] == "elicitation/create" {
                 self.asked
                     .push(v["params"]["message"].as_str().unwrap().into());
+                assert!(!self.ids.contains(&v["id"]), "{v}");
+                self.ids.push(v["id"].clone());
                 let r = self.says.clone().expect("it said that it cannot ask");
+                // An answer to something else first: nobody's yes to this.
+                self.send(json!({"jsonrpc": "2.0", "id": "hidfi-0", "result": yes()}));
                 self.send(json!({"jsonrpc": "2.0", "id": v["id"], "result": r}));
                 continue;
             }
@@ -957,13 +964,27 @@ fn its_tools_are_hid_fis_without_asking_and_with_what_is_remembered() {
     assert_eq!(names(&mut g), ["run", "press", "see"]);
     assert_eq!(g.ask("ping", json!({}))["result"], json!({}));
     assert_eq!(g.ask("resources/list", json!({}))["error"]["code"], -32601);
+    assert_eq!(
+        g.ask("ping", json!({}))["result"],
+        json!({}),
+        "and goes on after it"
+    );
     let m = a
         .phone(json!({"t": "recipe_save", "recipe": greet()}))
         .other("recipes");
     a.door(true);
     let mut g = a.guest("Cursor", None);
-    let t = g.ask("tools/list", json!({}))["result"]["tools"].to_string();
-    assert!(t.contains("Greet somebody"), "{t}");
+    let t = g.ask("tools/list", json!({}));
+    for x in t["result"]["tools"].as_array().unwrap() {
+        assert_eq!(
+            x["description"]
+                .as_str()
+                .unwrap()
+                .contains("Greet somebody"),
+            x["name"] == "recall",
+            "{x}"
+        );
+    }
     let id = g.begin(
         "recall",
         json!({"id": m["saved"], "values": {"WHO": "Pluto"}}),
@@ -1011,12 +1032,22 @@ fn with_no_dashboard_the_person_is_asked_in_the_ai_app_itself() {
         "one yes for ordinary changes: {:?}",
         g.asked
     );
+    assert!(
+        g.asked[0].contains("may it change things until it is done"),
+        "{:?}",
+        g.asked
+    );
     g.run(&format!("rmdir {d}"));
     assert!(
         !Path::new(&d).exists() && g.asked.len() == 2 && g.asked[1].contains("rmdir"),
         "{:?}",
         g.asked
     );
+    assert!(g.asked[1].contains("Run it once?"), "{:?}", g.asked);
+    g.says = Some(json!({"action": "decline"}));
+    let id = g.begin("press", json!({"do": [{"text": "x"}], "why": "x"}));
+    assert!(Guest::text(&g.answer(id)).contains("said no"));
+    assert!(g.asked[2].contains("press these keys?"), "{:?}", g.asked);
     // (what the AI app answers, is it the person's no)
     for (no, said) in [
         (json!({"action": "decline"}), true),
@@ -1248,4 +1279,41 @@ fn a_task_that_really_deletes_is_kept_when_the_ai_leaves_it_so() {
         r["steps"].as_array().map(Vec::len),
         "{e}"
     );
+}
+
+#[test]
+fn a_guest_that_left_makes_room_for_the_next() {
+    let a = app(None, "Notes");
+    a.door(true);
+    for n in 0..12 {
+        let mut g = a.guest("Cursor", None);
+        assert!(g.run("echo hi").contains("hi"), "guest {n}");
+    }
+}
+
+#[test]
+fn a_guest_going_round_in_circles_is_told_to_stop() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut g = a.guest("  ", None);
+    for n in 0..40 {
+        assert!(g.run("echo hi").contains("hi"), "{n}");
+    }
+    for _ in 0..2 {
+        assert!(g.run("echo hi").contains("too many steps"));
+    }
+    let mut p = a.phone(json!({"t": "task_since"}));
+    p.until(&["step_done"]);
+    assert_eq!(p.events[0]["by"], "Another AI app", "one without a name");
+}
+
+#[test]
+fn a_request_of_the_persons_own_is_not_their_stop_to_the_guest() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut g = a.guest("Cursor", yes());
+    g.run("echo first");
+    assert!(a.task("run echo mine").said().contains("mine"));
+    let t = g.run("echo second");
+    assert!(t.contains("second"), "{t}");
 }
