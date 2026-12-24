@@ -1241,3 +1241,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **After that:** Rust 569 passed; layout, rotation and old browsers 212 passed; real board with real Claude 24 of 24.
 - **Crash reports of a test program** (03:29-05:06): an endless recursion planted by the mutation run. Real commands nested up
   to 3,000 deep are judged without a crash; that is a test now (`hidfi-core/tests/deep.rs`).
+- **On Windows, final code** (VM): inside the app 79 passed (1 ignored), conversation 48 of 48, the door and remembered tasks ok.
+- **Every tier without a board, final code** (a74c4de): 2,791 passed, 0 failed, 55 skipped (52 need PowerShell 7, 2 speed tests on
+  request, 1 no Chrome in the Android 26 image); layout 594 of 594 viewports. The coverage contract failed: no scenario changed the
+  usual value of a blank before a task is kept. Two scenarios added (764918f), each shown a planted fault; the first draft of one
+  borrowed a step that does nothing and passed with the fault in place. No product code changed.
+- **After that:** static 422 and ui 1,391 passed; 808 scenarios, 299 of 299 controls, 95.5 %: OK. Nothing pushed; the owner decides.
