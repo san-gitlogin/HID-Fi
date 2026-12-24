@@ -118,6 +118,9 @@ def main():
         names = collections.Counter(o["names"])
         lost = []
         for c in w:
+            # `coproc 2>x cmd`: the 2 belongs to the redirection (bash's grammar), shfmt 3.8 takes it for the command.
+            if c and c.isdigit() and re.search(rf"\bcoproc\s+{c}[<>]", o["t"]):
+                continue
             if c in PASSED:          # passed over, and what follows is judged as the command: more careful, not less
                 continue
             if c is None:
