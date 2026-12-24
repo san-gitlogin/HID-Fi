@@ -107,7 +107,21 @@ struct Reader {
     calls: usize,
     /// Is `if` a keyword here? Not after `|`, nor right inside a plain `( )`: there it is a command's name.
     keywords: bool,
+    /// The construct whose block just ended or comes next: only right after its own is `else` or `catch` a keyword.
+    of: &'static str,
     out: Found,
+}
+
+/// `7`, `1.5`, `5GB`, `0x1f`, `1e3`
+fn is_number(w: &str) -> bool {
+    let w = w.to_lowercase();
+    let digits = w.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    digits.is_empty()
+        || w.starts_with("0x")
+        || ["kb", "mb", "gb", "tb", "pb", "l", "d"].contains(&digits)
+        || digits
+            .strip_prefix('e')
+            .is_some_and(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// The character a backtick makes of the next one.
@@ -134,12 +148,17 @@ fn read(cmd: &str) -> Option<Found> {
     if cmd.chars().any(odd) {
         return None;
     }
+    // Alone, a carriage return ends the line like a line feed: `ls \r rm x` is two commands.
+    if cmd.replace("\r\n", "").contains('\r') {
+        return None;
+    }
     let mut r = Reader {
         c: cmd.chars().collect(),
         i: 0,
         depth: 0,
         calls: 0,
         keywords: true,
+        of: "",
         out: Found::default(),
     };
     r.block(None)?;
@@ -179,6 +198,13 @@ impl Reader {
             kind,
             why: why.into(),
         });
+    }
+
+    /// Something else has begun: a block that follows is not the construct's.
+    fn ended(&mut self) {
+        if self.of != "cases" {
+            self.of = "";
+        }
     }
 
     fn text(&self, from: usize) -> String {
@@ -234,6 +260,8 @@ impl Reader {
 
     fn statements(&mut self, end: Option<char>, keywords: bool) -> Option<()> {
         let outer = std::mem::replace(&mut self.keywords, keywords);
+        let inside = if self.of == "switch" { "cases" } else { "" };
+        let of = std::mem::replace(&mut self.of, inside);
         self.depth += 1;
         if self.depth > MAX_DEPTH * 3 {
             return None;
@@ -253,6 +281,7 @@ impl Reader {
                 }
                 Some('}' | ')' | ']') => return None,
                 Some(';') => {
+                    self.of = inside;
                     self.keywords = keywords;
                     self.i += 1;
                 }
@@ -273,6 +302,7 @@ impl Reader {
             }
         }
         self.keywords = outer;
+        self.of = of;
         self.depth -= 1;
         Some(())
     }
@@ -340,12 +370,13 @@ impl Reader {
             }
             '$' | '\'' | '"' | '(' | '[' | '@' | '-' | '+' | '!' | ',' | '{' | '0'..='9' => {
                 if c.is_ascii_digit() && self.starts_like_a_name() {
-                    // `1.5.Delete()` calls something on a number; only Windows knows it from a name.
-                    let before = self.c[self.i..]
+                    // `1.5.Delete()`, `5GB.Delete()` call something on a number; only Windows knows them from a name.
+                    let w: String = self.c[self.i..]
                         .iter()
-                        .take_while(|c| c.is_ascii_digit() || **c == '.')
-                        .last();
-                    if before == Some(&'.') {
+                        .take_while(|c| c.is_ascii_alphanumeric() || **c == '.')
+                        .collect();
+                    let calls = w.match_indices('.').any(|(n, _)| is_number(&w[..n]));
+                    if calls {
                         return None;
                     }
                     return self.command(); // 7z, 2to3
@@ -375,11 +406,10 @@ impl Reader {
                     "catch" | "finally" => "try",
                     "else" | "elseif" => "if",
                     "until" => "do",
-                    "default" => "switch",
-                    _ => "",
+                    "default" => "cases",
+                    _ => self.of,
                 };
-                let begun: String = self.c[..from].iter().collect::<String>().to_lowercase();
-                let whole = whole && begun.contains(first);
+                let whole = whole && self.of == first;
                 // Parts of a function, at its start; elsewhere commands' names.
                 let part = ["begin", "process", "end", "param"].contains(&word.as_str());
                 let whole = whole && (!part || matches!(after, None | Some('{' | '}')));
@@ -397,6 +427,15 @@ impl Reader {
                 let whole = whole && (opens.is_empty() || next.is_some_and(|c| opens.contains(*c)));
                 if whole && KEYWORDS.contains(&word.as_str()) {
                     self.i += n;
+                    // What may follow its block. `else` and `finally` are the last.
+                    self.of = match word.as_str() {
+                        "if" | "elseif" => "if",
+                        "try" | "catch" => "try",
+                        "do" => "do",
+                        "switch" => "switch",
+                        "default" => "cases",
+                        _ => "",
+                    };
                     return self.keyword(&word);
                 }
                 if whole && ["function", "filter"].contains(&word.as_str()) {
@@ -442,13 +481,7 @@ impl Reader {
             .take_while(|c| c.is_ascii_alphanumeric() || **c == '.')
             .collect::<String>()
             .to_lowercase();
-        let digits = w.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
-        !(digits.is_empty()
-            || w.starts_with("0x")
-            || ["kb", "mb", "gb", "tb", "pb", "l", "d"].contains(&digits)
-            || digits
-                .strip_prefix('e')
-                .is_some_and(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_digit())))
+        !is_number(&w)
     }
 
     fn keyword(&mut self, w: &str) -> Option<()> {
@@ -490,6 +523,7 @@ impl Reader {
                 '#' => self.comment(),
                 '=' => {
                     self.i += 1;
+                    self.ended();
                     self.assigned(&last);
                     self.blanks_and_lines()?;
                     self.keywords = true;
@@ -650,7 +684,8 @@ impl Reader {
                     text = RUNTIME.into();
                     v = Value::Other;
                 }
-                Some('+') if self.at("++") => self.i += 2,
+                // Not after a text: `ls""++` is a program named ls++.
+                Some('+') if self.at("++") && !matches!(self.c[from], '\'' | '"') => self.i += 2,
                 Some('.') | Some(':') if self.at("::") || self.at(".") => {
                     let stat = self.at("::");
                     let n = if stat { 2 } else { 1 };
@@ -878,7 +913,7 @@ impl Reader {
             return matches!(self.peek(0)?, '1'..='6').then(|| self.i += 1);
         }
         self.blanks()?;
-        if self.at("@") {
+        if self.at("@") || self.at("${") {
             return None;
         }
         let t = self.word()?;
@@ -899,7 +934,14 @@ impl Reader {
                 '(' | '{' if self.i > from => break,
                 // A word that starts with a quote ends with it: `& 'rm'-x` is rm with -x.
                 '\'' | '"' if self.i == from => return Some(self.value()?.1),
-                '$' if t.starts_with('-') && self.at("${") => return None, // `-e=${x}`: a block, not a variable
+                '$' if self.at("${")
+                    && self
+                        .text(from)
+                        .split([')', ']', '"', '\''])
+                        .any(|w| w.starts_with('-')) =>
+                {
+                    return None;
+                } // `-e=${x}`: a block, not a variable
                 '\'' | '"' | '$' | '(' | '{' => t.push_str(&self.value()?.1),
                 '@' if self.i == from => {
                     if !(self.at("@(") || self.at("@{")) {
@@ -985,6 +1027,7 @@ impl Reader {
         if words.is_empty() {
             return None;
         }
+        self.ended();
         self.out.commands.push(words);
         Some(())
     }

@@ -538,7 +538,8 @@ const CASTS: &[&str] = &[
 ];
 
 pub(super) fn cast_is_plain(t: &str) -> bool {
-    CASTS.contains(&t)
+    // `catch [IO.IOException]` names a kind of mistake.
+    t.ends_with("exception") || CASTS.contains(&t)
 }
 
 pub(super) fn static_member(t: &str, m: &str) -> Kind {

@@ -156,7 +156,17 @@
   "net accounts /domain",
   "ls | Out-File -FilePath: $env:TEMP\\a.txt",
   "ls | Out-File -FilePath:$env:TEMP\\a.txt",
-  "driverquery /v"
+  "driverquery /v",
+  "if (1) { 1 } elseif (2) { 2 } else { 3 }",
+  "try { 1 } catch { 2 } finally { 3 }",
+  "try { 1 } catch [IO.IOException] { 2 } catch { 3 }",
+  "do { 1 } until (1)",
+  "switch (1) { 1 { 2 } default { 3 } }",
+  "switch (1) { 1 { if (1) { 1 } else { 2 } } default { 3 } }",
+  "try { if (1) { 1 } } catch { 2 }",
+  "if (1) { try { 1 } catch { 2 } } else { 3 }",
+  "ls\r\nls",
+  "ls https://a-b.c/${x}"
  ],
  "show": [
   "Start-Process 'https://www.youtube.com/watch?v=abc'",
@@ -256,7 +266,15 @@
   "try { 1 } catch ls",
   "exit if (1) { 1 }",
   "return if (1) { 1 }",
-  "ls | Out-File -FilePath:a.txt"
+  "ls | Out-File -FilePath:a.txt",
+  "try { if (1) { 1 } catch { 1 } } catch { throw }",
+  "if (1) { 1 } else { 1 } else { 1 }",
+  "if (1) { 1 }; else { 1 }",
+  "try { 1 } finally { 1 } catch { 1 }",
+  "switch (1) { 1 { default { 1 } } }",
+  "if (1) { 1 }\n$x = { 1 } else { 1 }",
+  "7z.exe x a.zip",
+  "ls\"\"++"
  ],
  "danger": [
   "Remove-Item a.txt",
@@ -477,7 +495,16 @@
   "net time \\\\pc /set",
   "systeminfo /s pc",
   "getmac /S pc",
-  "driverquery /s pc /u me"
+  "driverquery /s pc /u me",
+  "5GB.Delete()",
+  "1e3.Delete() + 1",
+  "ls ]-e=${x}",
+  "ls \rrm x",
+  "ls\rrm x",
+  "ls if(1)-e=${x}",
+  "ls -e>${x}",
+  "5GB.\nDelete()",
+  "ls if(1)\"\"-e=${x}"
  ],
  "never": [
   "Format-Volume -DriveLetter D",

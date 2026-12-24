@@ -1187,3 +1187,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   for everybody's passwords) and `Get-WmiObject ... -cr x` (somebody else's sign-in) had passed as harmless, `systeminfo /s pc` too.
 - **The file with the door's token was there a moment before its content**: an AI app starting just then was told HID-Fi is not reachable. Found by a test
   that failed once on unchanged code. It appears whole now, tested with a reader beside 400 writes.
+- **Windows again, with the new rules**: rules 63 of 63, conversation 43 of 43, remembered tasks 9 of 9, the door 12 of 12. The examples written for the
+  planted bugs led the comparison with Windows' own parser to three more holes, now closed: a carriage return alone starts a new line (`ls`, CR,
+  `rm x` was read as one `ls`), `catch` after an `if` inside a `try` is a program's name, `ls ]-e=${x}` holds a block. After that about 325,000 fresh
+  texts: nothing missed that would run unasked; six odd ones, written by nobody, were read incompletely but are asked about anyway.
