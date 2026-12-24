@@ -1214,3 +1214,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   rule behind it found about 20 programs that took an option from a filled-in value unasked, options that run or write on programs counted as
   harmless (`rg --pre`, `uniq a b`, `git stash`), and a command hidden in arithmetic (bash). Closed (D-54); none of it was ever released. After it: ten of
   ten real runs without a question, 2,103 texts in the real shells with none unasked, 65,900 texts against shfmt with none missed.
+- **Bugs planted in the new rules** (389): 22 unnoticed, about half without effect; examples added, then 1 of 112 in the functions with gaps (no effect).
+- **On the real board** (0c4fcd3, real Claude, the owner's own request among them): six rounds, 48 of 48; tabs and volume as before.
+- **On Windows** (0c4fcd3): rules 66 of 66, inside the app 79 of 79, conversation 48 of 48, the door 12 of 12, remembered tasks 9 of 9. 100,000 fresh texts
+  against Windows' own parser: what it saw and the rules did not was a lone `%` that does nothing; dangerous commands in the same place are all asked about.
