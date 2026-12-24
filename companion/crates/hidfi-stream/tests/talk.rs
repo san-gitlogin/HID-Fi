@@ -366,6 +366,16 @@ fn a_task_is_remembered_kept_changed_run_meant_and_forgotten() {
     p.say(json!({"t": "recipe_save", "recipe": r}));
     let kept = p.other("recipes");
     let id = kept["saved"].as_str().expect("kept").to_string();
+    // Said in the conversation too: a page loaded again, or a second phone, does not offer to keep it once more.
+    let told = p.events.iter().find(|e| e["t"] == "kept").cloned();
+    let k = told.unwrap_or_else(|| p.until(&["kept"]));
+    assert_eq!(
+        (&k["id"], &k["updated"]),
+        (&json!(id), &json!(false)),
+        "{k}"
+    );
+    let mut other = a.phone(json!({"t": "task_since", "conv": 0, "from": 0}));
+    assert_eq!(other.until(&["kept"])["id"], json!(id));
 
     // On its own socket, as the list in the tab is read.
     let list = a.phone(json!({"t": "recipes"})).other("recipes");

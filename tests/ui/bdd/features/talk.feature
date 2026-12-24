@@ -709,3 +709,30 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I tap "Latest stream" among the remembered tasks
     And I open what it does
     Then there is room between "#mineChange" and "#btnMineChange"
+
+  # Also from the iPhone: after a reload the card stood there again, and a tap would have made a second one.
+  Scenario: A task that was kept is not offered again when the page is opened anew
+    When I ask the computer "play the newest stream"
+    And Claude runs "Find it" and it works
+    And Claude says "It plays."
+    And I tap the "#btnTalkKeep" control
+    And Claude writes it down as "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And I tap the "#btnKeep" control
+    Then the conversation reads "Kept as "Latest stream""
+    When I reload the dashboard
+    And I open the "AI" tab
+    Then the conversation reads "Kept as "Latest stream""
+    And the conversation no longer reads "Keep this task?"
+
+  Scenario: An addition that waits for a yes still updates the same task when the page is opened anew
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I open what it does
+    And I type "and also set the volume to 30" into "#mineChange"
+    And I tap the "#btnMineChange" control
+    And Claude says "Playing, at volume 30."
+    And Claude writes it down as "Stream at 30" with the blank "Which channel?" set to "THE NBX"
+    And I reload the dashboard
+    And I open the "AI" tab
+    Then the conversation reads "Update "Latest stream"?"

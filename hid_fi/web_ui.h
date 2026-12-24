@@ -6105,6 +6105,7 @@ function talkEvent(e){
     if(e.from)TALK.from=e.from;if(e.change)log.appendChild(talkEl('p','tnote','A change to "'+e.from.name+'": it is done once this way, then you can keep it.'));
     TALK.asked=e.mine&&e.asked?e.text:'';if(TALK.asked)log.appendChild(talkEl('p','tnote','You taught it this: "'+e.name+'"'));}
   else if(e.t==='recipe'){TALK.busy=false;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
+  else if(e.t==='kept'){const k=log.querySelector('.tkeep');if(k)k.parentNode.replaceChild(talkKept(e.updated,e.name),k);}      // here before a reload, or on another phone
   else if(e.t==='step'){
     const d=talkEl('details','tstep'),s=talkEl('summary');d.dataset.n=e.n;
     s.appendChild(talkEl('i','tdot run'));s.appendChild(talkEl('span','',e.why||'Working'));s.appendChild(talkEl('em'));
@@ -6175,7 +6176,7 @@ function talkAllow(yes){const n=TALK&&TALK.need;if(!n||!n.allow||!talkSay({t:'al
 function talkAnswer(v){const n=TALK&&TALK.need;if(!n||n.allow||!talkSay({t:'answer',id:n.id,text:v}))return;
   const q=n.el.querySelector('b').textContent;talkNeedOver(q);$('talkLog').appendChild(talkEl('div','tme',v));talkPaint();}
 // ---- remembered tasks (AUPT): the computer keeps them (src/recipe.rs); a run needs no AI ----
-let MINE=[];
+let MINE=[],mineKnown=false;      // known: the computer said which there are
 // One question to the computer that keeps them; `cb` gets the answer, or null.
 function mineAsk(m,cb){
   if(TALK&&TALK.ws&&talkSay(m)){TALK.mineCb=cb;return;}
@@ -6194,7 +6195,7 @@ function mineAsk(m,cb){
     });
   });
 }
-function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;$('tAskAuto').hidden=true;      // that app judges each command itself
+function mineGot(x){if(x&&Array.isArray(x.list)){MINE=x.list;mineKnown=true;$('tAskAuto').hidden=true;      // that app judges each command itself
   $('mineAsleep').hidden=true;
   try{localStorage.setItem('mineN',MINE.length);}catch(e){}minePaint();}}
 // They are kept on the computer: while it sleeps, say so and offer to wake it, instead of showing none.
@@ -6274,10 +6275,11 @@ function mineStart(msg,what){
   });
 }
 // What the AI wrote down, to look at before it is kept.
+function talkKept(updated,name){return talkEl('p','tnote',(updated?'Updated "':'Kept as "')+name+'". Find it under Remembered, below.');}
 function talkRecipe(e){
   const m=e.recipe;
   if(!m)return $('talkLog').appendChild(talkEl('p','tnote','This one cannot be remembered: '+(e.problem||'it does not repeat')));
-  const c=talkEl('div','tkeep'),was=TALK&&TALK.from&&MINE.some(r=>r.id===TALK.from.id)?TALK.from:null;c.setAttribute('role','group');
+  const c=talkEl('div','tkeep'),was=TALK&&TALK.from&&(!mineKnown||MINE.some(r=>r.id===TALK.from.id))?TALK.from:null;c.setAttribute('role','group');
   c.innerHTML=(was?'<b>Update "'+esc(was.name)+'"?</b><p>It then runs this new way, by itself and without any AI. Or keep both.</p>':'<b>Keep this task?</b><p>From now on it runs by itself, without any AI, and looks things up fresh each time.</p>')+
     '<label class="rblank"><span>Its name</span><input class="tsinput" id="keepName" value="'+esc(was?was.name:m.name)+'" maxlength="60" autocomplete="off"></label>'+rBlanks(m,'kv')+
     '<details class="tscmd"><summary>Its '+m.steps.length+' step'+(m.steps.length===1?'':'s')+'</summary>'+rSteps(m)+'</details>'+
@@ -6287,7 +6289,7 @@ function talkRecipe(e){
     m.id=id;if(!id&&was&&$('keepName').value.trim()===was.name)$('keepName').value=m.name===was.name?m.name.slice(0,58)+' 2':m.name;     // two of one name cannot be told apart
     m.name=$('keepName').value.trim();(m.params||[]).forEach((p,i)=>{const v=$('kv'+i).value.trim();if(v)p.default=v;});
     mineAsk({t:'recipe_save',recipe:m},x=>{mineGot(x);
-      if(x&&x.saved){c.parentNode.replaceChild(talkEl('p','tnote',(id?'Updated "':'Kept as "')+m.name+'". Find it under Remembered, below.'),c);buzz(10);}
+      if(x&&x.saved){if(c.parentNode)c.parentNode.replaceChild(talkKept(id,m.name),c);buzz(10);}
       else toast(x&&x.error?'Not kept: '+x.error:'The computer did not answer','bad');});};
   $('btnKeep').onclick=()=>keep(was?was.id:'');if(was)$('btnKeepNew').onclick=()=>keep('');
   $('btnKeepNot').onclick=()=>c.remove();

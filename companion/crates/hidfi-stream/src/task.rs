@@ -932,6 +932,25 @@ impl Live {
         lock(&self.0).get(&tag)?.task.as_ref()?.take(id)
     }
 
+    /// The task this conversation wrote down was kept: whoever opens the conversation later is not asked again (after a
+    /// reload the card stood there once more, and a tap made a second one; seen on a phone, 2026-12-24).
+    /// `r`: as it came from the dashboard, which may have renamed it; other tasks are saved over the same line.
+    pub fn kept(&self, tag: u64, r: &Recipe, id: &str) {
+        let m = lock(&self.0);
+        let Some(k) = m.get(&tag) else { return };
+        let mut l = lock(&k.log);
+        let open = l
+            .iter()
+            .rev()
+            .find(|e| e["t"] == "recipe" || e["t"] == "kept")
+            .is_some_and(|e| e["t"] == "recipe" && e["recipe"]["steps"] == json!(r.steps));
+        if open && l.len() < LOG {
+            l.push(
+                json!({"t": "kept", "id": id, "name": r.name.trim(), "updated": !r.id.is_empty()}),
+            );
+        }
+    }
+
     /// What happened after `at` (the conversation and how much of it is known), and where that leaves off. None: no
     /// conversation. Another conversation than the one known: all of it.
     pub fn since(&self, tag: u64, at: (u32, usize)) -> Option<(Vec<Value>, (u32, usize))> {

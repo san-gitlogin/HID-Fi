@@ -187,6 +187,10 @@ class FakePc:
                         rec = dict(m["recipe"], id=m["recipe"].get("id") or f"r{len(self.recipes) + 1}")
                         self.recipes = [x for x in self.recipes if x["id"] != rec["id"]] + [rec]
                         out["saved"] = rec["id"]
+                        # As task.rs `kept`: said in the conversation that wrote it down, once.
+                        last = next((e for e in reversed(self.talk_log) if e["t"] in ("recipe", "kept")), {})
+                        if last.get("t") == "recipe" and (last.get("recipe") or {}).get("steps") == rec["steps"]:
+                            self.happen({"t": "kept", "id": rec["id"], "name": rec["name"], "updated": bool(m["recipe"].get("id"))})
                 if m["t"] == "recipe_meant" and self.mute_meant:
                     return
                 if m["t"] == "recipe_meant" and self.meant and m["text"] == self.meant["text"]:

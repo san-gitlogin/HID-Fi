@@ -587,7 +587,7 @@ fn change_recipe(tag: u64, id: &str, text: &str) -> bool {
 
 /// app -> {"t":"recipes","list":[...],"saved":id?,"error":why?}: always the whole list, as it is now. Each step says its
 /// kind, so a dashboard can show what will ask.
-fn recipes(m: FromViewer) -> serde_json::Value {
+fn recipes(tag: u64, m: FromViewer) -> serde_json::Value {
     let Some(b) = crate::recipe::book() else {
         return serde_json::json!({"t":"recipes","list":[],"error":"this computer keeps no tasks"});
     };
@@ -599,7 +599,10 @@ fn recipes(m: FromViewer) -> serde_json::Value {
                 .map(|(r, v)| serde_json::json!({"id": r.id, "values": v}));
             Ok(None)
         }
-        FromViewer::RecipeSave { recipe } => b.save(recipe).map(Some),
+        FromViewer::RecipeSave { recipe } => b.save(recipe.clone()).map(|id| {
+            crate::task::live().kept(tag, &recipe, &id);
+            Some(id)
+        }),
         FromViewer::RecipeForget { id } => b.remove(&id).map(|()| None),
         _ => Ok(None),
     };
@@ -661,7 +664,7 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
             | FromViewer::RecipeMeant { .. }
             | FromViewer::RecipeSave { .. }
             | FromViewer::RecipeForget { .. }) => {
-                send(ws, recipes(m)).map_err(|e| e.to_string())?;
+                send(ws, recipes(tag, m)).map_err(|e| e.to_string())?;
                 continue;
             }
             FromViewer::RecipeRun { id, values } => {
@@ -831,13 +834,13 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
                 | FromViewer::RecipeSave { .. }
                 | FromViewer::RecipeForget { .. }),
             ))) => {
-                let _ = send(&mut ws, recipes(m));
+                let _ = send(&mut ws, recipes(tag, m));
                 let _ = ws.close(None);
                 return Ok(());
             }
             Ok(Got::Msg(Some(FromViewer::RecipeRun { id, values }))) => {
                 if !run_recipe(tag, &id, &values) {
-                    let _ = send(&mut ws, recipes(FromViewer::Recipes));
+                    let _ = send(&mut ws, recipes(tag, FromViewer::Recipes));
                     let _ = ws.close(None);
                     return Ok(());
                 }
@@ -845,7 +848,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
             }
             Ok(Got::Msg(Some(FromViewer::RecipeChange { id, text }))) => {
                 if !change_recipe(tag, &id, &text) {
-                    let _ = send(&mut ws, recipes(FromViewer::Recipes));
+                    let _ = send(&mut ws, recipes(tag, FromViewer::Recipes));
                     let _ = ws.close(None);
                     return Ok(());
                 }
