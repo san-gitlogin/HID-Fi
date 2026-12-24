@@ -1195,3 +1195,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   biggest gap of the night: `x=-delete; find . $x` and `for PATH in ...` passed as harmless. Variables are followed now (D-53). 2,103 combinations
   run in the real zsh and bash: 2,002 runs started something, none of them unasked; 360,000 texts against shfmt, none missed.
 - Round 2 was cut off by a time limit of mine and left a tab and the volume at 6; both put back at once.
+- **The final rules on the real board** (5bbdb91, real Claude): four rounds, 32 of 32. Rust 539 of 539, static 418 of 418.
+- **Full run on f07db8c**, nothing beside it, 2 h 43 min: 2,738 passed, 3 failed, 381 skipped. None of the three was the product: two voice tests got
+  the error of an earlier test's page that had just closed (the simulated board ends such an answer quietly now, every other error still fails), one
+  layout time was slow once (37.8 ms against 17.4) and in none of three runs after it. A slow one is measured twice now; the limits are the same.
+  The files concerned were run again and pass; the whole suite was not repeated for changes to the test tools.
+  Not covered by this run: 312 Linux keyboard replays (Linux only, in CI), the PowerShell 7 scripts (Windows CI), 16 speed tests on a board.
