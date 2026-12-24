@@ -688,3 +688,24 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And the computer turns everybody away
     And I tap the "#btnMineRun" control
     Then I see the message "The computer did not start it - try again"
+
+  # On the owner's iPhone, 2026-12-24: the list is under the conversation, and the answer came where nobody looked.
+  Scenario Outline: What a remembered task answers is where the person looks, also when they were far down the list
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I ask the computer "look at everything"
+    And Claude says "All of it is fine."
+    And I open "Latest stream" with the conversation scrolled out of sight
+    And I <do> it
+    Then the request of the conversation is in sight
+
+    Examples:
+      | do     |
+      | run    |
+      | change |
+
+  Scenario: The button under a field does not touch it
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I open what it does
+    Then there is room between "#mineChange" and "#btnMineChange"

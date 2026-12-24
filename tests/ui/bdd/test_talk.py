@@ -784,3 +784,47 @@ def windows_now(ctx):
 @when("the computer turns everybody away")
 def turns_away(ctx):
     _pc(ctx).behaviour = "refuse:busy"
+
+
+# ---- seen on the owner's iPhone, 2026-12-24 ------------------------------------------------------------------------
+@when(parsers.parse('I open "{name}" with the conversation scrolled out of sight'))
+def open_far_down(ctx, name):
+    page = ctx["ui"].page
+    page.locator("#mineList .taskrow", has_text=name).wait_for()
+    page.evaluate("""() => { const m = document.querySelector('main'), c = document.getElementById('talkCard');
+        m.scrollTop += c.getBoundingClientRect().bottom - m.getBoundingClientRect().top + 40; }""")
+    ctx["ui"].idle(150)
+    assert not _in_sight(page, "#talkCard"), "the conversation is still in sight: this would prove nothing"
+    page.locator("#mineList .taskrow", has_text=name).evaluate("b => b.click()")      # without scrolling to it
+    ctx["ui"].idle(300)
+
+
+def _in_sight(page, sel):
+    return page.evaluate("""s => { const b = document.querySelector(s).getBoundingClientRect(),
+        m = document.querySelector('main'), r = m.getBoundingClientRect(),
+        end = r.bottom - (parseFloat(getComputedStyle(m).paddingBottom) || 0);
+        return b.height > 0 && b.bottom > r.top + 1 && b.top < end - 1; }""", sel)
+
+
+@when(parsers.re("I (?P<do>run|change) it"))
+def run_or_change(ctx, do):
+    page = ctx["ui"].page
+    if do == "run":
+        page.locator("#btnMineRun").click()
+    else:
+        page.locator("#sheet details.tscmd summary").click()
+        page.fill("#mineChange", "and set the volume to 30")
+        page.press("#mineChange", "Enter")
+    _until(ctx, lambda: any(m["t"] == "recipe_" + do for m in _pc(ctx).told), "the computer was told")
+
+
+@then("the request of the conversation is in sight")
+def request_in_sight(ctx):
+    _until(ctx, lambda: _in_sight(ctx["ui"].page, "#talkLog .tme"), "the new request is out of sight")
+
+
+@then(parsers.re(r'there is room between "(?P<a>#\w+)" and "(?P<b>#\w+)"'))
+def room_between(ctx, a, b):
+    gap = ctx["ui"].page.evaluate("([a, b]) => document.querySelector(b).getBoundingClientRect().top - "
+                                  "document.querySelector(a).getBoundingClientRect().bottom", [a, b])
+    assert gap >= 8, f"{gap} px"

@@ -981,7 +981,7 @@ body:not(.gpon) .tabbar [data-v=game]{display:none}
 .mine{margin-top:16px}.mine h3{margin:0 0 8px}.mine .taskrow .tico{background:rgba(0,210,255,.16);color:var(--acc)}
 .tkeep{padding:16px;border-radius:16px;background:rgba(0,210,255,.05);border:1px solid var(--line2);scroll-margin:16px 0 calc(var(--tab) + 28px)}
 .tkeep>b{display:block;font-size:15.5px}.tkeep p{margin:6px 0 0;font-size:14px;line-height:1.5;color:var(--fg2)}
-.rblank{display:block;margin-top:14px}.rblank span{display:block;margin-bottom:6px;font-size:13px;color:var(--fg2)}.rblank .tsinput{width:100%;margin:0}.rblank+.tsgo,.rblank+.hint{margin-top:16px}.tneed .pwrow .tsinput{margin:0}
+.rblank{display:block;margin-top:14px}.rblank span{display:block;margin-bottom:6px;font-size:13px;color:var(--fg2)}.rblank .tsinput{width:100%;margin:0}.rblank+.btn{margin-top:10px}.rblank+.tsgo,.rblank+.hint{margin-top:16px}.tneed .pwrow .tsinput{margin:0}
 .rsteps{margin:14px 0 0;padding:0;list-style:none;counter-reset:s}.rsteps li{counter-increment:s;display:block;padding:8px 0 8px 32px;position:relative;font-size:14px;line-height:1.45;color:var(--fg)}
 .rsteps li::before{content:counter(s);position:absolute;left:0;top:8px;width:21px;height:21px;border-radius:50%;background:var(--surface2);color:var(--fg2);font-size:12px;line-height:21px;text-align:center}
 .rsteps pre{margin:6px 0 0;padding:9px 11px;border-radius:9px;background:#05080d;border:1px solid var(--line);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--fg2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow:auto}
@@ -6060,7 +6060,8 @@ function talkOpen(pc,first,otherwise,still){
         if(TALK&&TALK.waking)toast(pc.name+' is awake','ok');
         if(!TALK||TALK.waking||first.back||first.t!=='task_since'||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
         TALK.pc=pc;TALK.ws=ws;TALK.tries=0;$('talkCard').hidden=false;
-        if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;$('talkCard').scrollIntoView({block:'nearest'});}}
+        if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;}
+        if(first.t!=='task_since')$('talkCard').scrollIntoView({block:'nearest'});}     // asked from further down, too: the list of remembered tasks
       if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
       if(!TALK.ev.length)$('talkLog').textContent='';
       const follow=talkAtEnd();TALK.upto=m.upto;(m.events||[]).forEach(talkEvent);talkPaint();if(follow)talkFollow();
