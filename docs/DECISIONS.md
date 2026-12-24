@@ -1506,7 +1506,11 @@ needless question for `arch` on the owner's iPhone; never released.
 - **Whatever the program, a word like `delete`, `remove`, `rm`, `prune`** among its arguments is asked about every time.
 - On the other side, `arch`, `machine`, `crontab -l`, `xcode-select -p` and a few more only look and are no longer asked about.
 
-Held by: `a_delete_handed_to_another_program_is_asked_about` and tests/vectors/ask_policy_sh.json, ask_policy_ps.json.
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy.rs::a_delete_handed_to_another_program_is_asked_about`
+- `companion/crates/hidfi-core/src/policy.rs::every_listed_command_is_judged_as_listed`
+
+(The listed commands stand in tests/vectors/ask_policy_sh.json and ask_policy_ps.json.)
 
 ## D-51 · 2026-12-24 · A phone is never locked out for the app's own restart
 
@@ -1519,7 +1523,9 @@ app it last heard from; the new one took 30 s to announce itself; five such tick
   decides), the network is not searched, and older addresses of a board that has answered are not waited for. Anything missing, and it is
   searched as before. Measured on the real board: a phone that kept asking was back 1.4 to 1.7 s after the app went, 33 s before.
 
-Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do`, `boards_that_answer_where_they_were_are_not_searched_for`.
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/server.rs::old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do`
+- `companion/crates/hidfi-agent/src/locate.rs::boards_that_answer_where_they_were_are_not_searched_for`
 
 ## D-52 · 2026-12-24 · What cannot be read goes back to the AI first
 
@@ -1533,8 +1539,9 @@ Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do
 - **awk and sed programs are read**, not searched for signs: `index($0,"|")` was taken for a pipe, and `sed '1e rm x'` for a look.
 - `case` patterns are read as patterns. `case a in(a) rm x;; esac` had hidden its command; closed.
 
-Held by: `what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person`,
-`a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept`, ask_policy_sh.json.
+**Guarded by:**
+- `companion/crates/hidfi-stream/tests/talk.rs::what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept`
 
 ## D-53 · 2026-12-24 · Variables are followed
 
@@ -1547,4 +1554,8 @@ Held by: `what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person`,
   needs the task's yes: it may be an option. Inside a longer word, or from the environment (a remembered task's blanks), it does not.
 - `IFS=, read …` is allowed: it says how one line is split, and is how lines are read everywhere. It had asked every time.
 
-Held by: ask_policy_sh.json, and companion/tests/vars_real.py, which runs 2,100 combinations in the real zsh and bash.
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy.rs::every_listed_command_is_judged_as_listed`
+- `companion/crates/hidfi-core/src/policy.rs::hiding_a_dangerous_command_never_makes_it_harmless`
+
+Before a release also companion/tests/vars_real.py: 2,100 combinations in the real zsh and bash.
