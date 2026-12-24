@@ -58,6 +58,13 @@ The three items found while releasing v4.4 shipped in v4.5 (D-16 router identity
   parallel ui tier; alone and module-wide it passes (68/68). Make the wait follow the
   board model's reply instead of a fixed timeout, then prove it under load.
 
+## 2c. After the AI release (owner, 2026-12-24)
+
+- **Every language on the keyboard** - criticality HIGHEST, it touches everything that types:
+  [KEYBOARD_LANGUAGES.md](KEYBOARD_LANGUAGES.md). Read it whole before the first line of code.
+- **Easier for people with a disability**, and so for everyone:
+  [EASIER_FOR_EVERYONE.md](EASIER_FOR_EVERYONE.md).
+
 ## 3. Jev / Laya: say what you want, the board does it
 
 **Decision (2026-10-23):** the **board calls the decision model itself** - no
