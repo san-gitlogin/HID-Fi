@@ -20,14 +20,13 @@ fn ending_with_the_model_loaded_is_not_a_crash() {
         return;
     };
     let me = std::env::current_exe().unwrap();
+    let file = format!("examples/quit_loaded{}", std::env::consts::EXE_SUFFIX);
+    // Beside this test's folder; from cargo 1.101 on, some folders further up.
     let program = me
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("examples/quit_loaded");
-    let program = program.with_extension(std::env::consts::EXE_EXTENSION);
-    assert!(program.is_file(), "{} is not built", program.display());
+        .ancestors()
+        .map(|d| d.join(&file))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| panic!("{file} is not built above {}", me.display()));
     for how in ["return", "exit", "busy"] {
         let o = Command::new(&program).arg(&m).arg(how).output().unwrap();
         let said = String::from_utf8_lossy(&o.stderr);

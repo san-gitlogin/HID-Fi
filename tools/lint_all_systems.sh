@@ -39,4 +39,10 @@ for s in "$@"; do
     log="$work/lint-$s.log"
     if "$s" > "$log" 2>&1; then echo "$s: clean"; else bad=1; echo "$s: FAILED ($log)"; grep -A8 -E '^error' "$log" | head -40; fi
 done
+# The newest cargo also runs the tests here: 1.101 moved the test programs, and 48 tests no longer found their helper.
+if [ $bad = 0 ] && [[ " $* " == *" mac "* ]]; then
+    if CARGO_TARGET_DIR="$work/lint-mac" cargo test --workspace > "$work/lint-tests.log" 2>&1; then
+        echo "tests: $(awk '/^test result/ {n += $4} END {print n}' "$work/lint-tests.log") passed"
+    else bad=1; echo "tests: FAILED ($work/lint-tests.log)"; grep -E '^test result: FAILED|panicked' "$work/lint-tests.log" | head -20; fi
+fi
 exit $bad

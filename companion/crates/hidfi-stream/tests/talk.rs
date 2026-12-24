@@ -27,14 +27,17 @@ struct Phone {
 
 fn example(name: &str) -> PathBuf {
     let me = std::env::current_exe().unwrap();
-    let p = me.parent().unwrap().parent().unwrap().join("examples");
-    let p = p.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-    assert!(
-        p.is_file(),
-        "{} is not built: run `cargo test` without --test, or `cargo build --examples` first",
-        p.display()
-    );
-    p
+    let file = format!("examples/{name}{}", std::env::consts::EXE_SUFFIX);
+    // Beside this test's folder; from cargo 1.101 on, some folders further up.
+    me.ancestors()
+        .map(|d| d.join(&file))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "{file} is not built above {}: run `cargo test` without --test, or `cargo build --examples` first",
+                me.display()
+            )
+        })
 }
 
 fn app(recipe: Option<Value>, front: &str) -> App {
