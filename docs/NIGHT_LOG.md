@@ -1201,3 +1201,11 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   layout time was slow once (37.8 ms against 17.4) and in none of three runs after it. A slow one is measured twice now; the limits are the same.
   The files concerned were run again and pass; the whole suite was not repeated for changes to the test tools.
   Not covered by this run: 312 Linux keyboard replays (Linux only, in CI), the PowerShell 7 scripts (Windows CI), 16 speed tests on a board.
+- **Bugs planted in the conversation code** (738, two hours): 110 unnoticed, about 25 of them without any effect. Looking at each hole's neighbours found
+  three mistakes in the app (5ef7807): a request was measured in bytes, so a Hindi or Kannada one was over after a third; a guest that had left could keep
+  its place; keys no dashboard had fetched were reported as pressed. Planted again: 12 of 379 unnoticed, six of them worth a test (590e292), and then only
+  three, which differ at one exact instant or byte.
+- **The real board found what no simulator had** (round 3 of 4 on 590e292): "how many cores?" showed "it is there", the answer to the request before.
+  The AI tab looks for the earlier conversation when it opens; asked something before that came back, the page showed the old one, and the simulated
+  computer always answered at once. It can be slow now. That showed two more: the look was made twice at opening and could show a conversation two or
+  three times, and after the app was started again a new request was written under the old answer. Fixed (abd3672), five scenarios, all failing before.
