@@ -221,5 +221,11 @@
   "evidence": "cargo tree -i curve25519-dalek: x25519-dalek <- hidfi-core; curve25519-dalek-4.1.3 src/backend/mod.rs line 56 and build.rs line 43",
   "date": "2026-12-10",
   "revisit": "a nightly toolchain, or x25519-dalek moving to curve25519-dalek 5.x"
+ },
+ "RUSTSEC-2026-0717": {
+  "reason": "tao null pointer when no X11 display opens: affects Linux and the BSDs only, and the Linux Companion does not contain tao (its tray is ksni over D-Bus); macOS and Windows never compile that file",
+  "evidence": "cargo tree --target x86_64-unknown-linux-gnu and aarch64: no tao, no wry; companion/crates/hidfi-companion/Cargo.toml has them under cfg(macos, windows); tests/unit/test_dep_watch.py::test_the_linux_app_has_no_tao",
+  "date": "2026-12-24",
+  "revisit": "a window toolkit on Linux (the test fails); take tao 0.37.2 or later with the next dependency update - it rewrites its macOS window code, so it wants the full window tests"
  }
 }

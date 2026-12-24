@@ -919,7 +919,7 @@ station side — the one your router's DHCP table and any MAC filter will show.
 | `ota_slot` | `app0` or `app1`: which slot is running |
 | `ota_state` | `valid`; `pending_verify` (a new firmware proving itself - a restart now would roll it back); `single_slot` |
 | `ota_result` | `none`, `verifying`, `updated`, `rolled_back` - the last update, kept until the next one |
-| `ota_interrupted` | empty, or the version whose download ended because the board lost power or restarted; kept until the next install starts (from v4.9.1) |
+| `ota_interrupted` | empty, or the version whose download ended because the board lost power or restarted; kept until the next install starts (from v5.0) |
 | `comp_api` | the Companion protocol this firmware speaks; boards that report none speak 1 |
 
 `{"cmd":"ota_status"}` adds the details: `firmware`, `to` and `from` (the versions

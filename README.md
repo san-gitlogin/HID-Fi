@@ -88,6 +88,7 @@ tour of the dashboard.
 | **Passwords** | A vault on the board for the passwords and PINs you keep typing. It types them for you, so they never touch a keyboard that could be watched or logged. Guarded by a PIN that is asked for **every** time — including to type one — and optionally by a PIN of its own, separate from the one that unlocks the dashboard. |
 | **Shortcuts** | 190 shortcuts - about 140 each for macOS and Windows and 120 for Linux (GNOME) - every one from the vendor's own shortcut page, grouped, searchable, and filtered to the OS you pick. Tap one and it fires on the PC. |
 | **Open an app** | Type a name, or tap one of the computer's usual apps, and the board opens it through the computer's own search - Start, Spotlight or GNOME's overview. |
+| **Ask your computer** | In the AI tab, say or type what you want: "find the newest video of that channel, I want to watch it". Claude does it on the computer with short commands and the result appears there. Looking things up needs no tap, a change needs one yes per task, deleting asks every time, and Stop works from every tab. **Remember this task** and it runs next time by itself, without any AI. Needs HID-Fi Companion and Claude Code on the computer. |
 | **For AI agents** | Say `do copy` or `open Calculator` and the board presses the right keys for the computer it is in. One word per action, a list of about 80 that costs an agent a few hundred tokens, several steps in one call, and an MCP server. See [docs/AGENT_CONTROL.md](docs/AGENT_CONTROL.md). |
 | **App switcher** | Hold the tile and Alt stays down, so the host keeps its own switcher open. Slide to pick a window, let go to raise it. |
 | **Media** | Volume knobs you turn with a finger, playback keys, brightness, and editable quick actions for mic-mute and call keys. |
@@ -389,7 +390,7 @@ by cable the boards that cannot update over WiFi (once, for boards from v4.0.4 a
 earlier). Details: [SECURITY.md](SECURITY.md#updates).
 
 Security fixes are released for the latest version. This is committed until at
-least <!--support-until-->2027-12-23<!--/support-until-->; the date moves with
+least <!--support-until-->2027-12-25<!--/support-until-->; the date moves with
 every release, and an end of support will be announced here first.
 
 ## Your board's password, PIN and recovery

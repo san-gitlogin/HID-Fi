@@ -7,7 +7,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## Next version (not released)
+## v5.0 - 2026-12-25
 
 - **Ask in the AI tab and it is a conversation** (D-41 to D-47): each step in plain words with its time, the answer on
   the phone, and "Ask for more" to go on. Stop ends it at any moment; when the AI needs to know something it asks with

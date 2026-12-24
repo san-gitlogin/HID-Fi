@@ -239,6 +239,16 @@ def test_the_dns_cache_overflow_cannot_happen_in_the_pinned_core():
         assert int(m.group(1)) == 1, f"{f}: CONFIG_LWIP_DNS_MAX_HOST_IP={m.group(1)} - GHSA-ch63-jxm5-vmvf reaches HID-Fi"
 
 
+def test_the_linux_app_has_no_tao():
+    """RUSTSEC-2026-0717 (tao, Linux only) is acknowledged only because the Linux Companion has no tao: every table of
+    its Cargo.toml that names tao or wry is for macOS and Windows alone."""
+    import tomllib
+    t = tomllib.loads((paths.TESTS.parent / "companion" / "crates" / "hidfi-companion" / "Cargo.toml").read_text(encoding="utf-8"))
+    where = {"every system": t.get("dependencies", {}), **{k: v.get("dependencies", {}) for k, v in t["target"].items()}}
+    named = {k for k, deps in where.items() if {"tao", "wry"} & set(deps)}
+    assert named == {'cfg(any(target_os = "macos", windows))'}, f"tao or wry reaches another system: {named}"
+
+
 def test_an_advisory_that_reaches_hidfi_is_never_acknowledged():
     acks = json.loads(dw.ACK.read_text(encoding="utf-8"))
     assert not REACHES_HIDFI & set(acks)
