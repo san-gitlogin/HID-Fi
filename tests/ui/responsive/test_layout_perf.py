@@ -162,24 +162,48 @@ def _report(results):
     (paths.REPORTS / "responsive_perf.md").write_text("\n".join(md) + "\n", encoding="utf-8")
 
 
+def _problems(got, base):
+    out = [f"{k}: {got[k]} ms, budget {b} ms" for k, b in BUDGET_MS.items() if got[k] > b]
+    if got["layout shift on load"] > CLS_BUDGET:
+        out.append(f"layout shift on load {got['layout shift on load']}, budget {CLS_BUDGET}")
+    out += [f"{k}: {got[k]} ms, was {b} ms - more than {REGRESSION}x slower" for k, b in base.items()
+            if k in BUDGET_MS and got[k] > b * REGRESSION and got[k] - b > NOISE_MS]
+    return out
+
+
+def _confirmed(first, second):
+    """A page that became slower is slow both times; a computer that was busy for a moment is not (37.8 ms once in
+    a run of 2 h 43 min, 2026-12-24, and in none of the three runs after it). Only the times are taken from the better
+    measurement: a layout that jumped once did jump."""
+    return {**second, **{k: min(first[k], second[k]) for k in BUDGET_MS},
+            "layout shift on load": max(first["layout shift on load"], second["layout shift on load"])}
+
+
+def test_a_slow_moment_is_measured_again_and_a_slow_page_still_fails():
+    base = {k: 17.4 for k in BUDGET_MS}
+    fine = {**base, "layout shift on load": 0.0}
+    key = "tab switch, slowest (work)"
+    slow = {**fine, key: 37.8}
+    assert _problems(slow, base) and not _problems(_confirmed(slow, fine), base)
+    assert _problems(_confirmed(slow, slow), base), "slower both times is a slower page"
+    assert _problems(_confirmed({**fine, key: 61}, {**fine, key: 61}), {}), "the budget holds without a baseline"
+    assert _problems(_confirmed({**fine, "layout shift on load": 0.5}, fine), base), "a jump is never measured away"
+
+
 @pytest.mark.parametrize("profile", list(PROFILES))
 def test_layout_is_fast_enough(browser, profile, request):
     vp, slow = PROFILES[profile]
+    base = json.loads(BASE.read_text(encoding="utf-8")) if BASE.exists() else {}
     got = _measure(browser, vp, slow)
+    if _problems(got, base.get(profile, {})):
+        got = _confirmed(got, _measure(browser, vp, slow))
     part = paths.REPORTS / "responsive_perf"
     part.mkdir(parents=True, exist_ok=True)
     (part / f"{profile.split()[0]}.json").write_text(json.dumps({profile: got}), encoding="utf-8")
     _report({k: v for f in sorted(part.glob("*.json")) for k, v in json.loads(f.read_text(encoding="utf-8")).items()})
 
-    problems = [f"{k}: {got[k]} ms, budget {b} ms" for k, b in BUDGET_MS.items() if got[k] > b]
-    if got["layout shift on load"] > CLS_BUDGET:
-        problems.append(f"layout shift on load {got['layout shift on load']}, budget {CLS_BUDGET}")
-    base = json.loads(BASE.read_text(encoding="utf-8")) if BASE.exists() else {}
     if request.config.getoption("--update-golden") or profile not in base:
         base[profile] = got
         BASE.write_text(json.dumps(base, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    else:
-        for k, b in base[profile].items():
-            if k in BUDGET_MS and got[k] > b * REGRESSION and got[k] - b > NOISE_MS:
-                problems.append(f"{k}: {got[k]} ms, was {b} ms - more than {REGRESSION}x slower")
+    problems = _problems(got, base[profile])
     assert not problems, f"{profile}:\n  " + "\n  ".join(problems)

@@ -513,9 +513,22 @@ class BoardSim:
         name = f"http://{self.MDNS}.local/"
         for base, ws in ((URL, WS_URL), (AP_URL, AP_WS_URL), (name, f"ws://{self.MDNS}.local:81/"),
                          (LAN_PAGE_URL, LAN_PAGE_WS)):
-            page.route(base + "**", lambda route, req, base=base: (route.abort("addressunreachable")
-                       if base == name and not self.name_reachable else self._http(route, req, html, where())))
+            page.route(base + "**", lambda route, req, base=base: self._answer(lambda: (
+                route.abort("addressunreachable") if base == name and not self.name_reachable
+                else self._http(route, req, html, where()))))
             page.route_web_socket(ws, lambda w: self._ws(w, where()))
+
+    @staticmethod
+    def _answer(fn):
+        """Answer a page, unless it has just closed. The clock below asks every 100 ms, so a test can end
+        between a question and its answer; Playwright then raised that in whichever test ran NEXT - two voice
+        tests failed for a page they never opened (2026-12-24). Every other error still fails."""
+        from playwright.sync_api import Error
+        try:
+            return fn()
+        except Error as e:
+            if "has been closed" not in str(e):
+                raise
 
     def _http(self, route, req, html, ip=AP_IP):
         self.peer = ip
