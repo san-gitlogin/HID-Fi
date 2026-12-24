@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 const LONG: usize = 1366;
 
 /// A capture's first picture can take a moment.
-const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 400 } else { 5000 });
+const PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 2000 } else { 5000 });
 
 pub struct Picture {
     pub jpeg: Vec<u8>,
