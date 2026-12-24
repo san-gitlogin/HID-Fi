@@ -1253,6 +1253,62 @@ fn what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person() {
     assert!(p.said().contains("said no"));
 }
 
+/// D-55: macOS would hold it for two minutes with a question at the computer. The scripts here only have the word in them.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_script_that_talks_to_another_app_goes_back_first_and_the_phone_says_what_may_happen() {
+    let a = app(None, "Notes");
+    let script = |n: u8| format!("osascript -e 'return \"no application {n}\"'");
+    let ran = |p: &Phone, n: u8| {
+        p.events.iter().any(|e| {
+            e["command"]
+                .as_str()
+                .is_some_and(|c| c.contains(&format!("application {n}")))
+        })
+    };
+    let mut p = a.task(&format!("run {}\nrun echo another way", script(1)));
+    let s = p.said();
+    assert!(s.contains("pmset -g assertions"), "{s}");
+    assert!(s.contains("another way"), "{s}");
+    assert!(!ran(&p, 1), "it never ran");
+
+    // It is the only way: it runs, nobody is asked, and the phone says why it may take long.
+    p.say(json!({"t": "more", "text": format!("run {}\nrun {}", script(2), script(2))}));
+    assert!(p.said().contains("no application 2"));
+    assert!(ran(&p, 2));
+    let step = p
+        .events
+        .iter()
+        .rfind(|e| {
+            e["command"]
+                .as_str()
+                .is_some_and(|c| c.contains("application 2"))
+        })
+        .unwrap();
+    assert!(step["why"].as_str().unwrap().contains("may ask"), "{step}");
+    assert!(p.events.iter().all(|e| e["t"] != "need_allow"));
+}
+
+/// The same for a task to be remembered: it goes back once, and is kept as it is when there is no other way.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_remembered_step_that_talks_to_another_app_goes_back_once() {
+    let mut r = greet();
+    r["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"why": "ask it", "run": "osascript -e 'return \"no application 3\"'"}));
+    let a = app_with(Some(r.clone()), "Notes", &[r.to_string()]);
+    let e = learned(&a);
+    let told = std::fs::read_to_string(a.dir.join("told")).unwrap();
+    assert_eq!(told.matches("talks to another app").count(), 1, "{told}");
+    assert_eq!(
+        e["recipe"]["steps"].as_array().map(Vec::len),
+        r["steps"].as_array().map(Vec::len),
+        "{e}"
+    );
+}
+
 /// The usual way to use what was found. Real runs asked the person for it, 2026-12-24.
 #[test]
 fn a_filled_in_value_that_may_be_an_option_is_written_unmistakably_before_anybody_is_asked() {

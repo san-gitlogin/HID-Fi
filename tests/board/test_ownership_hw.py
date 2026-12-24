@@ -26,7 +26,13 @@ def _lan(request, board):
     url = lan_url(request.config.getoption("--board-url"), board)
     if not url or "//192.168.4." in url:
         pytest.skip("needs --board-url ws://<board's home-network IP>:81 from a machine on that network")
+    # Opening the COM port restarts the board and it rejoins in about 10 s: asked at once, "not on a home network"
+    # skipped the check that the WiFi password never goes over WiFi whenever this file ran first (v5.0's release run).
+    end = time.time() + 40
     st = board.status()
+    while not st.get("wifi_connected") and time.time() < end:
+        time.sleep(1)
+        st = board.status()
     if not st.get("wifi_connected"):
         pytest.skip("the board is not on a home network")
     return url, st

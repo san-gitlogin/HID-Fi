@@ -183,7 +183,7 @@ fn os_rules() -> &'static str {
     if cfg!(windows) {
         "Windows PowerShell 5.1: cmdlets, never Unix tools; plain statements, no here-strings, no splatting; open things with Start-Process"
     } else if cfg!(target_os = "macos") {
-        "zsh on macOS, BSD flags; find files with mdfind; never walk the whole home folder (find ~, du ~); memory per app as Activity Monitor counts it: top -l 1 -o mem -n 10 -stats pid,command,mem (ps rss leaves out what is compressed)"
+        "zsh on macOS, BSD flags; find files with mdfind; never walk the whole home folder (find ~, du ~); memory per app as Activity Monitor counts it: top -l 1 -o mem -n 10 -stats pid,command,mem (ps rss leaves out what is compressed); no osascript that talks to another app (tell application): macOS holds it with a question at the computer - pmset -g assertions says what plays"
     } else {
         "bash on Linux, GNU tools"
     }
@@ -591,6 +591,21 @@ fn written(sh: &Shared, text: &str, attempt: u32) -> Written {
                 i + 1,
                 if v.unread() { "it cannot be read for certain" } else { &v.why },
                 if v.open() { OPEN } else { PLAIN }
+            ));
+        }
+    }
+    let held = r
+        .steps
+        .iter()
+        .position(|s| policy::here_controls_an_app(&s.run));
+    if let Some(i) = held.filter(|_| attempt < ATTEMPTS) {
+        let mut back = lock(&sh.sent_back);
+        let line = r.steps[i].run.clone();
+        if !back.contains(&line) {
+            back.push(line);
+            return Written::Ask(format!(
+                "HID-Fi cannot keep that yet, see step {}. {HELD} If there is no other way, leave it. Reply with ONLY the JSON, whole.",
+                i + 1
             ));
         }
     }
@@ -1489,9 +1504,13 @@ const PLAIN: &str = if cfg!(windows) {
     "Write it plainer: no here-documents, no case inside $( ), no commands made up at run time; several commands are fine."
 };
 
+/// D-55: macOS asks at the computer whether HID-Fi may control the other app, and holds the command for two minutes.
+const HELD: &str = "It talks to another app, and macOS holds that with a question at the computer, where maybe nobody sits. Use a command that asks no app: open, lsappinfo, mdfind, pmset -g assertions (what plays), press for media keys.";
+const MAY_BE_HELD: &str = "the Mac may ask about this on its screen";
+
 fn run(a: &Value, sh: &Shared) -> String {
     let command = a["command"].as_str().unwrap_or("").trim().to_string();
-    let why = clip(a["why"].as_str().unwrap_or(""), 120);
+    let mut why = clip(a["why"].as_str().unwrap_or(""), 120);
     if command.is_empty() || command.chars().count() > MAX_REQUEST {
         return "Not run: empty, or too long.".into();
     }
@@ -1513,6 +1532,18 @@ fn run(a: &Value, sh: &Shared) -> String {
             back.push(command);
             return format!("Not run, and the person was not asked: {OPEN}");
         }
+    }
+    if policy::here_controls_an_app(&command) {
+        let mut back = lock(&sh.sent_back);
+        if back.len() < PLAINER && !back.contains(&command) {
+            back.push(command);
+            return format!("Not run, and the person was not asked. {HELD} If there is no other way, send it again as it is.");
+        }
+        why = if why.is_empty() {
+            MAY_BE_HELD.into()
+        } else {
+            format!("{why} ({MAY_BE_HELD})")
+        };
     }
     if let Some(no) = only_looks(sh, v.kind) {
         return no;

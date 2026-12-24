@@ -97,6 +97,29 @@ pub fn here_reads_web(cmd: &str) -> bool {
     }
 }
 
+/// AppleScript that talks to another app: macOS asks at the computer, once per app, whether HID-Fi may control it, and
+/// holds the command for two minutes meanwhile (D-55). Not a danger; nobody may be there to answer.
+pub fn controls_an_app(cmd: &str) -> bool {
+    let l = cmd.to_lowercase();
+    let speaks = ["application", "tell app", "system events"]
+        .iter()
+        .any(|t| l.contains(t));
+    speaks
+        && read(cmd).is_some_and(|r| {
+            r.nested.iter().any(|n| controls_an_app(n))
+                || r.commands.iter().any(|c| {
+                    c.words
+                        .iter()
+                        .any(|w| w.rsplit('/').next() == Some("osascript"))
+                })
+        })
+}
+
+/// `controls_an_app`, where there is such a thing.
+pub fn here_controls_an_app(cmd: &str) -> bool {
+    cfg!(target_os = "macos") && controls_an_app(cmd)
+}
+
 /// zsh, bash, sh.
 pub fn shell(cmd: &str) -> Verdict {
     judge(cmd, 0)
@@ -2335,6 +2358,31 @@ mod tests {
         ] {
             let v = powershell::judge(cmd);
             assert_eq!(v.open(), open, "{cmd}: {v:?}");
+        }
+    }
+
+    #[test]
+    fn applescript_that_talks_to_another_app_is_known() {
+        for yes in [
+            "osascript -e 'tell application \"Google Chrome\" to get URL of active tab of front window'",
+            "osascript -e 'tell app \"Finder\" to get name of front window'",
+            "/usr/bin/osascript -e 'tell application id \"com.apple.Music\" to pause'",
+            "osascript -l JavaScript -e 'Application(\"Google Chrome\").windows[0].activeTab.url()'",
+            "osascript -e 'tell application \"System Events\" to get name of every process'",
+            "sleep 3; X=$(osascript -e 'tell application \"Safari\" to get URL of front document'); echo $X",
+            "for a in 1 2; do osascript -e 'name of application \"Music\"'; done",
+        ] {
+            assert!(controls_an_app(yes), "{yes}");
+        }
+        for no in [
+            "osascript -e 'set volume output volume 40'",
+            "osascript -e 'output volume of (get volume settings)'",
+            "open -a 'Google Chrome' https://example.com",
+            "ls /Applications | grep -i application",
+            "echo 'use osascript to tell application x'",
+            "pmset -g assertions",
+        ] {
+            assert!(!controls_an_app(no), "{no}");
         }
     }
 

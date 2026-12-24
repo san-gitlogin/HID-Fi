@@ -1581,3 +1581,20 @@ written down. The command was harmless (`yt-dlp "$U/streams"`); the rule behind 
 - `companion/crates/hidfi-core/src/policy.rs::every_listed_command_is_judged_as_listed`
 - `companion/crates/hidfi-stream/src/task.rs::while_it_is_written_down_only_looking_runs_and_nobody_is_asked`
 - `companion/crates/hidfi-stream/tests/talk.rs::a_filled_in_value_that_may_be_an_option_is_written_unmistakably_before_anybody_is_asked`
+
+## D-55 · 2026-12-25 · A command macOS would hold with a question goes back to the AI first
+
+Release night, real board, real Claude: "I want to watch it" took 140 s, not 20 to 40. To see whether the video played, the AI asked Chrome by
+AppleScript which page was open. The rules called that a look, rightly; macOS put "HID-Fi Companion wants to control Google Chrome" on the
+computer, waited two minutes for nobody, and wrote down a no.
+
+- **AppleScript that talks to another app** (`policy::controls_an_app`) goes back to the AI once, with commands that ask no app. Nothing runs.
+- **Sent again as it is, it runs** under the same rules as before (pausing the music may have no other way), and the step on the phone says
+  that the Mac may ask on its screen.
+- The same for a step of a task that is being remembered: its rehearsal would stand still too.
+- macOS only. The verdicts themselves are unchanged.
+
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy.rs::applescript_that_talks_to_another_app_is_known`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_script_that_talks_to_another_app_goes_back_first_and_the_phone_says_what_may_happen`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_remembered_step_that_talks_to_another_app_goes_back_once`

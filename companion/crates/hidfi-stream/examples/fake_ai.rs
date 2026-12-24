@@ -77,7 +77,8 @@ fn main() {
             let a = all.get(tried).cloned().unwrap_or("SAME".into());
             tried += 1;
             if let Ok(f) = std::env::var("FAKE_TOLD") {
-                let _ = std::fs::write(f, &text);
+                let before = std::fs::read_to_string(&f).unwrap_or_default();
+                let _ = std::fs::write(f, before + &text + "\n");
             }
             say(&a);
             continue;
