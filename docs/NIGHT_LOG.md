@@ -1232,3 +1232,12 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   - *Coverage 94.7 %:* the AI tab had code no scenario ran. About 30 new ones (out of reach, two sleeping computers, no name,
     refusals): 801 scenarios, every control touched, 95.5 %.
 - **After that:** static 422 and ui 1,384 passed, 0 failed.
+- **On the owner's iPhone again** (Desk 4C39EC, real Claude): asked as the AI tab opened, remembered, run without AI, extended twice,
+  stopped (the shell command on the Mac ended). Four flaws no test had seen, all fixed with a test that failed first:
+  - a changed or tapped remembered task answered above the visible part of the page, as if nothing had happened;
+  - after a reload a kept task was offered again, as a new one: the conversation now records `kept` (task.rs), so a reload and
+    a second phone know; an addition that waits for a yes still says "Update";
+  - "Remember this task" under its own "Updated" line after a reload; a field and its button without a gap.
+- **After that:** Rust 569 passed; layout, rotation and old browsers 212 passed; real board with real Claude 24 of 24.
+- **Crash reports of a test program** (03:29-05:06): an endless recursion planted by the mutation run. Real commands nested up
+  to 3,000 deep are judged without a crash; that is a test now (`hidfi-core/tests/deep.rs`).
