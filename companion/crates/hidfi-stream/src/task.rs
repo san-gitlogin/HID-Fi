@@ -35,6 +35,8 @@ const RUN_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 10 } else { 120 
 const PATIENCE: Duration = Duration::from_secs(600);
 /// Commands in one turn: past this something goes round in circles.
 const MAX_STEPS: u32 = 40;
+/// A conversation's folder that is older was left behind by one that never ended.
+const LEFT_BEHIND: Duration = Duration::from_secs(24 * 3600);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -343,7 +345,7 @@ fn converse(sh: &Arc<Shared>, st: Option<Start>, request: &str) -> bool {
         return end("failed", "no local port");
     };
     let port = l.local_addr().map_or(0, |a| a.port());
-    clear_old(&std::env::temp_dir(), Duration::from_secs(24 * 3600));
+    clear_old(&std::env::temp_dir(), LEFT_BEHIND);
     let dir = std::env::temp_dir().join(format!("hidfi-task-{}", &tok[..12]));
     let conf = json!({"mcpServers": {"hidfi": {"command": st.hands[0], "args": st.hands[1..],
         "env": {"HIDFI_HANDS": format!("{port}:{tok}"),
@@ -1031,6 +1033,11 @@ pub(crate) fn tools_for_guests() -> Value {
 }
 
 /// Another AI app at the door: its calls, under its name, until it leaves, the person stops it, or the door is shut.
+/// "Too many steps" is about going round in circles: after a minute without one, a guest starts counting anew.
+fn rested(since: Duration) -> bool {
+    since > Duration::from_secs(60)
+}
+
 pub(crate) fn guest(c: &TcpStream, tok: &str, board: &crate::door::Board, shut: &AtomicBool) {
     let _ = c.set_read_timeout(Some(Duration::from_secs(5)));
     let (Ok(w), Ok(r)) = (c.try_clone(), c.try_clone()) else {
@@ -1101,8 +1108,8 @@ pub(crate) fn guest(c: &TcpStream, tok: &str, board: &crate::door::Board, shut: 
             match &here {
                 None => ("Not now: the person is doing something else with HID-Fi. Try again later, or ask them.".into(), None),
                 Some((_, _, sh)) => {
-                    if last.elapsed() > Duration::from_secs(60) {
-                        sh.steps.store(0, Ordering::SeqCst); // "too many steps" is about going round in circles
+                    if rested(last.elapsed()) {
+                        sh.steps.store(0, Ordering::SeqCst);
                     }
                     last = Instant::now();
                     one(v["name"].as_str().unwrap_or(""), &v["args"], sh)
@@ -2356,6 +2363,25 @@ for line in sys.stdin:
         make("task-0123456789ab", "mcp.json");
         make("hidfi-task-notes-of-me1", "mcp.json"); // 12 letters
         make("hidfi-task-0123", "mcp.json");
+        #[cfg(unix)]
+        for (n, hours, stays) in [
+            ("hidfi-task-0123456789ad", 20, true),
+            ("hidfi-task-0123456789ae", 25, false),
+        ] {
+            make(n, "mcp.json");
+            let then = std::time::SystemTime::now() - Duration::from_secs(hours * 3600);
+            std::fs::File::open(t.join(n))
+                .unwrap()
+                .set_modified(then)
+                .unwrap();
+            clear_old(&t, LEFT_BEHIND);
+            assert_eq!(
+                t.join(n).exists(),
+                stays,
+                "{hours} h: a long conversation keeps its folder"
+            );
+            let _ = std::fs::remove_dir_all(t.join(n));
+        }
         clear_old(&t, Duration::from_secs(3600));
         assert_eq!(
             std::fs::read_dir(&t).unwrap().count(),
@@ -2882,6 +2908,34 @@ for line in sys.stdin:
         );
         sh.stop.store(true, Ordering::SeqCst);
         assert_eq!(x("sleep 30"), (-1, String::new()));
+    }
+
+    #[test]
+    fn of_a_flood_the_start_and_the_end_are_kept() {
+        let (sh, _rx) = alone();
+        let (code, text) = execute(
+            "echo first; head -c 9000000 /dev/zero | tr '\\0' x; echo; echo last",
+            &sh,
+            &BTreeMap::new(),
+        );
+        assert!(code == 0 && text.starts_with("first\n") && text.ends_with("\nlast\n"));
+        assert!(text.len() <= 4_000_000, "{} bytes held", text.len());
+    }
+
+    #[test]
+    fn a_command_that_cannot_be_started_is_no_success_and_no_exit_code_of_its_own() {
+        let (sh, _rx) = alone();
+        assert_eq!(
+            execute("echo \0", &sh, &BTreeMap::new()),
+            (-1, "could not be started".into())
+        );
+    }
+
+    #[test]
+    fn a_guest_that_paused_counts_its_steps_anew() {
+        for (s, anew) in [(0, false), (59, false), (61, true), (3600, true)] {
+            assert_eq!(rested(Duration::from_secs(s)), anew, "{s} s");
+        }
     }
 
     #[test]

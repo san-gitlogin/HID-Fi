@@ -1291,6 +1291,33 @@ fn a_guest_that_left_makes_room_for_the_next() {
     }
 }
 
+/// Two AI apps at once: the second is told to wait and goes. The first is still inside, so shutting the door ends its command.
+#[test]
+fn shutting_the_door_ends_a_guests_command_also_after_another_guest_left() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let f = a.file("late");
+    let mut g = a.guest("Cursor", yes());
+    let c = if cfg!(windows) {
+        format!("Start-Sleep 6; mkdir {f}")
+    } else {
+        format!("sleep 6; mkdir {f}")
+    };
+    g.begin("run", json!({"command": c, "why": "wait"}));
+    let q = g.lines.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert_eq!(q["method"], "elicitation/create", "{q}");
+    g.send(json!({"jsonrpc": "2.0", "id": q["id"], "result": yes()}));
+    let began = Instant::now();
+    let mut other = a.guest("Claude Desktop", None);
+    assert!(other.run("echo hi").contains("Not now"));
+    drop(other);
+    std::thread::sleep(Duration::from_secs(1)); // its leaving is noticed
+    a.door(false);
+    assert!(began.elapsed() < Duration::from_secs(5), "too slow to tell");
+    std::thread::sleep(Duration::from_secs(7));
+    assert!(!Path::new(&f).exists(), "it went on");
+}
+
 #[test]
 fn a_guest_going_round_in_circles_is_told_to_stop() {
     let a = app(None, "Notes");
