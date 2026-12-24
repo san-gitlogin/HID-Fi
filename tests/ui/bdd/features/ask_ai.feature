@@ -297,3 +297,19 @@ Feature: Ask in your own words - Claude on the person's own computer, with their
     And the computer prints "{\"action\":\"press\",\"keys\":\"GUI+; rm -rf ~\"}"
     And the computer finishes with code 0
     Then "#askWhy" contains "a shortcut the board cannot press"
+
+  Scenario Outline: The Companion's Claude could not take the request - why is said, and nothing is typed instead
+    Given the board is plugged into a Mac computer
+    And the board's access PIN is "4321"
+    And the dashboard is open and signed in with "4321"
+    And a computer "Studio" is paired and running where Claude says "<error>"
+    When I open the "AI" tab
+    And I type "free up space" into "#taskAsk"
+    And I tap the "#btnTaskAsk" control
+    Then "#askWhy" contains "<said>"
+    And the board received no "Asking Claude" task
+
+    Examples:
+      | error    | said                                          |
+      | busy     | still answering another question              |
+      | too_long | too long - start a new one                    |

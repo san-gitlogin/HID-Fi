@@ -684,6 +684,11 @@ def wall_direct(ctx, browser, name, n):
     _open_watch(ctx, browser, [name], at="#wall", displays=n)
 
 
+@given(parsers.parse('"{name}" with {n:d} displays is paired and running and this screen opens "#watch"'))
+def watch_displays(ctx, browser, name, n):
+    _open_watch(ctx, browser, [name], displays=n)
+
+
 @given(parsers.parse('"{name}" is paired and running and this screen opens "#watch"'))
 def watch_one(ctx, browser, name):
     _open_watch(ctx, browser, [name])

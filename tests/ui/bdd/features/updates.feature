@@ -210,3 +210,15 @@ Feature: Updates - the board tells you about a new version and installs it only 
     And I tap the "#btnOtaShow" control
     Then the dialog "Update available" is open
     And the release notes hold no image and ran nothing
+
+  Scenario Outline: The board cannot look for updates now - why is said
+    Given the dashboard is open
+    And the board will refuse the next "ota_check" with "<message>"
+    When I open the "Settings" tab
+    And I tap the "#btnOtaCheck" control
+    Then I see the message "<said>"
+
+    Examples:
+      | message | said                |
+      | busy    | Already busy        |
+      | offline | Could not check now |

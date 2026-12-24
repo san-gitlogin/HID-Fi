@@ -93,8 +93,11 @@ TOAST_LOG_JS = """addEventListener('DOMContentLoaded', () => {
 
 
 class Dashboard:
+    OPEN = []        # every dashboard not closed yet: a scenario may open several, or one after the other
+
     def __init__(self, browser, sim, device="phone", html=None, answers=None, init=(), ip=None, clock=False):
         self.browser, self.sim, self.device = browser, sim, device
+        Dashboard.OPEN.append(self)
         d = DEVICES[device]
         extra = {"user_agent": d["ua"]} if d.get("ua") else {}
         if d.get("scale"):
@@ -215,6 +218,8 @@ class Dashboard:
         return set(self._ran), set(self._seen)
 
     def close(self):
+        if self in Dashboard.OPEN:
+            Dashboard.OPEN.remove(self)
         try:
             self.ctx.close()
         except Exception:

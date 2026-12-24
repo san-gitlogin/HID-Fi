@@ -677,3 +677,54 @@ Feature: The Settings tab
     And the dashboard is open and signed in with "4321"
     When the board is named "Office PC" by a paired computer
     Then the board is called "Office PC" in the sidebar and the browser tab
+
+  Scenario: Nothing is found - why that can be is said, and it can be tried again
+    Given no WiFi network is in range
+    And the dashboard is open
+    When I open the "Settings" tab
+    And I tap "Scan networks"
+    Then "#wifiList" contains "No networks found"
+    And "#wifiList" contains "Scan again"
+
+  Scenario: A long explanation opens and closes again
+    Given the dashboard is open
+    When I open the "Settings" tab
+    And I open a long explanation
+    Then all of it can be read
+    When I close the long explanation
+    Then it is short again
+
+  Scenario: The board does not save its new name - what it said is shown
+    Given the dashboard is open
+    And the board will refuse the next "board_name" with "No room to save it"
+    When I open the "Settings" tab
+    And I type "Studio" into "#boardName"
+    And I tap the "#btnBoardName" control
+    Then I see the message "No room to save it"
+
+  Scenario Outline: How long the board has been running, in words
+    Given the board has been running for <s> seconds
+    And the dashboard is open
+    When I open the "Settings" tab
+    Then the page says the board has been running "<said>"
+
+    Examples:
+      | s     | said   |
+      | 125   | 2m 5s  |
+      | 7380  | 2h 3m  |
+
+  Scenario: The board stops answering during a scan - said, with a way to try again
+    Given the dashboard is open
+    And the board does not answer scans
+    When I open the "Settings" tab
+    And I tap "Scan networks"
+    Then "#wifiList" contains "Scan failed"
+    And "#wifiList" contains "Scan again"
+
+  Scenario: A scan that never ends is given up
+    Given the dashboard is open
+    And the board goes on scanning for ever
+    When I open the "Settings" tab
+    And I tap "Scan networks"
+    And I wait until the scan is given up
+    Then "#wifiList" contains "taking longer than expected"

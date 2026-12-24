@@ -905,3 +905,26 @@ Feature: Screen - seeing the computer's own picture
     When I open the "Screen" tab
     Then the screen shows "Studio PC" live
     And the computer's sound is playing
+
+  Scenario: The number keys choose the display of the computer being watched
+    Given "Studio PC" with 3 displays is paired and running and this screen opens "#watch"
+    Then the screen shows "Studio PC" live
+    When I press "2" on the keyboard
+    Then "Studio PC" was asked to show display 2
+    When I press "x" on the keyboard
+    Then the screen shows "Studio PC" live
+
+  Scenario: The computer could not capture its screen - said as it is
+    Given the dashboard is open and signed in with "4826"
+    And a computer "Studio PC" is paired and running
+    And "Studio PC" turns viewers away with "capture"
+    When I open the "Screen" tab
+    Then "#scrMsg" contains "could not capture its screen"
+
+  Scenario: Pairing cannot start - what the board said is shown
+    Given the dashboard is open and signed in with "4826"
+    And a computer "Studio PC" is asking to pair
+    And the board will refuse the next "companion_pair" with "Two computers are paired already"
+    When I open the "Screen" tab
+    And I tap "Pair" for "Studio PC"
+    Then I see the message "Two computers are paired already"

@@ -792,3 +792,26 @@ Feature: Computer tasks - the computer's terminal from the phone (D-24, D-31, do
     And I tap the voice button
     And the voice page asks to go back to the dashboard
     Then the voice tab is closed
+
+  Scenario: The board does not start a task - what it said is shown
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    And the board will refuse the next "term_run" with "The keyboard is not ready"
+    When I open the "AI" tab
+    And I tap the task "Empty the trash"
+    And I tap the "#btnTaskGo" control
+    And I tap the "#btnTaskGo" control
+    Then I see the message "The keyboard is not ready"
+
+  Scenario: The second tap for a dangerous task comes too late - it has to be asked for again
+    Given the board is plugged into a Mac computer
+    And the dashboard is open
+    When I open the "AI" tab
+    And I tap the task "Empty the trash"
+    And I tap the "#btnTaskGo" control
+    Then "#btnTaskGo" reads "Tap again to run it"
+    When I leave it for longer than it stays ready
+    Then "#btnTaskGo" reads "Run on the Mac"
+    When I tap the "#btnTaskGo" control
+    Then "#btnTaskGo" reads "Tap again to run it"
+    And the board does not receive "term_run"

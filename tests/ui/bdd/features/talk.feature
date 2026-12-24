@@ -573,3 +573,118 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     Then the conversation reads "It has 11."
     And the conversation no longer reads "It is late."
     And the conversation has the request "how many cores" once
+
+  Scenario: From another tab, Show goes back to the conversation
+    When I ask the computer "look at everything"
+    And I open the "Media" tab
+    And I tap the "#btnTalkGo" control
+    Then "#talkCard" is on the screen
+    And "#talkBar" is not on the screen
+
+  Scenario: A question is answered with Enter
+    When I ask the computer "rename it"
+    And Claude asks "Its new name?" with "A" or "B"
+    And I answer "Holiday plans" with Enter
+    Then the computer is told {"t": "answer", "text": "Holiday plans"}
+
+  Scenario: Enter without an answer sends nothing
+    When I ask the computer "rename it"
+    And Claude asks "Its new name?" with "A" or "B"
+    And I answer "" with Enter
+    Then I see the message "Type your answer"
+    And the computer was not told "answer"
+
+  Scenario: More can be said with the voice, from the conversation itself
+    Given the computer can turn voice into text
+    When I ask the computer "look at everything"
+    And Claude says "All of it is fine."
+    And I tap the microphone in the conversation
+    Then the voice page of the computer opens
+
+  Scenario: Out of reach for some seconds - it is tried again, and the conversation is back without a tap
+    When I ask the computer "what time is it"
+    And the computer cannot be reached
+    And the phone has tried once in vain
+    And the computer can be reached again, having said "It is late."
+    Then the conversation comes to read "It is late."
+    And the conversation has the request "what time is it" once
+
+  Scenario: Out of reach every time - it is said, and the request stays readable
+    When I ask the computer "what time is it"
+    And the computer cannot be reached
+    Then the conversation comes to read "The computer does not answer just now"
+    And the conversation has the request "what time is it" once
+
+  Scenario: Two computers sleep off the cable - the person says which one, and only that one is called
+    Given the computer is off the cable but known on the network
+    And a second computer "Kitchen PC" is known on the network too
+    When I ask the sleeping computer "play nbx"
+    Then I see "Which computer?"
+    And no wake was sent
+    When I choose the computer "Kitchen PC"
+    Then the conversation reads "Waking Kitchen PC"
+    And a wake packet went only to "Kitchen PC"
+
+  Scenario: Off the cable and never seen on the network - it is said that the board cannot reach it
+    Given the computer is off the cable and the board never learned it
+    When I ask the sleeping computer "play nbx"
+    Then the conversation comes to read "The board cannot reach Studio Mac"
+    And "Try again" is offered in the conversation
+    And no wake was sent
+
+  Scenario: "Turn on my PC" when nothing sleeps that could be woken
+    Given the computer is awake and its app is closed
+    When I ask the sleeping computer "turn on my pc"
+    Then I see "The board sees no computer asleep that it could wake."
+    And no wake was sent
+
+  Scenario: The board does not know which computer it is on - nothing is asked anywhere
+    Given the board does not know its computer yet
+    When I ask the sleeping computer "play nbx"
+    Then I see "The board does not know which computer this is yet"
+    And the computer was asked nothing
+
+  Scenario: A changed task without a name is not kept, and the reason is said
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And I open what it does
+    And I empty its name
+    And I tap the "#btnMineSave" control
+    Then I see the message "Not saved"
+    And the computer remembers "Latest stream"
+
+  Scenario: A remembered task is tapped, but the computer's app is not running
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And the computer's app is closed now
+    And I tap the "#btnMineRun" control
+    Then I see the message "HID-Fi Companion is not running on the computer"
+
+  Scenario: What was made cannot be kept without a name - the reason is said
+    When I ask the computer "play the newest stream"
+    And Claude runs "Find it" and it works
+    And Claude says "It plays."
+    And I tap the "#btnTalkKeep" control
+    And Claude writes it down as "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And I leave its name empty
+    And I tap the "#btnKeep" control
+    Then I see the message "Not kept"
+    And the computer remembers nothing
+    When I tap the "#btnKeepNot" control
+    Then the conversation no longer reads "Keep this task?"
+
+  Scenario: A Windows computer that refuses to be woken - where to allow it is said
+    Given the board is plugged into a Windows computer now
+    And the computer is asleep and refuses to be woken
+    When I ask the sleeping computer "play nbx"
+    Then the conversation comes to read "Power Management"
+
+  Scenario: A remembered task the computer does not take - said, never silent
+    Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    When I open the "AI" tab
+    And I tap "Latest stream" among the remembered tasks
+    And the computer turns everybody away
+    And I tap the "#btnMineRun" control
+    Then I see the message "The computer did not start it - try again"

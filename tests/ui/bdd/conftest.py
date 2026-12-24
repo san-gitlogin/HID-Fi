@@ -50,23 +50,34 @@ def sim():
 def ctx(browser, sim, ui_coverage):
     """Scenario state: the dashboard (opened by a Given), the board, notes."""
     state = {"ui": None, "sim": sim, "device": "phone", "answers": [], "notes": {}, "init": []}
+    already = list(Dashboard.OPEN)
     yield state
-    ui = state["ui"]
-    if ui:
+    # All of them, not only the last: a page that was replaced, or a second phone's, stayed open for the rest of the run
+    # and its JavaScript errors were never looked at (41 scenarios, 2026-12-24).
+    errors = []
+    for ui in [d for d in Dashboard.OPEN if d not in already]:
         try:
-            ui_coverage["touched"] |= ui.touched()
-            ui_coverage["inventory"] |= ui.inventory()
-            ran, seen = ui.functions_run()
-            ui_coverage["ran"] |= ran
-            ui_coverage["seen"] |= seen
-            for n, cov in ui.blocks.items():
-                prev = ui_coverage["blocks"].get(n)
-                ui_coverage["blocks"][n] = cov if prev is None else bytearray(x | y for x, y in zip(prev, cov))
-            ui_coverage["scenarios"] += 1
-            errors = list(ui.errors)
+            if not ui.page.is_closed():
+                _count(ui_coverage, ui)
         finally:
+            errors += ui.errors
             ui.close()
-        assert not errors, f"JavaScript errors on the page: {errors}"
+    if state["ui"]:
+        ui_coverage["scenarios"] += 1
+    for pc in state["notes"].get("ask_pcs", {}).values():
+        pc.close()
+    assert not errors, f"JavaScript errors on the page: {errors}"
+
+
+def _count(ui_coverage, ui):
+    ui_coverage["touched"] |= ui.touched()
+    ui_coverage["inventory"] |= ui.inventory()
+    ran, seen = ui.functions_run()
+    ui_coverage["ran"] |= ran
+    ui_coverage["seen"] |= seen
+    for n, cov in ui.blocks.items():
+        prev = ui_coverage["blocks"].get(n)
+        ui_coverage["blocks"][n] = cov if prev is None else bytearray(x | y for x, y in zip(prev, cov))
 
 
 def _ui(ctx):
@@ -751,6 +762,11 @@ def companion_before_voice(ctx, browser, name):
 @given(parsers.parse('a computer "{name}" is paired and running with Claude missing'))
 def companion_no_claude(ctx, browser, name):
     _companion(ctx, browser, name, "live", {"error": "no_claude"})
+
+
+@given(parsers.parse('a computer "{name}" is paired and running where Claude says "{error}"'))
+def companion_ask_error(ctx, browser, name, error):
+    _companion(ctx, browser, name, "live", {"error": error})
 
 
 @given(parsers.parse('a computer "{name}" is paired and running but the board is not plugged into it'))

@@ -1218,3 +1218,17 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **On the real board** (0c4fcd3, real Claude, the owner's own request among them): six rounds, 48 of 48; tabs and volume as before.
 - **On Windows** (0c4fcd3): rules 66 of 66, inside the app 79 of 79, conversation 48 of 48, the door 12 of 12, remembered tasks 9 of 9. 100,000 fresh texts
   against Windows' own parser: what it saw and the rules did not was a lone `%` that does nothing; dangerous commands in the same place are all asked about.
+
+### 2026-12-24, evening: the full run on the final code
+
+- **Full suite** (all tiers without a board, one process, 2 h 46 min): 2,750 passed, 3 failed, 381 skipped - and the dashboard
+  coverage contract failed too, which the table does not count. None was a fault of the product:
+  - *Two voice tests:* 41 scenarios left a page open (a dashboard that was replaced, a second phone's). While 69 s of
+    speech recognition ran, nobody answered those pages and Playwright threw their questions away. Now every page a
+    scenario opens is closed, looked at for JavaScript errors and counted; `no_page_left_open` fails the test that forgets
+    one. The guard's first version skipped every scenario (it went by fixture names): a guard must be shown a planted fault.
+  - *Tab switch 37.7 ms against 17.4:* taken for a busy Mac before - wrong. The reference was from October, for a page half
+    the size. Measured side by side: v4.9 47 ms, now 46. New reference recorded.
+  - *Coverage 94.7 %:* the AI tab had code no scenario ran. About 30 new ones (out of reach, two sleeping computers, no name,
+    refusals): 801 scenarios, every control touched, 95.5 %.
+- **After that:** static 422 and ui 1,384 passed, 0 failed.

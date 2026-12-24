@@ -500,3 +500,8 @@ def voice_asks_back(ctx):
     ui.page.evaluate("o => window.dispatchEvent(new MessageEvent('message', {origin: o, data: {type: 'hidfi-voice-close'}}))",
                      ui.page.evaluate("VOICE_ORIGIN"))
     ui.idle(300)
+
+
+@when("I leave it for longer than it stays ready")
+def leave_armed(ctx):
+    ctx["ui"].idle(5400)

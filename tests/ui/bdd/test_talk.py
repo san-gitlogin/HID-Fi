@@ -668,3 +668,119 @@ def run_it(ctx):
 def app_again(ctx):
     _pc(ctx).conv = 0
     forgotten(ctx)
+
+
+# ---- found by the coverage contract, 2026-12-24 --------------------------------------------------------------------
+@when(parsers.re(r'I answer "(?P<text>.*)" with Enter'))
+def answer_enter(ctx, text):
+    box = ctx["ui"].page.locator("#talkLog .tneed input")
+    box.fill(text)
+    box.press("Enter")
+
+
+@given("the computer can turn voice into text")
+def has_voice(ctx):
+    with ctx["sim"].lock:
+        _pc(ctx).app.beat(voice=True)
+    page = ctx["ui"].page
+    page.evaluate("voiceAvail()")            # the page looks by itself every 30 s
+    _until(ctx, lambda: page.evaluate("!document.getElementById('btnVoiceTop').hidden"), "voice is offered")
+
+
+@when("I tap the microphone in the conversation")
+def talk_mic(ctx):
+    page = ctx["ui"].page
+    page.context.route("https://**/voice*", lambda r: r.fulfill(status=200, content_type="text/html", body="<p>voice</p>"))
+    with page.context.expect_page(timeout=10000) as p:
+        ctx["ui"].tap_id("btnTalkMic")
+    ctx["voice_win"] = p.value
+
+
+@then("the voice page of the computer opens")
+def voice_opened(ctx):
+    _until(ctx, lambda: "/voice#" in ctx["voice_win"].url and "ticket=" in ctx["voice_win"].url, lambda: ctx["voice_win"].url)
+    assert _pc(ctx).app.ip in ctx["voice_win"].url, ctx["voice_win"].url
+
+
+@when("the computer cannot be reached")
+def not_reached(ctx):
+    pc = _pc(ctx)
+    ctx["notes"]["hellos"] = len(pc.hellos)
+    pc.behaviour = "refuse:busy"
+    pc.drop_line()
+
+
+@when("the phone has tried once in vain")
+def tried_once(ctx):
+    _until(ctx, lambda: ctx["ui"].page.evaluate("TALK.tries") >= 2, "the phone tried again")
+
+
+@given(parsers.parse('a second computer "{name}" is known on the network too'))
+def second_pc(ctx, name):
+    sim = ctx["sim"]
+    app = cs.FakeApp(sim.comp, name=name, ip="192.168.1.21")
+    with sim.lock:
+        app.hello()
+        sim.comp.command("companion_pair", {"id": app.id}, "serial")
+        app.advance()
+        sim.comp.command("companion_pair", {"id": app.id, "code": app.code}, "serial")
+        mine = next(x for x in sim.comp.paired if x["id"] == app.id)
+        mine["wmac"] = "aa:bb:cc:00:11:33"
+        if mine.get("seen") is not None:
+            mine["seen"] -= cs.ONLINE_S + 60
+    ctx["notes"].setdefault("ids", {})[name] = app.id
+
+
+@when(parsers.parse('I choose the computer "{name}"'))
+def choose_pc(ctx, name):
+    ctx["ui"].page.locator("#wakeWhich").get_by_role("button", name=name, exact=True).click()
+
+
+@then(parsers.parse('a wake packet went only to "{name}"'))
+def packet_only(ctx, name):
+    sent = lambda: getattr(ctx["sim"].comp, "wol_sent", [])
+    _until(ctx, sent, "a wake packet")
+    assert set(map(str, sent())) and all(_is_for(x, ctx["notes"]["ids"][name], "aa:bb:cc:00:11:33") for x in sent()), sent()
+
+
+def _is_for(sent, id_, mac):
+    return id_ in str(sent) or mac in str(sent).lower()
+
+
+@given("the computer is off the cable and the board never learned it")
+def off_cable_unknown(ctx):
+    _gone_quiet(ctx)
+    ctx["sim"].usb_mounted = False
+    for x in ctx["sim"].comp.paired:
+        x.pop("wmac", None)
+
+
+@given("the board does not know its computer yet")
+def os_unknown(ctx):
+    ctx["ui"].page.evaluate("OS_SRC='auto';OS_DET=''")
+
+
+@when("the computer's app is closed now")
+def app_closed_now(ctx):
+    _gone_quiet(ctx)
+
+
+@when("I leave its name empty")
+def keep_no_name(ctx):
+    ctx["ui"].page.fill("#keepName", "")
+
+
+@when("I empty its name")
+def empty_name(ctx):
+    ctx["ui"].page.fill("#mineName", "")
+
+
+@given("the board is plugged into a Windows computer now")
+def windows_now(ctx):
+    ctx["sim"].host_detected = "windows"
+    ctx["ui"].page.evaluate("applyHostOs('win','manual','win')")
+
+
+@when("the computer turns everybody away")
+def turns_away(ctx):
+    _pc(ctx).behaviour = "refuse:busy"

@@ -283,3 +283,71 @@ def empty_field(ctx, el_id):
     ui.page.locator("#" + el_id).fill("")
     ui.page.locator("#" + el_id).dispatch_event("input")
     ui.idle(100)
+
+
+# ---- found by the coverage contract, 2026-12-24 --------------------------------------------------------------------
+@given("no WiFi network is in range")
+def no_networks(ctx):
+    ctx["sim"].networks = []
+
+
+def _long_help(ctx):
+    return ctx["ui"].page.locator(".view.on .hintmore:visible").first
+
+
+def _help_height(ctx):
+    return ctx["ui"].page.evaluate("id => {const h=document.getElementById(id);return [h.clientHeight, h.scrollHeight];}", ctx["notes"]["hint"])
+
+
+@when("I open a long explanation")
+def open_help(ctx):
+    ctx["ui"].idle(400)
+    more = _long_help(ctx)
+    ctx["notes"]["hint"] = more.get_attribute("aria-controls")
+    ctx["notes"]["short"] = _help_height(ctx)[0]
+    more.click()
+
+
+@then("all of it can be read")
+def help_open(ctx):
+    shown, full = _help_height(ctx)
+    assert shown > ctx["notes"]["short"] and full <= shown + 1, (shown, full, ctx["notes"])
+    b = ctx["ui"].page.locator(f'[aria-controls="{ctx["notes"]["hint"]}"]')
+    assert b.inner_text() == "Less" and b.get_attribute("aria-expanded") == "true"
+
+
+@when("I close the long explanation")
+def close_help(ctx):
+    ctx["ui"].page.locator(f'[aria-controls="{ctx["notes"]["hint"]}"]').click()
+
+
+@then("it is short again")
+def help_closed(ctx):
+    assert _help_height(ctx)[0] == ctx["notes"]["short"]
+    assert ctx["ui"].page.locator(f'[aria-controls="{ctx["notes"]["hint"]}"]').get_attribute("aria-expanded") == "false"
+
+
+@given(parsers.parse("the board has been running for {s:d} seconds"))
+def running_for(ctx, s):
+    ctx["sim"].t0 -= s
+
+
+@then(parsers.parse('the page says the board has been running "{said}"'))
+def says_uptime(ctx, said):
+    text = ctx["ui"].page.locator("dt", has_text="Uptime").first.locator("xpath=following-sibling::dd[1]").text_content()
+    assert text.split()[0] == said.split()[0] and text[-1] == said[-1], text       # some seconds have passed since
+
+
+@given("the board does not answer scans")
+def scan_dead(ctx):
+    ctx["ui"].page.route("**/api/scan", lambda r: r.abort())
+
+
+@given("the board goes on scanning for ever")
+def scan_forever(ctx):
+    ctx["ui"].page.route("**/api/scan", lambda r: r.fulfill(json={"status": "ok", "reply": "scan", "scanning": True}))
+
+
+@when("I wait until the scan is given up")
+def scan_given_up(ctx):
+    ctx["ui"].page.wait_for_selector("#btnRescan", timeout=20000)

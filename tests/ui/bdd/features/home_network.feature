@@ -280,3 +280,13 @@ Feature: When the home network has a bad night
     When the board is somewhere none of its networks reach
     And I open the "Settings" tab
     Then "#netInfo" contains "none of your 2 saved networks in range"
+
+  Scenario: The board does not forget a network - what it said is shown, and the network stays in the list
+    Given the board has saved the networks "Bangalore, HomeNet"
+    And the dashboard is open
+    And I will answer "yes" to the next question
+    And the board will refuse the next "wifi_forget" with "Still joining - try again"
+    When I open the "Settings" tab
+    And I forget the saved network "Bangalore"
+    Then I see the message "Still joining - try again"
+    And "#savedNets" contains "Bangalore"
