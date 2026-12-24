@@ -1535,3 +1535,16 @@ Held by: `old_tickets_of_the_own_board_never_lock_a_phone_out_and_forged_ones_do
 
 Held by: `what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person`,
 `a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept`, ask_policy_sh.json.
+
+## D-53 · 2026-12-24 · Variables are followed
+
+`x=-delete; find . $x` and `for PATH in /tmp/x; do ls; done` ran without a question: the rules saw `$x` and did not ask what was in it.
+
+- **What a text sets is filled in before it is judged** (hidfi-core/src/policy/vars.rs): `x=`, `x+=`, `for`, `export`, `${x:=…}`, also into the
+  `$( )` in it. The command is judged as written and in every way it can come out; the most serious counts. So this can only make it stricter.
+- **A name that steers other programs** (`PATH`, `LD_…`, `GIT_…`) is asked about however it is set: `read`, `printf -v`, `for`, `local`, ….
+- **What is only known when it runs**, as an argument of its own to a program whose options do something (find, sed, git, sort, curl, yt-dlp),
+  needs the task's yes: it may be an option. Inside a longer word, or from the environment (a remembered task's blanks), it does not.
+- `IFS=, read …` is allowed: it says how one line is split, and is how lines are read everywhere. It had asked every time.
+
+Held by: ask_policy_sh.json, and companion/tests/vars_real.py, which runs 2,100 combinations in the real zsh and bash.

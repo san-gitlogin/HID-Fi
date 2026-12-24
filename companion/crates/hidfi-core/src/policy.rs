@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 mod cmdlets;
 pub mod keys;
 pub mod powershell;
+mod vars;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -85,6 +86,11 @@ pub fn shell(cmd: &str) -> Verdict {
 }
 
 fn judge(cmd: &str, depth: usize) -> Verdict {
+    judge_in(cmd, depth, &vars::Vars::new())
+}
+
+/// `outer`: what the text around it has set.
+fn judge_in(cmd: &str, depth: usize, outer: &vars::Vars) -> Verdict {
     let danger = |why: &str| Verdict {
         kind: Danger,
         why: why.into(),
@@ -94,6 +100,9 @@ fn judge(cmd: &str, depth: usize) -> Verdict {
     }
     let Some(read) = read(cmd) else {
         return danger(UNREAD);
+    };
+    let Some(vars) = vars::vars(&read, outer) else {
+        return danger("changes which programs its words start");
     };
     let mut worst = Verdict {
         kind: Look,
@@ -105,10 +114,17 @@ fn judge(cmd: &str, depth: usize) -> Verdict {
         }
     };
     for part in &read.nested {
-        take(judge(part, depth + 1));
+        take(judge_in(part, depth + 1, &vars));
     }
     for c in &read.commands {
-        for t in &c.writes {
+        let all = |l: &[String]| -> Vec<String> {
+            let filled = l
+                .iter()
+                .flat_map(|w| vars::filled(std::slice::from_ref(w), &vars));
+            l.iter().cloned().chain(filled.flatten()).collect()
+        };
+        let writes = all(&c.writes);
+        for t in &writes {
             if t == "/dev/null" || scratch(t) {
                 continue;
             }
@@ -122,7 +138,7 @@ fn judge(cmd: &str, depth: usize) -> Verdict {
                 why: format!("writes to {t}"),
             });
         }
-        for w in c.words.iter().chain(&c.reads).chain(&c.writes) {
+        for w in all(&c.reads).iter().chain(&writes) {
             if let Some(kind) = secret(w) {
                 take(Verdict {
                     kind,
@@ -130,11 +146,22 @@ fn judge(cmd: &str, depth: usize) -> Verdict {
                 });
             }
         }
-        let words: Vec<&str> = c.words.iter().map(String::as_str).collect();
-        take(Verdict {
-            kind: simple(&words, depth),
-            why: c.words.join(" ").replace(RUNTIME, "…"),
-        });
+        // As written, and with what the text itself put into its variables.
+        for words in std::iter::once(&c.words).chain(&vars::filled(&c.words, &vars)) {
+            for w in words {
+                if let Some(kind) = secret(w) {
+                    take(Verdict {
+                        kind,
+                        why: format!("touches {w}"),
+                    });
+                }
+            }
+            let of: Vec<&str> = words.iter().map(String::as_str).collect();
+            take(Verdict {
+                kind: simple(&of, depth),
+                why: words.join(" ").replace(RUNTIME, "…"),
+            });
+        }
     }
     worst
 }
@@ -882,13 +909,10 @@ fn steers(name: &str, value: &str) -> bool {
 fn bare<'a, 'b>(words: &'b [&'a str]) -> Result<Option<&'b [&'a str]>, ()> {
     let mut w = words;
     while let Some(f) = w.first() {
-        let assigns = f.split_once('=').is_some_and(|(n, _)| {
-            !n.is_empty()
-                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-                && !n.starts_with(|c: char| c.is_ascii_digit())
-        });
-        if assigns {
-            if f.split_once('=').is_some_and(|(n, v)| steers(n, v)) {
+        if let Some((n, v, _)) = vars::assignment(f) {
+            // `IFS=, read a b` says how this one line is split, and nothing after it.
+            let splits = f.starts_with("IFS=") && w.get(1) == Some(&"read");
+            if !splits && steers(n, v) {
                 return Err(());
             }
         } else if *f == "case" && w.get(2).is_some_and(|x| *x != "in") {
@@ -900,35 +924,36 @@ fn bare<'a, 'b>(words: &'b [&'a str]) -> Result<Option<&'b [&'a str]>, ()> {
             if w.is_empty() {
                 return Ok(None);
             }
-        } else if ![
-            "if",
-            "then",
-            "else",
-            "elif",
-            "fi",
-            "do",
-            "done",
-            "while",
-            "until",
-            "esac",
-            "!",
-            "{",
-            "}",
-            "time",
-            "in",
-            "coproc",
-            "noglob",
-            "nocorrect",
-            "-",
-        ]
-        .contains(f)
-        {
+        } else if !KEYWORDS.contains(f) {
             return Ok(Some(w));
         }
         w = &w[1..];
     }
     Ok(None)
 }
+
+/// Words before a command that are none.
+const KEYWORDS: &[&str] = &[
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "do",
+    "done",
+    "while",
+    "until",
+    "esac",
+    "!",
+    "{",
+    "}",
+    "time",
+    "in",
+    "coproc",
+    "noglob",
+    "nocorrect",
+    "-",
+];
 
 /// The names of the commands it would run, those inside others too; compared with another shell parser
 /// (companion/tests/shell_reader.py).
@@ -997,6 +1022,21 @@ fn simple(words: &[&str], depth: usize) -> Kind {
     }
     if a.len() == 1 && ["--version", "--help"].contains(&a[0]) && !DANGER.contains(&p) {
         return Look; // of a program found by its name: a path of its own was asked about above
+    }
+    // Options of these do something, and what is only known when it runs may be one: `find . $(cat a.txt)`.
+    let could = [
+        "find", "sed", "gsed", "git", "sort", "curl", "wget", "yt-dlp",
+    ];
+    let open = |x: &&str| {
+        x.starts_with(RUNTIME)
+            || x.strip_prefix("${")
+                .or(x.strip_prefix('$'))
+                .is_some_and(|n| {
+                    n.starts_with(|c: char| c.is_ascii_digit() || c == '@' || c == '*')
+                })
+    };
+    if could.contains(&p) && a.iter().any(open) {
+        return by_name(p, a, depth).max(handed_on(a, depth)).max(Change);
     }
     // These judge the program they start themselves, all of it.
     let starts = [
@@ -1545,7 +1585,23 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
                 a,
                 &["-n", "-I", "-P", "-L", "-s", "-J", "-R", "-d", "-a", "-E"],
             );
-            when(rest.is_empty(), Look, simple(rest, depth + 1))
+            // Then come the words it reads; with -I where the sign stands.
+            let unknown = RUNTIME.to_string();
+            let sign = a.iter().enumerate().find_map(|(i, x)| {
+                let s = x.strip_prefix("-I").or(x.strip_prefix("-J"))?;
+                if s.is_empty() {
+                    a.get(i + 1).copied()
+                } else {
+                    Some(s)
+                }
+            });
+            let mut all: Vec<String> = rest.iter().map(|x| x.to_string()).collect();
+            match sign {
+                Some(s) => all.iter_mut().for_each(|x| *x = x.replace(s, &unknown)),
+                None => all.push(unknown),
+            }
+            let all: Vec<&str> = all.iter().map(String::as_str).collect();
+            when(rest.is_empty(), Look, simple(&all, depth + 1))
         }
         _ if SHELLS.contains(&p) => {
             match a.iter().position(|x| x.starts_with('-') && x.contains('c')) {
@@ -1671,6 +1727,8 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
             };
             when(sends, Danger, when(saves || leaks, Change, Look))
         }
+        // Lines into a variable; -C runs a command for them.
+        "mapfile" | "readarray" => when(opt(a, "C", &[]), Danger, Look),
         "yt-dlp" => {
             let only = a.iter().any(|x| {
                 [

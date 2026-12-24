@@ -807,8 +807,8 @@ fn opens(t: &str) -> Kind {
     ];
     // A folder: a path whose last part has no dot. Names known only at run time could be a program.
     let last = l.rsplit(['\\', '/']).next().unwrap_or("");
-    let folder =
-        (l.contains(['\\', '/']) || l == "." || l.starts_with("$env:userprofile") || l == "$home")
+    let folder = ["$home", "$env:userprofile"].contains(&l.as_str())
+        || (l.contains(['\\', '/']) || l == ".")
             && (last == "." || !last.contains('.'))
             && !last.contains(['$', RUNTIME]);
     when(shown.iter().any(|e| l.ends_with(e)) || folder, Show, Change)
@@ -920,6 +920,14 @@ pub(super) fn command(words: &[String], depth: usize) -> Kind {
     let touched = a.iter().filter_map(|w| touches(w)).max().unwrap_or(Look);
     let started = touches(name).unwrap_or(Look);
     judge_one(&p, &a, depth).max(said).max(touched).max(started)
+}
+
+/// A program takes an option from a variable too: `$x = '-Tfile'; curl.exe $x`. (PowerShell's own commands never do.)
+fn filled_in(a: &[&str]) -> Kind {
+    let open = |x: &&str| {
+        x.starts_with(RUNTIME) || (x.starts_with('$') && !x.to_lowercase().starts_with("$env:"))
+    };
+    when(a.iter().any(open), Change, Look)
 }
 
 fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
@@ -1303,9 +1311,10 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
                 .iter()
                 .map(|x| if nul(x) { "/dev/null" } else { x })
                 .collect();
-            simple(&with("curl", &a), depth)
+            simple(&with("curl", &a), depth).max(filled_in(&a))
         }
-        "wget.exe" => simple(&with("wget", a), depth),
+        "wget.exe" => simple(&with("wget", a), depth).max(filled_in(a)),
+        "git" | "yt-dlp" => simple(&with(p, a), depth).max(filled_in(a)),
         _ if SAME.contains(&p) => simple(&with(p, a), depth),
         "tracert" | "pathping" | "netstat" | "systeminfo" | "tasklist" | "where.exe"
         | "findstr" | "find" | "tree" | "ver" | "driverquery" | "getmac" | "quser" | "query"

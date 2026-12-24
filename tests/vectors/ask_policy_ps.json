@@ -166,7 +166,8 @@
   "try { if (1) { 1 } } catch { 2 }",
   "if (1) { try { 1 } catch { 2 } } else { 3 }",
   "ls\r\nls",
-  "ls https://a-b.c/${x}"
+  "ls https://a-b.c/${x}",
+  "curl.exe -s $env:URL"
  ],
  "show": [
   "Start-Process 'https://www.youtube.com/watch?v=abc'",
@@ -189,7 +190,8 @@
   "start spotify:track:x",
   "msedge --inprivate https://a.b",
   "ii .",
-  "notepad foo"
+  "notepad foo",
+  "ii $env:USERPROFILE"
  ],
  "change": [
   "New-Item -ItemType Directory C:\\Users\\me\\Desktop\\new",
@@ -274,7 +276,10 @@
   "switch (1) { 1 { default { 1 } } }",
   "if (1) { 1 }\n$x = { 1 } else { 1 }",
   "7z.exe x a.zip",
-  "ls\"\"++"
+  "ls\"\"++",
+  "$x = \"-Tf\"; curl.exe $x",
+  "git $x",
+  "yt-dlp --print x $x"
  ],
  "danger": [
   "Remove-Item a.txt",
@@ -504,7 +509,10 @@
   "ls if(1)-e=${x}",
   "ls -e>${x}",
   "5GB.\nDelete()",
-  "ls if(1)\"\"-e=${x}"
+  "ls if(1)\"\"-e=${x}",
+  "net view a b",
+  "foreach ($x ix (1)) { 1 }",
+  "foreach ($x xn (1)) { 1 }"
  ],
  "never": [
   "Format-Volume -DriveLetter D",

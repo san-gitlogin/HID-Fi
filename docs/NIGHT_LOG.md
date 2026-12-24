@@ -1191,3 +1191,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   planted bugs led the comparison with Windows' own parser to three more holes, now closed: a carriage return alone starts a new line (`ls`, CR,
   `rm x` was read as one `ls`), `catch` after an `if` inside a `try` is a program's name, `ls ]-e=${x}` holds a block. After that about 325,000 fresh
   texts: nothing missed that would run unasked; six odd ones, written by nobody, were read incompletely but are asked about anyway.
+- **Round 3 on the real board asked needlessly** for `while IFS=$'\t' read -r ...`, the usual way to read lines. Allowed. Trying its neighbours showed the
+  biggest gap of the night: `x=-delete; find . $x` and `for PATH in ...` passed as harmless. Variables are followed now (D-53). 2,103 combinations
+  run in the real zsh and bash: 2,002 runs started something, none of them unasked; 360,000 texts against shfmt, none missed.
+- Round 2 was cut off by a time limit of mine and left a tab and the volume at 6; both put back at once.

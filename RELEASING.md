@@ -23,6 +23,8 @@ fix lands a minute later: that fix is the next version.
   `HIDFI_PIN=... HIDFI_AI_BOARD=esp-hid-xxxxxx.local HIDFI_REAL_AI=youtube python3 -m pytest tests/board/test_ai_tab_hw.py -s --board --port <COM>`
   Three times in a row: a task that opens another video on one run in three passed once, twice.
 - awk and sed judged harmless, run for real: `python3 companion/tests/awk_sed_real.py 8000 <a new seed>`.
+- Variables set and used in every way, run for real in zsh and bash: `python3 companion/tests/vars_real.py`.
+- Bugs planted in what changed, to see whether a test notices: `companion/tests/plant.sh` (says how; an hour and more).
 - The permission rules: `python3 companion/tests/shell_reader.py 12000 <a new seed>`, and in the Windows VM
   `policy_parser.py` and `recipe_check.py` (companion/tests/windows/README.md).
 
