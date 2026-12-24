@@ -723,6 +723,7 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I open the "AI" tab
     Then the conversation reads "Kept as "Latest stream""
     And the conversation no longer reads "Keep this task?"
+    And "#btnTalkKeep" is not on the screen
 
   Scenario: An addition that waits for a yes still updates the same task when the page is opened anew
     Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"

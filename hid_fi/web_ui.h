@@ -6104,7 +6104,7 @@ function talkEvent(e){
   if(e.t==='asked_for'){log.appendChild(talkEl('div','tme',e.text));TALK.busy=true;TALK.over=false;TALK.worked=0;TALK.mine=!!e.mine;TALK.by=e.by||'';
     if(e.from)TALK.from=e.from;if(e.change)log.appendChild(talkEl('p','tnote','A change to "'+e.from.name+'": it is done once this way, then you can keep it.'));
     TALK.asked=e.mine&&e.asked?e.text:'';if(TALK.asked)log.appendChild(talkEl('p','tnote','You taught it this: "'+e.name+'"'));}
-  else if(e.t==='recipe'){TALK.busy=false;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
+  else if(e.t==='recipe'){TALK.busy=false;TALK.worked=0;TALK.think='';log.querySelectorAll('.tkeep').forEach(k=>k.remove());talkRecipe(e);}
   else if(e.t==='kept'){const k=log.querySelector('.tkeep');if(k)k.parentNode.replaceChild(talkKept(e.updated,e.name),k);}      // here before a reload, or on another phone
   else if(e.t==='step'){
     const d=talkEl('details','tstep'),s=talkEl('summary');d.dataset.n=e.n;
