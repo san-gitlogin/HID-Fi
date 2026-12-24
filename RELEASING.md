@@ -22,6 +22,8 @@ fix lands a minute later: that fix is the next version.
   YouTube quietly and closes its own tabs):
   `HIDFI_PIN=... HIDFI_AI_BOARD=esp-hid-xxxxxx.local HIDFI_REAL_AI=youtube python3 -m pytest tests/board/test_ai_tab_hw.py -s --board --port <COM>`
   Three times in a row: a task that opens another video on one run in three passed once, twice.
+- The lint GitHub runs, for all three systems, with the newest Rust as there: `tools/lint_all_systems.sh /Volumes/HIDFi-Build`
+  before pushing. v5.0's first push failed on four machines over three lines this Mac's older Rust, or a Mac at all, never sees.
 - awk and sed judged harmless, run for real: `python3 companion/tests/awk_sed_real.py 8000 <a new seed>`.
 - Variables set and used in every way, run for real in zsh and bash: `python3 companion/tests/vars_real.py`.
 - Bugs planted in what changed, to see whether a test notices: `companion/tests/plant.sh` (says how; an hour and more).

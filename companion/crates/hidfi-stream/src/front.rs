@@ -127,10 +127,7 @@ fn real() -> Option<Front> {
     let class = get(win, AtomEnum::WM_CLASS.into())?.value;
     let pid = get(win, atom("_NET_WM_PID")?).and_then(|p| p.value32()?.next());
     // WM_CLASS: "instance\0Class\0"
-    let app = class
-        .split(|b| *b == 0)
-        .filter(|s| !s.is_empty())
-        .next_back()?;
+    let app = class.split(|b| *b == 0).rfind(|s| !s.is_empty())?;
     Some(Front {
         app: String::from_utf8_lossy(app).into_owned(),
         pid: pid.unwrap_or(win),

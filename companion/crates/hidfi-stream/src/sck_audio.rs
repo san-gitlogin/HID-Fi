@@ -86,7 +86,7 @@ extern "C" {
 
 fn seconds(t: CMTime) -> Option<f64> {
     (t.flags.contains(CMTimeFlags::Valid) && t.timescale > 0)
-        .then(|| t.value as f64 / t.timescale as f64)
+        .then_some(t.value as f64 / t.timescale as f64)
 }
 
 /// The sample's capture time on our clock: how long ago, by the host clock, it began.
