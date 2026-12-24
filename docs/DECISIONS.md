@@ -1559,3 +1559,25 @@ app it last heard from; the new one took 30 s to announce itself; five such tick
 - `companion/crates/hidfi-core/src/policy.rs::hiding_a_dangerous_command_never_makes_it_harmless`
 
 Before a release also companion/tests/vars_real.py: 2,100 combinations in the real zsh and bash.
+
+## D-54 · 2026-12-24 · Options: what is filled in, and what nobody has looked at
+
+"Remember this task" stood still on the real board: the AI tried its step out, HID-Fi asked the person, and the page only said that it was being
+written down. The command was harmless (`yt-dlp "$U/streams"`); the rule behind it (D-53) is right, `$U` could be an option.
+
+- **Such a command goes back to the AI once** with the way out: something fixed in front (`"https://…/$ID"`, `"./$F"`) or a `--`. The verdict
+  itself is unchanged; its reason says so (`Verdict::open`). Insisted on, the person is asked, and reads why.
+- **While a task is written down only looking runs, and nobody is asked**, whatever was allowed before: a mail would go out twice.
+- **Every argument of every example was replaced by a value only known at run time.** 20 programs let it pass (`arp`, `date`, `export`, `read`,
+  `tasklist`, `sort.exe`, a browser, …). Closed, and the search is a test now, for every example added from here on.
+- **Every program on the harmless list was gone through for options that write or run something**: `rg --pre x`, `man -P x`,
+  `sort --compress-program=x`, `uniq a b`, `xxd -r a b`, `curl --trace`, `git stash` had passed as a look (hidfi-core/src/policy/options.rs).
+  Of curl, wget and yt-dlp only known options pass; an unknown one is asked about. A long option cut short counts as that option.
+- **`x='a[$(rm y)]'; echo $((x))`** runs the rm in bash. A value with a command in its brackets is asked about every time.
+- `$(jq -rn --arg q "$NAME" '$q|@uri')` in an address counts as `$NAME`: it is that, encoded. Exactly this form.
+
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy.rs::what_is_filled_in_is_never_taken_for_harmless`
+- `companion/crates/hidfi-core/src/policy.rs::every_listed_command_is_judged_as_listed`
+- `companion/crates/hidfi-stream/src/task.rs::while_it_is_written_down_only_looking_runs_and_nobody_is_asked`
+- `companion/crates/hidfi-stream/tests/talk.rs::a_filled_in_value_that_may_be_an_option_is_written_unmistakably_before_anybody_is_asked`

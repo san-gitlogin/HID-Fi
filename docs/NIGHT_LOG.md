@@ -1209,3 +1209,8 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   The AI tab looks for the earlier conversation when it opens; asked something before that came back, the page showed the old one, and the simulated
   computer always answered at once. It can be slow now. That showed two more: the look was made twice at opening and could show a conversation two or
   three times, and after the app was started again a new request was written under the old answer. Fixed (abd3672), five scenarios, all failing before.
+- **"Remember this task" stood still** (round 2 of 4 on abd3672): while writing it down the AI tried a step, and HID-Fi asked the person for a harmless command.
+  Six timed runs with the real Claude showed the question in one. Nobody is asked there any more, and nothing but looking runs. Going after the
+  rule behind it found about 20 programs that took an option from a filled-in value unasked, options that run or write on programs counted as
+  harmless (`rg --pre`, `uniq a b`, `git stash`), and a command hidden in arithmetic (bash). Closed (D-54); none of it was ever released. After it: ten of
+  ten real runs without a question, 2,103 texts in the real shells with none unasked, 65,900 texts against shfmt with none missed.

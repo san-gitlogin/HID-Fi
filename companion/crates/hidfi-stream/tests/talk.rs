@@ -1240,6 +1240,43 @@ fn what_cannot_be_read_goes_back_to_the_ai_first_and_then_to_the_person() {
     assert!(p.said().contains("said no"));
 }
 
+/// The usual way to use what was found. Real runs asked the person for it, 2026-12-24.
+#[test]
+fn a_filled_in_value_that_may_be_an_option_is_written_unmistakably_before_anybody_is_asked() {
+    let a = app(None, "Notes");
+    let (open, clear) = if cfg!(windows) {
+        (
+            "$u = $(echo 9); sort.exe $u",
+            "$u = $(echo 9); sort.exe \".\\none$u\"; echo fine",
+        )
+    } else {
+        (
+            "U=$(echo 9); echo b | sort $U",
+            "U=$(echo 9); echo fine | sort -k \"1,$U\"",
+        )
+    };
+    let mut p = a.task(&format!("run {open}\nrun {clear}"));
+    let s = p.said();
+    assert!(
+        s.contains("Put something fixed in front") && s.contains("fine"),
+        "{s}"
+    );
+    assert!(
+        p.events.iter().all(|e| e["t"] != "need_allow"),
+        "nobody was asked"
+    );
+    p.say(json!({"t": "more", "text": format!("run {open}\nrun {open}")}));
+    let q = p.allow(false);
+    assert!(
+        q["reason"]
+            .as_str()
+            .unwrap()
+            .starts_with("what is filled in may be an option"),
+        "it insists: the person decides, and reads why: {q}"
+    );
+    assert!(p.said().contains("said no"));
+}
+
 #[test]
 fn a_task_with_a_step_that_cannot_be_read_is_written_plainer_before_it_is_kept() {
     let mut r = greet();

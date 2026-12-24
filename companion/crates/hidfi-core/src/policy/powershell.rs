@@ -17,9 +17,10 @@ pub fn judge(cmd: &str) -> Verdict {
         kind: Look,
         why: String::new(),
     };
-    let commands = r.commands.iter().map(|c| Verdict {
-        kind: command(c, 0),
-        why: c.join(" ").replace(RUNTIME, "…"),
+    let commands = r.commands.iter().map(|c| {
+        super::verdict(command(c, 0), c, |w| {
+            command(&w.iter().map(|x| x.to_string()).collect::<Vec<_>>(), 0)
+        })
     });
     for v in r.found.iter().cloned().chain(commands) {
         if v.kind > worst.kind {

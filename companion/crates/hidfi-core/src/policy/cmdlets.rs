@@ -862,6 +862,9 @@ fn app(p: &str, a: &[&str]) -> Kind {
                 "--kiosk",
                 "/select",
             ];
+            if filled_in(&[x]) == Change {
+                return Change; // an address, or `--load-extension=…`
+            }
             if l.starts_with('-') || l.starts_with("/select") {
                 return when(
                     harmless.contains(&l.as_str()) || l.starts_with("--app=http"),
@@ -919,8 +922,31 @@ pub(super) fn command(words: &[String], depth: usize) -> Kind {
     let said = when(sure, Look, Change);
     let touched = a.iter().filter_map(|w| touches(w)).max().unwrap_or(Look);
     let started = touches(name).unwrap_or(Look);
-    judge_one(&p, &a, depth).max(said).max(touched).max(started)
+    let may = when(OPTIONS.contains(&p.as_str()), filled_in(&a), Look);
+    judge_one(&p, &a, depth)
+        .max(said)
+        .max(touched)
+        .max(started)
+        .max(may)
 }
+
+/// Programs that only look, but for some options: a value filled in may be one of those.
+const OPTIONS: &[&str] = &[
+    "arp",
+    "attrib",
+    "driverquery",
+    "dxdiag",
+    "getmac",
+    "gpresult",
+    "msinfo32",
+    "netsh",
+    "query",
+    "quser",
+    "rg",
+    "sort.exe",
+    "systeminfo",
+    "tasklist",
+];
 
 /// A program takes an option from a variable too: `$x = '-Tfile'; curl.exe $x`. (PowerShell's own commands never do.)
 fn filled_in(a: &[&str]) -> Kind {
@@ -1120,7 +1146,11 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
         "new-variable" | "set-variable" => when(
             all.contains("preference") || all.contains("defaultparameter"),
             Danger,
-            when(all.contains(RUNTIME), Change, Look),
+            when(
+                all.contains(RUNTIME) || first.starts_with('$'),
+                Change,
+                Look,
+            ),
         ),
         "remove-item" => {
             let whole = a.iter().any(|x| {
@@ -1322,8 +1352,15 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
         | "nvidia-smi" | "chcp" | "msinfo32" | "winver" | "dxdiag" => match p {
             // `/s pc`: another computer, with the person's sign-in.
             "tasklist" | "systeminfo" | "getmac" | "driverquery" => {
-                when(slash(&["s"]), Danger, Look)
+                let far = |x: &&str| {
+                    let x = x.to_lowercase();
+                    x.starts_with(['/', '-'])
+                        && x[1..].starts_with('s')
+                        && !["svc", "si"].contains(&&x[1..])
+                };
+                when(a.iter().any(far), Danger, Look)
             }
+            "quser" | "query" => when(all.contains("/server"), Danger, Look),
             "pnputil" => when(
                 ["enum-drivers", "enum-devices", "e"].contains(&first),
                 Look,
@@ -1335,7 +1372,10 @@ fn judge_one(p: &str, a: &[&str], depth: usize) -> Kind {
                 Look,
                 Danger,
             ),
-            "sort.exe" => when(slash(&["o", "output"]), Change, Look),
+            "sort.exe" => {
+                let to = |x: &&str| ["/o", "-o"].iter().any(|o| x.to_lowercase().starts_with(o));
+                when(a.iter().any(to), Change, Look)
+            }
             "gpresult" | "msinfo32" | "dxdiag" => {
                 when(a.len() < 2 && !all.contains('.'), Look, Change)
             }

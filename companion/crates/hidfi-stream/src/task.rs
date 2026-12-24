@@ -574,7 +574,7 @@ fn written(sh: &Shared, text: &str, attempt: u32) -> Written {
     // is meant so (a delete), and the person is told that this task asks.
     let asked = |s: &recipe::Step| {
         let v = policy::here(&s.run);
-        (!s.run.is_empty() && v.kind == Kind::Danger).then_some(v)
+        (!s.run.is_empty() && (v.kind == Kind::Danger || v.open())).then_some(v)
     };
     let found = r
         .steps
@@ -586,9 +586,10 @@ fn written(sh: &Shared, text: &str, attempt: u32) -> Written {
         if !back.contains(&line) {
             back.push(line);
             return Written::Ask(format!(
-                "HID-Fi cannot keep that yet: the person would be asked about step {} at every run ({}). If it only looks, write it another way. {PLAIN} If it has to delete, end or send something, leave it. Reply with ONLY the JSON, whole.",
+                "HID-Fi cannot keep that yet: the person would be asked about step {} at every run ({}). If it only looks, write it another way. {} If it has to delete, end or send something, leave it. Reply with ONLY the JSON, whole.",
                 i + 1,
-                if v.unread() { "it cannot be read for certain" } else { &v.why }
+                if v.unread() { "it cannot be read for certain" } else { &v.why },
+                if v.open() { OPEN } else { PLAIN }
             ));
         }
     }
@@ -730,6 +731,8 @@ fn listen(child: &mut Child, sh: &Shared) {
             if attempt > 0 {
                 let (recipe, problem) = match written(sh, &text, attempt) {
                     Written::Ask(again) => {
+                        // Never what it is about: only how it goes.
+                        log::info!("remembering: try {attempt} goes back to the AI");
                         sh.learning.store(attempt + 1, Ordering::SeqCst);
                         sh.say(&again);
                         continue;
@@ -1258,6 +1261,16 @@ fn permit(
     }
 }
 
+/// While a task is written down nothing is done a second time, whatever was allowed for the task itself (a mail would go out
+/// twice), and nobody is asked: the page only says that it is being written down (2026-12-24: a question stood there).
+fn only_looks(sh: &Shared, kind: Kind) -> Option<String> {
+    (sh.learning.load(Ordering::SeqCst) > 0 && kind > Kind::Look).then(|| {
+        "Not done, and the person was not asked: while the task is written down, only commands that look something up run. \
+         Write the step as it worked before."
+            .into()
+    })
+}
+
 /// The number of the step about to happen. Err: none may.
 fn next_step(sh: &Shared) -> Result<u32, String> {
     let n = sh.steps.fetch_add(1, Ordering::SeqCst) + 1;
@@ -1289,6 +1302,9 @@ fn press(a: &Value, sh: &Shared) -> String {
         Ok(v) => v,
         Err(k) => return format!("Not pressed: the board does not know {k}."),
     };
+    if let Some(no) = only_looks(sh, v.kind.max(Kind::Change)) {
+        return no;
+    }
     let front = crate::front::front();
     if let (Some(want), Some(f)) = (a["app"].as_str(), &front) {
         if !keys::anywhere(&all) && !crate::front::is(f, want) {
@@ -1386,6 +1402,9 @@ fn hand_out(sh: &Shared, all: Vec<Press>, front: Option<Front>) -> (bool, String
 fn see(a: &Value, sh: &Shared) -> Result<(crate::look::Picture, String), String> {
     let why = clip(a["why"].as_str().unwrap_or(""), 120);
     if !sh.see_ok.load(Ordering::SeqCst) {
+        if let Some(no) = only_looks(sh, Kind::Change) {
+            return Err(no);
+        }
         match wait_for(sh, |id| Event::NeedAllow {
             id,
             why: why.clone(),
@@ -1439,6 +1458,11 @@ fn see(a: &Value, sh: &Shared) -> Result<(crate::look::Picture, String), String>
 
 /// How often a command that cannot be read goes back to the AI before the person is asked about it.
 const PLAINER: usize = 2;
+const OPEN: &str = if cfg!(windows) {
+    "HID-Fi cannot tell whether a value that is filled in is an option of the program. Put something fixed in front of it, in the same word: \"https://www.youtube.com/watch?v=$id\", \".\\$name\"."
+} else {
+    "HID-Fi cannot tell whether a value that is filled in is an option of the program. Put something fixed in front of it, in the same word: \"https://www.youtube.com/watch?v=$ID\", \"./$NAME\". For git, sort, rg, curl and yt-dlp a -- before it does as well."
+};
 const PLAIN: &str = if cfg!(windows) {
     "Write it plainer: no here-strings, splatting, classes or names made up at run time."
 } else {
@@ -1462,6 +1486,16 @@ fn run(a: &Value, sh: &Shared) -> String {
             back.push(command);
             return format!("Not run, and the person was not asked: HID-Fi cannot read this command for certain. {PLAIN}");
         }
+    }
+    if v.open() && !sh.changes_ok.load(Ordering::SeqCst) {
+        let mut back = lock(&sh.sent_back);
+        if back.len() < PLAINER && !back.contains(&command) {
+            back.push(command);
+            return format!("Not run, and the person was not asked: {OPEN}");
+        }
+    }
+    if let Some(no) = only_looks(sh, v.kind) {
+        return no;
     }
     if let Err(no) = permit(sh, &v, &why, &command, "run") {
         return no;
@@ -2929,6 +2963,38 @@ for line in sys.stdin:
             execute("echo \0", &sh, &BTreeMap::new()),
             (-1, "could not be started".into())
         );
+    }
+
+    #[test]
+    fn while_it_is_written_down_only_looking_runs_and_nobody_is_asked() {
+        let (sh, rx) = alone();
+        let file = std::env::temp_dir().join(format!("hidfi-twice-{}", std::process::id()));
+        let twice = json!({"command": format!("echo x >> {}", file.display()), "why": "w"});
+        sh.changes_ok.store(true, Ordering::SeqCst); // a yes for the task is none for doing it again
+        sh.learning.store(1, Ordering::SeqCst);
+        let mut told = vec![
+            run(&twice, &sh),
+            run(
+                &json!({"command": format!("rm {}", file.display()), "why": "w"}),
+                &sh,
+            ),
+            run(
+                &json!({"command": "open https://example.com", "why": "w"}),
+                &sh,
+            ),
+            press(&json!({"do": [{"media": "mute"}], "why": "w"}), &sh),
+            see(&json!({"why": "w"}), &sh).err().unwrap(),
+        ];
+        told.retain(|t| !t.contains("only commands that look something up"));
+        assert!(told.is_empty(), "{told:?}");
+        assert!(
+            !file.exists() && rx.try_recv().is_err(),
+            "nothing ran, nobody was asked"
+        );
+        assert!(run(&json!({"command": "echo looked", "why": "w"}), &sh).contains("looked"));
+        sh.learning.store(0, Ordering::SeqCst);
+        assert!(run(&twice, &sh).contains("exit 0") && file.exists());
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

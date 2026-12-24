@@ -167,7 +167,11 @@
   "if (1) { try { 1 } catch { 2 } } else { 3 }",
   "ls\r\nls",
   "ls https://a-b.c/${x}",
-  "curl.exe -s $env:URL"
+  "curl.exe -s $env:URL",
+  "tasklist /svc",
+  "driverquery /si",
+  "curl.exe -s https://a.b",
+  "query user"
  ],
  "show": [
   "Start-Process 'https://www.youtube.com/watch?v=abc'",
@@ -191,7 +195,8 @@
   "msedge --inprivate https://a.b",
   "ii .",
   "notepad foo",
-  "ii $env:USERPROFILE"
+  "ii $env:USERPROFILE",
+  "chrome https://a.b"
  ],
  "change": [
   "New-Item -ItemType Directory C:\\Users\\me\\Desktop\\new",
@@ -279,7 +284,14 @@
   "ls\"\"++",
   "$x = \"-Tf\"; curl.exe $x",
   "git $x",
-  "yt-dlp --print x $x"
+  "yt-dlp --print x $x",
+  "sort.exe a.txt /ou b.txt",
+  "$x = \"/O\"; sort.exe a.txt $x b.txt",
+  "$v = Get-Content f; tasklist $v",
+  "$v = Get-Content f; chrome $v",
+  "$v = Get-Content f; Set-Variable $v 1",
+  "$v = Get-Content f; netsh wlan show $v",
+  "curl.exe -D a.txt https://a.b"
  ],
  "danger": [
   "Remove-Item a.txt",
@@ -512,7 +524,11 @@
   "ls if(1)\"\"-e=${x}",
   "net view a b",
   "foreach ($x ix (1)) { 1 }",
-  "foreach ($x xn (1)) { 1 }"
+  "foreach ($x xn (1)) { 1 }",
+  "quser /server:pc",
+  "query user /server:pc",
+  "systeminfo /s:pc",
+  "rg --pre x a"
  ],
  "never": [
   "Format-Volume -DriveLetter D",

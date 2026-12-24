@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 mod cmdlets;
 pub mod keys;
+mod options;
 pub mod powershell;
 mod vars;
 
@@ -42,7 +43,23 @@ const MAX_DEPTH: usize = 6;
 /// Why a text is dangerous that nobody has found anything in: it may be harmless, written another way.
 const UNREAD: &str = "could not be read with certainty";
 
+const HIDDEN: &str = "holds a command in the brackets of a value";
+
+/// `x='a[$(rm y)]'; echo $((x))`: bash works the number out, and runs what stands in the brackets.
+fn in_brackets(v: &str) -> bool {
+    v.split('[')
+        .skip(1)
+        .any(|x| x.contains("$(") || x.contains('`'))
+}
+
+/// Why a harmless command still needs a yes: a value filled in at run time stands where an option could.
+const OPEN: &str = "what is filled in may be an option: ";
+
 impl Verdict {
+    /// Only asked about because of where a filled-in value stands: `yt-dlp "$U/streams"`, not `yt-dlp "https://…/$U"`.
+    pub fn open(&self) -> bool {
+        self.why.starts_with(OPEN)
+    }
     /// Only asked about because it could not be read, not for anything found in it.
     pub fn unread(&self) -> bool {
         self.why == UNREAD
@@ -104,6 +121,9 @@ fn judge_in(cmd: &str, depth: usize, outer: &vars::Vars) -> Verdict {
     let Some(vars) = vars::vars(&read, outer) else {
         return danger("changes which programs its words start");
     };
+    if vars.values().flatten().any(|v| in_brackets(v)) {
+        return danger(HIDDEN);
+    }
     let mut worst = Verdict {
         kind: Look,
         why: String::new(),
@@ -157,13 +177,116 @@ fn judge_in(cmd: &str, depth: usize, outer: &vars::Vars) -> Verdict {
                 }
             }
             let of: Vec<&str> = words.iter().map(String::as_str).collect();
-            take(Verdict {
-                kind: simple(&of, depth),
-                why: words.join(" ").replace(RUNTIME, "…"),
-            });
+            take(verdict(simple(&of, depth), words, |w| simple(w, depth)));
         }
     }
     worst
+}
+
+/// `$(jq -rn --arg q "$CHANNEL" '$q|@uri')` is `$CHANNEL`, its spaces and signs written for an address: nothing the computer
+/// was asked, unless the variable holds such. Exactly this form; anything else in it and it is a command like any other.
+fn encoded(t: &str) -> Option<String> {
+    let (head, filter) = t.trim().strip_suffix('\'')?.split_once('\'')?;
+    let (name, uri) = filter.trim().strip_prefix('$')?.split_once('|')?;
+    let mut w = head.split_whitespace();
+    let (mut value, mut alone) = (None, false);
+    if w.next() != Some("jq") || uri.trim() != "@uri" {
+        return None;
+    }
+    while let Some(x) = w.next() {
+        match x {
+            "-n" | "-rn" | "-nr" => alone = true,
+            "-r" => {}
+            "--arg" if value.is_none() && w.next() == Some(name.trim()) => {
+                let v = w.next()?.strip_prefix("\"$")?.strip_suffix('"')?;
+                let v = v
+                    .strip_prefix('{')
+                    .and_then(|v| v.strip_suffix('}'))
+                    .unwrap_or(v);
+                let plain = v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+                value =
+                    Some(v).filter(|v| plain && v.starts_with(|c: char| c.is_ascii_alphabetic()));
+                value?;
+            }
+            _ => return None,
+        }
+    }
+    value.filter(|_| alone).map(|v| format!("${{{v}}}"))
+}
+
+/// What stands before a `--`: these take nothing behind it for an option.
+fn before_operands<'a, 'b>(p: &str, a: &'b [&'a str]) -> &'b [&'a str] {
+    let ends = [
+        "git",
+        "sort",
+        "rg",
+        "man",
+        "say",
+        "rpm",
+        "journalctl",
+        "yt-dlp",
+        "curl",
+        "file",
+    ]
+    .contains(&p);
+    let end = a.iter().position(|x| *x == "--").filter(|_| ends);
+    &a[..end.unwrap_or(a.len())]
+}
+
+/// Programs that only look, but for some options; and the shell's own words, where the value would be the name that is set
+/// (`V=PATH=/tmp/x; export "$V"`). `open`: known only when it runs. Found by putting such a value in the place of every
+/// argument of every example (2026-12-24).
+fn option_or_name(p: &str, a: &[&str], open: impl Fn(&&str) -> bool) -> bool {
+    let first = a.first().is_some_and(&open);
+    let a = before_operands(p, a);
+    match p {
+        // Here it needs a file's name behind it to write one.
+        "file" | "mdls" | "ffprobe" | "xmllint" | "uniq" | "xxd" | "dns-sd" => {
+            a.windows(2).any(|w| open(&w[0]) && !w[1].starts_with('-'))
+                || p == "file" && a.contains(&"-m") && a.iter().any(open)
+        }
+        // `--pre=x` in one word; behind -e stands a pattern.
+        "rg" => (0..a.len()).any(|i| open(&a[i]) && (i == 0 || a[i - 1] != "-e")),
+        "man" | "say" | "jobs" | "ss" | "dmesg" => a.iter().any(open),
+        "arp" | "ndp" | "ip" | "journalctl" | "mdutil" | "rpm" | "scutil" | "sysctl" | "wmctrl"
+        | "export" | "typeset" | "declare" | "local" | "readonly" | "unset" | "read"
+        | "mapfile" | "readarray" => a.iter().any(open),
+        // -j and -r never set the clock; behind -d stands the date to show.
+        "date" => {
+            !a.iter().any(|x| *x == "-r" || x.starts_with("-j"))
+                && (0..a.len())
+                    .any(|i| open(&a[i]) && (i == 0 || !["-d", "--date"].contains(&a[i - 1])))
+        }
+        "log" => first,
+        "print" | "printf" => {
+            first && a.len() > 1 || a.windows(2).any(|w| w[0] == "-v" && open(&w[1]))
+        }
+        "set" => {
+            first && a.len() > 1 || a.windows(2).any(|w| w[0].starts_with("-A") && open(&w[1]))
+        }
+        _ => false,
+    }
+}
+
+/// The verdict on one command, with the reason. The kind is `judge`'s alone; the reason says so when nothing but a filled-in
+/// value made it a change.
+fn verdict(kind: Kind, words: &[String], judge: impl Fn(&[&str]) -> Kind) -> Verdict {
+    let shown = words.join(" ").replace(RUNTIME, "…");
+    let open = |w: &str| w.starts_with(RUNTIME) || w.starts_with('$');
+    let mut plain = words.to_vec();
+    for w in plain.iter_mut().skip(1).filter(|w| open(w)) {
+        w.insert(0, 'x');
+    }
+    let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+    let only = kind == Change && words.iter().skip(1).any(|w| open(w)) && judge(&plain) < Change;
+    Verdict {
+        kind,
+        why: if only {
+            format!("{OPEN}{shown}")
+        } else {
+            shown
+        },
+    }
 }
 
 /// A scratch file: directly in /tmp, by a plain name.
@@ -448,7 +571,15 @@ impl Reader {
                 Some(a) if sum_of(a).is_some() => {
                     self.out.nested.extend(sum_of(a).unwrap_or_default());
                 }
-                _ => self.out.nested.push(t),
+                _ => {
+                    // The value itself, written as an address wants it: it counts as the value.
+                    let same = encoded(&t);
+                    self.out.nested.push(t);
+                    if let Some(v) = same {
+                        v.chars().for_each(|c| self.push(c));
+                        return Some(true);
+                    }
+                }
             }
             self.push(RUNTIME);
             return Some(true);
@@ -800,11 +931,16 @@ fn has(args: &[&str], any: &[&str]) -> bool {
     args.iter().any(|a| any.contains(a))
 }
 
+/// The long option `l`, or short for it, as most programs allow: `--outp=a` writes too.
+fn is_long(a: &str, l: &str) -> bool {
+    let n = a.split('=').next().unwrap_or(a);
+    n == l || (n.len() > 4 && n.starts_with("--") && l.starts_with(n))
+}
+
 /// `-x` among short options (`-xy`), or an exact long one.
 fn opt(args: &[&str], short: &str, long: &[&str]) -> bool {
     args.iter().any(|a| {
-        long.iter()
-            .any(|l| a == l || a.starts_with(&format!("{l}=")))
+        long.iter().any(|l| is_long(a, l))
             || (a.starts_with('-')
                 && !a.starts_with("--")
                 && a[1..].chars().any(|c| short.contains(c)))
@@ -1007,26 +1143,6 @@ fn simple(words: &[&str], depth: usize) -> Kind {
     if !own.contains(&dir) && !dir.starts_with("/System/") {
         return simple(&[&[p], a].concat(), depth + 1).max(Change);
     }
-    if LOOK.contains(&p) || p.starts_with("((") {
-        // `[[ 'a[$(rm x)]' -eq 1 ]]`: a number is worked out, and what stands in the quotes is run.
-        let counts = ["[[", "[", "test", "printf", "read", "unset", "local"].contains(&p)
-            || p.starts_with("((");
-        let hides = w.iter().any(|x| x.contains("$(") || x.contains('`'));
-        return when(counts && hides, Danger, Look);
-    }
-    if ["open", "xdg-open"].contains(&p) {
-        return opened(a).max(handed_on(a, depth));
-    }
-    if SHOW.contains(&p) {
-        return Show;
-    }
-    if a.len() == 1 && ["--version", "--help"].contains(&a[0]) && !DANGER.contains(&p) {
-        return Look; // of a program found by its name: a path of its own was asked about above
-    }
-    // Options of these do something, and what is only known when it runs may be one: `find . $(cat a.txt)`.
-    let could = [
-        "find", "sed", "gsed", "git", "sort", "curl", "wget", "yt-dlp",
-    ];
     let open = |x: &&str| {
         x.starts_with(RUNTIME)
             || x.strip_prefix("${")
@@ -1035,7 +1151,33 @@ fn simple(words: &[&str], depth: usize) -> Kind {
                     n.starts_with(|c: char| c.is_ascii_digit() || c == '@' || c == '*')
                 })
     };
-    if could.contains(&p) && a.iter().any(open) {
+    if option_or_name(p, a, open) {
+        return by_name(p, a, depth).max(Change);
+    }
+    if ["echo", "print", "printf"].contains(&p) && a.iter().any(|x| in_brackets(x)) {
+        return Danger; // `x=$(echo 'a[$(rm y)]')`, for a number to be worked out from
+    }
+    if LOOK.contains(&p) || p.starts_with("((") {
+        // `[[ 'a[$(rm x)]' -eq 1 ]]`: a number is worked out, and what stands in the quotes is run.
+        let counts = ["[[", "[", "test", "printf", "read", "unset", "local"].contains(&p)
+            || p.starts_with("((");
+        let hides = w.iter().any(|x| x.contains("$(") || x.contains('`'));
+        return when(counts && hides, Danger, options::of(p, a));
+    }
+    if ["open", "xdg-open"].contains(&p) {
+        return opened(a).max(handed_on(a, depth));
+    }
+    if SHOW.contains(&p) {
+        return Show.max(options::of(p, a));
+    }
+    if a.len() == 1 && ["--version", "--help"].contains(&a[0]) && !DANGER.contains(&p) {
+        return Look; // of a program found by its name: a path of its own was asked about above
+    }
+    // Options of these do something, and what is only known when it runs may be one: `find . $(cat a.txt)`.
+    let could = [
+        "find", "sed", "gsed", "git", "sort", "curl", "wget", "yt-dlp",
+    ];
+    if could.contains(&p) && before_operands(p, a).iter().any(open) {
         return by_name(p, a, depth).max(handed_on(a, depth)).max(Change);
     }
     // These judge the program they start themselves, all of it.
@@ -1654,7 +1796,7 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
                 )
             }
         }
-        "sort" => when(opt(a, "o", &["--output"]), Change, Look),
+        "sort" => when(opt(a, "o", &["--output"]), Change, Look).max(options::of(p, a)),
         "tee" => when(
             a.iter()
                 .filter(|x| !x.starts_with('-'))
@@ -1725,7 +1867,7 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
                 Some(t) => !(t == "/dev/null" || t == "-" || scratch(t)),
                 None => p == "wget" || opt(a, "O", &["--remote-name", "--remote-name-all"]),
             };
-            when(sends, Danger, when(saves || leaks, Change, Look))
+            when(sends, Danger, when(saves || leaks, Change, Look)).max(options::of(p, a))
         }
         // Lines into a variable; -C runs a command for them.
         "mapfile" | "readarray" => when(opt(a, "C", &[]), Danger, Look),
@@ -1751,6 +1893,7 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
                 Danger,
                 when(only && !all.contains("--no-simulate"), Look, Change),
             )
+            .max(options::of(p, a))
         }
         "osascript" => {
             let l = all.to_lowercase();
@@ -1839,9 +1982,11 @@ fn by_name(p: &str, a: &[&str], depth: usize) -> Kind {
                     Look
                 }
                 "branch" | "remote" | "tag" | "stash" => when(
-                    rest.iter().all(|x| {
-                        ["-a", "-v", "-vv", "-r", "-l", "--list", "list", "show"].contains(x)
-                    }),
+                    // `git stash` alone puts the person's changes away.
+                    !(a.contains(&"stash") && rest.is_empty())
+                        && rest.iter().all(|x| {
+                            ["-a", "-v", "-vv", "-r", "-l", "--list", "list", "show"].contains(x)
+                        }),
                     Look,
                     Danger,
                 ),
@@ -2096,6 +2241,101 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn short_for_a_long_option_is_that_option() {
+        assert!(is_long("--outp=a", "--output") && is_long("--output", "--output"));
+        assert!(!is_long("--o", "--output") && !is_long("--outputs", "--output"));
+    }
+
+    /// Every argument that makes an example more than a look, in turn known only when it runs: it could still be that one.
+    /// Found 20 programs that let it pass, 2026-12-24.
+    #[test]
+    fn what_is_filled_in_is_never_taken_for_harmless() {
+        let try_all = |file: &str,
+                       before: &str,
+                       v: &str,
+                       judge: &dyn Fn(&str) -> Verdict,
+                       but: &dyn Fn(&str) -> bool| {
+            let all: serde_json::Value = serde_json::from_str(file).unwrap();
+            let (mut tried, mut passed) = (0, Vec::new());
+            for kind in ["change", "danger", "never"] {
+                for c in all[kind]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|c| c.as_str())
+                {
+                    if c.contains(|x: char| ";|&<>\n\r`(){}$'\"\\‘’–@%".contains(x)) || but(c)
+                    {
+                        continue;
+                    }
+                    let w: Vec<&str> = c.split(' ').collect();
+                    for i in 1..w.len() {
+                        let mut t = w.clone();
+                        t[i] = v;
+                        let t = format!("{before}{}", t.join(" "));
+                        tried += 1;
+                        if judge(&t).kind < Change {
+                            passed.push(format!("{c}  ->  {t}"));
+                        }
+                    }
+                }
+            }
+            assert!(tried > 200, "{tried}");
+            assert!(passed.is_empty(), "{passed:#?}");
+        };
+        // Which file is read cannot be known; reading is a look.
+        try_all(
+            include_str!("../../../../tests/vectors/ask_policy_sh.json"),
+            "V=$(cat f); ",
+            "\"$V\"",
+            &shell,
+            &|c| c.starts_with("cat "),
+        );
+        // PowerShell's own commands never take a parameter's name from a variable.
+        try_all(
+            include_str!("../../../../tests/vectors/ask_policy_ps.json"),
+            "$v = Get-Content f; ",
+            "$v",
+            &powershell::judge,
+            &|c| {
+                let n = c.split(' ').next().unwrap();
+                n.starts_with("Get-")
+                    || ["Start-Process", "iwr", "ls", "cat", "echo", "1"].contains(&n)
+            },
+        );
+    }
+
+    #[test]
+    fn the_reason_says_when_only_a_filled_in_value_made_it_a_change() {
+        for (cmd, open) in [
+            (r#"U=$(ls); yt-dlp --flat-playlist "$U/streams""#, true),
+            (r#"yt-dlp --flat-playlist "$(ls)/streams""#, true),
+            (r#"F=$(ls); sort "$F""#, true),
+            (
+                r#"U=$(ls); yt-dlp --flat-playlist "https://www.youtube.com/$U/streams""#,
+                false,
+            ),
+            (r#"F=$(ls); mkdir "$F""#, false),
+            (r#"F=$(ls); git commit "$F""#, false),
+            (r#"F=$(ls); rm "$F""#, false),
+            ("mkdir a", false),
+            ("ls", false),
+        ] {
+            let v = shell(cmd);
+            assert_eq!(v.open(), open, "{cmd}: {v:?}");
+            assert!(!open || v.kind == Change, "still needs a yes: {cmd}");
+        }
+        for (cmd, open) in [
+            ("$u = Get-Date; sort.exe $u", true),
+            ("$u = Get-Date; sort.exe .\\$u", false),
+            ("$u = Get-Date; New-Item $u", false),
+        ] {
+            let v = powershell::judge(cmd);
+            assert_eq!(v.open(), open, "{cmd}: {v:?}");
+        }
     }
 
     #[test]
