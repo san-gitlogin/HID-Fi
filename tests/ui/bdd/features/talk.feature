@@ -125,6 +125,30 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And "#mineList" shows "My evening stream"
     And "#mineList" shows "THE NBX"
 
+  Scenario: The usual value of a blank can be changed before the task is kept
+    When I ask the computer "open the newest stream of THE NBX"
+    And Claude runs "Find the channel" and it works
+    And Claude says "It is open."
+    And I tap the "#btnTalkKeep" control
+    And Claude writes it down as "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And I type "NASA" into "#kv0"
+    And I tap the "#btnKeep" control
+    Then the computer remembers "Latest stream"
+    And its blank is kept as "NASA"
+    And "#mineList" shows "NASA"
+
+  Scenario: A blank that is emptied keeps the value that worked
+    When I ask the computer "open the newest stream of THE NBX"
+    And Claude runs "Find the channel" and it works
+    And Claude says "It is open."
+    And I tap the "#btnTalkKeep" control
+    And Claude writes it down as "Latest stream" with the blank "Which channel?" set to "THE NBX"
+    And I empty the field "#kv0"
+    And I tap the "#btnKeep" control
+    Then the computer remembers "Latest stream"
+    And its blank is kept as "THE NBX"
+    And "#mineList" shows "THE NBX"
+
   Scenario: A remembered task runs with another value, and no AI is asked
     Given the computer remembers "Latest stream" with the blank "Which channel?" set to "THE NBX"
     When I open the "AI" tab

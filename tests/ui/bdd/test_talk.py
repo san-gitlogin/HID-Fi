@@ -218,6 +218,17 @@ def remembers(ctx, name):
     _until(ctx, lambda: [r["name"] for r in _pc(ctx).recipes] == [name], lambda: f"it has {_pc(ctx).recipes}")
 
 
+@when(parsers.parse('I empty the field "{sel}"'))
+def empty_field(ctx, sel):
+    ctx["ui"].page.fill(sel, "")
+    assert ctx["ui"].page.input_value(sel) == ""
+
+
+@then(parsers.parse('its blank is kept as "{value}"'))
+def blank_kept(ctx, value):
+    _until(ctx, lambda: [p["default"] for r in _pc(ctx).recipes for p in r["params"]] == [value], lambda: f"it has {_pc(ctx).recipes}")
+
+
 @when(parsers.parse('I tap "{name}" among the remembered tasks'))
 def tap_mine(ctx, name):
     row = ctx["ui"].page.locator("#mineList .taskrow", has_text=name)
