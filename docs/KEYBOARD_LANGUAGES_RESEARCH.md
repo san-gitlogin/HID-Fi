@@ -83,10 +83,91 @@ Rules that follow:
 
 Stage 3 gives every language early, without touching the on-screen keyboard's layout.
 
+## The open questions, answered (2026-12-26)
+
+Asked by the owner: "research and get to know and be confident ... universal and support all languages". Every layout of all three
+systems was read; on Windows a simulated USB keyboard (what the board is to a computer) typed on all of them in the Windows 11 VM.
+
+### Shortcuts: solved for every layout
+
+| System | Layouts | Result |
+|---|---|---|
+| Windows 11 | 218 | All have every A-Z shortcut key. Typed as a USB keyboard: right on 218 of 218 |
+| macOS 15 | 244 | 233 give all of A-Z with Cmd held, also Russian, Arabic, Tamil. 11 (Akan, Azeri, the Sami layouts, Turkmen) lack 1 to 4 letters |
+| Linux | 597 | Read, not typed. Latin ones: the letter's key. Others: GTK, Qt and Firefox look for a Latin layout second in the person's list (their source). With none, a normal keyboard fails there too |
+
+So shortcuts need the computer's layout and nothing else. On most non-Latin layouts the letters sit where US has them; not on all
+(Windows: Latvian, two Bulgarian ones, Macedonian; Mac: Tifinagh). macOS also moves some **symbol** shortcuts by itself (Cmd+[ is
+Cmd+o-umlaut on German; Apple does not publish the list): letters first, symbols each measured or left out and said so.
+
+### Text by pressing keys
+
+- Windows, typed and read back: **210 of 218 layouts exact** for every character the layout has. Seven Chinese, Japanese and Korean
+  entries were not active (language not installed), which the test noticed. One, Tamil Anjal, types Tamil although Windows' own table
+  says Latin letters; the reason was not found.
+- All 94 US characters can be typed by keys on 103 of 244 Mac layouts and 342 of 597 Linux ones (computed) and 95 of 218
+  Windows ones. The others need inserted letters for some or most of English.
+- The first run had 26 wrong. Three lessons: accent key + Space does not always give the accent (read the result, never assume it);
+  a layout switch takes time and can fail (ask which one is active, before the text); the recorder itself could not show all scripts.
+
+### Inserted letters (18 samples: 15 scripts, emoji families, symbols)
+
+| Where | Result |
+|---|---|
+| Windows: Chrome text, password, text area, editor; Windows Terminal; old console | 18 of 18 each |
+| Windows Notepad | loses or repeats letters at 4 ms on a cold computer and when a word goes at once; right at 15 ms and slower, cold and warm |
+| Mac: Chromium and WebKit, text, password, editor | 107 of 108. Khmer in Chromium's password box comes out in the wrong order letter by letter (every time), right as a whole word (every time) |
+| Mac: Terminal, Word, Firefox | not run |
+
+So the two systems need **opposite** ways: Windows one letter at a time, 15 ms apart; Mac whole words, up to about 20 units.
+Windows does not say when it blocks insertion into a window run as administrator (Microsoft): compare rights first, and say so.
+
+### Chinese, Japanese and Korean typing helpers (IME) on Windows
+
+A new danger, for today's product too. With the helper on, keys for `hello` became Korean or Japanese letters; insertion lost a Chinese
+comma and turned a Japanese word wrong. Password boxes were safe. With the helper closed for the length of the text and then put
+back: 18 of 18 in all three. macOS: others report insertion passes an active helper; not measured here.
+
+### Lock and sign-in screens
+
+- **Windows**: the lock screen and the sign-in screen after a restart both used the layout of the person's own list and show its name;
+  the old registry value under `.DEFAULT` that guides name did not decide it. On a French Windows after a restart, a 24-character test
+  password typed the way v5.0 does was refused; typed by the French table it signed in at the first try.
+- **Mac**: `nvram prev-lang:kbd` holds the start-up layout (here the same number as the layout in use, -3), so the Companion can
+  read it and warn when they differ. People report a US start-up screen on Macs with FileVault. Not tried: needs a restart of the Mac.
+- **BitLocker** start screen: a guide says it follows the Windows installation language. Linux disk unlock: its own setting.
+  For these a person chooses "layout at start-up" for the Saved PC.
+
+### Linux: inserted letters depend on the desktop
+
+KDE Plasma 6.8 takes finished text from a program (merged 2026-07-01, read in KWin's source). GNOME: proposed, not found in its main
+code. Sway and similar: through a virtual keyboard with its own table. Elsewhere Ctrl+Shift+U stays, and the page says so.
+
+### What "every language" can honestly mean
+
+- Any character in Unicode 18 (175 scripts) can be **inserted**; the person types it with the phone's own keyboard or ours.
+- **Our own keyboard** can only show languages somebody made a layout for: about 60 scripts are on keys in the three systems together,
+  Keyman names over 2,000 languages (licence checked one by one).
+- Ethnologue: about 7,168 living languages, about 4,178 with a writing system. For the rest no keyboard exists anywhere: that is
+  voice, later.
+
+### Decisions this gives
+
+1. Ask the computer for its layout just before typing; never remember it blindly.
+2. Prove a layout with a visible test line before a password uses it. This also catches a table that lies (Tamil Anjal).
+3. Insertion: Windows by letter at 15 ms, Mac by word, helper closed and put back, rights compared first.
+4. A Saved PC keeps its start-up layout apart from the desktop one.
+5. No Companion: the person picks the layout from the free Linux collection; the test line proves it.
+
+Sources: Microsoft Learn (SendInput), Apple Developer Forums 810390, the source of GTK, Qt, Firefox and KWin, xkeyboard-config,
+zed.dev/blog/keyboard-localization, who-t.blogspot.com 2026/07, github.com/AFK-surf/monoid pull 14602, ctrl.blog (BitLocker),
+unicode.org, ethnologue.com, keyman.com. Tools and raw results: the owner's SSD, `HIDFi-backups/keyboard-research-2026-12-26`; they
+become the automated tests of stage 2. The layouts' own data stays out of this public repository.
+
 ## Still to prove, before the stage that needs it
 
-- Stage 2: reading the layout on a real Windows (terminal, Store apps, administrator windows); every key typed and read back
-  on French and German; which layout the Mac and Windows login screens use.
-- Stage 3: insertion in Chrome, Word, Terminal, password boxes and administrator windows; order and speed over WiFi; Linux.
+- Stage 2: real Linux desktops; the Mac's start-up screen; symbol shortcuts on a Mac; why Tamil Anjal differs; the real board, not
+  the simulated keyboard, on French and German.
+- Stage 3: insertion into Word, the Mac's Terminal, Firefox and administrator windows; an IME on a Mac; order and speed over WiFi.
 - Stage 4: letters on old iPads; long labels; right to left; screen readers.
 - arduino-esp32 `press()` cannot hold a table that changes; use positions (`pressRaw`) and prove US bytes stay identical.

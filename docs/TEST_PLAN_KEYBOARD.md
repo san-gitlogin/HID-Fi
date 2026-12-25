@@ -116,6 +116,8 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | S4 | Lock on a layout where the key moved | locks; "locked" is never said on a wrong key | R3 | STAGE 2, HANDS |
 | S5 | A shortcut whose letter is on no key | not pressed, and said | R1 | STAGE 2 |
 | S6 | Mac setup's two keys on any layout | the same two positions | R6 | STAGE 1 |
+| S7 | A symbol shortcut that macOS moves by itself (Cmd+[ on German) | measured key, or not pressed and said | R1 | STAGE 2 |
+| S8 | A layout with no key for the letter (11 Mac layouts) | not pressed, and said; other shortcuts work | R1 | STAGE 2 |
 | T1 | All 94 characters on each layout, typed and read back | exact | R6 | STAGE 2 |
 | T2 | Accent keys: ^ ~ and backtick alone, before a vowel, last in the text | exact; none left waiting | R6 | STAGE 2 |
 | T3 | Caps Lock on, Shift held by a real keyboard | exact, and put back | R6 | STAGE 2 |
@@ -123,11 +125,16 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | T5 | 4096 bytes of Tamil (about 1365 letters), Hindi joined letters, a family emoji | whole, or refused; the count is in what a person sees as characters | R6 | STAGE 3 |
 | T6 | Layout changed in the middle of a text | stops between characters, says how far | R6 | STAGE 2 |
 | T7 | Text no key and no app can type | reported, nothing replaced | R6 | AUTO US; STAGE 2, 3 |
+| T8 | Chinese, Japanese or Korean helper on, English text or a macro sent | exact; the helper is put back as it was | R6 | STAGE 2 |
+| T9 | The computer's table is wrong (Tamil Anjal) or the layout did not really switch | the test line notices; nothing secret typed | R2, R6 | STAGE 2 |
+| T10 | Accent + Space gives something else than the accent | the table holds what really arrives | R6 | STAGE 2 |
 | P1 | Password with / @ # " ^ ~ on another layout | exact in a visible test first | R2 | STAGE 2, last |
 | P2 | Password that cannot be typed there | **not typed at all**, said why, no Enter | R2 | STAGE 2 |
 | P3 | Login screen's layout differs from the desktop | the Saved PC's own layout | R2 | STAGE 2, HANDS |
 | P4 | Vault secret into a text box, a terminal, the wrong window | typed as now; never sent to the Companion or a log | R2 | STAGE 2, 3 |
 | P5 | An old Saved PC from v5.0 | types exactly as in v5.0 | R2 | STAGE 1 |
+| P6 | A freshly started French Windows, sign-in screen | signs in at the first try; US positions stay refused | R2 | STAGE 2 (done by hand in the VM 2026-12-26) |
+| P7 | The Mac's start-up layout differs from the desktop's | warned before the password is saved | R2 | STAGE 2, HANDS |
 | C1 | Terminal task on each layout, bash, zsh, PowerShell | arrives exact, or never runs | R5 | AUTO US; STAGE 2 |
 | C2 | The AI presses keys or types | same rules; "not done" when it could not | R5 | STAGE 2 |
 | C3 | Open an app: search box, app names in another language | the right name | R6 | STAGE 2, 3 |
@@ -137,6 +144,9 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | A3 | The paired Companion is on another computer than the USB cable | never used for text | R2 | STAGE 3 |
 | A4 | A false or broken layout table, a replayed or forged letter message | refused; US stays | R1, R2 | STAGE 2, 3 |
 | A5 | A window run as administrator, a password box, a terminal, a game | right, or said that it did not arrive | R6 | STAGE 3 |
+| A6 | Insertion on a cold, busy computer (Notepad) | exact: Windows one letter per 15 ms | R6 | STAGE 3 |
+| A7 | Joined scripts in a password box (Khmer in Chromium on a Mac) | exact: whole words | R2 | STAGE 3 |
+| A8 | The program inserting letters dies with the helper closed | the helper comes back on the next start | R6 | STAGE 3 |
 | H1 | Language, tab, size or rotation changes while a key or modifier is held | released first | R4 | AUTO part; STAGE 4 |
 | H2 | Phone asleep, WiFi lost, board unplugged with a key down | released | R4 | AUTO US; STAGE 2 |
 | U1 | Languages: search, add, remove, order, last one removed, saving refused, storage nearly full | English always stays; nothing lost | R8 | STAGE 4 |
@@ -180,14 +190,14 @@ Measured against v5.0 on the same machine, on a quiet computer and under load.
 |---|---|---|
 | 1 | K3, K5, K6, S6, P5: today is recorded. The only behaviour change is K6 | green twice, planted faults seen |
 | 2a | Reading the layout, showing it in Settings; typing unchanged | right on macOS and Windows |
-| 2b | Shortcuts and Lock | S1-S5 |
+| 2b | Shortcuts and Lock | S1-S5, S7, S8 |
 | 2c | Text, macros, commands, emoji entry, on-screen keys | T, C, H |
-| 2d | Passwords | P1-P5 |
-| 3 | Letters inserted by the Companion, from the text box | T5, A1-A5 |
+| 2d | Passwords | P1-P7 |
+| 3 | Letters inserted by the Companion, from the text box | T5, A1-A8 |
 | 4 | Languages on our own keyboard, one group of scripts at a time | U1-U4 |
 
 ## Not known yet
 
-Which layout each login screen uses; how each system treats shortcuts on non-Latin layouts; whether every app takes inserted letters;
-Windows and Linux in general - the numbers above come from macOS. Each is measured before the stage that needs it, and a bad answer
-changes the plan.
+Most questions of 2026-12-25 were measured on 2026-12-26: see "The open questions, answered" in the research. Left: a real Linux
+desktop, the Mac's start-up screen, symbol shortcuts on a Mac, typing helpers on a Mac, Word, the Mac's Terminal, Firefox and
+administrator windows. Each is measured before the stage that needs it, and a bad answer changes the plan.
