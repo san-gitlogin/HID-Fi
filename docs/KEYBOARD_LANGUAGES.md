@@ -1,6 +1,7 @@
 # TODO: every language on the keyboard
 
-**Status: planned, not started (owner, 2026-12-24). Starts only after the AI release is out and stable.**
+**Status: research done 2026-12-25 (`KEYBOARD_LANGUAGES_RESEARCH.md`, with a changed order of stages); building waits for the
+owner's yes.**
 
 **Criticality: HIGHEST. The keyboard is the core of HID-Fi.** Unlocking, macros, terminal tasks, shortcuts and the AI all
 type through the same code. A mistake here does not look like a bug in "languages": it is a wrong password, a changed
