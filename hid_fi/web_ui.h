@@ -913,6 +913,9 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 /* ---------------- lists / logs ---------------- */
 .list{display:flex;flex-direction:column;gap:7px}
 .item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line)}
+.kbrow{width:100%;min-height:48px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.kbrow[aria-checked=true]{border-color:var(--acc)}
+.kbline{margin:10px 0;padding:12px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line);font:15px/1.7 ui-monospace,Menlo,Consolas,monospace;word-spacing:.3em;overflow-wrap:anywhere;user-select:text}
 .frchk{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-size:14px;line-height:1.4;cursor:pointer}
 .frchk input{width:28px;height:28px;flex:none;margin:0;accent-color:var(--bad)}
 .frbig{width:100%;min-height:52px;font-size:16px}
@@ -2538,13 +2541,25 @@ L.ms=Date.now()-t0;
           <p class="hint" style="margin-top:10px">The board works out whether it is plugged into a Mac or a PC from the way the computer reads its USB descriptors &mdash; it never types anything to find out &mdash; and picks the matching lock shortcut, gestures, app switcher and keyboard. Auto lets it decide and re-checks whenever you move the board to another computer; the others pin it, which you need if it called a Linux box Windows, because it cannot tell those two apart on its own.</p>
 
           <div class="sep"></div>
+          <div class="ch"><svg class="ic"><use href="#i-keyboard"/></svg><h2>Keyboard layout</h2></div>
+          <div class="item"><svg class="ic"><use href="#i-keyboard"/></svg>
+            <div class="tx"><b id="kbName">US</b><span id="kbSub" style="white-space:normal"></span></div>
+          </div>
+          <p class="hint" id="kbHint" style="margin-top:8px"></p>
+          <div class="row" style="margin-top:12px">
+            <button class="btn sm" id="btnKbPick">Change</button>
+            <button class="btn sm" id="btnKbTest">Test</button>
+          </div>
+          <div class="chips" style="margin-top:10px"><button class="chip" id="tKbPlaces" aria-pressed="false">On-screen keys by place, for games</button></div>
+
+          <div class="sep"></div>
           <div class="ch"><svg class="ic"><use href="#i-keyboard"/></svg><h2>Mac setup</h2></div>
           <p class="hint">First time on a Mac there are two one-off steps. macOS asks to allow the accessory &mdash; choose Allow while the Mac is <b>unlocked</b>, or it cannot connect. Then the Keyboard Setup Assistant asks the board to identify its keyboard. Tap these two, in order, when it asks, instead of hunting for keys on your own keyboard:</p>
           <div class="row" style="margin-top:12px">
             <button class="btn sm" id="btnIdZ">1&nbsp;&middot;&nbsp;Key by left Shift</button>
             <button class="btn sm" id="btnIdSlash">2&nbsp;&middot;&nbsp;Key by right Shift</button>
           </div>
-          <p class="hint" style="margin-top:10px">The board is a US keyboard, so the answer is always these same two keys. These send exactly what the assistant is waiting for.</p>
+          <p class="hint" style="margin-top:10px">The assistant asks for two places on the keyboard, so the answer is always these same two keys, whatever language the Mac is set to.</p>
 
           <div class="sep"></div>
           <div class="ch"><svg class="ic"><use href="#i-keyboard"/></svg><h2>Emoji and symbols</h2></div>
@@ -2880,7 +2895,10 @@ function connect(){
       else if(m.event==='ap_restored')toast('The board\'s own WiFi is back on: '+(m.ap_ssid||''),'ok');
       // D-02: it moves to where it is used - never while someone signed in over the
       // home network is on it, so this reaches pages on its own WiFi.
-      else if(m.event==='type_done')showTyping(0,false);
+      else if(m.event==='type_done'){showTyping(0,false);
+        if(m.stopped==='layout')toast('Stopped: the computer\'s keyboard changed. '+m.typed+' typed, '+m.left+' left out','bad');}
+      else if(m.event==='kb_layout')paintKb(m);
+      else if(m.event==='no_key')noKey(m);
       else if(m.event==='wifi_moving')toast((m.why==='looking'?'Nobody used the board on '+(m.from||'')+' - trying ':'Moving to the network it is used over: ')+(m.to||''),'ok');
       else if(m.event==='companion_pending'){toast((m.name||'A computer')+' wants to share its screen','info');scrList();}
       else if(m.event==='companion_online')scrList();
@@ -2890,6 +2908,8 @@ function connect(){
       else if(m.event==='agent_hold'){AI_HELD=!!m.on;if(m.who)AI_WHO=m.who;aiPaint();}
       return;}
     if(m.reply==='status'||m.reply==='pong')applyStatus(m);
+    // D-56: nothing was pressed. Said here, because a shortcut button does not wait for an answer.
+    if(m.reply==='no_key')noKey(m);
     // With a PIN set the board greets every new socket with a bare auth_required
     // before it has been asked anything. That greeting answers no command, so it
     // must not take a reply slot - when it did, every later reply on the socket
@@ -2922,6 +2942,13 @@ function connect(){
 // then has nothing to reconnect to, so after a while it says how to find the
 // board instead of spinning: its .local name (which follows it), its own WiFi,
 // or the USB cable. And the first time this phone sees a new address, it says so.
+// Once in a while, not per tap: a key without an answer is tapped again.
+let noKeyAt=0;
+function noKey(m){
+  if(Date.now()-noKeyAt<4000)return;
+  noKeyAt=Date.now();
+  toast('The computer\'s keyboard ('+(m.layout||'?')+') has no key for '+(m.key||m.keys||'that')+'. Nothing was pressed','bad');
+}
 let MDNS_NAME='',AP_SSID='',lostAt=0,lostTold=false;
 const onBoardAp=()=>/^192\.168\.4\./.test(location.hostname);
 const byName=()=>/\.local$/i.test(location.hostname);
@@ -6991,6 +7018,15 @@ function frCountdown(req){
 // computer, because the board may be plugged into a different one by the time
 // the slot is used and the two login windows want different keystrokes.
 let PCS=[],PC_AUTH=false;
+// What the board did, not what was asked. (noKey has already said why a lock had no key.)
+function lockSaid(r){
+  if(r&&r.status==='ok')return toast('Locked','ok');
+  if(!r||r.reply!=='no_key')toast((r&&r.message)||'The board did not answer. The computer may still be open','bad');
+}
+function unlockSaid(r){
+  if(r&&r.status==='ok')return toast(r.reply==='unlock_done'?'Unlock sent':'Already unlocked','ok');
+  toast((r&&r.message)||'The board did not answer','bad');
+}
 const PC_OSN={mac:'macOS',windows:'Windows',linux:'Linux'};
 function loadPcs(){
   send({cmd:'pc_list'},r=>{
@@ -7002,7 +7038,7 @@ function renderPcs(){
   $('pcList').innerHTML=PCS.length
     ? PCS.map(p=>'<div class="item">'+ico('cpu')+
         '<div class="tx"><b>'+esc(p.name)+'</b><span>'+
-          (PC_OSN[p.os]||'Follows this computer')+'</span></div>'+
+          (PC_OSN[p.os]||'Follows this computer')+(p.keys&&p.keys!=='US'?' \u00b7 '+esc(p.keys)+' keyboard':'')+'</span></div>'+
         '<button class="btn sm" data-pcgo="'+p.slot+'">Unlock</button>'+
         '<button class="iconbtn" data-pced="'+p.slot+'" aria-label="Edit">'+ico('edit','ic-sm')+'</button>'+
         '<button class="iconbtn" data-pcdel="'+p.slot+'" aria-label="Forget">'+ico('trash','ic-sm')+'</button>'+
@@ -7010,7 +7046,7 @@ function renderPcs(){
     : '<p class="hint">Nothing saved yet.</p>';
   $('pcList').querySelectorAll('[data-pcgo]').forEach(b=>b.onclick=()=>{
     send({cmd:'unlock',profile:+b.dataset.pcgo,ctrl_alt_del:$('tCad').classList.contains('on')},r=>{
-      toast(r&&r.reply==='unlock_done'?'Unlock sent':'Already unlocked','ok');refresh();});
+      unlockSaid(r);refresh();});
     buzz(12);
   });
   $('pcList').querySelectorAll('[data-pced]').forEach(b=>b.onclick=()=>{
@@ -7028,6 +7064,17 @@ function renderPcs(){
 // No argument saves a new PC; passing a profile edits that slot. Editing never
 // asks for the password again - the board keeps the stored one when the field
 // is left empty, because this page has no way to show it back.
+// The sign-in screen has no Companion to ask, so a saved PC keeps its keyboard itself. Shown only when there is a choice.
+function kbField(edit){
+  const had=edit&&edit.keys&&edit.keys!=='US'?edit.keys:'', now=KB.layout!=='US'?KB.layout:'';
+  if(!had&&!now)return '';
+  const b=(v,t,on)=>'<button class="btn sm'+(on?' on':'')+'" data-pckb="'+v+'">'+esc(t)+'</button>';
+  const use=now&&KB.layout_ok;
+  return '<div class="fld"><label>Keyboard at its sign-in screen</label><div class="row" id="pc_kb">'+
+    (had?b('keep',had,true):'')+(use&&now!==had?b('here',now,!edit):'')+b('us','US, as before',!had&&!(use&&!edit))+'</div><p class="hint">'+
+    (now&&!KB.layout_ok&&now!==had?'This computer types '+esc(now)+'. Test that first (Settings, Keyboard layout), and it can be used here.'
+      :'Usually the one the computer uses every day. If the password is refused, try the other.')+'</p></div>';
+}
 function pcEditor(edit){
   if(!PC_AUTH)return toast('Set an access PIN first','bad');
   const osNow=(OS==='mac'?'mac':OS==='linux'?'linux':'windows');
@@ -7038,6 +7085,7 @@ function pcEditor(edit){
     '<div class="fld"><label>This computer is</label><div class="row" id="pc_os">'+
       opt('windows','Windows')+opt('mac','macOS')+opt('linux','Linux')+opt('auto','Auto')+
     '</div><p class="hint">Its login screen is woken differently on each, and the board may be plugged into another computer by the time you use this. Auto follows whatever is attached.</p></div>'+
+    kbField(edit)+
     '<div class="fld"><label>PC password</label><input type="password" id="pc_p" autocomplete="off" placeholder="'+(edit?'Leave empty to keep the saved one':'')+'" value="'+esc(edit?'':$('unlockPw').value)+'"></div>'+
     '<p class="hint">The board stores this in flash, which is not encrypted. Anyone who takes the board can read it, so treat it like a written-down password. The access PIN is what stops someone in radio range using it.</p>'+
     '<button class="btn ok blk" id="pc_ok" style="margin-top:14px">'+ico('check','ic-sm')+'Save</button>',
@@ -7047,6 +7095,8 @@ function pcEditor(edit){
         os=b.dataset.pcos;
         $('pc_os').querySelectorAll('[data-pcos]').forEach(x=>x.classList.toggle('on',x===b));
       });
+      if($('pc_kb'))$('pc_kb').querySelectorAll('[data-pckb]').forEach(b=>b.onclick=()=>
+        $('pc_kb').querySelectorAll('[data-pckb]').forEach(x=>x.classList.toggle('on',x===b)));
       $('pc_ok').onclick=()=>{
         const n=$('pc_n').value.trim(), p=$('pc_p').value;
         if(!n)return toast('A name is needed','bad');
@@ -7054,6 +7104,8 @@ function pcEditor(edit){
         const m={cmd:'pc_save',name:n,os:os};
         if(p)m.password=p;
         if(edit)m.slot=edit.slot;
+        const kb=$('pc_kb')&&$('pc_kb').querySelector('.on');
+        if(kb&&kb.dataset.pckb!=='keep')m.keys=kb.dataset.pckb;
         send(m,r=>{
           if(r&&r.status==='ok'){toast(edit?'Updated':'Saved on the board','ok');$('unlockPw').value='';closeSheet();syncAll();}
           else toast((r&&r.message)||'Save failed','bad');
@@ -7079,6 +7131,86 @@ function refresh(){
 }
 function paintUni(d){
   document.querySelectorAll('[data-uni]').forEach(b=>b.classList.toggle('on',!!d['unicode_'+b.dataset.uni]));
+}
+// ---- the computer's keyboard layout (D-56) -----------------------------------------
+// A keyboard sends places and the computer makes the letters, so the board has to know that computer's layout. The
+// Companion reads it; without it a person picks it here. US is the board's own way and needs nothing.
+let KB={layout:'US',layout_from:'none',layout_ok:true};
+const KB_FROM={auto:'Read from the computer by HID-Fi Companion',hand:'Picked by hand',us:'You chose to type as on a US keyboard',
+  hand_other:'The one you picked is for another kind of computer, so US is used here',none:'HID-Fi types as on a US keyboard'};
+function paintKb(d){
+  if(d.layout===undefined)return;
+  KB={layout:d.layout,layout_from:d.layout_from,layout_ok:d.layout_ok};
+  $('kbName').textContent=KB.layout;
+  $('kbSub').textContent=KB_FROM[KB.layout_from]||'';
+  $('kbHint').textContent=KB.layout!=='US'
+    ?(KB.layout_ok?'Tested. Text, shortcuts and passwords all use it.'
+      :'Text and shortcuts use it. Passwords will too, once you have tested it.')
+    :KB.layout_from==='none'?'Another keyboard on the computer, like French? Pick it here. HID-Fi Companion finds it by itself.':'';
+  $('btnKbTest').classList.toggle('ok',KB.layout!=='US'&&!KB.layout_ok);
+  kbPlaces(d.layout_places);
+}
+function kbPlaces(on){$('tKbPlaces').classList.toggle('on',!!on);$('tKbPlaces').setAttribute('aria-pressed',!!on);}
+function kbPick(){
+  send({cmd:'kb_layout'},r=>{
+    if(!r||r.reply!=='kb_layout')return toast((r&&r.message)||'The board did not answer','bad');
+    const row=(id,name,sub)=>'<button class="item kbrow" role="radio" aria-checked="'+(r.use===id)+'" data-kb="'+esc(id)+'">'+
+      '<div class="tx"><b>'+esc(name)+'</b>'+(sub?'<span style="white-space:normal">'+esc(sub)+'</span>':'')+'</div>'+(r.use===id?ico('check','ic-sm'):'')+'</button>';
+    sheet('The computer\'s keyboard',
+      '<p class="hint">The one the <b>computer</b> is set to, not this phone.</p>'+
+      (r.known.length?'<div class="fld"><label for="kb_q">Find</label><input id="kb_q" autocomplete="off" spellcheck="false" placeholder="French, German\u2026"></div>':'')+
+      '<div class="list" role="radiogroup" aria-label="Keyboard layouts" id="kb_l">'+
+      row('auto','Automatic',r.read?'HID-Fi Companion says: '+r.read:'Needs HID-Fi Companion running on the computer')+
+      row('us','US, as before','Presses the keys of a US keyboard')+
+      r.known.map(k=>row(k.id,k.name)).join('')+'</div>'+
+      (r.known.length?'<p class="hint" id="kb_none" style="display:none">Not in this list. HID-Fi Companion on the computer reads any layout.</p>'
+        :'<p class="hint">Choose the computer (macOS, Windows or Linux) first to see its layouts.</p>'),
+      ()=>{
+        const rows=[...$('kb_l').querySelectorAll('[data-kb]')];
+        rows.forEach(b=>b.onclick=()=>{
+          send({cmd:'kb_layout',use:b.dataset.kb},q=>{
+            if(!q||q.reply!=='kb_layout')return toast((q&&q.message)||'Not changed','bad');
+            paintKb(q);closeSheet();buzz(8);
+            toast(q.layout==='US'?'Typing as on a US keyboard':'Keyboard: '+q.layout+(q.layout_ok?'':'. Test it, so passwords can use it'),'ok');
+          });
+        });
+        const q=$('kb_q');
+        if(q)q.oninput=()=>{
+          const w=q.value.trim().toLowerCase();let n=0;
+          rows.forEach(b=>{const on=!w||b.textContent.toLowerCase().includes(w);b.style.display=on?'':'none';if(on)n++;});
+          $('kb_none').style.display=n?'none':'';
+        };
+      });
+  });
+}
+// HID is one way: only a person can say what the computer showed. Their yes counts for exactly this layout.
+function kbTest(){
+  sheet('Test the keyboard',
+    '<p class="hint">On the computer, click into an <b>empty text box</b>, like a new note. Not a password box: you have to see the letters.</p>'+
+    '<button class="btn ok blk" id="kb_go" style="margin-top:14px">'+ico('keyboard','ic-sm')+'Type the test line</button>',
+    ()=>{$('kb_go').onclick=()=>{
+      $('kb_go').disabled=true;
+      send({cmd:'kb_test'},r=>{
+        if(!r||r.reply!=='kb_test'){closeSheet();return toast((r&&r.message)||'Test failed','bad');}
+        sheet('Is it the same?',
+          '<p class="hint">The computer should show exactly this:</p>'+
+          '<p class="kbline" id="kb_line">'+esc(r.line)+'</p>'+
+          (r.missing?'<p class="hint">Left out, because this keyboard has no key for them: <b>'+esc(r.missing)+'</b></p>':'')+
+          '<button class="btn ok blk" id="kb_yes" style="margin-top:14px">'+ico('check','ic-sm')+'Yes, exactly the same</button>'+
+          '<button class="btn blk" id="kb_no" style="margin-top:8px">No, something is different</button>',
+          ()=>{
+            $('kb_yes').onclick=()=>{
+              if(r.layout==='US'){closeSheet();return toast('Good. Nothing to change','ok');}
+              send({cmd:'kb_layout',right:r.hash},q=>{
+                closeSheet();
+                if(q&&q.reply==='kb_layout'){paintKb(q);toast('Passwords use this keyboard too now','ok');}
+                else toast((q&&q.message)||'Not saved','bad');
+              });
+            };
+            $('kb_no').onclick=()=>{toast('Then it has another layout. Pick it here','info');kbPick();};
+          });
+      });
+    };});
 }
 function paintShare(on,active,waiting){
   const b=$('tShare');if(!b)return;
@@ -7278,6 +7410,7 @@ function applyStatus(d){
   }
   if(d.reset_request)frAsk(d.reset_request);
   if(d.unicode_mac!==undefined)paintUni(d);
+  paintKb(d);
   if(d.pointer_mode)$('ptrMode').textContent=modeWord(d.pointer_mode);
   if(d.agent_link!==undefined&&$('tAgentLink'))$('tAgentLink').classList.toggle('on',!!d.agent_link);
   taskBanner(d.term?d.term.title:null);   // D-24: a task another phone started shows here too
@@ -7520,6 +7653,12 @@ function bindAll(){
     buzz(8);
     toast(on?'Emoji and symbols on for '+SC_NAME[b.dataset.uni]:'Emoji and symbols off for '+SC_NAME[b.dataset.uni]);
   });
+  $('btnKbPick').onclick=kbPick;
+  $('btnKbTest').onclick=kbTest;
+  $('tKbPlaces').onclick=()=>send({cmd:'kb_layout',places:!$('tKbPlaces').classList.contains('on')},r=>{
+    if(!r||r.reply!=='kb_layout')return toast((r&&r.message)||'Not changed','bad');
+    paintKb(r);toast(r.layout_places?'On-screen keys press places':'On-screen keys press letters','ok');
+  });
   // HID is one way, so the board cannot see whether the sample arrived. The
   // user is the only witness - their answer, not the send, flips the setting.
   document.querySelectorAll('[data-uni-test]').forEach(b=>b.onclick=()=>{
@@ -7537,9 +7676,9 @@ function bindAll(){
     buzz(8);
   });
   // The Keyboard Setup Assistant asks for the key beside each Shift; the board is
-  // a US keyboard so those are always Z and /. These answer it with one tap.
-  if($('btnIdZ'))$('btnIdZ').onclick=()=>{send({cmd:'press',keys:'z'});buzz(10);toast('Sent Z');};
-  if($('btnIdSlash'))$('btnIdSlash').onclick=()=>{send({cmd:'press',keys:'/'});buzz(10);toast('Sent /');};
+  // answers by place, so the computer's layout does not matter. One tap each.
+  if($('btnIdZ'))$('btnIdZ').onclick=()=>{send({cmd:'press',keys:'POS_Z'});buzz(10);toast('Sent the key by left Shift');};
+  if($('btnIdSlash'))$('btnIdSlash').onclick=()=>{send({cmd:'press',keys:'POS_SLASH'});buzz(10);toast('Sent the key by right Shift');};
   $('scq').oninput=renderSC;
   document.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{
     if(b.dataset.md==='mute'){toggleMute();buzz(10);return;}
@@ -7687,16 +7826,19 @@ function bindAll(){
         if(confirm('The board thinks this computer is already unlocked. Type the password anyway?'))go(true);
         return;
       }
-      toast(r&&r.reply==='unlock_done'?'Unlock sent':'Done','ok');refresh();
+      unlockSaid(r);refresh();
     });
     go(false);
   };
-  $('btnLock').onclick=()=>send({cmd:'lock'},()=>{toast('Locked','ok');refresh();});
+  $('btnLock').onclick=()=>send({cmd:'lock'},r=>{lockSaid(r);refresh();});
   $('btnLockUnlock').onclick=()=>{
     const pw=$('unlockPw').value;if(!pw)return toast('Enter the password','bad');
-    send({cmd:'lock',force:true});toast('Locking, unlocking in 3s');
-    setTimeout(()=>send({cmd:'unlock',password:pw,ctrl_alt_del:$('tCad').classList.contains('on'),force:true},
-      ()=>{toast('Done','ok');refresh();}),3000);
+    send({cmd:'lock',force:true},r=>{
+      if(!r||r.status!=='ok')return lockSaid(r);              // not locked: a password typed now would land in an open window
+      toast('Locking, unlocking in 3s');
+      setTimeout(()=>send({cmd:'unlock',password:pw,ctrl_alt_del:$('tCad').classList.contains('on'),force:true},
+        q=>{unlockSaid(q);refresh();}),3000);
+    });
   };
   $('tCad').onclick=()=>$('tCad').classList.toggle('on');
 
@@ -8047,7 +8189,8 @@ function doType(withEnter,srcId){
   // plain ones itself, and says how many characters it had to leave out.
   send({cmd:'type',text:v,enter:withEnter},r=>{
     if(r&&r.status==='error')return toast(r.message||'The board did not type it','bad');
-    if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. For emoji, see Settings \u2192 Emoji and symbols','bad');
+    if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. '+(KB.layout!=='US'&&/[!-~]/.test(v)?'The computer\'s keyboard ('+KB.layout+') may have no key for '+(r.skipped>1?'them':'it')
+      :'For emoji, see Settings \u2192 Emoji and symbols'),'bad');
     // At a chosen pace the text takes a while: say so, with Pause and Stop.
     if(r&&r.status==='ok'&&r.cps>0&&r.queued>0)showTyping(r.queued,TYPE_PAUSED);
   });

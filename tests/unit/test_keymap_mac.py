@@ -77,8 +77,8 @@ def test_every_layout_of_this_mac_types_right():
                 if u not in before:
                     screen += mac.press(data, 49 if u == 0x2C else CODE[u], (2 if mods & 0x22 else 0) | (8 if mods & 0x40 else 0), dead)
             before = set(down)
-        if screen != "".join(c for c in CHARS if c in can) or dead.value or r["held"]:
-            wrong.append((id_, screen))
+        if screen != "".join(c for c in CHARS if c in can) or dead.value & 0xFFFF or r["held"]:   # the upper half is the last accent, not a waiting one
+            wrong.append((id_, screen, "missing: " + "".join(c for c in screen if c not in can), dead.value, r["held"]))
     assert not wrong, wrong[:5]
     # With Cmd held macOS looks the key up again (Russian turns Latin): the key we press must mean that letter there.
     for k, r in enumerate(out[len(here):]):

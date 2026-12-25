@@ -23,6 +23,7 @@ rubato = "5.0.1"
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 jpeg-encoder = "0.7.1"
 base64 = "0.22"
+unicode-segmentation = "1.13.3"      # D-57: a text is cut between letters, never inside one
 
 # WebRTC's DTLS on each OS's own crypto: Apple's on macOS, CNG on Windows, and
 # RustCrypto elsewhere. No C library to build on the platforms that have their own.
@@ -80,6 +81,9 @@ features = [
     "Win32_System_Variant",
     "Win32_UI_Shell_PropertiesSystem",
     "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_UI_Input_Ime",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ]
 

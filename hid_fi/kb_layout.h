@@ -62,6 +62,7 @@ static void kmFields(JsonDocument& d) {
     d["layout"] = kmName();
     d["layout_from"] = kmSource();
     d["layout_ok"] = kmNow ? kmProvenMap(*kmNow) : true;
+    d["layout_places"] = kmPos;
 }
 
 static void kmAllUp() { kmScreen.n = 0; if (hidReady) Keyboard.releaseAll(); }
@@ -214,19 +215,20 @@ void handleKbLayout(const JsonDocument& in) {
     kmFields(d);
     d["use"] = kmUs ? String("us") : kmHandId.length() ? kmHandId : String("auto");
     d["read"] = kmAutoName;                        // what the Companion says, also when something else was picked
-    d["places"] = kmPos;
     JsonArray a = d["known"].to<JsonArray>();
     for (const auto& b : km::BUILTIN) if (b.os & (1 << hostOs())) { JsonObject o = a.add<JsonObject>(); o["id"] = b.id; o["name"] = b.name; }
     sendJson(d);
 }
 
-// Every character a US keyboard has, typed where the person can see it. The same way passwords would go.
+// Every character a US keyboard has, in groups an eye can compare, typed where the person can see it. The same way
+// passwords would go.
+static const char KM_TEST[] = "abcdefgh ijklmnop qrstuvwxyz ABCDEFGH IJKLMNOP QRSTUVWXYZ 01234 56789 !\"#$%&'( )*+,-./ :;<=>?@ [\\]^_` {|}~";
 void handleKbTest() {
     if (!needHid()) return;
     String line, missing;
-    for (int c = '!'; c <= '~'; c++) {
-        const km::Key* k = km::text(kmNow, (uint8_t)c);
-        if (k && !k->u) missing += (char)c; else line += (char)c;
+    for (const char* c = KM_TEST; *c; c++) {
+        const km::Key* k = km::text(kmNow, (uint8_t)*c);
+        if (k && !k->u) missing += *c; else line += *c;
     }
     typeString(line.c_str());
     JsonDocument d;

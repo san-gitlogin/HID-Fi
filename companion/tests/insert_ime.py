@@ -1,0 +1,119 @@
+"""Windows, on its desktop: the Companion's insertion while a Chinese, Japanese or Korean typing helper is on (D-57), and into
+Notepad. The helper must be back on afterwards. Needs those languages (Settings, or Add-WindowsCapability Language.Basic~~~ja-JP).
+    HIDFI_INSERT=C:\\hidfi\\insert.exe python insert_ime.py"""
+import ctypes as C
+import os
+import subprocess
+import sys
+import time
+from ctypes import wintypes as W
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from insert_real import TEXTS, in_front, put, say  # noqa: E402
+import insert_real  # noqa: E402
+
+u, imm = C.WinDLL("user32"), C.WinDLL("imm32")
+P = C.c_void_p
+u.GetForegroundWindow.restype = u.LoadKeyboardLayoutW.restype = imm.ImmGetDefaultIMEWnd.restype = P
+imm.ImmGetDefaultIMEWnd.argtypes = [P]
+u.SendMessageW.argtypes, u.SendMessageW.restype = [P, W.UINT, C.c_size_t, C.c_ssize_t], C.c_ssize_t
+u.PostMessageW.argtypes = [P, W.UINT, C.c_size_t, C.c_void_p]
+
+
+def ime(what, value=0):
+    return u.SendMessageW(imm.ImmGetDefaultIMEWnd(u.GetForegroundWindow()), 0x283, what, value)
+
+
+def key(v):
+    u.keybd_event(v, 0, 0, 0)
+    u.keybd_event(v, 0, 2, 0)
+    time.sleep(.05)
+
+
+def native():
+    return ime(5) != 0 and ime(1) & 1
+
+
+def turn_on(name):
+    for _ in range(4):
+        if native():
+            return True
+        {"Chinese": lambda: key(0x10), "Japanese": lambda: (key(0xF3), key(0xF2)), "Korean": lambda: (ime(6, 1), ime(2, 1))}[name]()
+        time.sleep(.6)
+    return native()
+
+
+def helpers():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        before = in_front()
+        b = p.chromium.launch(channel="chrome", headless=False)
+        pg = b.new_page()
+        pg.set_content('<input id=a style="width:90%">')
+        time.sleep(1.5)
+        pg.bring_to_front()
+        time.sleep(1)
+        pid = insert_real.bring(before)
+        for name, kl in (("Chinese", "00000804"), ("Japanese", "00000411"), ("Korean", "00000412")):
+            pg.evaluate("document.getElementById('a').value='';document.getElementById('a').focus()")
+            u.PostMessageW(u.GetForegroundWindow(), 0x50, 0, u.LoadKeyboardLayoutW(kl, 0x81))
+            time.sleep(1.5)
+            if not turn_on(name):
+                print(f"     {name}: its helper does not turn on - not tested")
+                continue
+            key(0x47)                           # g: the helper takes it - it is really on
+            time.sleep(.3)
+            if pg.evaluate("document.getElementById('a').value") == "g" and name != "Chinese":
+                print(f"     {name}: the helper is not on - not tested")
+                continue
+            key(0x1B), key(0x1B)
+            wrong = []
+            for t in TEXTS:
+                pg.evaluate("document.getElementById('a').value='';document.getElementById('a').focus()")
+                said = put(t.strip(), pid)
+                time.sleep(.2)
+                got = pg.evaluate("document.getElementById('a').value")
+                if got != t.strip():
+                    wrong.append((t, got, said))
+            say(f"{name} helper on", len(TEXTS) - len(wrong), len(TEXTS), wrong)
+            say(f"{name} helper back on afterwards", int(bool(native())), 1, [] if native() else [("on", "off", "")])
+        b.close()
+
+
+def notepad():
+    before = in_front()
+    p = subprocess.Popen(["notepad.exe"])
+    time.sleep(5)
+    pid, top = in_front(), u.GetForegroundWindow()
+    if pid == before:
+        return print("     Notepad did not come to the front - not tested")
+    edits = []
+    cb = C.WINFUNCTYPE(C.c_bool, P, P)
+
+    def each(w, _):
+        c = C.create_unicode_buffer(99)
+        u.GetClassNameW(P(w), c, 99)
+        if "Edit" in c.value:
+            edits.append(w)
+        return True
+    u.EnumChildWindows(P(top), cb(each), None)
+    e, wrong, empty = P(edits[-1]), [], C.create_unicode_buffer("")
+    for t in TEXTS:
+        u.SendMessageW(e, 0x0C, 0, C.addressof(empty))
+        said = put(t.strip(), pid)
+        time.sleep(.3)
+        got = C.create_unicode_buffer(2000)
+        u.SendMessageW(e, 0x0D, 2000, C.addressof(got))
+        if got.value != t.strip():
+            wrong.append((t, got.value, said))
+    say("Notepad", len(TEXTS) - len(wrong), len(TEXTS), wrong)
+    u.SendMessageW(e, 0x0C, 0, C.addressof(empty))
+    p.kill()
+    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+
+
+if __name__ == "__main__":
+    notepad()
+    helpers()
+    print("all right" if not insert_real.bad else f"{insert_real.bad} wrong")
+    sys.exit(bool(insert_real.bad))

@@ -17,6 +17,7 @@ pub mod door;
 pub mod dxgi;
 pub mod frame;
 pub mod front;
+pub mod insert;
 pub mod look;
 #[cfg(windows)]
 pub mod mf;

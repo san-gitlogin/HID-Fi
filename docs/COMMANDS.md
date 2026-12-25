@@ -106,8 +106,8 @@ keyboard. On a US computer, or when nothing is known, not one report differs fro
 
 ```json
 {"cmd":"kb_layout"}
-{"status":"ok","reply":"kb_layout","layout":"French","layout_from":"auto","layout_ok":false,"use":"auto","read":"French",
- "places":false,"known":[{"id":"gb","name":"British"}, ...]}
+{"status":"ok","reply":"kb_layout","layout":"French","layout_from":"auto","layout_ok":false,
+ "layout_places":false,"use":"auto","read":"French","known":[{"id":"gb","name":"British"}, ...]}
 ```
 
 - `layout_from`: `auto` (read by the Companion on this USB cable), `hand` (picked), `hand_other` (picked for another kind

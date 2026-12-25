@@ -42,9 +42,9 @@ Feature: The Settings tab
     And I see the message "<toast>"
 
     Examples:
-      | button     | key | toast  |
-      | btnIdZ     | z   | Sent Z |
-      | btnIdSlash | /   | Sent / |
+      | button     | key       | toast                       |
+      | btnIdZ     | POS_Z     | Sent the key by left Shift  |
+      | btnIdSlash | POS_SLASH | Sent the key by right Shift |
 
   # ---- Emoji and symbols ---------------------------------------------------------
 

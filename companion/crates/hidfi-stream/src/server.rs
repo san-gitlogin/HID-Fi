@@ -20,6 +20,8 @@
 //!   viewer → {"t":"remember"} in a conversation     -> an event "recipe" to look at, then "recipe_save"
 //!   viewer → {"t":"recipes"} | {"t":"recipe_save","recipe"} | {"t":"recipe_forget","id"} | {"t":"recipe_run","id","values"}
 //!   app    → {"t":"recipes","list","saved"?,"error"?}  (src/recipe.rs); a run is a conversation
+//!   viewer → {"t":"insert","text"}                instead of an offer (D-57): letters into the window in front; {"t":"stop"}
+//!   app    → {"t":"inserting","typed","of"}...  {"t":"inserted","typed","of","error"?} (src/insert.rs)
 //!   viewer → {"t":"run","command"}                  instead of an offer (D-28): one allowed command, hidden
 //!   app    → {"t":"ran","text","code"} | {"t":"ran","error":"busy"|"too_long"|"timeout"}
 //!   app    → {"t":"end","reason"}                   then closes
@@ -241,6 +243,10 @@ enum FromViewer {
     },
     Key,
     Bye,
+    /// D-57: text for the window in front, instead of a screen session.
+    Insert {
+        text: String,
+    },
     /// D-27: a question for Claude Code on this computer, instead of a screen session.
     Ask {
         prompt: String,
@@ -726,6 +732,51 @@ fn read(ws: &mut WebSocket<TcpStream>, deadline: Instant) -> Result<Got, String>
     }
 }
 
+/// D-57: the text goes in on its own thread, so a Stop - or the phone going away - ends it between two letters.
+fn insert(ws: &mut WebSocket<TcpStream>, text: String) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let s = stop.clone();
+    let worker = std::thread::spawn(move || {
+        let of = unicode_segmentation::UnicodeSegmentation::graphemes(text.as_str(), true).count();
+        let mut said = Instant::now();
+        let d = crate::insert::insert(&text, &s, |n| {
+            if said.elapsed() >= Duration::from_millis(400) {
+                said = Instant::now();
+                let _ = tx.send(serde_json::json!({"t":"inserting","typed":n,"of":of}));
+            }
+        });
+        let mut m = serde_json::json!({"t":"inserted","typed":d.typed,"of":d.of});
+        if let Some(why) = d.why {
+            m["error"] = why.word().into();
+        }
+        let _ = tx.send(m);
+    });
+    loop {
+        while let Ok(m) = rx.try_recv() {
+            let last = m["t"] == "inserted";
+            if send(ws, m).is_err() {
+                stop.store(true, Ordering::Relaxed);
+            }
+            if last {
+                let _ = worker.join();
+                return;
+            }
+        }
+        match read(ws, Instant::now() + Duration::from_millis(20)) {
+            Ok(Got::Quiet) => {}
+            Ok(Got::Msg(Some(FromViewer::Stop | FromViewer::Bye))) | Err(_) => {
+                stop.store(true, Ordering::Relaxed);
+                if worker.is_finished() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(Got::Msg(_)) => {}
+        }
+    }
+}
+
 /// The first message, which must arrive in time and be of the right kind.
 fn expect(ws: &mut WebSocket<TcpStream>, within: Duration) -> Option<FromViewer> {
     match read(ws, Instant::now() + within) {
@@ -796,7 +847,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
     let mut shown = (c.displays)();
     send(&mut ws, {
         let mut r =
-            serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown),"talks":true});
+            serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown),"talks":true,"inserts":crate::insert::able()});
         if let Some(h) = &c.audio {
             r["audio"] = audio_json(&h.state(), here);
         }
@@ -853,6 +904,11 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
                     return Ok(());
                 }
                 return talk(&mut ws, tag, (0, 0));
+            }
+            Ok(Got::Msg(Some(FromViewer::Insert { text }))) => {
+                insert(&mut ws, text);
+                let _ = ws.close(None);
+                return Ok(());
             }
             Ok(Got::Msg(Some(FromViewer::TaskSince { conv, from }))) => {
                 return talk(&mut ws, tag, (conv, from));

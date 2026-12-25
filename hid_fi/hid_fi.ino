@@ -6055,7 +6055,11 @@ void onWsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
                 name[n] = 0;
                 if (hidKeyFor(name)) {
                     usbWakeHost();
-                    screenKey(name, payload[1]);
+                    if (!screenKey(name, payload[1])) {      // no answer goes back for a frame: say it as an event
+                        JsonDocument ev;
+                        ev["event"] = "no_key"; ev["key"] = name; ev["layout"] = kmName();
+                        broadcastJson(ev);
+                    }
                 }
             }
             break;

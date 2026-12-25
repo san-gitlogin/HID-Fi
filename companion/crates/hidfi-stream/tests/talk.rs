@@ -1450,3 +1450,103 @@ fn a_request_of_the_persons_own_is_not_their_stop_to_the_guest() {
     let t = g.run("echo second");
     assert!(t.contains("second"), "{t}");
 }
+
+// ---- D-57: letters no key makes, from the phone into the window in front ----
+
+impl App {
+    fn typed(&self) -> String {
+        std::fs::read_to_string(self.dir.join("book").join("typed")).unwrap_or_default()
+    }
+    fn mark(&self, name: &str) {
+        std::fs::write(self.dir.join("book").join(name), "").unwrap();
+    }
+}
+
+fn inserted(p: &mut Phone) -> Value {
+    loop {
+        let m = p.read();
+        if m["t"] == "inserted" {
+            return m;
+        }
+        assert_eq!(m["t"], "inserting", "{m}");
+    }
+}
+
+#[test]
+fn any_language_goes_in_whole_and_in_order() {
+    let a = app(None, "Notes");
+    let text = "தமிழ் ஸ்ரீ | नमस्ते क्षत्रिय | ខ្មែរ | 你好，世界 | עברית العربية | 🙂👨‍👩‍👧🇮🇳 | ẹ́\nnew line";
+    let mut p = a.phone(json!({"t": "insert", "text": text}));
+    let m = inserted(&mut p);
+    assert_eq!(m["typed"], m["of"]);
+    assert!(m["error"].is_null(), "{m}");
+    assert_eq!(a.typed(), text);
+}
+
+#[test]
+fn stop_ends_it_between_two_letters_and_says_how_far_it_got() {
+    let a = app(None, "Notes");
+    let text = "வணக்கம் உலகம் ".repeat(40);
+    let mut p = a.phone(json!({"t": "insert", "text": text}));
+    std::thread::sleep(Duration::from_millis(300));
+    p.say(json!({"t": "stop"}));
+    let m = inserted(&mut p);
+    assert_eq!(m["error"], "stopped");
+    let (n, of) = (m["typed"].as_u64().unwrap(), m["of"].as_u64().unwrap());
+    assert!(0 < n && n < of, "{m}");
+    assert!(text.starts_with(&a.typed()) && !a.typed().is_empty());
+}
+
+#[test]
+fn another_window_in_front_gets_nothing_of_it() {
+    let a = app(None, "Notes");
+    let text = "ひらがな カタカナ ".repeat(40);
+    let mut p = a.phone(json!({"t": "insert", "text": text}));
+    std::thread::sleep(Duration::from_millis(300));
+    a.mark("window");
+    let m = inserted(&mut p);
+    assert_eq!(m["error"], "front");
+    let there = a.typed();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(a.typed(), there, "it goes on after saying it stopped");
+}
+
+#[test]
+fn a_phone_that_goes_away_ends_it() {
+    let a = app(None, "Notes");
+    let text = "ไทย น้ำ ".repeat(200);
+    let mut p = a.phone(json!({"t": "insert", "text": text}));
+    let m = p.read();
+    assert_eq!(m["t"], "inserting", "it says how far it is: {m}");
+    drop(p);
+    std::thread::sleep(Duration::from_millis(500));
+    let there = a.typed();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(a.typed(), there);
+    assert!(there.len() < text.len());
+}
+
+#[test]
+fn not_allowed_says_so_and_types_nothing() {
+    let a = app(None, "Notes");
+    a.mark("refuse");
+    let mut p = a.phone(json!({"t": "insert", "text": "வணக்கம்"}));
+    let m = inserted(&mut p);
+    assert_eq!(
+        (m["error"].as_str(), m["typed"].as_u64()),
+        (Some("permission"), Some(0))
+    );
+    assert_eq!(a.typed(), "");
+}
+
+#[test]
+fn two_texts_never_mix() {
+    let a = app(None, "Notes");
+    let mut one = a.phone(json!({"t": "insert", "text": "அ ".repeat(200)}));
+    assert_eq!(one.read()["t"], "inserting");
+    let mut two = a.phone(json!({"t": "insert", "text": "XYZ"}));
+    assert_eq!(inserted(&mut two)["error"], "busy");
+    one.say(json!({"t": "stop"}));
+    inserted(&mut one);
+    assert!(!a.typed().contains('X'));
+}

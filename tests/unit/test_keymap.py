@@ -201,7 +201,8 @@ def _confirm_then(exe, layout, *cmds, os_="windows"):
 
 def test_the_test_line_shows_every_character(exe):
     r = keys.run(exe, _confirmed(wire(FR)))[0]
-    assert host(FR, r["keys"])[0] == ALL == r["reply"]["line"] and r["reply"]["missing"] == ""
+    assert host(FR, r["keys"])[0] == r["reply"]["line"] and r["reply"]["missing"] == ""
+    assert sorted(r["reply"]["line"].replace(" ", "")) == sorted(ALL)
 
 
 def test_an_old_saved_pc_types_as_in_v5_whatever_the_layout(exe):

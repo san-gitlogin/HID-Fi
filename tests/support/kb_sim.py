@@ -42,6 +42,9 @@ def fnv(text):
     return h or 1
 
 
+TEST = "abcdefgh ijklmnop qrstuvwxyz ABCDEFGH IJKLMNOP QRSTUVWXYZ 01234 56789 !\"#$%&'( )*+,-./ :;<=>?@ [\\]^_` {|}~"      # KM_TEST
+
+
 class Keyboard:
     """What the board knows about the computer's layout."""
 
@@ -73,7 +76,7 @@ class Keyboard:
         return self.now() is None or self.hash() in self.proven
 
     def fields(self):
-        return {"layout": self.name(), "layout_from": self.source(), "layout_ok": self.ok()}
+        return {"layout": self.name(), "layout_from": self.source(), "layout_ok": self.ok(), "layout_places": self.places}
 
     def from_companion(self, hexed, name):
         t = parse(hexed) if hexed else ({}, {})
@@ -118,12 +121,12 @@ class Keyboard:
                 return {"status": "error", "reply": "layout_changed", "message": "The computer's keyboard changed meanwhile: test it again"}
             self.proven.add(b["right"])
         return {"reply": "kb_layout", "status": "ok", **self.fields(), "use": "us" if self.us else self.hand or "auto", "read": self.read,
-                "places": self.places, "known": [{"id": i, "name": n} for i, n in known(self.os_of())]}
+                "known": [{"id": i, "name": n} for i, n in known(self.os_of())]}
 
     def cmd_test(self):
         n = self.now()
-        line = "".join(c for c in CHARS if n is None or c in n[0])
-        return {"status": "ok", "reply": "kb_test", "line": line, "missing": "".join(c for c in CHARS if c not in line),
+        line = "".join(c for c in TEST if c == " " or n is None or c in n[0])
+        return {"status": "ok", "reply": "kb_test", "line": line, "missing": "".join(c for c in TEST if c not in line),
                 "hash": self.hash(), **self.fields()}
 
     def no_key(self, what):

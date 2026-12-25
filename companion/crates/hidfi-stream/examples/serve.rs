@@ -55,8 +55,29 @@ fn main() {
     // And a made-up app in front (HIDFI_FRONT), so nothing depends on what this computer is doing.
     hidfi_stream::front::from(Box::new(|| {
         let app = std::env::var("HIDFI_FRONT").unwrap_or("Google Chrome".into());
-        Some(hidfi_stream::front::Front { app, pid: 1 })
+        // `window` in the tests' folder: another window came to the front.
+        let other = std::env::var_os("HIDFI_RECIPES")
+            .is_some_and(|d| std::path::Path::new(&d).join("window").exists());
+        let pid = 1 + u32::from(other);
+        Some(hidfi_stream::front::Front { app, pid })
     }));
+    // Inserted letters go into a file there, never into this computer's windows (D-57).
+    if let Some(d) = std::env::var_os("HIDFI_RECIPES") {
+        let d = std::path::PathBuf::from(d);
+        hidfi_stream::insert::into(Box::new(move |piece| {
+            use std::io::Write;
+            if d.join("refuse").exists() {
+                return Err(hidfi_stream::insert::Why::Permission);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(d.join("typed"))
+                .and_then(|mut f| f.write_all(piece.as_bytes()))
+                .map_err(|_| hidfi_stream::insert::Why::Refused)
+        }));
+    }
     // Where remembered tasks go in a test (HIDFI_RECIPES); none kept otherwise.
     if let Some(d) = std::env::var_os("HIDFI_RECIPES") {
         hidfi_stream::recipe::keep_in(std::path::Path::new(&d));
