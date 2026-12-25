@@ -1287,7 +1287,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   dashboard said "Locked" whatever the board answered (fixed); two labels on one key (German 7 and /) swallowed the second (fixed).
 - **A mistake of mine:** one test run typed test letters at the window in front instead of its own. That window was HID-Fi Companion's, which has no text box:
   nothing happened. The test program now refuses any window that is not its own.
+- **An administrator's window on Windows** (which drops such letters without a word): recognised, nothing sent, and the phone is told. The 38 Windows terminal
+  tasks again after the wrapper lost its backticks (Italian keyboards have none): all right.
 - **Not done:** a real board. Desk's COM cable is not connected; without it an update restarts the board as another USB device, which macOS holds behind
   "Allow accessory" until somebody is there. `tests/board/test_keyboard_layout.py` and `tests/e2e/test_layouts_e2e.py` are written and have **never run**.
-- **Open:** the Mac's start-up screen; Linux in the Companion; a typing helper on a Mac; Word, Firefox; a program run as administrator; Tamil Anjal on Windows;
+- **Open:** the Mac's start-up screen; Linux in the Companion; a typing helper on a Mac; Word, Firefox; Tamil Anjal on Windows;
   stage 4 (languages on our own on-screen keyboard).

@@ -146,7 +146,7 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | A2 | Companion lost in the middle of a text | stops, says how much arrived, never finishes another way | R6 | AUTO any_language.feature, talk.rs |
 | A3 | The paired Companion is on another computer than the USB cable | never used for text | R2 | AUTO: a ticket counts only where the board is plugged in (server.rs), any_language.feature |
 | A4 | A false or broken layout table, a replayed or forged letter message | refused; US stays | R1, R2 | AUTO test_companion, test_keymap |
-| A5 | A window run as administrator, a password box, a terminal, a game | right, or said that it did not arrive | R6 | AUTO insert_real.py; administrator: recognised, not yet tried on one |
+| A5 | A window run as administrator, a password box, a terminal, a game | right, or said that it did not arrive | R6 | AUTO insert_real.py; an administrator's window, tried by hand in the VM 2026-12-26: recognised, nothing sent, said |
 | A6 | Insertion on a cold, busy computer (Notepad) | exact: Windows one letter per 15 ms | R6 | AUTO insert_ime.py |
 | A7 | Joined scripts in a password box (Khmer in Chromium on a Mac) | exact: whole words | R2 | AUTO insert_real.py |
 | A8 | The program inserting letters dies with the helper closed | the helper comes back on the next start | R6 | it is put back also after a crash inside; a killed program leaves it off: open |
