@@ -104,7 +104,7 @@ def test_stop_and_not_allowed_reach_the_phone_in_words(own_browser, computer):
         _until(ui, lambda: any("Stopped." in t for t in ui.toasts_ever()), f"{ui.toasts_ever()}")
         n = len((d / "typed").read_text(encoding="utf8"))
         assert 0 < n < 3000
-        (d / "refuse").write_text("")
+        (d / "refuse").write_text("", encoding="utf-8")
         ui.page.fill("#typeText", "שלום")
         ui.page.click("#btnType")
         ui.page.wait_for_selector("#sheet.on")
