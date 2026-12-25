@@ -30,6 +30,8 @@ terminal command, or a key that stays down. Build it slowly, one stage per relea
 
 ## What depends on the keyboard (check every one, every stage)
 
+The full map, every situation and its test: [TEST_PLAN_KEYBOARD.md](TEST_PLAN_KEYBOARD.md). In short:
+
 | Part | What goes wrong if this is careless |
 |---|---|
 | Unlock (password) | wrong password, the account locks after a few tries |

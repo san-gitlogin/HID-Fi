@@ -67,6 +67,7 @@ Rules that follow:
 - One text goes one way from start to end. Board keys and inserted letters travel separately and could swap places.
 - Companion lost in the middle: stop, say how much was typed, never continue another way.
 - Shortcuts follow the letter: Ctrl+Z presses the key that means Z on that computer.
+  Today, on a French Mac, Select all quits the app and Lock does not lock (`TEST_PLAN_KEYBOARD.md`): shortcuts go first.
 - The table is tied to a computer and a layout; when the layout changes, it is read again before the next text.
 - The password keeps today's way until the person has seen a test text come out right in a visible box.
 - Chinese, Japanese and Korean: finished characters can be inserted; composing stays with the computer or the phone's own
