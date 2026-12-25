@@ -424,3 +424,86 @@ fn a_board_on_firmware_from_before_names_says_to_update_it() {
         "the pairing is untouched by a refused rename"
     );
 }
+
+/// French as the board knows it (hid_fi/km_tables.h), from the suite's own helper.
+fn french() -> String {
+    let out = Command::new("python3")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests"))
+        .args([
+            "-c",
+            "from support import layouts as l; print(l.wire(l.builtin()['fr', 'windows']))",
+        ])
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn the_board_learns_the_layout_and_learns_it_again_after_forgetting() {
+    let m = Model::start("4826");
+    let mut s = session(&m, "Test PC");
+    let fr = french();
+    assert!(
+        s.send_keys(&m.http, "French", &fr),
+        "not paired: nothing to do, and no hurry"
+    );
+    pair(&m, &mut s);
+    s.set_listener(listener());
+    run_until(&mut s, &m, 3, |st| *st == Status::Online);
+    assert!(s.send_keys(&m.http, "French", &fr));
+    let now = || m.dash(json!({"cmd": "kb_layout"}));
+    assert_eq!(
+        (now()["layout"].clone(), now()["layout_from"].clone()),
+        (json!("French"), json!("auto"))
+    );
+    // The same layout is not sent again: a person's own choice on the dashboard would only be announced over and over.
+    m.post("/__cable", json!({"out": true}));
+    assert!(s.send_keys(&m.http, "French", &fr));
+    assert_eq!(
+        now()["layout"],
+        "US",
+        "it believes what the board said last"
+    );
+    s.step(&m.http, &SystemClock); // the next heartbeat's answer says the board has none (it restarted, or was unplugged)
+    assert!(s.send_keys(&m.http, "French", &fr));
+    assert_eq!(now()["layout"], "French");
+    assert!(s.send_keys(&m.http, "U.S.", ""));
+    assert_eq!(now()["layout"], "US");
+}
+
+#[test]
+fn a_layout_the_board_will_not_take_is_not_sent_for_ever() {
+    let m = Model::start("4826");
+    let mut s = session(&m, "Test PC");
+    pair(&m, &mut s);
+    s.set_listener(listener());
+    run_until(&mut s, &m, 3, |st| *st == Status::Online);
+    assert!(
+        s.send_keys(&m.http, "Broken", "00"),
+        "refused: done with it"
+    );
+    assert_eq!(m.dash(json!({"cmd": "kb_layout"}))["layout"], "US");
+    m.post("/__cable", json!({"fresh": true}));
+    assert!(
+        !s.send_keys(&m.http, "French", &french()),
+        "just plugged in: soon again"
+    );
+    m.post("/__cable", json!({"fresh": false}));
+    assert!(s.send_keys(&m.http, "French", &french()));
+}
+
+#[test]
+fn a_board_from_before_layouts_is_never_sent_one() {
+    let m = Model::start_without("4826", "keys");
+    let mut s = session(&m, "Test PC");
+    pair(&m, &mut s);
+    s.set_listener(listener());
+    run_until(&mut s, &m, 3, |st| *st == Status::Online);
+    assert!(s.send_keys(&m.http, "French", &french()));
+    assert_eq!(m.dash(json!({"cmd": "kb_layout"}))["layout"], "US");
+    assert_eq!(
+        run_until(&mut s, &m, 2, |st| *st == Status::Online),
+        Status::Online,
+        "still paired and well"
+    );
+}

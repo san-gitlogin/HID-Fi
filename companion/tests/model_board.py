@@ -5,6 +5,7 @@ agent's integration tests. Prints the port it listens on, then serves:
   POST /api/companion    the companion endpoint, as the firmware's route
   POST /__dash           {"cmd": ...} as a signed-in dashboard would send it
   POST /__advance        {"s": seconds}: move the board's clock on
+  POST /__cable         {"out": true}: the USB cable left the computer; {"fresh": bool}: put in just now
   POST /__reboot         the board restarts: waiting requests are gone, pairings stay
   POST /__pin            {"token": ..., "old": ...}: set_auth over serial
 
@@ -83,6 +84,12 @@ class H(BaseHTTPRequestHandler):
         if self._away():
             return
         with lock:
+            if self.path == "/__cable":                       # D-56: pulled and put back; or just put in ("fresh")
+                b = json.loads(body)
+                sim.comp.just_plugged = bool(b.get("fresh"))
+                if b.get("out"):
+                    sim.kb.unplugged()
+                return self._send(200, {"ok": True})
             if self.path == "/__restart":
                 import time
                 sim.reboot()

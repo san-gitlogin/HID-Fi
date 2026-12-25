@@ -1936,6 +1936,7 @@ dependencies = [
  "hidfi-agent",
  "hidfi-core",
  "hidfi-flash",
+ "hidfi-keys",
  "hidfi-stream",
  "hidfi-stt",
  "ksni",
@@ -2001,6 +2002,15 @@ dependencies = [
  "serialport",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "hidfi-keys"
+version = "5.0.0"
+dependencies = [
+ "core-foundation",
+ "core-foundation-sys",
+ "windows",
 ]
 
 [[package]]

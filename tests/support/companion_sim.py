@@ -90,6 +90,7 @@ class CompanionBoard:
         self.paired = []           # dicts, at most PAIRED_MAX
         self.rate = {}             # ip -> [window_at, count]
         self.random = os.urandom   # a test may make it deterministic
+        self.just_plugged = False  # D-56: the cable went in under 3 s ago
         self.ops_off = set()       # ops an older firmware does not know (it answers them "Unknown op")
 
     # time and expiry, as compTick() and compOnline() see it
@@ -152,7 +153,7 @@ class CompanionBoard:
             return self._refuse(403, "pin_required", "Set an access PIN on the board before sharing a screen")
         if not body:
             return self._refuse(400, "bad_request", "No body")
-        if len(body.encode()) > BODY_MAX:
+        if len(body.encode()) > (BODY_MAX if "keys" in self.ops_off else 1100):   # D-56: a layout is longer
             return self._refuse(413, "bad_request", "Body too large")
         import json
         try:
@@ -185,6 +186,8 @@ class CompanionBoard:
             return self._bring(b, ip)
         if op == "name":
             return self._name(b)
+        if op == "keys":
+            return self._keys(b)
         if op == "reset":
             return self._reset(b)
         if op == "reset_request":
@@ -192,6 +195,26 @@ class CompanionBoard:
         if op == "reset_request_status":
             return self._reset_request_status(b, ip)
         return self._refuse(400, "bad_request", "Unknown op")
+
+    # ---- the computer's keyboard layout (companion.h compKeys, D-56) ----
+    def _keys(self, b):
+        nh, table = b.get("name_hex", ""), b.get("map", "")
+        if not (hex_ok(b.get("id"), 16) and hex_ok(b.get("chal"), 16) and hex_ok(b.get("mac"), 32)) or not isinstance(nh, str) \
+                or len(nh) % 2 or len(nh) > 80 or any(ch not in "0123456789abcdefABCDEF" for ch in nh) or not isinstance(table, str):
+            return self._refuse(400, "bad_request", "Malformed request")
+        c = self._find_paired(b["id"])
+        if not c:
+            return self._refuse(404, "unknown_pc", "This computer is not paired")
+        if not self._take_chal(c, b["chal"]):
+            return self._refuse(401, "stale_chal", "Ask for a new challenge")
+        if not hmac.compare_digest(mac(c["key"], f'keys|{b["id"]}|{table}|{nh}|{b["chal"]}'), b["mac"]):
+            return self._refuse(401, "bad_mac", "The request proof is wrong")
+        if self.just_plugged:
+            return self._refuse(409, "not_ready", "The cable was just plugged in: ask again in a moment")
+        if not self.sim.kb.from_companion(table, bytes.fromhex(nh).decode("utf-8", "replace")):
+            return self._refuse(400, "bad_layout", "That is not a keyboard layout")
+        self.sim._push({"event": "kb_layout", **self.sim.kb.fields()})
+        return 200, {"status": "ok", "keys": self.sim.kb.auto_hash()}
 
     # ---- a paired computer names the board (companion.h compName) ----
     def _name(self, b):
@@ -351,7 +374,8 @@ class CompanionBoard:
             self.sim.owner_here(computer=True)
         if not was:
             self.sim._push({"event": "companion_online", "name": c["name"]})
-        return 200, {"status": "ok", "net": self._net_facts(via or ip, c["on_link"], b.get("rt") or 0)}
+        return 200, {"status": "ok", "net": self._net_facts(via or ip, c["on_link"], b.get("rt") or 0),
+                     **({} if "keys" in self.ops_off else {"keys": self.sim.kb.auto_hash()})}
 
     # ---- D-14: where the board is against where the computer is -----------------------------
     def _local(self, ip):
@@ -656,6 +680,15 @@ class FakeApp:
         m = mac(self.key, f"bring|{self.id}|{via}|{1 if force else 0}|{r['chal']}")
         extra = {} if rt is None else {"rt": rt}
         return self._call(op="bring", id=self.id, via=via, force=force, chal=r["chal"], mac=m, **extra)[1]
+
+    def keys(self, table, name="French", proof=None):
+        """D-56: tell the board this computer's keyboard layout."""
+        _, r = self._call(op="chal", id=self.id)
+        if r.get("status") != "ok":
+            return r
+        nh = name.encode().hex()
+        m = proof or mac(self.key, f"keys|{self.id}|{table}|{nh}|{r['chal']}")
+        return self._call(op="keys", id=self.id, map=table, name_hex=nh, chal=r["chal"], mac=m)[1]
 
     def beat(self, via=None, rt=None, voice=False):
         """via: this computer's own address toward the board (D-10); rt: its router id (D-33); voice: its voice

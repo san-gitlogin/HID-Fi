@@ -116,6 +116,11 @@ tn and last-seen, in RAM only. It counts as online for 60 s after a beat.
   network that holds this computer's address (`via`; `""` when none - never a guessed
   mask), and each saved network's subnet `"a.b.c.d/m.m.m.m"` (where to look if the
   board moves and its address goes stale).
+- `{op:"keys", id, map, name_hex, chal, mac}`, `mac = HMAC-SHA256(K, "keys|" + id + "|" + map + "|" + name_hex + "|" + chal)`:
+  this computer's keyboard layout, for the board on its own USB (D-56). `map` is 564 hex digits: USB usage (2) and flags (1)
+  for each of `!`..`~`, then the same for shortcuts; empty for a computer that types like a US one. `409 not_ready` in the
+  first 3 s after the cable went in, `400 bad_layout` for a table that could press anything but character keys. The answer
+  and every heartbeat's answer carry `keys`: which table the board has (0: none), so it is sent again after a restart.
 - `{op:"bring", id, via, force, chal, mac}`, `mac = HMAC-SHA256(K, "bring|" + id + "|"
   + via + "|" + (force ? "1" : "0") + "|" + chal)`: move the board to the saved network
   `via` is on. Replies as the dashboard's `wifi_prefer` (`ssid`, `on_it`; `busy` and

@@ -142,9 +142,9 @@ def test_macro_verbs_in_any_case_and_a_bare_line_is_typed():
 def test_the_firmware_parses_macro_lines_the_same_way():
     import pathlib
     src = (pathlib.Path(__file__).resolve().parents[2] / "hid_fi" / "hid_fi.ino").read_text(encoding="utf-8")
-    body = src[src.index("static void runMacroLine(const String& ln) {"):src.index("void handleMacroRun(const JsonDocument& inDoc) {")]
-    assert "strncasecmp" in src[src.index("static bool macroVerb"):src.index("static void runMacroLine")]
-    assert "else                              typeString(ln.c_str());" in body, \
+    body = src[src.index("static bool runMacroLine(const String& ln) {"):src.index("void handleMacroRun(const JsonDocument& inDoc) {")]
+    assert "strncasecmp" in src[src.index("static bool macroVerb"):src.index("static bool runMacroLine")]
+    assert "else                              return typeString(ln.c_str()) == 0;" in body, \
         "a line without a verb must be typed, not skipped"
 
 

@@ -113,6 +113,10 @@ pub struct Session {
     pub key_changed: bool,
     /// D-14: the networks as the last heartbeat's answer named them.
     net: Option<NetFacts>,
+    /// D-56: what the board said it has as this computer's layout; None: it does not take one (older firmware).
+    board_keys: Option<u32>,
+    /// The layout it took last, and what it called it then.
+    keys_taken: Option<((String, String), u32)>,
 }
 
 /// D-14: what came of asking the board to this computer's network.
@@ -172,6 +176,59 @@ impl Session {
             nonces: TicketNonces::default(),
             key_changed: false,
             net: None,
+            board_keys: None,
+            keys_taken: None,
+        }
+    }
+
+    /// D-56: tell the board this computer's keyboard layout (name, table), if it does not have exactly that one. The caller
+    /// sees the board on this computer's USB now. True: it has it, or takes none; false: ask again in a moment.
+    pub fn send_keys(&mut self, http: &dyn Http, name: &str, table: &str) -> bool {
+        let (Some(key), Some(has)) = (self.identity.key.clone(), self.board_keys) else {
+            return true;
+        };
+        let want = (name.to_string(), table.to_string());
+        if matches!(&self.keys_taken, Some((l, h)) if *l == want && *h == has) {
+            return true;
+        }
+        let id = self.id_hex();
+        let Ok(Ok(chal)) = self
+            .call(http, &Request::Chal { id: id.clone() })
+            .map(|r| r.challenge())
+        else {
+            return false;
+        };
+        let (chal, name_hex) = (hex::encode(chal), hex::encode(name.as_bytes()));
+        let mac = hex::encode(pairing::keys_mac(&key, &id, table, &name_hex, &chal));
+        match self.call(
+            http,
+            &Request::Keys {
+                id,
+                map: table.into(),
+                name_hex,
+                chal,
+                mac,
+            },
+        ) {
+            Ok(r) => {
+                let now = r.keys.unwrap_or(0);
+                self.board_keys = Some(now);
+                self.keys_taken = Some((want, now));
+                log::info!("board {}: keyboard layout {name}", self.base);
+                true
+            }
+            // Just plugged in ("not_ready"), or the network: soon again. A table it refuses would be refused every time.
+            Err(CallError::Reply(ReplyError::Refused(Refusal::Other(why))))
+                if why == "bad_layout" =>
+            {
+                log::warn!("board {}: it does not take the layout {name}", self.base);
+                self.keys_taken = Some((want, has));
+                true
+            }
+            Err(e) => {
+                log::debug!("board {}: keyboard layout not sent: {e:?}", self.base);
+                false
+            }
         }
     }
 
@@ -580,6 +637,7 @@ impl Session {
             },
         )?;
         self.net = r.net;
+        self.board_keys = r.keys;
         self.status = Status::Online;
         Ok(BEAT_EVERY)
     }

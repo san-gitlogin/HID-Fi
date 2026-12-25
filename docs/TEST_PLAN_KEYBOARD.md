@@ -61,6 +61,8 @@ function, command or dashboard sender that is not here.
 | `handleMouseClick` | A click with modifiers, from agents and tools | SAME |
 | `pressModifiersOnly` | A click with Ctrl, Shift, Alt or Cmd held | SAME |
 | `handleUnicodeTest` | Settings: Test on macOS / Linux | TEXT |
+| `handleKbTest` | Settings: the test line for the computer's keyboard layout | TEXT |
+| `screenKey` | One key of the on-screen keyboards, both channels | see "On-screen keys" |
 | `handleTestHid` | Settings: test the keyboard; `test_hid` | TEXT |
 | `loop` | The BOOT button types "HID OK" | TEXT |
 | `typeUnicode` | Emoji and symbols: Option + hex, Ctrl+Shift+U + hex. The digits and a-f are keys too: wrong on AZERTY | INNER |
@@ -76,7 +78,7 @@ function, command or dashboard sender that is not here.
 | `pressAct` | Plays the queue | INNER |
 
 Commands: `type` `press` `key_down` `key_up` `macro_run` `steps` `do` `gesture` `presenter` `lock` `unlock` `vault_type` `open`
-`term_run` `term_stop` `unicode_test` `test_hid` `mouse_click`
+`term_run` `term_stop` `unicode_test` `kb_test` `test_hid` `mouse_click`
 <!-- map:end -->
 
 Not keys, unchanged by any layout: Media, Sleep/Wake, mouse, gamepad, stay awake. HID-Fi Pocket (phone) opens the dashboard; it types
@@ -110,44 +112,44 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | K4 | A new way of typing appears in the code | this map must name it | all | AUTO test_keyboard_map |
 | K5 | Every screen size of both keyboards with English alone | same picture and controls as v5.0 | R8 | AUTO layout matrix; pictures STAGE 1 |
 | K6 | Raw bytes >= 0x80 as a key name, on every channel | refused | R4 | AUTO test_keys |
-| S1 | Each shortcut on French, German, Spanish, Turkish, Dvorak | the letter's key | R1 | STAGE 2 |
-| S2 | Each shortcut on Russian, Greek, Arabic, Hebrew, Tamil | whatever that system really needs, measured | R1 | STAGE 2 |
-| S3 | Cmd+Shift+3, Ctrl+1, zoom with = and - | what that system needs: digit row moves on AZERTY | R1 | STAGE 2 |
-| S4 | Lock on a layout where the key moved | locks; "locked" is never said on a wrong key | R3 | STAGE 2, HANDS |
-| S5 | A shortcut whose letter is on no key | not pressed, and said | R1 | STAGE 2 |
+| S1 | Each shortcut on French, German, Spanish, Turkish, Dvorak | the letter's key | R1 | AUTO test_keymap |
+| S2 | Each shortcut on Russian, Greek, Arabic, Hebrew, Tamil | whatever that system really needs, measured | R1 | AUTO test_keymap (the table; measured on Windows and macOS) |
+| S3 | Cmd+Shift+3, Ctrl+1, zoom with = and - | what that system needs: digit row moves on AZERTY | R1 | AUTO test_keymap |
+| S4 | Lock on a layout where the key moved | locks; "locked" is never said on a wrong key | R3 | AUTO test_keymap; HANDS |
+| S5 | A shortcut whose letter is on no key | not pressed, and said | R1 | AUTO test_keymap |
 | S6 | Mac setup's two keys on any layout | the same two positions | R6 | AUTO test_keys |
-| S7 | A symbol shortcut that macOS moves by itself (Cmd+[ on German) | measured key, or not pressed and said | R1 | STAGE 2 |
-| S8 | A layout with no key for the letter (11 Mac layouts) | not pressed, and said; other shortcuts work | R1 | STAGE 2 |
-| T1 | All 94 characters on each layout, typed and read back | exact | R6 | STAGE 2 |
-| T2 | Accent keys: ^ ~ and backtick alone, before a vowel, last in the text | exact; none left waiting | R6 | STAGE 2 |
-| T3 | Caps Lock on, Shift held by a real keyboard | exact, and put back | R6 | STAGE 2 |
+| S7 | A symbol shortcut that macOS moves by itself (Cmd+[ on German) | measured key, or not pressed and said | R1 | AUTO test_keymap: said, not guessed |
+| S8 | A layout with no key for the letter (11 Mac layouts) | not pressed, and said; other shortcuts work | R1 | AUTO test_keymap |
+| T1 | All 94 characters on each layout, typed and read back | exact | R6 | AUTO test_keymap |
+| T2 | Accent keys: ^ ~ and backtick alone, before a vowel, last in the text | exact; none left waiting | R6 | AUTO test_keymap |
+| T3 | Caps Lock on, Shift held by a real keyboard | exact, and put back | R6 | AUTO test_keymap (Caps Lock); a second real keyboard HANDS |
 | T4 | A slow pace, natural rhythm, pause, stop, a shortcut in the middle | never inside a character | R4 | AUTO test_typer for US; STAGE 2 |
 | T5 | 4096 bytes of Tamil (about 1365 letters), Hindi joined letters, a family emoji | whole, or refused; the count is in what a person sees as characters | R6 | STAGE 3 |
-| T6 | Layout changed in the middle of a text | stops between characters, says how far | R6 | STAGE 2 |
+| T6 | Layout changed in the middle of a text | stops between characters, says how far | R6 | AUTO test_keymap |
 | T7 | Text no key and no app can type | reported, nothing replaced | R6 | AUTO US; STAGE 2, 3 |
 | T8 | Chinese, Japanese or Korean helper on, English text or a macro sent | exact; the helper is put back as it was | R6 | STAGE 2 |
 | T9 | The computer's table is wrong (Tamil Anjal) or the layout did not really switch | the test line notices; nothing secret typed | R2, R6 | STAGE 2 |
-| T10 | Accent + Space gives something else than the accent | the table holds what really arrives | R6 | STAGE 2 |
-| P1 | Password with / @ # " ^ ~ on another layout | exact in a visible test first | R2 | STAGE 2, last |
-| P2 | Password that cannot be typed there | **not typed at all**, said why, no Enter | R2 | STAGE 2 |
-| P3 | Login screen's layout differs from the desktop | the Saved PC's own layout | R2 | STAGE 2, HANDS |
-| P4 | Vault secret into a text box, a terminal, the wrong window | typed as now; never sent to the Companion or a log | R2 | STAGE 2, 3 |
+| T10 | Accent + Space gives something else than the accent | the table holds what really arrives | R6 | AUTO test_keymap |
+| P1 | Password with / @ # " ^ ~ on another layout | exact in a visible test first | R2 | AUTO test_keymap |
+| P2 | Password that cannot be typed there | **not typed at all**, said why, no Enter | R2 | AUTO test_keymap |
+| P3 | Login screen's layout differs from the desktop | the Saved PC's own layout | R2 | AUTO test_keymap; HANDS |
+| P4 | Vault secret into a text box, a terminal, the wrong window | typed as now; never sent to the Companion or a log | R2 | AUTO test_keymap |
 | P5 | An old Saved PC from v5.0 | types exactly as in v5.0 | R2 | AUTO test_keys |
 | P6 | A freshly started French Windows, sign-in screen | signs in at the first try; US positions stay refused | R2 | STAGE 2 (done by hand in the VM 2026-12-26) |
 | P7 | The Mac's start-up layout differs from the desktop's | warned before the password is saved | R2 | STAGE 2, HANDS |
 | C1 | Terminal task on each layout, bash, zsh, PowerShell | arrives exact, or never runs | R5 | AUTO US; STAGE 2 |
-| C2 | The AI presses keys or types | same rules; "not done" when it could not | R5 | STAGE 2 |
+| C2 | The AI presses keys or types | same rules; "not done" when it could not | R5 | AUTO test_keymap |
 | C3 | Open an app: search box, app names in another language | the right name | R6 | STAGE 2, 3 |
-| C4 | Emoji entry on a Mac or Linux with AZERTY | right hex digits | R6 | STAGE 2 |
+| C4 | Emoji entry on a Mac or Linux with AZERTY | right hex digits | R6 | AUTO test_keymap |
 | A1 | Companion missing, older, busy, restarted, not paired, no permission | keys only, and the page says what is missing | R6 | STAGE 2, 3 |
 | A2 | Companion lost in the middle of a text | stops, says how much arrived, never finishes another way | R6 | STAGE 3 |
 | A3 | The paired Companion is on another computer than the USB cable | never used for text | R2 | STAGE 3 |
-| A4 | A false or broken layout table, a replayed or forged letter message | refused; US stays | R1, R2 | STAGE 2, 3 |
+| A4 | A false or broken layout table, a replayed or forged letter message | refused; US stays | R1, R2 | AUTO test_companion, test_keymap |
 | A5 | A window run as administrator, a password box, a terminal, a game | right, or said that it did not arrive | R6 | STAGE 3 |
 | A6 | Insertion on a cold, busy computer (Notepad) | exact: Windows one letter per 15 ms | R6 | STAGE 3 |
 | A7 | Joined scripts in a password box (Khmer in Chromium on a Mac) | exact: whole words | R2 | STAGE 3 |
 | A8 | The program inserting letters dies with the helper closed | the helper comes back on the next start | R6 | STAGE 3 |
-| H1 | Language, tab, size or rotation changes while a key or modifier is held | released first | R4 | AUTO part; STAGE 4 |
+| H1 | Language, tab, size or rotation changes while a key or modifier is held | released first | R4 | AUTO test_keymap; languages STAGE 4 |
 | H2 | Phone asleep, WiFi lost, board unplugged with a key down | released | R4 | AUTO US; STAGE 2 |
 | U1 | Languages: search, add, remove, order, last one removed, saving refused, storage nearly full | English always stays; nothing lost | R8 | STAGE 4 |
 | U2 | Globe key with English alone | not there | R8 | STAGE 4 |
@@ -155,7 +157,7 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | U4 | One finger only: Shift, AltGr, accent keys | by plain taps, never only by a hold | R8 | STAGE 4 |
 | V1 | Update from v5.0, back to v5.0, factory reset, a lost power supply while saving | settings kept, ignored, erased, whole | R2 | STAGE 2 |
 | V2 | A dashboard kept open from before an update | still types as before | R6 | STAGE 2 |
-| X1 | Random use: languages, layouts, keys, texts, unplugging, two phones | promises: no key left down, no wrong shortcut, no secret elsewhere | all | STAGE 2, grows |
+| X1 | Random use: languages, layouts, keys, texts, unplugging, two phones | promises: no key left down, no wrong shortcut, no secret elsewhere | all | AUTO test_keymap, grows |
 
 Every guard gets a planted fault that it must notice: two keys swapped, a lost Shift, a lost lift, a letter cut in half, a wrong
 computer's table.

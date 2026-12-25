@@ -93,8 +93,32 @@ seconds of connecting (while a PIN is set) is closed. See
 | `key_up` | `key` | Releases it |
 | `key_release_all` | — | Releases everything |
 | `test_hid` | — | Types `HID_OK` to prove the USB side is alive |
+| `kb_layout` | `use`, `places`, `right` (all optional) | Which keyboard layout the computer has, see below. Alone: says it. `use`: `auto` (what the paired Companion reads), `us` (type as on a US keyboard, as before v5.1) or an `id` from `known`. `places: true`: the on-screen keyboard presses places, not letters (games). `right`: the `hash` of a `kb_test` a person saw come out right |
+| `kb_test` | — | Types every character of a US keyboard into the window in front, for a person to look at. Reply: `line` (what should be there), `missing` (on no key of that layout), `hash` |
 | `set_unicode` | `os` (`mac`/`linux`), `on` | Says that computer is set up for Unicode entry, so emoji and accents are typed for real. Off by default; saved on the board |
 | `unicode_test` | `os` (`mac`/`linux`) | Types `é😀` through that OS's Unicode entry whatever the setting, so a person can see whether it works. Refused (`status: error`) for any other OS, and on a computer the board has detected as a different one |
+
+### The computer's keyboard layout (D-56)
+
+A USB keyboard sends key positions; the computer's own layout makes the letters. On a computer that is not set to US the
+board presses the position that means the letter **there**: for text, shortcuts, macros, terminal tasks and the on-screen
+keyboard. On a US computer, or when nothing is known, not one report differs from v5.0.
+
+```json
+{"cmd":"kb_layout"}
+{"status":"ok","reply":"kb_layout","layout":"French","layout_from":"auto","layout_ok":false,"use":"auto","read":"French",
+ "places":false,"known":[{"id":"gb","name":"British"}, ...]}
+```
+
+- `layout_from`: `auto` (read by the Companion on this USB cable), `hand` (picked), `hand_other` (picked for another kind
+  of computer, so not used), `us` (picked: as before), `none` (nothing known: US). Also in `status` and in the event
+  `{"event":"kb_layout",...}`, sent when it changes.
+- `layout_ok`: a person saw the test line come out right with exactly this table. Only then passwords (`unlock` with
+  `password`, `vault_type`) use it; before, they go out as in v5.0. A saved PC has its own: `pc_save` with `keys`.
+- What a layout has no key for is not pressed and said: `reply: "no_key"` for a shortcut or `lock` (never `locked` then),
+  `reply: "cannot_type"` for `open`, `term_run` and passwords; `type` counts it in `skipped`, `macro_run` in `incomplete`.
+- A text still typing when the layout changes stops between two characters: `type_done` with `stopped: "layout"`, `left`.
+- `press` takes `POS_Z` and `POS_SLASH`: the two places the Mac's keyboard assistant asks for, whatever is printed there.
 
 ### Text that is not plain English
 
@@ -302,7 +326,7 @@ Power the COM port separately if you need the dashboard to stay up.
 
 | Command | Parameters | Notes |
 |---|---|---|
-| `pc_save` | `name`, `password`, `slot`, `os` | **Refused unless an access PIN is set** |
+| `pc_save` | `name`, `password`, `slot`, `os`, `keys` | **Refused unless an access PIN is set**. `keys`: the layout its sign-in screen has - `here` keeps the one in use now (refused with `layout_not_tested` until `kb_layout` says `layout_ok`), `us` is as before; left out keeps what was saved. `pc_list` says it as `keys` |
 | `pc_list` | — | Returns **names and OS only**, never passwords |
 | `pc_delete` | `slot` | |
 

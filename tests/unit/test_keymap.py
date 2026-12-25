@@ -469,3 +469,39 @@ def test_planted_faults_are_noticed(name, request):
         except AssertionError:
             return
     pytest.fail(f"nobody noticed: {name}")
+
+
+# ---- the simulated board says what the real one says ------------------------------------------------------------
+def test_the_simulated_board_answers_like_the_firmware(exe):
+    from support.board_sim import BoardSim
+    it, sami = BUILTIN["it", "windows"], wire(FR, {c: k for c, k in layouts.cuts(FR).items() if c not in "lL"})
+    story = [
+        ({}, {"cmd": "kb_layout"}), ({}, {"cmd": "kb_test"}), ({"_layout": wire(FR)}, {"cmd": "kb_layout"}), ({}, {"cmd": "kb_test"}),
+        ({}, {"cmd": "kb_layout", "right": "00000000"}), ({}, {"cmd": "kb_layout", "use": "nope"}), ({}, {"cmd": "kb_layout", "use": "de"}),
+        ({}, {"cmd": "kb_layout", "places": True}), ({}, {"cmd": "kb_layout", "use": "us"}), ({}, {"cmd": "kb_layout", "use": "auto", "places": False}),
+        ({}, {"cmd": "pc_save", "name": "A", "password": "x", "keys": "here"}), ({}, {"cmd": "pc_save", "name": "A", "password": "x"}), ({}, {"cmd": "pc_list"}),
+        ({"_layout": wire(it)}, {"cmd": "kb_layout"}), ({}, {"cmd": "unlock", "password": "`", "force": True}), ({}, {"cmd": "open", "app": "a`b"}),
+        ({}, {"cmd": "steps", "s": ["key CTRL+C", "type `"]}), ({"_layout": sami}, {"cmd": "lock", "force": True}), ({}, {"cmd": "press", "keys": "GUI+L"}),
+        ({}, {"cmd": "do", "a": "lock"}), ({}, {"cmd": "steps", "s": ["key GUI+L"]}), ({}, {"cmd": "steps", "s": ["do lock"]}),
+        ({"_layout": wire(US)}, {"cmd": "kb_layout"}), ({"_layout": ""}, {"cmd": "kb_layout"}), ({"_unplug": True, "_layout": wire(DE)}, {"cmd": "kb_layout"}),
+    ]
+    real = keys.run(exe, [{**extra, **cmd, "_name": "Test", "_keep": i > 0} for i, (extra, cmd) in enumerate(story)])
+    sim = BoardSim(host_os="windows", pin="1")
+    for (extra, cmd), r in zip(story, real):
+        if "_layout" in extra:
+            assert sim.kb.from_companion(extra["_layout"], "Test")
+        if extra.get("_unplug"):
+            sim.kb.unplugged()
+        got = sim.handle(cmd, "serial")[0]
+        want = r["reply"]
+        if cmd["cmd"] == "unlock":
+            want = {k: want[k] for k in got}
+        assert got == want, cmd
+
+
+def test_the_simulated_board_refuses_the_same_tables():
+    from support import kb_sim
+    good = wire(FR)
+    assert kb_sim.parse(good) and kb_sim.parse(RUSSIAN)
+    for bad in (good[:-1], good.upper(), "0" * 564, "280" + good[3:], wire({**FR, "b": FR["a"]}, layouts.cuts(FR))):
+        assert kb_sim.parse(bad) is None

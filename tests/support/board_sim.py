@@ -26,6 +26,8 @@ import struct
 import threading
 import time
 
+from support.kb_sim import Keyboard
+
 URL = "http://hidfi.test/"
 WS_URL = "ws://hidfi.test:81/"
 AP_URL = "http://192.168.4.1/"
@@ -191,6 +193,7 @@ class BoardSim:
         self.wiped = 0                     # factory resets done
         self.host_manual = None
         self.host_detected = detected or host_os
+        self.kb = Keyboard(self.host_os)          # D-56: the computer's keyboard layout
         self.usb_mounted = True       # False: the USB port is in no computer (only COM, or a charger)
         self.unicode = {"mac": False, "linux": False}
         self.power_mode, self.ap_auto_off = "balanced", False
@@ -353,6 +356,7 @@ class BoardSim:
             "mdns": self.MDNS, "name": self.board_name, "pc_state": self.pc_state, "host_os": self.host_os(),
             "host_os_source": "manual" if self.host_manual else "auto", "host_os_detected": self.host_detected,
             "detect_phase": "settled", "unicode_mac": self.unicode["mac"], "unicode_linux": self.unicode["linux"],
+            **self.kb.fields(),
             "usb_set_idle": 1, "usb_ctrl_reqs": 2, "usb_led_reports": 0, "usb_str_reqs": 10, "usb_str_rereads": 5, "usb_protocol": "report", "usb_idle_rate": 0, "usb_proto_log": "812:r",
             "usb_str_paired": 4, "usb_str_seen": 4,
             "usb_str_seq": "0,0,0,0,0,0,2,2,1,1,3,3,4,4,0,0", "pointer_mode": self.pointer_mode,
@@ -1128,9 +1132,13 @@ class BoardSim:
                 return E("Not an action. {\"cmd\":\"actions\"} lists them.", reply="unknown_action")
             if not k:
                 return E("No equivalent on this computer's OS", reply="no_equivalent", os=osname)
+            if self.kb.missing_key(k):
+                return self.kb.no_key(k)
             self.actions_done.append((name, k))
             return OK("done", a=name, keys=k, os=osname)
         if c == "open":
+            if self.kb.cannot(b.get("app") or ("" if os_ == "mac" else b.get("run")) or ""):
+                return self.kb.cannot_type(False, None)
             if b.get("app"):
                 self.actions_done.append(("open", b["app"]))
                 return OK("opened", via={"mac": "spotlight", "linux": "overview"}.get(os_, "start"), os=osname)
@@ -1151,12 +1159,18 @@ class BoardSim:
             if verb == "do":
                 k = self._keys(arg, os_)
                 bad = "unknown action" if k is None else ("no equivalent on this OS" if not k else None)
+                if not bad and self.kb.missing_key(k):
+                    bad = "the computer's keyboard has no key for it"
+            elif verb in ("open", "run", "type") and arg and not (verb == "run" and os_ == "mac") and self.kb.cannot(arg):
+                bad = "the computer's keyboard cannot type these letters now"
             elif verb == "open":
                 bad = None if arg else "open needs an app name"
             elif verb == "run":
                 bad = None if (arg and os_ != "mac") else "run needs a line, and not on macOS"
             elif verb == "key":
                 bad = None if arg else "key needs a combo"
+                if arg and self.kb.missing_key(arg):
+                    bad = "the computer's keyboard has no key for it"
             elif verb in ("type", "click"):
                 pass
             elif verb == "wait":
@@ -1292,6 +1306,8 @@ class BoardSim:
             k = b.get("keys", "")
             if not k:
                 return E("No keys specified")
+            if self.kb.missing_key(k):
+                return self.kb.no_key(k)
             r = OK("pressed", keys=k)
             unknown = [t for t in (p.strip().upper() for p in k.split("+")) if t
                        and t not in _key_names() and not (len(t) == 1 and ord(t) < 0x80)]
@@ -1381,6 +1397,13 @@ class BoardSim:
                 self.unicode["mac" if os_.startswith("mac") else "linux"] = bool(b.get("on"))
                 return OK("unicode_set", unicode_mac=self.unicode["mac"], unicode_linux=self.unicode["linux"])
             return E("Unicode typing works on mac or linux only")
+        if c == "kb_layout":
+            r = self.kb.cmd_layout(b)
+            if r["status"] == "ok" and any(k in b for k in ("use", "places", "right")):
+                self._push({"event": "kb_layout", **self.kb.fields()})
+            return r
+        if c == "kb_test":
+            return self.kb.cmd_test()
         if c == "unicode_test":
             os_ = b.get("os", self.host_os())
             if os_ not in ("mac", "macos", "linux"):
@@ -1522,8 +1545,11 @@ class BoardSim:
         if c == "lock":
             if not b.get("force") and self.pc_state == "locked":
                 return OK("already_locked", pc_state="locked", message="PC is already in locked state")
+            combo = "CTRL+GUI+Q" if self.host_os() == "mac" else "GUI+L"
+            if self.kb.missing_key(combo):
+                return self.kb.no_key(combo)
             self.pc_state = "locked"
-            return OK("locked", pc_state="locked", combo="CTRL+GUI+Q" if self.host_os() == "mac" else "GUI+L")
+            return OK("locked", pc_state="locked", combo=combo)
         if c == "unlock":
             if b.get("profile") is not None:
                 p = self.pcs.get(int(b["profile"]))
@@ -1533,6 +1559,10 @@ class BoardSim:
                 return E("Password is required", pc_state=self.pc_state)
             if not b.get("force") and self.pc_state == "unlocked":
                 return OK("already_unlocked", pc_state="unlocked", message="PC is already in unlocked state")
+            saved = b.get("profile") is not None
+            how = self.pcs[int(b["profile"])].get("table") if saved else self.kb.secret()
+            if how and self.kb.cannot(self.pcs[int(b["profile"])]["password"] if saved else b["password"], how):
+                return self.kb.cannot_type(True, how)
             self.pc_state = "unlocked"
             return OK("unlock_done", pc_state="unlocked")
         if c == "set_lock_state":
@@ -1542,13 +1572,16 @@ class BoardSim:
             self.pc_state = s
             return OK("state_set", pc_state=s)
         if c == "pc_list":
-            return OK("pc_list", profiles=[{"slot": k, "name": v["name"], "os": v["os"]} for k, v in sorted(self.pcs.items())],
+            return OK("pc_list", profiles=[{"slot": k, "name": v["name"], "os": v["os"], "keys": v.get("keys", "US")}
+                                          for k, v in sorted(self.pcs.items())],
                       auth_set=bool(self.pin), slots=PC_SLOTS)
         if c == "pc_save":
             if not self.pin:
                 return E("Set an access PIN first. Without one, anybody in radio range could unlock this PC with a saved password.")
             name, pw, slot = (b.get("name") or "").strip(), b.get("password", ""), b.get("slot", -1)
             occupied = slot in self.pcs
+            if b.get("keys") == "here" and not self.kb.secret():
+                return E("Test this computer's keyboard layout first (Settings), so the password is not typed wrong", reply="layout_not_tested")
             if not name or (not pw and not occupied):
                 return E("name and password are both required")
             if not (0 <= slot < PC_SLOTS):
@@ -1558,8 +1591,12 @@ class BoardSim:
             os_ = (b.get("os") or "").lower()
             if os_ not in ("mac", "windows", "linux", "auto"):
                 os_ = self.pcs[slot]["os"] if occupied else self.host_os()
-            self.pcs[slot] = {"name": name, "os": os_, "password": pw or self.pcs.get(slot, {}).get("password", "")}
-            return OK("pc_saved", slot=slot, name=name, os=os_)
+            was = self.pcs.get(slot, {})
+            how = ({"keys": self.kb.name(), "table": self.kb.now()} if b.get("keys") == "here" else
+                   {"keys": "US", "table": None} if b.get("keys") == "us" or not occupied else
+                   {"keys": was.get("keys", "US"), "table": was.get("table")})
+            self.pcs[slot] = {"name": name, "os": os_, "password": pw or was.get("password", ""), **how}
+            return OK("pc_saved", slot=slot, name=name, os=os_, keys=how["keys"])
         if c == "pc_delete":
             s = b.get("slot", -1)
             if not (0 <= s < PC_SLOTS):
@@ -1611,6 +1648,9 @@ class BoardSim:
                 return E("Invalid slot")
             if s not in self.vault:
                 return E("Empty slot")
+            how = self.kb.secret()
+            if how and self.kb.cannot(self.vault[s]["secret"], how):
+                return self.kb.cannot_type(True, how)
             return OK("vault_typed", slot=s, label=self.vault[s]["label"])
         if c == "vault_delete":
             s = b.get("slot", -1)

@@ -65,7 +65,7 @@ def test_a_computer_pairs_comes_online_and_gets_a_ticket(board):
     app = pair(board)
     assert board.status()["comp_paired"] == 1 and board.status()["comp_online"] == 0
     # D-14: this model board is on no home network, so the computer is not right on it
-    assert app.beat() == {"status": "ok", "net": {"board": "", "here": False, "computer": "", "subnets": []}}
+    assert app.beat() == {"status": "ok", "keys": 0, "net": {"board": "", "here": False, "computer": "", "subnets": []}}
     assert board.status()["comp_online"] == 1
     t = ws(board, cmd="screen_ticket", id=app.id)
     assert t["reply"] == "screen_ticket" and t["ip"] == app.ip and t["port"] == app.port and t["fp"] == app.fp
@@ -396,3 +396,42 @@ def test_a_wrong_challenge_burns_none_of_the_live_ones(board):
     assert app._call(**bad)[1]["reply"] == "stale_chal"
     m = cs.mac(app.key, f"beat|{app.id}|{app.port}|{app.fp}|{'1c' * 16}|{ch}")
     assert app._call(op="beat", id=app.id, port=app.port, fp=app.fp, tn="1c" * 16, chal=ch, mac=m)[1]["status"] == "ok"
+
+
+# ---- D-56: the computer tells the board its keyboard layout ---------------------------------------------------
+def test_a_paired_computer_tells_its_keyboard_layout(board):
+    from support import layouts
+    app = pair(board)
+    fr = layouts.wire(layouts.builtin()["fr", "windows"])
+    assert app.beat()["keys"] == 0
+    r = app.keys(fr, "Français | é")
+    assert r["status"] == "ok" and r["keys"] and app.beat()["keys"] == r["keys"], "every heartbeat says what the board has"
+    assert ws(board, cmd="kb_layout")["layout"] == "Français | é"
+    assert app.keys("", "U.S.") == {"status": "ok", "keys": 0} and ws(board, cmd="kb_layout")["layout"] == "US"
+
+
+def test_a_forged_or_replayed_layout_changes_nothing(board):
+    """A4: it would turn "undo" into "close window"."""
+    from support import layouts
+    app = pair(board)
+    fr, de = (layouts.wire(layouts.builtin()[i, "windows"]) for i in ("fr", "de"))
+    assert app.keys(fr, proof="0" * 64)["reply"] == "bad_mac"
+    app.keys(fr)
+    chal = app._call(op="chal", id=app.id)[1]["chal"]
+    good = cs.mac(app.key, f"keys|{app.id}|{fr}|41|{chal}")
+    assert app._call(op="keys", id=app.id, map=de, name_hex="41", chal=chal, mac=good)[1]["reply"] == "bad_mac", "another table under that proof"
+    assert app._call(op="keys", id=app.id, map=fr, name_hex="41", chal=chal, mac=good)[1]["reply"] == "stale_chal", "a proof counts once"
+    assert app.keys(fr[:-3])["reply"] == "bad_layout"
+    assert app.keys("28" + fr[2:])["reply"] == "bad_layout", "Enter is not a letter"
+    stranger = cs.FakeApp(board.comp, ip="192.168.1.77")
+    assert stranger._call(op="keys", id=stranger.id, map=de, name_hex="41", chal="00" * 16, mac="00" * 32)[1]["reply"] == "unknown_pc"
+    assert ws(board, cmd="kb_layout")["layout"] == "French"
+
+
+def test_a_layout_right_after_plugging_in_waits(board):
+    """The computer the board was just taken from may still be talking."""
+    from support import layouts
+    app = pair(board)
+    board.comp.just_plugged = True
+    assert app.keys(layouts.wire(layouts.builtin()["fr", "windows"]))["reply"] == "not_ready"
+    assert ws(board, cmd="kb_layout")["layout_from"] == "none"

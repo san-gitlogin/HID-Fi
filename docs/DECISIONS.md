@@ -1598,3 +1598,39 @@ computer, waited two minutes for nobody, and wrote down a no.
 - `companion/crates/hidfi-core/src/policy.rs::applescript_that_talks_to_another_app_is_known`
 - `companion/crates/hidfi-stream/tests/talk.rs::a_script_that_talks_to_another_app_goes_back_first_and_the_phone_says_what_may_happen`
 - `companion/crates/hidfi-stream/tests/talk.rs::a_remembered_step_that_talks_to_another_app_goes_back_once`
+
+## D-56 · 2026-12-26 · The board types by the computer's own keyboard layout
+
+Owner, 2026-12-26: "I want HID-Fi to be universal and support all languages ... making sure HIDFI is a global product. I hope you
+understand the criticality." Measured before (`KEYBOARD_LANGUAGES_RESEARCH.md`): on a French Mac "Select all" quit the app and "Lock"
+did not lock while the page said locked; on a French Windows a right password was refused at the sign-in screen.
+
+- **Who says which layout:** a person's choice in Settings, else the paired Companion on this very USB cable, else US.
+- **US stays US.** Without a layout, or with one that types like US, not one report and not one wait differs from v5.0.
+- **A shortcut is a letter, not a place.** Exceptions: the Mac's keyboard assistant (`POS_Z`, `POS_SLASH`) and the on-screen keyboard
+  when a person chose places, for games.
+- **What has no key is not pressed, and said.** Never a neighbour, never the modifiers alone. "Locked" is only said when it was pressed.
+- **Passwords last.** A layout types a password only after a person saw the test line come out right with exactly that table; a saved PC
+  keeps its own table for the sign-in screen, and one saved before this types as it always did. A password with a character on no key
+  is not typed at all.
+- **The layout belongs to the computer.** Read by the Companion, it is forgotten when the cable leaves; the first 3 s after plugging in
+  nobody is believed. Picked by hand, it counts only on that kind of computer.
+- **Changed in the middle of a text:** it stops between two characters and says how far it got.
+- **Built-in layouts** come from xkeyboard-config; single keys follow what a real Windows or macOS does. Whole layouts of Apple or
+  Microsoft are never copied: they are read on the person's computer.
+- **While a Chinese, Japanese or Korean typing helper is on**, shortcuts work and text by keys is refused: `hello` became Korean letters.
+- Linux: the Companion does not read the layout there yet; it is picked by hand.
+
+**Guarded by:**
+- `tests/unit/test_keys.py::test_every_key_press_is_exactly_v5`
+- `tests/unit/test_keymap.py::test_every_character_arrives_on_every_known_layout`
+- `tests/unit/test_keymap.py::test_the_dangerous_ones_by_hand`
+- `tests/unit/test_keymap.py::test_a_missing_key_presses_nothing_and_lock_is_not_claimed`
+- `tests/unit/test_keymap.py::test_an_old_saved_pc_types_as_in_v5_whatever_the_layout`
+- `tests/unit/test_keymap.py::test_a_password_uses_the_layout_only_after_a_person_saw_it_right`
+- `tests/unit/test_keymap.py::test_a_password_that_cannot_be_typed_is_not_typed_at_all`
+- `tests/unit/test_keymap.py::test_pulling_the_cable_forgets_the_computer`
+- `tests/unit/test_keymap.py::test_text_stops_when_the_layout_changes_under_it`
+- `tests/unit/test_companion.py::test_a_forged_or_replayed_layout_changes_nothing`
+- `companion/crates/hidfi-keys/src/lib.rs::with_a_typing_helper_on_only_shortcuts_are_left`
+- `companion/crates/hidfi-agent/tests/model.rs::a_board_from_before_layouts_is_never_sent_one`

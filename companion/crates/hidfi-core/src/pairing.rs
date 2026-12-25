@@ -139,6 +139,11 @@ pub fn name_mac(k: &PairKey, id: &str, name: &str, chal: &str) -> [u8; 32] {
     hmac(k, name_message(id, name, chal).as_bytes())
 }
 
+/// The exact ASCII a layout's proof covers (companion.h compKeys, D-56).
+pub fn keys_mac(k: &PairKey, id: &str, map: &str, name_hex: &str, chal: &str) -> [u8; 32] {
+    hmac(k, format!("keys|{id}|{map}|{name_hex}|{chal}").as_bytes())
+}
+
 pub fn bring_mac(k: &PairKey, id: &str, via: &str, force: bool, chal: &str) -> [u8; 32] {
     hmac(k, bring_message(id, via, force, chal).as_bytes())
 }

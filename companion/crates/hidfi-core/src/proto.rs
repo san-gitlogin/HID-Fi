@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 pub const PROTOCOL: u32 = 1;
 /// The board refuses longer bodies before copying them.
 pub const MAX_BODY: usize = 768;
+/// A keyboard layout is longer; only boards that take one (D-56) are sent it, and they allow this much.
+pub const MAX_KEYS_BODY: usize = 1100;
 pub const MAX_NAME: usize = 32;
 
 fn is_zero(v: &u32) -> bool {
@@ -99,6 +101,15 @@ pub enum Request {
         chal: String,
         mac: String,
     },
+    /// D-56: this computer's keyboard layout, for the board on its own USB (companion.h compKeys). `map` is
+    /// hidfi_keys' table, `name_hex` the layout's name as hex.
+    Keys {
+        id: String,
+        map: String,
+        name_hex: String,
+        chal: String,
+        mac: String,
+    },
     Bring {
         id: String,
         via: String,
@@ -133,8 +144,12 @@ pub struct NetFacts {
 impl Request {
     pub fn to_body(&self) -> String {
         let s = serde_json::to_string(self).expect("plain structs always serialise");
+        let most = match self {
+            Request::Keys { .. } => MAX_KEYS_BODY,
+            _ => MAX_BODY,
+        };
         debug_assert!(
-            s.len() <= MAX_BODY,
+            s.len() <= most,
             "request over the board's limit: {}",
             s.len()
         );
@@ -212,6 +227,9 @@ pub struct RawReply {
     pub using: Option<u32>,
     #[serde(default)]
     pub here: Option<bool>,
+    /// D-56: which layout the board has from this computer (0: none), in every heartbeat's answer. Absent: an older board.
+    #[serde(default)]
+    pub keys: Option<u32>,
 }
 
 /// Why the board said no, in words the tray can show.
@@ -349,6 +367,14 @@ mod tests {
             voice: true,
         };
         assert!(r.to_body().len() <= MAX_BODY);
+        let k = Request::Keys {
+            id: "a".repeat(32),
+            map: "0".repeat(564),
+            name_hex: "c3a9".repeat(20), // 40 bytes
+            chal: "c".repeat(32),
+            mac: "d".repeat(64),
+        };
+        assert!(k.to_body().len() <= MAX_KEYS_BODY);
         let h = Request::Hello {
             v: 1,
             id: "a".repeat(32),

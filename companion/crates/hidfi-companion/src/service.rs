@@ -318,6 +318,8 @@ pub enum VoiceState {
 }
 
 pub enum Cmd {
+    /// D-56: the computer's keyboard layout changed (name, table).
+    Layout(String, String),
     /// For this board (MAC), or every board plugged in.
     PairAgain(Option<String>),
     /// Forget the pairing on this computer (the dashboard can remove it too).
@@ -822,6 +824,7 @@ fn run(
     // them with "plugged in here now" on each turn.
     let mut paired: Vec<(Mac, PairKey)> = store.keys();
 
+    let mut layout: Option<(String, String)> = None;
     let mut door = state.other_ai.then(|| open_door(&store, &keys)).flatten();
     loop {
         // What is on this computer's USB now. A board that left stops at once;
@@ -943,6 +946,15 @@ fn run(
         for (mac, h) in here.iter_mut() {
             if !h.session.lost() {
                 wait = wait.min(h.session.step(env.http.as_ref(), &SystemClock));
+            }
+            // Only to boards on this computer's USB: `here` is that list, made anew on every turn.
+            if let Some((name, table)) = &layout {
+                if h.session.is_paired()
+                    && !h.session.lost()
+                    && !h.session.send_keys(env.http.as_ref(), name, table)
+                {
+                    wait = wait.min(Duration::from_secs(1));
+                }
             }
             if let Some(n) = h.session.net() {
                 if let Err(e) = store.remember_net(&mut state, mac, n) {
@@ -1225,6 +1237,7 @@ fn run(
         let pick = |mac: &Option<String>, m: &Mac| mac.as_deref().is_none_or(|x| x == m.hex());
         match rx.recv_timeout(wait) {
             Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Cmd::Layout(name, table)) => layout = Some((name, table)),
             Ok(Cmd::PairAgain(mac)) => {
                 for (m, h) in here.iter_mut() {
                     if pick(&mac, m) {

@@ -117,6 +117,13 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
             let _ = wake.lock().map(|p| p.send_event(()));
         });
     }
+    {
+        // D-56: the board types by this computer's keyboard layout; it is told each time that changes.
+        let tx = handle.tx.clone();
+        hidfi_keys::watch(move |l| {
+            let _ = tx.send(Cmd::Layout(l.name, l.table));
+        });
+    }
     let (click_tx, click_rx) = std::sync::mpsc::channel::<Click>();
     // Recovery actions answer from their own thread; the page gets them here.
     let (rec_tx, rec_rx) = std::sync::mpsc::channel::<String>();
