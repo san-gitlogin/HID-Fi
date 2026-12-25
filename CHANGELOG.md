@@ -7,6 +7,18 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## Next (not released)
+
+- **Any keyboard layout** (D-56): HID-Fi types by the computer's own layout - French, German, Turkish and every other. HID-Fi
+  Companion finds it by itself; without it, pick it in Settings, Keyboard layout. Shortcuts now mean the letter: on a French
+  Mac "Select all" was "Quit" and "Lock" did not lock. On a US keyboard nothing changes.
+- **Passwords on other layouts**: tap Test, compare one line, and passwords use the layout too. A saved computer keeps the
+  layout of its sign-in screen. A password with a letter the keyboard does not have is never half typed.
+- **Type in any language** (D-57): Tamil, Arabic, Chinese, emoji - write on the phone's own keyboard and send. HID-Fi Companion
+  puts it into the window in front, whatever the computer is set to (Windows, macOS). A Mac asks for permission once.
+- **It says when nothing happened**: Lock never says "Locked" when no key was pressed, nor Unlock "Unlock sent".
+- **On-screen keys by place, for games**, on computers that are not set to US.
+
 ## v5.0 - 2026-12-25
 
 - **Ask in the AI tab and it is a conversation** (D-41 to D-47): each step in plain words with its time, the answer on

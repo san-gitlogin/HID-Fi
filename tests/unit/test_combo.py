@@ -101,7 +101,7 @@ def test_the_firmware_queues_press_and_never_waits_in_it():
     assert "combo::busy(pressQueue)" in ws and "pressDrain();" in ws and "WS_OP_KEY" in ws and "WS_OP_BTN" in ws \
         and "payload[5] || payload[6]" in ws, \
         "a key, click or scroll on the binary path waits for a queued shortcut (its modifiers are held)"
-    kc = ino[ino.index("void pressKeyCombo(const char* comboStr) {"):]
+    kc = ino[ino.index("bool pressKeyCombo(const char* comboStr) {"):]
     kc = kc[:kc.index("\n}\n")]
     assert kc.index("pressDrain();") < kc.index("comboKeys("), "macros and steps go after a queued shortcut"
 

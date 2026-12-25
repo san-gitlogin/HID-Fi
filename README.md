@@ -720,18 +720,23 @@ Forgotten passwords and PINs are recovered over the USB cable only. See
 [Your board's password, PIN and recovery](#your-boards-password-pin-and-recovery)
 and [SECURITY.md](SECURITY.md).
 
-**Can I type emoji and accents from my phone?**
-On a Mac and on Linux, yes. A USB keyboard sends keys, not characters, so the
-board types each one through the computer's own Unicode entry - and that has to
-be switched on once: *Unicode Hex Input* on a Mac, IBus on Linux (GNOME has it).
+**Can I type in my language, and emoji, from my phone?**
+Yes. Write on your phone's own keyboard and send it: with HID-Fi Companion on the
+computer (Mac or Windows), Tamil, Arabic, Chinese, emoji and everything else goes into
+the window in front, whatever keyboard the computer is set to. A Mac asks you to allow
+it once. Without the Companion, a Mac and Linux can still do it: a USB keyboard sends keys,
+not characters, so the board types each one through the computer's own Unicode entry -
+and that has to be switched on once: *Unicode Hex Input* on a Mac, IBus on Linux (GNOME has it).
 Then turn it on in **Settings → Emoji and symbols**; the **Test** button there
-checks it for you. Windows has no built-in way to type an emoji from a keyboard,
-so on a PC emoji are skipped - and curly quotes and dashes from a phone keyboard
+checks it for you. Windows has no such way, so a PC without the Companion skips
+emoji - and curly quotes and dashes from a phone keyboard
 always arrive as plain `'` `"` `-`, never as garbage.
 
 **My keyboard isn't a US layout — will passwords type correctly?**
-Not yet. The board types US-layout ASCII, so symbols and passwords come out wrong
-on other layouts. This is the most valuable open problem in the project.
+Yes, after one check. HID-Fi Companion reads the computer's layout and the board types by
+it; without the Companion, pick the layout in **Settings → Keyboard layout** (about 40 are
+built in). Shortcuts and text use it at once. Passwords start using it after you tap
+**Test** and see one line come out right, because a wrong password locks accounts.
 
 **Will it work on an ESP32 board I already have?**
 Only the ESP32-S3 N16R8 has been tested. Being a keyboard needs the S3's native

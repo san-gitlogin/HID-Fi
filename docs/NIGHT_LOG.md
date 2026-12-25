@@ -1273,3 +1273,21 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Desk, put back to v4.9, updated itself from the published release**: found, downloaded in 34 s, restarted, tested itself, kept: 122 s, its name still there.
 - **Open:** the released 4.9.0 Mac app was not taken to 5.0.0 by its own button (the rehearsal was 5.0.0 to a higher number); the firmware holds three paths of the
   build computer (as v4.9 did); a real sleeping computer; the real Claude on Windows; a conversation's answer is gone 15 minutes after the last look.
+
+## 2026-12-26 night - keyboards for every language (owner asleep: "take ownership and go ahead ... making sure HIDFI is a global product")
+
+- **Stage 1**: every key the board presses, from its own code, recorded as v5.0 pressed it (`tests/support/keys.py`, golden `keys_v5`). One gap closed: a
+  raw byte as a key name could press Enter or the Windows key.
+- **Stage 2, D-56**: the board types by the computer's layout. The Companion reads it (`hidfi-keys`) and sends it signed; or it is picked in Settings
+  (105 tables for 41 layouts). Held against real systems: **244 of 244 Mac layouts** (a test now) and **218 of 218 on Windows 11**, character for character.
+  US: not one byte differs from v5.0.
+- **Stage 3, D-57**: what no key makes goes through the Companion. Real windows: Mac 81 of 81 in Chromium, 81 of 81 in WebKit, Terminal 20 of 20; Windows Chrome
+  81 of 81, console 20 of 20, Notepad 20 of 20, and 20 of 20 each with the Chinese, Japanese and Korean helper on - each put back as it was.
+- **Found on the way:** Caps Lock shifts the digits on a German PC (each key carries that now); the Chinese helper came back in English mode (fixed); the
+  dashboard said "Locked" whatever the board answered (fixed); two labels on one key (German 7 and /) swallowed the second (fixed).
+- **A mistake of mine:** one test run typed test letters at the window in front instead of its own. That window was HID-Fi Companion's, which has no text box:
+  nothing happened. The test program now refuses any window that is not its own.
+- **Not done:** a real board. Desk's COM cable is not connected; without it an update restarts the board as another USB device, which macOS holds behind
+  "Allow accessory" until somebody is there. `tests/board/test_keyboard_layout.py` and `tests/e2e/test_layouts_e2e.py` are written and have **never run**.
+- **Open:** the Mac's start-up screen; Linux in the Companion; a typing helper on a Mac; Word, Firefox; a program run as administrator; Tamil Anjal on Windows;
+  stage 4 (languages on our own on-screen keyboard).

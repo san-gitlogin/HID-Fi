@@ -1,7 +1,7 @@
 # TODO: every language on the keyboard
 
-**Status: research done 2026-12-25 (`KEYBOARD_LANGUAGES_RESEARCH.md`, with a changed order of stages); building waits for the
-owner's yes.**
+**Status 2026-12-26: stages 1 to 3 built and tested on this Mac and the Windows VM, not on a real board yet and not released (D-56,
+D-57; order of stages in `KEYBOARD_LANGUAGES_RESEARCH.md`). Left: stage 4, languages on our own on-screen keyboard; Linux; voice.**
 
 **Criticality: HIGHEST. The keyboard is the core of HID-Fi.** Unlocking, macros, terminal tasks, shortcuts and the AI all
 type through the same code. A mistake here does not look like a bug in "languages": it is a wrong password, a changed

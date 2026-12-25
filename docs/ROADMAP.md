@@ -61,7 +61,9 @@ The three items found while releasing v4.4 shipped in v4.5 (D-16 router identity
 ## 2c. After the AI release (owner, 2026-12-24)
 
 - **Every language on the keyboard** - criticality HIGHEST, it touches everything that types:
-  [KEYBOARD_LANGUAGES.md](KEYBOARD_LANGUAGES.md). Read it whole before the first line of code.
+  [KEYBOARD_LANGUAGES.md](KEYBOARD_LANGUAGES.md). Read it whole before the first line of code. Built, not released: the computer's
+  own layout for text, shortcuts and passwords (D-56), any language from the phone's keyboard (D-57). Left: languages on our own
+  on-screen keyboard, Linux, voice.
 - **Easier for people with a disability**, and so for everyone:
   [EASIER_FOR_EVERYONE.md](EASIER_FOR_EVERYONE.md).
 
