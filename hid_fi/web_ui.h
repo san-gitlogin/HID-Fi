@@ -2029,7 +2029,7 @@ L.ms=Date.now()-t0;
             </div>
             <div id="padkbd">
               <div class="pkrow">
-                <input id="pkText" placeholder="Text to type on the PC" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+                <input id="pkText" placeholder="Type in any language" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
                 <button class="btn sm" id="pkSend">Send</button>
                 <button class="btn sm ok" id="pkEnter" aria-label="Send and press Enter"><svg class="ic ic-sm"><use href="#i-enter"/></svg></button>
               </div>
@@ -2160,9 +2160,13 @@ L.ms=Date.now()-t0;
         <div class="card span">
           <div class="ch"><svg class="ic"><use href="#i-keyboard"/></svg><h2>Type</h2></div>
           <div class="row">
-            <input id="typeText" class="fldin" placeholder="Text to type on the PC" style="flex:3 1 200px;min-height:44px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid var(--line);font-size:16px">
+            <input id="typeText" class="fldin" placeholder="Type in any language" style="flex:3 1 200px;min-height:44px;padding:11px 12px;border-radius:10px;background:rgba(0,0,0,.32);border:1px solid var(--line);font-size:16px">
             <button class="btn pri" style="flex:1 1 90px" id="btnType">Send</button>
             <button class="btn" style="flex:1 1 100px" id="btnTypeEnter"><svg class="ic ic-sm"><use href="#i-enter"/></svg>Enter</button>
+          </div>
+          <div class="row typeprog" id="insProg" hidden>
+            <p class="hint" id="insProgTx" aria-live="polite"></p>
+            <button class="btn sm bad" id="btnInsStop">Stop</button>
           </div>
           <div class="row typeprog" id="typeProg" hidden>
             <p class="hint" id="typeProgTx" aria-live="polite"></p>
@@ -7733,6 +7737,7 @@ function bindAll(){
   $('btnRefresh').onclick=()=>{syncAll();toast('Refreshed');};
   $('btnInfo').onclick=showHelp;
 
+  $('btnInsStop').onclick=()=>{if(INS&&INS.ws)try{INS.ws.send('{"t":"stop"}');}catch(e){}};
   $('btnType').onclick=()=>doType(false);
   $('btnTypeEnter').onclick=()=>doType(true);
   // Typing speed (Advanced, closed by default) and Pause/Stop while it types.
@@ -8185,17 +8190,79 @@ function doType(withEnter,srcId){
     if(withEnter){send({cmd:'press',keys:'ENTER'});buzz(8);return;}
     return toast('Type something first','bad');
   }
-  // The board types US-layout ASCII. It folds smart quotes and dashes back to
-  // plain ones itself, and says how many characters it had to leave out.
-  send({cmd:'type',text:v,enter:withEnter},r=>{
-    if(r&&r.status==='error')return toast(r.message||'The board did not type it','bad');
-    if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. '+(KB.layout!=='US'&&/[!-~]/.test(v)?'The computer\'s keyboard ('+KB.layout+') may have no key for '+(r.skipped>1?'them':'it')
-      :'For emoji, see Settings \u2192 Emoji and symbols'),'bad');
-    // At a chosen pace the text takes a while: say so, with Pause and Stop.
-    if(r&&r.status==='ok'&&r.cps>0&&r.queued>0)showTyping(r.queued,TYPE_PAUSED);
-  });
   el.value='';
   buzz(8);
+  // Keys first: "whole" types all of it or nothing. What no key makes goes to the Companion as one text (D-57).
+  if(/[^\x00-\x7f]/.test(v)||KB.layout!=='US')
+    return send({cmd:'type',text:v,enter:withEnter,whole:true},r=>r&&r.error==='not_whole'?insertText(v,withEnter,el):typeSaid(r,v));
+  typeByKeys(v,withEnter);
+}
+// The board folds smart quotes and dashes back to plain ones itself, and says how many characters it had to leave out.
+function typeByKeys(v,withEnter){send({cmd:'type',text:v,enter:withEnter},r=>typeSaid(r,v));}
+function typeSaid(r,v){
+    if(r&&r.status==='error')return toast(r.message||'The board did not type it','bad');
+    if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. '+(KB.layout!=='US'&&/[!-~]/.test(v)?'The computer\'s keyboard ('+KB.layout+') may have no key for '+(r.skipped>1?'them':'it')
+      :OS==='linux'?'For emoji, see Settings \u2192 Emoji and symbols':'HID-Fi Companion on the computer types any language, emoji too'),'bad');
+    // At a chosen pace the text takes a while: say so, with Pause and Stop.
+    if(r&&r.status==='ok'&&r.cps>0&&r.queued>0)showTyping(r.queued,TYPE_PAUSED);
+}
+// ---- any language, through HID-Fi Companion on the computer (D-57) --------------------
+let INS=null;                              // the text going in now: its socket, so Stop reaches it
+const INS_WHY={
+  front:'Another window came to the front on the computer, so it stopped.',
+  admin:'That window runs as administrator, and Windows lets no other program type into it.',
+  refused:'The computer did not take it.',busy:'Another text is still going in. Wait for it, or stop it.',
+  too_long:'That is too long to put in at once.',stopped:'Stopped.'};
+function insertText(v,withEnter,el){
+  if(INS){el.value=el.value||v;return toast(INS_WHY.busy,'bad');}
+  const keep=()=>{if(!el.value)el.value=v;};      // nothing arrived: the person still has the words
+  const none=()=>{typeByKeys(v,withEnter);};       // no Companion that can: what keys make, as before, and the rest is said
+  INS={ws:null};
+  const over=()=>{INS=null;$('insProg').hidden=true;};
+  send({cmd:'companion_list'},l=>{
+    const pcs=((l&&l.paired)||[]).filter(p=>p.online);
+    const next=()=>{
+      const pc=pcs.shift();
+      if(!pc){over();return none();}
+      send({cmd:'screen_ticket',id:pc.id},t=>{
+        if(!t||t.status!=='ok')return next();
+        let ws,began=false,done=false;
+        try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return next();}
+        const skip=()=>{if(done)return;done=true;clearTimeout(late);try{ws.close();}catch(e){}next();};
+        const late=setTimeout(skip,6000);
+        ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
+        ws.onmessage=ev=>{
+          let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+          if(m.t==='error')return skip();          // the board is in another computer, or it is full
+          if(m.t==='ready'){
+            if(!m.inserts)return skip();           // a Companion from before this
+            began=true;clearTimeout(late);if(INS)INS.ws=ws;
+            return ws.send(JSON.stringify({t:'insert',text:v+(withEnter?'\n':'')}));
+          }
+          if(m.t==='inserting'){$('insProg').hidden=false;$('insProgTx').textContent='Typing - '+(m.of-m.typed)+' to go';return;}
+          if(m.t!=='inserted')return;
+          done=true;over();try{ws.close();}catch(e){}
+          if(!m.error)return buzz(8);
+          if(m.error==='permission'){keep();return insertAsk(pc.name);}
+          if(!m.typed)keep();
+          toast((INS_WHY[m.error]||'It did not go in.')+(m.typed?' '+m.typed+' of '+m.of+' typed':' Nothing was typed'),m.error==='stopped'?'info':'bad');
+        };
+        ws.onclose=ws.onerror=()=>{
+          if(done)return;
+          if(!began)return skip();
+          done=true;over();toast('The connection was lost while typing. Look at the computer to see how much is there','bad');
+        };
+      });
+    };
+    next();
+  });
+}
+function insertAsk(name){
+  sheet('Allow it on the computer',
+    '<p class="hint">These letters are on no key, so HID-Fi Companion has to put them in. macOS asks for your permission once, on '+esc(name)+':</p>'+
+    '<div class="list" style="margin-top:12px">'+
+    item('cpu','Open System Settings','Privacy & Security, then Accessibility')+
+    item('check','Switch on HID-Fi Companion','Then come back here and send it again. Your text is still in the box.')+'</div>');
 }
 // The board starts the scan and returns straight away, then we ask again until
 // results appear. It used to block the whole board for two to four seconds.

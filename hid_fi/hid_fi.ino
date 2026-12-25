@@ -3994,6 +3994,15 @@ void handleType(const JsonDocument& inDoc) {
             i = typePlanOne(text, i, scratch, &n, &skipped);
         }
     }
+    // "whole": all of it or nothing, so the dashboard can hand a text no key makes to the Companion - one text goes one
+    // way, never half by keys and half inserted (D-57).
+    if (skipped && (inDoc["whole"] | false)) {
+        StaticJsonDocument<224> doc;
+        doc["status"] = "error"; doc["reply"] = "typed"; doc["error"] = "not_whole"; doc["skipped"] = skipped;
+        doc["message"] = "Some of these characters are on no key of the computer's keyboard: nothing was typed";
+        sendJson(doc);
+        return;
+    }
     const bool fresh = !typer::busy(typerQ);
     // The marker byte of a shortcut in the typing stream never comes from text (a control
     // character the board typed as nothing anyway): add() leaves it out.

@@ -109,6 +109,12 @@ SHEET_STATES = [
     ("sheet vault pin", "vaultPinEditor()"),
     ("sheet vault reset", "vaultAskAccess()"),
     ("sheet pc", "pcEditor(PCS[0])"),
+    ("sheet pc keyboard", "KB={layout:'Portuguese (Brazil, ABNT2)',layout_from:'auto',layout_ok:true};pcEditor({slot:0,name:'Work',os:'windows',keys:'Canadian Multilingual'});"
+                          "KB={layout:'US',layout_from:'none',layout_ok:true}"),
+    ("sheet keyboards", "kbPick()"),                                             # D-56
+    ("sheet keyboard test", "kbTest()"),
+    ("sheet keyboard same", "kbTest();$('kb_go').click()"),
+    ("sheet allow typing", f"insertAsk('{LONG[:40]}')"),                         # D-57
     ("sheet help", "go('setup');showHelp()"),
     ("sheet join", f"joinWifi('{SSID32}')"),
     ("sheet security info", "secInfo()"),

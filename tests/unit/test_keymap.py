@@ -85,6 +85,16 @@ def test_what_no_key_makes_is_counted_and_nothing_else_is_typed(exe):
     assert r["events"][-1]["skipped"] == 2
 
 
+def test_whole_or_nothing(exe):
+    """D-57: what no key makes goes to the Companion as one text; the board must not have typed half of it."""
+    r = keys.run(exe, [{"cmd": "type", "text": "caf\u00e9 \u0ba4\u0bae\u0bbf\u0bb4\u0bcd", "whole": True, "enter": True}, {"cmd": "type", "text": "caf\u00e9"},
+                       {"cmd": "type", "text": "plain \u2019", "whole": True}, {"cmd": "type", "text": "a", "whole": True, "_layout": RUSSIAN}])
+    assert r[0]["reply"]["error"] == "not_whole" and r[0]["reply"]["skipped"] == 6 and r[0]["keys"] == "" and not r[0]["events"]
+    assert host(US, r[1]["keys"])[0] == "caf", "without it, as always"
+    assert host(US, r[2]["keys"])[0] == "plain '", "a phone's curly quote is still folded, not handed over"
+    assert r[3]["reply"]["error"] == "not_whole" and r[3]["keys"] == ""
+
+
 def test_the_pace_never_cuts_a_character(exe):
     """T4: Shift, AltGr, the key and an accent's Space belong together, whatever the pace."""
     r = keys.run(exe, [{"cmd": "type_settings", "cps": 20, "rhythm": True}, {"cmd": "type", "text": "@^{", "_layout": wire(DE)},

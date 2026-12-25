@@ -80,7 +80,7 @@ def term_wrapped(line, os_, sn, tok, close=True):
                 "$hp.WriteLine('HIDFI-OUT " + tok + "');$global:LASTEXITCODE=0;$hok=1;"
                 "try{$hb=[Convert]::FromBase64String('" + b64 + "')}catch{$hb=@()};"
                 "if($hb.Length -ne " + n + "){$hp.WriteLine('HIDFI-GARBLED');$hok=0}else{"
-                "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\"+$u.GetString($hb)+\"`nexit `$LASTEXITCODE\";"
+                "$hs='[Console]::OutputEncoding=[Text.Encoding]::UTF8;'+$u.GetString($hb)+[char]10+'exit $LASTEXITCODE';"
                 "[Console]::OutputEncoding=$u;$he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs));"
                 "& powershell.exe -nop -noni -enc $he 2>&1|%{\"$_\"}|%{$_;$hp.WriteLine($_)};"
                 "$hok=$LASTEXITCODE -eq 0};"
@@ -1273,6 +1273,12 @@ class BoardSim:
             if len(t.encode()) > 4096:
                 return {"status": "error", "reply": "typed", "error": "too_long",
                         "message": "Too long to type at once: up to 4096 bytes"}
+            if not uni:                          # D-56: printable characters on no key of the computer's layout
+                n = self.kb.now()
+                skipped += sum(1 for ch in t if n and "!" <= ch <= "~" and ch not in n[0])
+            if skipped and b.get("whole"):
+                return {"status": "error", "reply": "typed", "error": "not_whole", "skipped": skipped,
+                        "message": "Some of these characters are on no key of the computer's keyboard: nothing was typed"}
             if job["bytes"] + nbytes > 4096:
                 return {"status": "error", "reply": "typed", "error": "too_much", "left": job["total"],
                         "message": "Still typing the text before - wait for it, or stop it"}

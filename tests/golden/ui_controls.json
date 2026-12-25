@@ -1222,12 +1222,17 @@
  ],
  "1400|v-setup|btnIdSlash||2 · Key by right Shift": [
   [
-   "J{\"cmd\":\"press\",\"keys\":\"/\"}"
+   "J{\"cmd\":\"press\",\"keys\":\"POS_SLASH\"}"
   ]
  ],
  "1400|v-setup|btnIdZ||1 · Key by left Shift": [
   [
-   "J{\"cmd\":\"press\",\"keys\":\"z\"}"
+   "J{\"cmd\":\"press\",\"keys\":\"POS_Z\"}"
+  ]
+ ],
+ "1400|v-setup|btnKbPick||Change": [
+  [
+   "J{\"cmd\":\"kb_layout\"}"
   ]
  ],
  "1400|v-setup|btnOtaApply||Restart now": [
@@ -1253,6 +1258,11 @@
  "1400|v-setup|btnTestHid||Test HID": [
   [
    "J{\"cmd\":\"test_hid\"}"
+  ]
+ ],
+ "1400|v-setup|tKbPlaces||On-screen keys by place,": [
+  [
+   "J{\"cmd\":\"kb_layout\",\"places\":true}"
   ]
  ],
  "1400|v-setup|tOtaAuto||Look for updates by itse": [
@@ -3159,12 +3169,17 @@
  ],
  "390|v-setup|btnIdSlash||2 · Key by right Shift": [
   [
-   "J{\"cmd\":\"press\",\"keys\":\"/\"}"
+   "J{\"cmd\":\"press\",\"keys\":\"POS_SLASH\"}"
   ]
  ],
  "390|v-setup|btnIdZ||1 · Key by left Shift": [
   [
-   "J{\"cmd\":\"press\",\"keys\":\"z\"}"
+   "J{\"cmd\":\"press\",\"keys\":\"POS_Z\"}"
+  ]
+ ],
+ "390|v-setup|btnKbPick||Change": [
+  [
+   "J{\"cmd\":\"kb_layout\"}"
   ]
  ],
  "390|v-setup|btnOtaApply||Restart now": [
@@ -3190,6 +3205,11 @@
  "390|v-setup|btnTestHid||Test HID": [
   [
    "J{\"cmd\":\"test_hid\"}"
+  ]
+ ],
+ "390|v-setup|tKbPlaces||On-screen keys by place,": [
+  [
+   "J{\"cmd\":\"kb_layout\",\"places\":true}"
   ]
  ],
  "390|v-setup|tOtaAuto||Look for updates by itse": [
@@ -5096,12 +5116,17 @@
  ],
  "820|v-setup|btnIdSlash||2 · Key by right Shift": [
   [
-   "J{\"cmd\":\"press\",\"keys\":\"/\"}"
+   "J{\"cmd\":\"press\",\"keys\":\"POS_SLASH\"}"
   ]
  ],
  "820|v-setup|btnIdZ||1 · Key by left Shift": [
   [
-   "J{\"cmd\":\"press\",\"keys\":\"z\"}"
+   "J{\"cmd\":\"press\",\"keys\":\"POS_Z\"}"
+  ]
+ ],
+ "820|v-setup|btnKbPick||Change": [
+  [
+   "J{\"cmd\":\"kb_layout\"}"
   ]
  ],
  "820|v-setup|btnOtaApply||Restart now": [
@@ -5127,6 +5152,11 @@
  "820|v-setup|btnTestHid||Test HID": [
   [
    "J{\"cmd\":\"test_hid\"}"
+  ]
+ ],
+ "820|v-setup|tKbPlaces||On-screen keys by place,": [
+  [
+   "J{\"cmd\":\"kb_layout\",\"places\":true}"
   ]
  ],
  "820|v-setup|tOtaAuto||Look for updates by itse": [

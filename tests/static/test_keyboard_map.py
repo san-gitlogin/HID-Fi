@@ -15,11 +15,11 @@ pytestmark = pytest.mark.static
 FW = paths.REPO / "hid_fi"
 PLAN = paths.REPO / "docs" / "TEST_PLAN_KEYBOARD.md"
 
-NAMES = r"typeString|pressKeyCombo|pressQueued|comboKeys|kbPress|typeAscii|typeHex|typeUnicode|openApp|runLine|typerAddCombo|pressModifiersOnly"
-CALL = re.compile(rf"\b(?:{NAMES})\(|\bKeyboard\.(?:press|pressRaw|print|println|write)\(|\btyper::add\(")
+NAMES = r"typeString|pressKeyCombo|pressQueued|comboKeys|kbPress|typeAscii|typeHex|typeUnicode|openApp|runLine|typerAddCombo|pressModifiersOnly|screenKey|screenDown"
+CALL = re.compile(rf"\b(?:{NAMES})\(|\bKeyboard\.(?:press|pressRaw|down|print|println|write)\(|\btyper::add\(")
 HEAD = re.compile(r"^(?:[A-Za-z_][\w:<>]*[ \*&]+)+(\w+)\(")
 # The dashboard's own senders. A changed number: add the new place to the map, then change it here.
-SENDERS = {"press": 9, "type": 3, "open": 1, "unlock": 3, "lock": 2, "gesture": 5, "presenter": 1, "macro_run": 1,
+SENDERS = {"press": 9, "type": 4, "open": 1, "unlock": 3, "lock": 2, "gesture": 5, "presenter": 1, "macro_run": 1,
            "vault_type": 1, "term_run": 2, "term_stop": 1, "unicode_test": 1, "test_hid": 1, "mouse_click": 1}
 
 

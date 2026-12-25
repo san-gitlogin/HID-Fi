@@ -1634,3 +1634,28 @@ did not lock while the page said locked; on a French Windows a right password wa
 - `tests/unit/test_companion.py::test_a_forged_or_replayed_layout_changes_nothing`
 - `companion/crates/hidfi-keys/src/lib.rs::with_a_typing_helper_on_only_shortcuts_are_left`
 - `companion/crates/hidfi-agent/tests/model.rs::a_board_from_before_layouts_is_never_sent_one`
+
+## D-57 · 2026-12-26 · What no key makes, the Companion puts in - the whole text, one way
+
+Owner, 2026-12-25: "Pick Tamil on the phone, type, and Tamil appears, whatever language the computer is set to." A USB keyboard cannot:
+it sends places. The phone's own keyboard has every language already, so what was missing is the way in.
+
+- **The board decides first.** `type` with `whole`: if one character is on no key, nothing is typed and the phone hands the whole text
+  to the Companion on the computer. Never half by keys and half inserted: the two travel separately and could swap places.
+- **Everything a key can type still goes by keys**, exactly as before. Without a Companion too: what can be typed is, the rest is counted.
+- **Only into the window that was in front when it began.** When another comes forward it stops and says how far it got.
+- **Measured, not assumed:** macOS gets whole words (letter by letter, Khmer came out in the wrong order), Windows one letter each 15 ms
+  (faster lost letters in Notepad), and a Chinese, Japanese or Korean typing helper is closed meanwhile and put back in its own mode.
+- **A program run as administrator** on Windows drops such letters without a word: it is recognised before and said.
+- **Permission is asked when it is needed**, once, by macOS itself; the phone says where to switch it on, and keeps the text.
+- Passwords stay with the board: nothing secret goes to the Companion by itself. Linux: not yet; the board's own way (`set_unicode`) stays.
+
+**Guarded by:**
+- `tests/unit/test_keymap.py::test_whole_or_nothing`
+- `companion/crates/hidfi-stream/src/insert.rs::a_piece_is_short_and_never_cuts_a_letter`
+- `companion/crates/hidfi-stream/src/insert.rs::words_stay_whole_when_they_fit`
+- `companion/crates/hidfi-stream/tests/talk.rs::any_language_goes_in_whole_and_in_order`
+- `companion/crates/hidfi-stream/tests/talk.rs::another_window_in_front_gets_nothing_of_it`
+- `companion/crates/hidfi-stream/tests/talk.rs::two_texts_never_mix`
+- `tests/ui/bdd/features/any_language.feature: A text in another language goes in through the Companion`
+- `tests/ui/bdd/features/any_language.feature: Without a Companion, what a key makes is typed and the rest is said`

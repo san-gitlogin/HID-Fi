@@ -58,22 +58,27 @@ def tis(*args):
     return r.stdout.strip()
 
 
-@contextlib.contextmanager
 def unicode_hex_input():
+    return input_source(UNICODE_HEX)
+
+
+@contextlib.contextmanager
+def input_source(wanted):
+    """Another input source for the length of a test; afterwards exactly what was selected and enabled before."""
     before_current = tis("current")
     before_enabled = tis("list").split()
     try:
-        if UNICODE_HEX not in before_enabled:
-            tis("enable", UNICODE_HEX)
-        tis("select", UNICODE_HEX)
+        if wanted not in before_enabled:
+            tis("enable", wanted)
+        tis("select", wanted)
         time.sleep(0.5)
-        if tis("current") != UNICODE_HEX:
-            raise RuntimeError("could not select Unicode Hex Input")
+        if tis("current") != wanted:
+            raise RuntimeError(f"could not select {wanted}")
         yield
     finally:
         tis("select", before_current)
-        if UNICODE_HEX not in before_enabled:
-            tis("disable", UNICODE_HEX)
+        if wanted not in before_enabled:
+            tis("disable", wanted)
         time.sleep(0.3)
         assert tis("current") == before_current, "input source not restored"
         assert tis("list").split() == before_enabled, "enabled input sources not restored"

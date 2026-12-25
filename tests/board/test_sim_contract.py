@@ -36,6 +36,8 @@ READ_ONLY = [
     {"cmd": "set_unicode", "os": "windows", "on": True}, {"cmd": "unicode_test", "os": "beos"},
     {"cmd": "type", "text": ""}, {"cmd": "set_auth", "token": "12"},
     {"cmd": "type_settings", "cps": 99}, {"cmd": "type_settings", "cps": True}, {"cmd": "type_settings", "cps": -1},
+    {"cmd": "kb_layout"}, {"cmd": "kb_layout", "use": "no-such-layout"}, {"cmd": "kb_layout", "right": "00000000"},   # D-56
+    {"cmd": "type", "text": "\u0ba4\u0bae", "whole": True},                                                       # D-57: types nothing
     {"cmd": "type_pause", "on": True}, {"cmd": "type_pause", "on": False}, {"cmd": "type_stop"},
     {"cmd": "pc_save", "name": "", "password": ""}, {"cmd": "vault_save", "label": "", "secret": ""},
     {"cmd": "macro_save", "slot": 32, "steps": ["text x"]}, {"cmd": "macro_save", "slot": 0, "steps": []},

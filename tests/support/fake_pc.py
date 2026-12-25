@@ -99,6 +99,8 @@ class FakePc:
         self.offers = []         # each viewer's offer SDP
         self.prompts = []        # D-27: what each ask carried
         self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
+        # D-57: letters put into its window. None: an app from before that. "": all of it goes in; else the error it says.
+        self.inserts, self.insert_held, self.inserted = None, False, []
         self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
         self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
         self.slow_look = False   # "what were we talking about?" is answered late: see let_look()
@@ -140,6 +142,8 @@ class FakePc:
                         ready["audio"] = self.sound
                     if self.talks:
                         ready["talks"] = True
+                    if self.inserts is not None:
+                        ready["inserts"] = True
                     ws.send(json.dumps(ready))
             elif m.get("t") == "offer" and self.behaviour == "live":
                 self.offers.append(m["sdp"])
@@ -156,6 +160,20 @@ class FakePc:
                 if self.ask_reply is not None:
                     ws.send(json.dumps({"t": "asked", **self.ask_reply}))
                     ws.close()
+            elif m.get("t") == "insert" and self.inserts is not None:
+                self.inserted.append(m["text"])
+                self.insert_ws, n = ws, len(m["text"])
+                if self.insert_held:
+                    ws.send(json.dumps({"t": "inserting", "typed": 3, "of": n}))
+                elif self.inserts in ("", "front"):
+                    ws.send(json.dumps({"t": "inserted", "typed": n if not self.inserts else 4, "of": n, **({"error": "front"} if self.inserts else {})}))
+                    ws.close()
+                else:
+                    ws.send(json.dumps({"t": "inserted", "typed": 0, "of": n, "error": self.inserts}))
+                    ws.close()
+            elif m.get("t") == "stop" and self.insert_held:
+                ws.send(json.dumps({"t": "inserted", "typed": 3, "of": 9, "error": "stopped"}))
+                ws.close()
             elif m.get("t") in ("task", "task_since") and self.talks:
                 # docs/AI_NEXT.md: the conversation, as server.rs `talk` keeps it. What happens is the scenario's (happen()).
                 if m["t"] == "task_since" and self.slow_look:
