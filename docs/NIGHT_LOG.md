@@ -1289,6 +1289,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   nothing happened. The test program now refuses any window that is not its own.
 - **An administrator's window on Windows** (which drops such letters without a word): recognised, nothing sent, and the phone is told. The 38 Windows terminal
   tasks again after the wrapper lost its backticks (Italian keyboards have none): all right.
+- **Tests on the final code:** static, build, unit 962, dashboard 1429 (43,956 screens; every control and dialog), Companion 592 with mac, Linux and Windows lint: 0 failed.
 - **Not done:** a real board. Desk's COM cable is not connected; without it an update restarts the board as another USB device, which macOS holds behind
   "Allow accessory" until somebody is there. `tests/board/test_keyboard_layout.py` and `tests/e2e/test_layouts_e2e.py` are written and have **never run**.
 - **Open:** the Mac's start-up screen; Linux in the Companion; a typing helper on a Mac; Word, Firefox; Tamil Anjal on Windows;
