@@ -106,16 +106,16 @@ Every row runs on US first: **no byte may differ from v5.0**.
 |---|---|---|---|---|
 | K1 | Plain text on US, every character, every OS mode | same reports and times as v5.0 | R6 | AUTO test_typing golden |
 | K2 | Every language's text, bad UTF-8 | right or counted as skipped | R6 | AUTO test_typing corpus |
-| K3 | Every built-in shortcut, action, gesture, presenter key, lock, unlock, open: the bytes | recorded from v5.0 | R1 | STAGE 1 |
+| K3 | Every built-in shortcut, action, gesture, presenter key, lock, unlock, open: the bytes | recorded from v5.0 | R1 | AUTO test_keys golden keys_v5 |
 | K4 | A new way of typing appears in the code | this map must name it | all | AUTO test_keyboard_map |
 | K5 | Every screen size of both keyboards with English alone | same picture and controls as v5.0 | R8 | AUTO layout matrix; pictures STAGE 1 |
-| K6 | Raw bytes >= 0x80 as a key name, on every channel | refused | R4 | STAGE 1 |
+| K6 | Raw bytes >= 0x80 as a key name, on every channel | refused | R4 | AUTO test_keys |
 | S1 | Each shortcut on French, German, Spanish, Turkish, Dvorak | the letter's key | R1 | STAGE 2 |
 | S2 | Each shortcut on Russian, Greek, Arabic, Hebrew, Tamil | whatever that system really needs, measured | R1 | STAGE 2 |
 | S3 | Cmd+Shift+3, Ctrl+1, zoom with = and - | what that system needs: digit row moves on AZERTY | R1 | STAGE 2 |
 | S4 | Lock on a layout where the key moved | locks; "locked" is never said on a wrong key | R3 | STAGE 2, HANDS |
 | S5 | A shortcut whose letter is on no key | not pressed, and said | R1 | STAGE 2 |
-| S6 | Mac setup's two keys on any layout | the same two positions | R6 | STAGE 1 |
+| S6 | Mac setup's two keys on any layout | the same two positions | R6 | AUTO test_keys |
 | S7 | A symbol shortcut that macOS moves by itself (Cmd+[ on German) | measured key, or not pressed and said | R1 | STAGE 2 |
 | S8 | A layout with no key for the letter (11 Mac layouts) | not pressed, and said; other shortcuts work | R1 | STAGE 2 |
 | T1 | All 94 characters on each layout, typed and read back | exact | R6 | STAGE 2 |
@@ -132,7 +132,7 @@ Every row runs on US first: **no byte may differ from v5.0**.
 | P2 | Password that cannot be typed there | **not typed at all**, said why, no Enter | R2 | STAGE 2 |
 | P3 | Login screen's layout differs from the desktop | the Saved PC's own layout | R2 | STAGE 2, HANDS |
 | P4 | Vault secret into a text box, a terminal, the wrong window | typed as now; never sent to the Companion or a log | R2 | STAGE 2, 3 |
-| P5 | An old Saved PC from v5.0 | types exactly as in v5.0 | R2 | STAGE 1 |
+| P5 | An old Saved PC from v5.0 | types exactly as in v5.0 | R2 | AUTO test_keys |
 | P6 | A freshly started French Windows, sign-in screen | signs in at the first try; US positions stay refused | R2 | STAGE 2 (done by hand in the VM 2026-12-26) |
 | P7 | The Mac's start-up layout differs from the desktop's | warned before the password is saved | R2 | STAGE 2, HANDS |
 | C1 | Terminal task on each layout, bash, zsh, PowerShell | arrives exact, or never runs | R5 | AUTO US; STAGE 2 |

@@ -6978,7 +6978,7 @@ uint8_t hidKeyFor(const char* name) {
     if (strlen(name) == 1) {
         char c = name[0];
         if (c >= 'A' && c <= 'Z') c += 32;   // HID wants the unshifted key
-        return (uint8_t)c;
+        return (uint8_t)c < 0x80 ? (uint8_t)c : 0;   // 0x80 and up is a raw key code to press(): 0xB0 is Enter
     }
     return 0;
 }
