@@ -126,3 +126,18 @@ def still(ctx, text):
 @then("the writing bar is gone")
 def bar_gone(ctx):
     assert not ctx["ui"].page.locator("#insProg").is_visible()
+
+
+@when(parsers.parse('I send "{text}" {n:d} times'))
+def send_many(ctx, text, n):
+    _send(ctx, text * n, "#typeText", "#btnType")
+
+
+@then(parsers.parse('the computer "{name}" got "{text}" {n:d} times'))
+def got_many(ctx, name, text, n):
+    assert _got(ctx, name) == [text * n]
+
+
+@then(parsers.parse('the text box still has "{text}" {n:d} times'))
+def still_many(ctx, text, n):
+    assert ctx["ui"].page.locator("#typeText").input_value() == text * n

@@ -110,3 +110,9 @@ def once(ctx, text):
 def never_toast(ctx, text):
     ctx["ui"].idle(400)
     assert not any(text in t for t in ctx["ui"].toasts_ever()), ctx["ui"].toasts_ever()
+
+
+@when(parsers.parse('I choose "{name}" as its sign-in keyboard'))
+def sign_in_keyboard(ctx, name):
+    ctx["ui"].page.locator("#pc_kb [data-pckb]").filter(has_text=name).click()
+    ctx["ui"].idle(100)

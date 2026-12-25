@@ -8193,18 +8193,22 @@ function doType(withEnter,srcId){
   el.value='';
   buzz(8);
   // Keys first: "whole" types all of it or nothing. What no key makes goes to the Companion as one text (D-57).
+  // The board takes 4096 bytes at once - some 1300 letters of Tamil or Japanese; the Companion takes four times that.
+  if(new TextEncoder().encode(v).length>3900)return insertText(v,withEnter,el);
   if(/[^\x00-\x7f]/.test(v)||KB.layout!=='US')
-    return send({cmd:'type',text:v,enter:withEnter,whole:true},r=>r&&r.error==='not_whole'?insertText(v,withEnter,el):typeSaid(r,v));
-  typeByKeys(v,withEnter);
+    return send({cmd:'type',text:v,enter:withEnter,whole:true},r=>r&&r.error==='not_whole'?insertText(v,withEnter,el):typeSaid(r,v,el));
+  typeByKeys(v,withEnter,el);
 }
 // The board folds smart quotes and dashes back to plain ones itself, and says how many characters it had to leave out.
-function typeByKeys(v,withEnter){send({cmd:'type',text:v,enter:withEnter},r=>typeSaid(r,v));}
-function typeSaid(r,v){
-    if(r&&r.status==='error')return toast(r.message||'The board did not type it','bad');
-    if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. '+(KB.layout!=='US'&&/[!-~]/.test(v)?'The computer\'s keyboard ('+KB.layout+') may have no key for '+(r.skipped>1?'them':'it')
-      :OS==='linux'?'For emoji, see Settings \u2192 Emoji and symbols':'HID-Fi Companion on the computer types any language, emoji too'),'bad');
-    // At a chosen pace the text takes a while: say so, with Pause and Stop.
-    if(r&&r.status==='ok'&&r.cps>0&&r.queued>0)showTyping(r.queued,TYPE_PAUSED);
+function typeByKeys(v,withEnter,el){send({cmd:'type',text:v,enter:withEnter},r=>typeSaid(r,v,el));}
+// Not typed: the words go back into the box, or they were lost with it.
+function typeSaid(r,v,el){
+  if(r&&r.status==='error'){if(el&&!el.value)el.value=v;return toast(r.message||'The board did not type it','bad');}
+  if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. '+
+    (KB.layout!=='US'&&/[!-~]/.test(v)?'The computer\'s keyboard ('+KB.layout+') may have no key for '+(r.skipped>1?'them':'it')
+    :OS==='linux'?'For emoji, see Settings \u2192 Emoji and symbols':'HID-Fi Companion on the computer types any language, emoji too'),'bad');
+  // At a chosen pace the text takes a while: say so, with Pause and Stop.
+  if(r&&r.status==='ok'&&r.cps>0&&r.queued>0)showTyping(r.queued,TYPE_PAUSED);
 }
 // ---- any language, through HID-Fi Companion on the computer (D-57) --------------------
 let INS=null;                              // the text going in now: its socket, so Stop reaches it
@@ -8216,7 +8220,7 @@ const INS_WHY={
 function insertText(v,withEnter,el){
   if(INS){el.value=el.value||v;return toast(INS_WHY.busy,'bad');}
   const keep=()=>{if(!el.value)el.value=v;};      // nothing arrived: the person still has the words
-  const none=()=>{typeByKeys(v,withEnter);};       // no Companion that can: what keys make, as before, and the rest is said
+  const none=()=>{typeByKeys(v,withEnter,el);};       // no Companion that can: what keys make, as before, and the rest is said
   INS={ws:null};
   const over=()=>{INS=null;$('insProg').hidden=true;};
   send({cmd:'companion_list'},l=>{

@@ -88,6 +88,19 @@ Feature: Typing in any language (D-57)
     Then I see the message "Look at the computer"
     And the writing bar is gone
 
+  Scenario: A text too long for the board goes through the Companion whole
+    Given a computer "Work" that takes letters is paired and running
+    When I open the "Keyboard" tab
+    And I send "ตัวอักษร" 300 times
+    Then the computer "Work" got "ตัวอักษร" 300 times
+    And the board typed nothing by keys
+
+  Scenario: Too long and no Companion: said, and the words are kept
+    When I open the "Keyboard" tab
+    And I send "ตัวอักษร" 300 times
+    Then I see the message "too large"
+    And the text box still has "ตัวอักษร" 300 times
+
   Scenario: From the box under the trackpad, too
     Given a computer "Work" that takes letters is paired and running
     When I send the text "Γειά" from the trackpad's text box

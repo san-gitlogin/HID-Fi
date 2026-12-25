@@ -142,6 +142,18 @@ Feature: The computer's keyboard layout (D-56)
     Then the board receives {"cmd": "pc_save", "name": "Work", "keys": "here"}
     And the saved PC "Work" shows "French"
 
+  Scenario: A saved computer keeps its own keyboard, and can go back to US
+    Given the computer's keyboard is "fr", read by the Companion
+    And that keyboard is tested
+    And the dashboard is open and signed in with "4826"
+    When I open the "Session" tab
+    And I open the editor for a new saved PC
+    And I type "Work" into "#pc_n"
+    And I type "secret" into "#pc_p"
+    And I choose "US, as before" as its sign-in keyboard
+    And I tap the "#pc_ok" control
+    Then the board receives {"cmd": "pc_save", "name": "Work", "keys": "us"}
+
   Scenario: Text stops when the computer's keyboard changes under it
     Given the dashboard is open
     When the board says a text stopped after 12 characters with 30 left, because the keyboard changed
