@@ -23,10 +23,14 @@
 #include "companion_crypto.h"
 #include "esp_random.h"
 
+bool kmFromCompanion(const char* hex, const String& name);  // kb_layout.h
+uint32_t kmAutoHash();
+bool kmListening();
+
 #define COMP_PAIRED_MAX   4
 #define COMP_PENDING_MAX  4
 #define COMP_NAME_MAX     32
-#define COMP_BODY_MAX     768
+#define COMP_BODY_MAX     1100          // the largest is a keyboard layout (op "keys", D-56): ~850
 #define COMP_PENDING_MS   120000UL   // an unanswered pairing request is forgotten 2 min after its computer stops asking
 #define COMP_ONLINE_MS    60000UL    // a computer counts as online for 60 s after a heartbeat
 #define COMP_CHAL_MS      30000UL
@@ -446,6 +450,7 @@ static void compBeat(const JsonDocument& in, uint32_t ip) {
         webSocket.broadcastTXT(out);
     }
     JsonDocument d; d["status"] = "ok";
+    d["keys"] = kmAutoHash();                 // D-56: 0 - none; the Companion sends the layout again when this is not its own
     compNetFacts(d, via[0] ? (uint32_t)said : ip, in["rt"] | (uint32_t)0, c.onLink);
     compReply(200, d);
 }
@@ -551,6 +556,44 @@ static void compName(const JsonDocument& in, uint32_t ip) {
     compReply(200, d);
 }
 
+// D-56: the layout of the computer this board's USB cable is in, read by its Companion: "keys|<id>|<table>|<name as
+// hex>|<chal>", HMAC with the pairing key. An empty table: it types like a US keyboard. The Companion sends it only for
+// a board it sees on its own USB; here the cable must have been in for a moment, so a late message from the computer the
+// board just left is not taken for the new one's.
+static void compKeys(const JsonDocument& in) {
+    uint8_t id[16], chal[16], mac[32], want[32];
+    const char* ch = in["chal"] | "";
+    const char* nh = in["name_hex"] | "";
+    const char* map = in["map"] | "";
+    const size_t nl = strlen(nh);
+    bool hexOnly = true;
+    for (size_t k = 0; k < nl; k++) if (!isxdigit((unsigned char)nh[k])) hexOnly = false;
+    if (!hexOnly || nl % 2 || nl > 80 || !comp_hex_parse(in["id"] | "", id, 16) || !comp_hex_parse(ch, chal, 16) ||
+        !comp_hex_parse(in["mac"] | "", mac, 32)) {
+        compRefuse(400, "bad_request", "Malformed request"); return;
+    }
+    int i = compFindPaired(id);
+    if (i < 0) { compRefuse(404, "unknown_pc", "This computer is not paired"); return; }
+    if (!compChalTake(compPaired[i], chal)) { compRefuse(401, "stale_chal", "Ask for a new challenge"); return; }
+    char idh[33]; comp_hex(id, 16, idh);
+    const String msg = String("keys|") + idh + "|" + map + "|" + nh + "|" + ch;
+    if (comp_hmac(compPaired[i].key, msg.c_str(), want) != 0 || !comp_ct_equal(want, mac, 32)) {
+        compRefuse(401, "bad_mac", "The request proof is wrong"); return;
+    }
+    if (!kmListening()) { compRefuse(409, "not_ready", "The cable was just plugged in: ask again in a moment"); return; }
+    String name;
+    for (size_t k = 0; k + 1 < nl; k += 2) {
+        char b[3] = {nh[k], nh[k + 1], 0};
+        const char c = (char)strtol(b, nullptr, 16);
+        name += (uint8_t)c < 0x20 || c == 0x7f ? ' ' : c;    // no control characters reach a dashboard or the log
+    }
+    if (!kmFromCompanion(map, name)) { compRefuse(400, "bad_layout", "That is not a keyboard layout"); return; }
+    JsonDocument d;
+    d["status"] = "ok";
+    d["keys"] = kmAutoHash();
+    compReply(200, d);
+}
+
 static void compOta(const JsonDocument& in, uint32_t ip);   // updates, in ota.h
 static void compReset(const JsonDocument& in, uint32_t ip);              // factory reset, in hid_fi.ino
 static void compResetRequest(const JsonDocument& in, uint32_t ip);
@@ -588,6 +631,7 @@ void handleCompanionHttp() {
     else if (!strcmp(op, "beat"))   compBeat(in, ip);
     else if (!strcmp(op, "ota"))    compOta(in, ip);        // hid_fi/ota.h
     else if (!strcmp(op, "bring"))  compBring(in, ip);      // D-14: to the computer's network
+    else if (!strcmp(op, "keys"))   compKeys(in);           // D-56: the computer's keyboard layout
     else if (!strcmp(op, "name"))   compName(in, ip);       // a name people recognise
     else if (!strcmp(op, "reset"))  compReset(in, ip);      // docs/FACTORY_RESET.md
     else if (!strcmp(op, "reset_request")) compResetRequest(in, ip);

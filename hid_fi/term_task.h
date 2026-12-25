@@ -123,7 +123,7 @@ static String termWrapped(const char* line, HostOS os, bool close = true) {
                "$hp.WriteLine('HIDFI-OUT " + t + "');$global:LASTEXITCODE=0;$hok=1;"
                "try{$hb=[Convert]::FromBase64String('" + b64 + "')}catch{$hb=@()};"
                "if($hb.Length -ne " + n + "){$hp.WriteLine('HIDFI-GARBLED');$hok=0}else{"
-               "$hs=\"[Console]::OutputEncoding=[Text.Encoding]::UTF8`n\"+$u.GetString($hb)+\"`nexit `$LASTEXITCODE\";"
+               "$hs='[Console]::OutputEncoding=[Text.Encoding]::UTF8;'+$u.GetString($hb)+[char]10+'exit $LASTEXITCODE';"
                "[Console]::OutputEncoding=$u;$he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs));"
                "& powershell.exe -nop -noni -enc $he 2>&1|%{\"$_\"}|%{$_;$hp.WriteLine($_)};"
                "$hok=$LASTEXITCODE -eq 0};"
@@ -229,6 +229,9 @@ void handleTermRun(const JsonDocument& inDoc) {
     } else if (os == OS_UNKNOWN) {
         d["status"] = "error"; d["error"] = "os_unknown";
         d["message"] = "Which computer is this? Choose it in Settings > Computer";
+    } else if (!km::can(kmNow, termWrapped(line, os).c_str())) {
+        kmCannotType(kmNow, false);             // a Russian layout, say: a half-typed command must never be sent (D-56)
+        return;
     } else {
         uint8_t r[8]; esp_fill_random(r, sizeof(r));
         for (int i = 0; i < 8; i++) sprintf(term.tok + i * 2, "%02x", r[i]);

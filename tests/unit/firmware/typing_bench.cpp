@@ -49,7 +49,9 @@ public:
     size_t press(uint8_t k); size_t release(uint8_t k); void releaseAll(void);
 };
 #include "gen_core.inc"
-static Kbd Keyboard;
+#include "keymap.h"
+static km::Tracked<Kbd> Keyboard;
+const km::Map* kmNow = nullptr;             // US; other layouts: tests/unit/test_keymap.py
 
 static void delay(int ms) { Ev e{'D', {}, ms}; trace.push_back(e); }
 static void usbWakeHost() { Ev e{'W', {}, 0}; trace.push_back(e); }

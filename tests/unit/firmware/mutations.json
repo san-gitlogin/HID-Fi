@@ -28,7 +28,7 @@
   },
   {
    "name": "Linux entry uses releaseAll",
-   "find": "        kbRelease('u');\n        kbRelease(KEY_LEFT_SHIFT);\n        kbRelease(KEY_LEFT_CTRL);",
+   "find": "        kbRelease(u);\n        kbRelease(KEY_LEFT_SHIFT);\n        kbRelease(KEY_LEFT_CTRL);",
    "replace": "        Keyboard.releaseAll();"
   },
   {
@@ -43,8 +43,8 @@
   },
   {
    "name": "ASCII keystroke timing changed",
-   "find": "    kbWait(kbCharMs);\n    kbRelease(c);",
-   "replace": "    delay(CHAR_DELAY + 1);\n    kbRelease(c);"
+   "find": "    kbWait(kbCharMs);\n    kbRelease(key);",
+   "replace": "    delay(CHAR_DELAY + 1);\n    kbRelease(key);"
   },
   {
    "name": "Unicode entry on for any OS",
@@ -83,8 +83,8 @@
   },
   {
    "name": "raw bytes reach press() again (the original bug)",
-   "find": "if (c < 0x80) { typeAscii((char)c); return i + 1; }",
-   "replace": "if (true) { typeAscii((char)c); return i + 1; }"
+   "find": "if (c < 0x80) { if (!typeAscii((char)c)) (*skipped)++; return i + 1; }",
+   "replace": "{ typeAscii((char)c); return i + 1; }"
   }
  ]
 }

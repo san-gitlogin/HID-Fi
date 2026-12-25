@@ -98,8 +98,8 @@ FAULTS = {
     "lock is another key": ('"CTRL+GUI+Q" : "GUI+L"', '"CTRL+GUI+Q" : "GUI+K"'),
     "a saved Mac is woken with Esc": ("bool mac = (slotOs != OS_UNKNOWN) ? (slotOs == OS_MAC) : hostIsMac();", "bool mac = hostIsMac();"),
     "the password loses its Enter": ('COM_SERIAL.println("[UNLOCK] Step 4: Enter");\n    Keyboard.press(KEY_RETURN);', ''),
-    "an up is a down": ("else            Keyboard.release(k);", "else            Keyboard.press(k);"),
-    "text loses a wait": ("    kbRelease(c);\n    kbWait(kbCharMs);\n}", "    kbRelease(c);\n}"),
+    "an up is a down": ("if (isDown) Keyboard.press(k); else Keyboard.release(k);", "Keyboard.press(k);"),
+    "text loses a wait": ("km::LSHIFT);\n    kbWait(kbCharMs);\n", "km::LSHIFT);\n"),
 }
 
 

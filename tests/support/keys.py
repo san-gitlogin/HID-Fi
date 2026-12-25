@@ -18,8 +18,8 @@ SECTIONS = [
     ("ACTIONS (for agents and scripts)", "DASHBOARD LAYOUT (custom buttons / knobs)"),
     ("DISCRETE KEY PRESS / RELEASE", "PASSWORD VAULT"), ("SAVED PC PASSWORDS", None),
 ]
-FUNCTIONS = ["static bool macroVerb", "static void runMacroLine", "void handleMacroRun", "void pressModifiersOnly",
-             "void handleMouseClick", "void handleVaultType"]
+FUNCTIONS = ["static bool macroVerb", "static bool runMacroLine", "void handleMacroRun", "void pressModifiersOnly",
+             "void handleMouseClick", "void handleUnicodeTest", "void handleVaultType"]
 
 
 def _banner(name):
@@ -41,16 +41,18 @@ def _slices(text):
     funcs = "\n".join(_function(text, f) for f in FUNCTIONS)
     body = "\n".join(parts + [funcs])
     body = re.sub(r'^#include .*$', "", body, flags=re.M)
+    layout = '#include "kb_layout.h"' in text
     heads = re.findall(r"^((?:static )?(?:inline )?(?:void|bool|int|uint\w+|String|HostOS|const char\*|size_t) \w+\([^{};]*\)) \{", body, re.M)
     protos = "\n".join(re.sub(r"\s*=\s*[^,)]+", "", h) + ";" for h in heads if "(*" not in h)
+    text = text + (FW / "kb_layout.h").read_text(encoding="utf-8") if layout else text
     pairs = re.findall(r'strcmp\(cmd, "(\w+)"\) == 0\)\s*\{?\s*(handle\w+)\((\w*)\)', text)
-    have = set(re.findall(r"^void (handle\w+)\(", body, re.M))
+    have = set(re.findall(r"^void (handle\w+)\(", body, re.M)) | ({"handleKbLayout", "handleKbTest"} if layout else set())
     calls = "\n".join(f'    if (!strcmp(c, "{c}")) {{ {h}({"in" if a else ""}); return; }}' for c, h, a in pairs if h in have)
     # WS_OP_KEY: the on-screen keyboard's own frame, taken from the WebSocket handler
     ws = text[text.index("char name[24];"):]
     ws = ws[:ws.index("            }\n            break;")]
     ws = ws.replace("payload", "p")
-    consts = "\n".join(re.findall(r"^#define (?:WAKE_DELAY|CAD_DELAY|POST_TYPE_DELAY|CHAR_DELAY|FAST_BURST_MS|TYPER_COMBO|MACRO_SLOTS|VAULT_SLOTS)\b.*$", text, re.M))
+    consts = "\n".join(re.findall(r"^#define (?:WAKE_DELAY|CAD_DELAY|POST_TYPE_DELAY|CHAR_DELAY|FAST_BURST_MS|TYPER_COMBO|MACRO_SLOTS|VAULT_SLOTS|UNICODE_TEST_SAMPLE)\b.*$", text, re.M))
     kinds = re.search(r"enum VaultKind[^;]*;", text)
     dispatch = ('static void keyFrame(const uint8_t* p, size_t len) {\n' + ws + '\n}\n'
                 'static void dispatch(JsonDocument& in) {\n    const char* c = in["cmd"] | "";\n'
@@ -61,7 +63,8 @@ def _slices(text):
                 + calls + '\n}\n')
     extra = "\n".join(_function(text, f) for f in ("static bool macroSlotKeys", "static void macroError", "static String vaultKey"))
     return "\n".join([consts, kinds.group(0) if kinds else "", "extern typer::T* typerQp;\n#define typerQ (*typerQp)", protos,
-                      "extern uint8_t kbCharMs, typeCps;\nextern bool typeRhythm;\nextern int typerSkipped;", extra, body, dispatch])
+                      "void handleKbLayout(const JsonDocument& inDoc);\nvoid handleKbTest();\nvoid kmNoKey(const char* what);\nbool screenKey(const char* name, bool isDown);",
+                      "extern uint8_t kbCharMs, typeCps;\nextern bool typeRhythm;\nextern int typerSkipped;", extra, "#define PC_SLOTS 8\n#include \"kb_layout.h\"\n" if layout else "", body, dispatch])
 
 
 def build(change=None, tag="keys_bench"):
@@ -70,7 +73,7 @@ def build(change=None, tag="keys_bench"):
     if not usb:
         pytest.skip("ESP32 core not installed (arduino-cli core install esp32:esp32)")
     text = firmware.ino_text()
-    headers = {h: (FW / h).read_text(encoding="utf-8") for h in ("typer.h", "combo.h", "keymap.h") if (FW / h).exists()}
+    headers = {h: (FW / h).read_text(encoding="utf-8") for h in ("typer.h", "combo.h", "keymap.h", "km_tables.h", "kb_layout.h") if (FW / h).exists()}
     for find, repl in change or []:
         hits = [text.count(find)] + [v.count(find) for v in headers.values()]
         assert sum(hits) == 1, f"planted fault: {find!r} is there {sum(hits)} times - update it"

@@ -102,6 +102,7 @@
 #include "typer.h"           // the text tab at a chosen pace, without stopping it (tests/unit/test_typer.py)
 #define TYPER_COMBO '\x01'   // in the typing stream: a shortcut asked for while text types (see typerAddCombo)
 #include "thermal.h"         // the chip's temperature and its four-hour log (host-tested: tests/unit/test_thermal.py)
+#include "keymap.h"          // which key makes which character on this computer (D-56; tests/unit/test_keymap.py)
 #include "web_ui.h"
 
 // Declared here, above everything, because arduino-cli hoists generated function
@@ -149,7 +150,7 @@ void serialLine(Print& p, const String& line);   // a whole line in one write (d
 // mouse per firmware with one shared report ID, so switching meant a reboot; DualPointer
 // carries both with their own IDs. It is heap-allocated in setup() so its descriptor is
 // added after the keyboard, as the single mouse was.
-USBHIDKeyboard         Keyboard;
+km::Tracked<USBHIDKeyboard> Keyboard;                    // keymap.h: remembers the modifiers it has down
 USBHIDConsumerControl  Consumer;
 USBHIDSystemControl    SystemCtl;
 DualPointer           *pointer  = nullptr;
@@ -812,6 +813,8 @@ HostOS detectVerdict() {
     return OS_UNKNOWN;
 }
 
+void kmCable(bool mounted);                 // kb_layout.h
+void kmHostChanged();
 void updateHostDetect() {
     if (!hidReady) return;
     uint32_t now = millis();
@@ -821,7 +824,9 @@ void updateHostDetect() {
     // lets the dashboard flag a pin left over from a different computer.
     bool mounted = tud_mounted();
     if (detectMounted && !mounted) detectArm();
+    if (detectMounted != mounted) kmCable(mounted);   // a layout belongs to the computer it was read from
     detectMounted = mounted;
+    kmHostChanged();
 
     switch (detectPhase) {
         case DET_IDLE:
@@ -889,10 +894,16 @@ void handleWifiConfigure(const JsonDocument& inDoc);
 void handleWifiStatus();
 void handleWifiDisconnect();
 void handleApConfigure(const JsonDocument& inDoc);
-void pressKeyCombo(const char* comboStr);
-void pressQueued(const char* comboStr);
+bool pressKeyCombo(const char* comboStr);   // false: this computer's layout has no key for it, nothing pressed
+extern const km::Map* kmNow;                 // keymap.h: how to type here; nullptr is US
+bool pressQueued(const char* comboStr);
 void pressTick();
 void pressDrain();
+void kmBegin();                             // kb_layout.h: the computer's keyboard layout
+void kmNoKey(const char* what);
+bool screenKey(const char* name, bool isDown);
+void handleKbLayout(const JsonDocument& inDoc);
+void handleKbTest();
 extern typer::T* typerQp;
 #define typerQ (*typerQp)            // allocated at the start of setup() - in PSRAM when there is some
 extern uint8_t typeCps;
@@ -1076,6 +1087,10 @@ uint8_t hidKeyFor(const char* name);
 // Updates: which slot runs, the self-test after an update, rollback (docs/OTA.md).
 static void broadcastJson(const JsonDocument& doc);
 #include "ota.h"
+#define PC_SLOTS 8                  // saved computers (SAVED PC PASSWORDS)
+static String pcKey(char kind, int slot);
+static bool needHid();
+#include "kb_layout.h"              // D-56: which layout the computer has, and typing by it
 
 // ==================== CHIP TEMPERATURE ====================
 // The ESP32-S3's own die sensor, kept by thermal.h: status shows now and the peak
@@ -1493,6 +1508,7 @@ void setup() {
     vaultPinCode = preferences.getString("pin", "");
     preferences.end();
     compLoad();
+    kmBegin();
 
     COM_SERIAL.printf("[HID] Initializing USB HID (pointer=%s, gamepad=%s)...\n",
                       absoluteMode ? "absolute" : "relative", gamepadEnabled ? "on" : "off");
@@ -3570,6 +3586,8 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "set_unicode") == 0) {
         handleSetUnicode(inDoc);
     }
+    else if (strcmp(cmd, "kb_layout") == 0) handleKbLayout(inDoc);
+    else if (strcmp(cmd, "kb_test") == 0) handleKbTest();
     else if (strcmp(cmd, "unicode_test") == 0) {
         handleUnicodeTest(inDoc);
     }
@@ -3877,6 +3895,11 @@ void handleUnlock(const JsonDocument& inDoc) {
     int wakeDelay = inDoc["wake_delay"] | defWake;
     int postTypeDelay = inDoc["post_type_delay"] | POST_TYPE_DELAY;
 
+    // A Saved PC types by its own layout, saved with it; a password typed by hand by the layout in use, once a person
+    // saw it come out right; otherwise US, as always. What cannot be typed whole is not typed at all (D-56).
+    const km::Map* how = profile >= 0 ? pcMap(profile) : kmForSecret();
+    if (!km::can(how, password)) { kmCannotType(how, true); return; }
+
     COM_SERIAL.printf("[UNLOCK] Starting unlock sequence (os=%s prev_state=%s)...\n",
                       hostOsName(slotOs != OS_UNKNOWN ? slotOs : hostOs()), lockStateStr());
 
@@ -3906,7 +3929,7 @@ void handleUnlock(const JsonDocument& inDoc) {
     
     // Step 3: Type password
     COM_SERIAL.printf("[UNLOCK] Step 3: Typing (%d chars)\n", strlen(password));
-    typeString(password);
+    { KmUse as(how); typeString(password); }
     
     // Step 4: Enter
     delay(postTypeDelay);
@@ -4059,7 +4082,7 @@ void handlePress(const JsonDocument& inDoc) {
         return;
     }
     
-    pressQueued(keys);               // never waits: pressTick() finishes it from loop()
+    if (!pressQueued(keys)) { kmNoKey(keys); return; }   // never waits: pressTick() finishes it from loop()
 
     StaticJsonDocument<384> doc;
     doc["status"] = "ok";
@@ -4108,6 +4131,34 @@ static int comboTokens(const char* comboStr, String tokens[8]) {
     return tokenCount;
 }
 
+// The key a shortcut's token means on this computer: a modifier or KEY_* code, a character for the core's US table, or -
+// with a layout (keymap.h) - the position of that letter there, D-56. *shift: that key needs Shift. 0: no such token,
+// or *none: the layout has no key for it.
+static uint16_t comboKey(const String& tok, bool* shift, bool* none) {
+    *shift = *none = false;
+    uint8_t k = mapKeyName(tok);
+    if (k == 0 && tok.length() == 1) {
+        char c = tok.charAt(0);
+        if (c >= 'A' && c <= 'Z') c += 32;               // lowercase for HID
+        if ((uint8_t)c < 0x80) k = (uint8_t)c;           // >= 0x80 is a raw keycode to press()
+    }
+    const km::Key* m = km::cut(kmNow, k);
+    if (!m) return k;
+    *none = !m->u;
+    *shift = m->f & km::F_SHIFT;
+    return m->u ? km::RAW | m->u : 0;
+}
+
+// A shortcut whose key this layout does not have is not pressed at all: its modifiers alone would open the Start menu.
+static bool comboMissing(const char* comboStr) {
+    if (!kmNow) return false;
+    String tokens[8];
+    const int n = comboTokens(comboStr, tokens);
+    bool sh, none;
+    for (int i = 0; i < n; i++) { comboKey(tokens[i], &sh, &none); if (none) return true; }
+    return false;
+}
+
 // Presses the modifiers (mods) or the other keys (!mods) of a combination; returns
 // whether there were any modifiers (pass 1 only).
 static bool comboKeys(const char* comboStr, bool mods) {
@@ -4115,16 +4166,14 @@ static bool comboKeys(const char* comboStr, bool mods) {
     const int tokenCount = comboTokens(comboStr, tokens);
     bool hasModifier = false;
     for (int i = 0; i < tokenCount; i++) {
-        uint8_t keyCode = mapKeyName(tokens[i]);
-        const bool isMod = keyCode >= 0x80 && keyCode <= 0x87;
+        bool shift, none;
+        const uint16_t k = comboKey(tokens[i], &shift, &none);
+        const bool isMod = k >= 0x80 && k <= 0x87;
         if (mods) {
-            if (isMod) { Keyboard.press(keyCode); hasModifier = true; }
-        } else if (keyCode != 0 && !isMod) {
-            Keyboard.press(keyCode);
-        } else if (keyCode == 0 && tokens[i].length() == 1) {
-            char c = tokens[i].charAt(0);
-            if (c >= 'A' && c <= 'Z') c += 32;  // lowercase for HID
-            if ((uint8_t)c < 0x80) Keyboard.press(c);  // >= 0x80 is a raw keycode to press()
+            if (isMod) { Keyboard.press((uint8_t)k); hasModifier = true; }
+        } else if (k != 0 && !isMod) {
+            if (shift) Keyboard.pressRaw(km::LSHIFT);
+            Keyboard.down(k);
         }
     }
     return hasModifier;
@@ -4136,7 +4185,7 @@ static bool comboKeys(const char* comboStr, bool mods) {
 typer::T* typerQp = nullptr;         // ~4.3 KB: allocated in setup(), PSRAM first (static RAM budget)
 uint8_t typeCps = 0;                 // characters a second; 0: the board's own pace (the default)
 bool    typeRhythm = false;          // vary each gap a little, as a person types
-static uint8_t typerHeld[8];         // keys the engine has down now: stop releases exactly these
+static uint16_t typerHeld[8];        // keys the engine has down now: stop releases exactly these
 static uint8_t typerHeldN = 0;
 int            typerSkipped = 0;     // what could not be typed, for type_done
 // A shortcut asked for while text is typing takes its place in the text, in order: a
@@ -4161,22 +4210,20 @@ bool typerAddCombo(const char* s) {
 static uint8_t comboPlan(const char* s, typer::Op* ops) {
     String tokens[8];
     const int nt = comboTokens(s, tokens);
-    uint8_t n = 0, held[8], nh = 0, mods[8], nm = 0;
+    uint8_t n = 0, nh = 0, nm = 0;
+    uint16_t held[16], mods[8];
+    bool shift, none;
+    if (comboMissing(s)) return 0;                       // the layout changed since it was asked for
     for (int i = 0; i < nt; i++) {
-        const uint8_t k = mapKeyName(tokens[i]);
+        const uint16_t k = comboKey(tokens[i], &shift, &none);
         if (k >= 0x80 && k <= 0x87) { ops[n++] = {typer::PRESS, k}; mods[nm++] = k; }
     }
     if (nm) ops[n++] = {typer::WAIT, (uint16_t)combo::MOD_MS};
     for (int i = 0; i < nt; i++) {
-        const uint8_t k = mapKeyName(tokens[i]);
-        uint8_t key = 0;
-        if (k != 0 && !(k >= 0x80 && k <= 0x87)) key = k;
-        else if (k == 0 && tokens[i].length() == 1) {
-            char c = tokens[i].charAt(0);
-            if (c >= 'A' && c <= 'Z') c += 32;
-            if ((uint8_t)c < 0x80) key = (uint8_t)c;
-        }
-        if (key) { ops[n++] = {typer::PRESS, key}; held[nh++] = key; }
+        const uint16_t k = comboKey(tokens[i], &shift, &none);
+        if (!k || (k >= 0x80 && k <= 0x87)) continue;
+        if (shift) { ops[n++] = {typer::PRESS, km::RAW | km::LSHIFT}; held[nh++] = km::RAW | km::LSHIFT; }
+        ops[n++] = {typer::PRESS, k}; held[nh++] = k;
     }
     ops[n++] = {typer::WAIT, (uint16_t)combo::HOLD_MS};
     while (nh) ops[n++] = {typer::RELEASE, held[--nh]};
@@ -4186,12 +4233,12 @@ static uint8_t comboPlan(const char* s, typer::Op* ops) {
 
 static void typerKey(const typer::Op& o) {
     if (o.k == typer::PRESS) {
-        Keyboard.press((uint8_t)o.v);
-        if (typerHeldN < sizeof typerHeld) typerHeld[typerHeldN++] = (uint8_t)o.v;
+        Keyboard.down(o.v);
+        if (typerHeldN < 8) typerHeld[typerHeldN++] = o.v;
     } else {
-        Keyboard.release((uint8_t)o.v);
+        Keyboard.up(o.v);
         for (uint8_t i = 0; i < typerHeldN; i++)
-            if (typerHeld[i] == (uint8_t)o.v) { typerHeld[i] = typerHeld[--typerHeldN]; break; }
+            if (typerHeld[i] == o.v) { typerHeld[i] = typerHeld[--typerHeldN]; break; }
     }
 }
 
@@ -4266,11 +4313,12 @@ void typerFinishChar() {
 void typerStop() {
     typer::stop(typerQ);
     typerComboHead = typerComboCount = 0;
-    for (uint8_t i = 0; i < typerHeldN; i++) Keyboard.release(typerHeld[i]);
+    for (uint8_t i = 0; i < typerHeldN; i++) Keyboard.up(typerHeld[i]);
     typerHeldN = 0;
 }
 
-void pressKeyCombo(const char* comboStr) {
+bool pressKeyCombo(const char* comboStr) {
+    if (comboMissing(comboStr)) return false;
     typerFinishChar();               // never under a key the typing engine has down
     pressDrain();                    // a queued shortcut goes out first, in order
     usbWakeHost();
@@ -4278,6 +4326,7 @@ void pressKeyCombo(const char* comboStr) {
     comboKeys(comboStr, false);
     delay(combo::HOLD_MS);  // hold combo
     Keyboard.releaseAll();
+    return true;
 }
 
 // `press`: queued, advanced by pressTick() from loop() - same reports, same timing,
@@ -4312,18 +4361,20 @@ static bool comboHasMods(const char* comboStr) {
     return false;
 }
 
-void pressQueued(const char* comboStr) {
+bool pressQueued(const char* comboStr) {
+    if (comboMissing(comboStr)) return false;
     // While text is typing, the shortcut goes after it, in the same stream (in order).
-    if (typer::busy(typerQ) && typerAddCombo(comboStr)) return;
+    if (typer::busy(typerQ) && typerAddCombo(comboStr)) return true;
     const bool mods = comboHasMods(comboStr);
     while (!combo::push(pressQueue, comboStr, mods)) {
-        if (!combo::busy(pressQueue)) { pressKeyCombo(comboStr); return; }   // too long to queue: the old way
+        if (!combo::busy(pressQueue)) return pressKeyCombo(comboStr);   // too long to queue: the old way
         const char* s = nullptr;                     // full: finish the oldest, then queue
         combo::Act a;
         do { a = combo::tick(pressQueue, millis(), &s); if (a != combo::NONE) pressAct(a, s); else delay(1); }
         while (a != combo::RELEASE);
     }
     pressTick();                                     // its modifiers go down now
+    return true;
 }
 
 uint8_t mapKeyName(const String& name) {
@@ -4395,6 +4446,9 @@ uint8_t mapKeyName(const String& name) {
     if (name == "KPSTAR" || name == "KPASTERISK") return KEY_KP_ASTERISK;
     if (name == "KPSLASH")                      return KEY_KP_SLASH;
     if (name == "KPENTER")                      return KEY_KP_ENTER;
+    // The Mac's keyboard assistant asks for "the key beside Shift": a place, whatever letter is on it (0x88 + usage).
+    if (name == "POS_Z")                        return 0x88 + 0x1D;
+    if (name == "POS_SLASH")                    return 0x88 + 0x38;
     return 0;
 }
 
@@ -4407,8 +4461,8 @@ uint8_t mapKeyName(const String& name) {
 static typer::Op* kbRec = nullptr;
 static uint8_t kbRecN = 0;
 static void kbOp(uint8_t k, uint16_t v) { if (kbRecN < typer::PLAN) kbRec[kbRecN++] = {k, v}; }
-static void kbPress(uint8_t c)   { if (kbRec) kbOp(typer::PRESS, c);   else Keyboard.press(c); }
-static void kbRelease(uint8_t c) { if (kbRec) kbOp(typer::RELEASE, c); else Keyboard.release(c); }
+static void kbPress(uint16_t c)   { if (kbRec) kbOp(typer::PRESS, c);   else Keyboard.down(c); }
+static void kbRelease(uint16_t c) { if (kbRec) kbOp(typer::RELEASE, c); else Keyboard.up(c); }
 static void kbWait(uint16_t ms)  { if (kbRec) kbOp(typer::WAIT, ms);   else delay(ms); }
 // Text arrives as UTF-8, but kbPress() reads every byte >= 0x88 as a raw
 // HID keycode and 0x80-0x87 as a modifier. Fed a phone's smart quote (E2 80 99)
@@ -4444,11 +4498,23 @@ static const char* asciiFold(uint32_t cp) {
 // task, D-24: a shell buffers what it is typed; the task's start line proves the command arrived whole). Back to
 // CHAR_DELAY when that job ends.
 uint8_t kbCharMs = CHAR_DELAY;
-static void typeAscii(char c) {
-    kbPress(c);
+// With a layout (kmNow, keymap.h) a character goes out as its position there; false: no key makes it, nothing pressed.
+static bool typeAscii(char c) {
+    const km::Key* k = km::text(kmNow, (uint8_t)c);
+    if (k && !k->u) return false;
+    const uint16_t key = k ? km::RAW | k->u : (uint16_t)(uint8_t)c;
+    const bool shift = k && ((k->f & km::F_SHIFT) != 0) != ((k->f & km::F_CAPS) && (ledStateBits & 0x02));
+    const bool altgr = k && (k->f & km::F_ALTGR);
+    if (shift) kbPress(km::RAW | km::LSHIFT);
+    if (altgr) kbPress(km::RAW | km::RALT);
+    kbPress(key);
     kbWait(kbCharMs);
-    kbRelease(c);
+    kbRelease(key);
+    if (altgr) kbRelease(km::RAW | km::RALT);
+    if (shift) kbRelease(km::RAW | km::LSHIFT);
     kbWait(kbCharMs);
+    if (k && (k->f & km::F_SPACE)) { kbPress(' '); kbWait(kbCharMs); kbRelease(' '); kbWait(kbCharMs); }
+    return true;
 }
 
 // Unicode entry through the host's own input method. Only macOS and Linux have
@@ -4480,7 +4546,10 @@ static void typeHex(uint32_t v, int digits) {
 }
 
 static void typeUnicode(uint32_t cp, HostOS os) {
+    // "Unicode Hex Input" is itself a US layout; on Linux the digits and the "u" are read through the computer's own.
+    const km::Map* const keep = kmNow;
     if (os == OS_MAC) {
+        kmNow = nullptr;
         kbPress(KEY_LEFT_ALT);
         kbWait(CHAR_DELAY);
         if (cp > 0xFFFF) {
@@ -4492,7 +4561,10 @@ static void typeUnicode(uint32_t cp, HostOS os) {
         }
         kbRelease(KEY_LEFT_ALT);   // the character commits on release
         kbWait(CHAR_DELAY);
+        kmNow = keep;
     } else {
+        const km::Key* const uk = km::cut(kmNow, 'u');
+        const uint16_t u = uk && uk->u ? km::RAW | uk->u : 'u';
         // Caps Lock stops IBus taking Ctrl+Shift+U, so lift it for the entry
         // and put it back (QMK does the same). Release only what was pressed
         // here - releaseAll() would also drop a key the user is holding.
@@ -4500,9 +4572,9 @@ static void typeUnicode(uint32_t cp, HostOS os) {
         if (caps) { kbPress(KEY_CAPS_LOCK); kbWait(CHAR_DELAY); kbRelease(KEY_CAPS_LOCK); kbWait(CHAR_DELAY); }
         kbPress(KEY_LEFT_CTRL);
         kbPress(KEY_LEFT_SHIFT);
-        kbPress('u');
+        kbPress(u);
         kbWait(CHAR_DELAY);
-        kbRelease('u');
+        kbRelease(u);
         kbRelease(KEY_LEFT_SHIFT);
         kbRelease(KEY_LEFT_CTRL);
         kbWait(CHAR_DELAY);
@@ -4515,7 +4587,7 @@ static void typeUnicode(uint32_t cp, HostOS os) {
 // The character at s[i]: typed (or counted in *skipped); returns where the next starts.
 static size_t typeOneAt(const uint8_t* s, size_t i, int* skipped) {
     uint8_t c = s[i];
-    if (c < 0x80) { typeAscii((char)c); return i + 1; }
+    if (c < 0x80) { if (!typeAscii((char)c)) (*skipped)++; return i + 1; }
 
     // Well-formed UTF-8 only (Unicode Table 3-7). The bounds on the second
     // byte reject overlong forms, UTF-16 surrogates and anything past
@@ -4547,7 +4619,9 @@ static size_t typeOneAt(const uint8_t* s, size_t i, int* skipped) {
 
     const char* fold = asciiFold(cp);
     if (!fold) { (*skipped)++; return i; }
-    for (; *fold; fold++) typeAscii(*fold);
+    bool all = true;
+    for (; *fold; fold++) all = typeAscii(*fold) && all;
+    if (!all) (*skipped)++;
     return i;
 }
 
@@ -4601,7 +4675,7 @@ void handleLock(const JsonDocument& inDoc) {
     const char* combo = hostIsMac() ? "CTRL+GUI+Q" : "GUI+L";
     COM_SERIAL.printf("[LOCK] Sending %s for %s (prev_state=%s)...\n",
                       combo, hostOsName(hostOs()), lockStateStr());
-    pressKeyCombo(combo);
+    if (!pressKeyCombo(combo)) { kmNoKey(combo); return; }    // never "locked" when nothing was pressed
 
     pcLockState = PC_STATE_LOCKED;
 
@@ -4938,6 +5012,7 @@ void buildStatusDoc(JsonDocument& doc) {
     doc["detect_phase"] = detectPhaseStr();
     doc["unicode_mac"]   = (bool)(unicodeHosts & (1 << OS_MAC));
     doc["unicode_linux"] = (bool)(unicodeHosts & (1 << OS_LINUX));
+    kmFields(doc);                                // D-56: the computer's keyboard layout, and who said so
     doc["usb_set_idle"] = usbSetIdleCount;
     doc["usb_ctrl_reqs"] = usbCtrlCount;
     doc["usb_led_reports"] = ledEventCount;
@@ -5978,11 +6053,9 @@ void onWsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
                 if (n >= sizeof(name)) n = sizeof(name) - 1;
                 memcpy(name, payload + 2, n);
                 name[n] = 0;
-                uint8_t k = hidKeyFor(name);
-                if (k) {
+                if (hidKeyFor(name)) {
                     usbWakeHost();
-                    if (payload[1]) Keyboard.press(k);
-                    else            Keyboard.release(k);
+                    screenKey(name, payload[1]);
                 }
             }
             break;
@@ -6132,7 +6205,8 @@ void handleGesture(const JsonDocument& inDoc) {
         // accessibility screen zoom that is off by default, so use the app-level
         // Cmd +/- that every Mac app honours.
         if (mac) {
-            pressKeyCombo((n == "zoom_in") ? "GUI+PLUS" : "GUI+MINUS");
+            const char* z = (n == "zoom_in") ? "GUI+PLUS" : "GUI+MINUS";
+            if (!pressKeyCombo(z)) { kmNoKey(z); return; }
         } else {
             Keyboard.press(KEY_LEFT_CTRL);
             delay(25);
@@ -6157,7 +6231,7 @@ void handleGesture(const JsonDocument& inDoc) {
         d["message"]="Unknown gesture (switch_app|task_view|desktop_left|desktop_right|show_desktop|back|forward|close_tab|new_tab|copy|paste|undo|zoom_in|zoom_out) or pass keys";
         sendJson(d); return;
     }
-    pressKeyCombo(combo);
+    if (!pressKeyCombo(combo)) { kmNoKey(combo); return; }
     StaticJsonDocument<192> doc;
     doc["status"]="ok"; doc["reply"]="gesture_done"; doc["name"]=n; doc["keys"]=combo;
     sendJson(doc);
@@ -6173,8 +6247,11 @@ void handlePresenter(const JsonDocument& inDoc) {
     else if (a == "prev")  pressKeyCombo("LEFT");
     else if (a == "start") pressKeyCombo("F5");
     else if (a == "end")   pressKeyCombo("ESC");
-    else if (a == "black") typeString("b");
-    else if (a == "white") typeString("w");
+    else if (a == "black" || a == "white") {
+        const char* k = a == "black" ? "b" : "w";
+        if (!kmNow) typeString(k);
+        else if (!pressKeyCombo(k)) { kmNoKey(k); return; }   // a shortcut there: the key counts, not the letter it types
+    }
     else {
         StaticJsonDocument<192> d;
         d["status"]="error"; d["message"]="Invalid action (next|prev|start|end|black|white)";
@@ -6589,12 +6666,14 @@ static bool macroVerb(const String& ln, const char* verb) {
     size_t n = strlen(verb);
     return ln.length() > n && strncasecmp(ln.c_str(), verb, n) == 0;
 }
-static void runMacroLine(const String& ln) {
-    if      (macroVerb(ln, "key "))   pressKeyCombo(ln.substring(4).c_str());
-    else if (macroVerb(ln, "text "))  typeString(ln.substring(5).c_str());
+// True when the line did all it says; a key or letter this computer's keyboard does not have is left out and counted.
+static bool runMacroLine(const String& ln) {
+    if      (macroVerb(ln, "key "))   return pressKeyCombo(ln.substring(4).c_str());
+    else if (macroVerb(ln, "text "))  return typeString(ln.substring(5).c_str()) == 0;
     else if (macroVerb(ln, "delay ")) delay(constrain(ln.substring(6).toInt(), 0, 5000));
     else if (macroVerb(ln, "click ")) hidMouseButtons(mapMouseButton(ln.substring(6).c_str()), 2, 1);
-    else                              typeString(ln.c_str());
+    else                              return typeString(ln.c_str()) == 0;
+    return true;
 }
 
 void handleMacroRun(const JsonDocument& inDoc) {
@@ -6614,19 +6693,20 @@ void handleMacroRun(const JsonDocument& inDoc) {
         StaticJsonDocument<160> d; d["status"]="error"; d["message"]="slot is empty"; sendJson(d); return;
     }
 
-    int executed = 0, start = 0;
+    int executed = 0, start = 0, notAll = 0;
     while (start < (int)body.length()) {
         int nl = body.indexOf('\n', start);
         if (nl < 0) nl = body.length();
         String ln = body.substring(start, nl);
         ln.trim();
-        if (ln.length()) { runMacroLine(ln); executed++; delay(20); }
+        if (ln.length()) { if (!runMacroLine(ln)) notAll++; executed++; delay(20); }
         start = nl + 1;
     }
 
     StaticJsonDocument<224> doc;
     doc["status"]="ok"; doc["reply"]="macro_done";
     doc["slot"]=slot; doc["name"]=name; doc["steps"]=executed;
+    if (notAll) doc["incomplete"] = notAll;          // lines with something this computer's keyboard cannot type
     sendJson(doc);
 }
 
@@ -6753,18 +6833,20 @@ static const char* actionKeys(const char* name, HostOS os) {
 // Enter. Windows Start and macOS Spotlight and GNOME's overview all take the name
 // you see ("Calculator", "System Settings", "Text Editor"). The pauses let the
 // launcher appear and find it; they are the slowest step, not the HID.
-static void openApp(const char* app, HostOS os) {
+// False: this computer's keyboard cannot type the name now (Russian letters on the keys, say) - nothing is pressed.
+static bool openApp(const char* app, HostOS os) {
+    if (!km::can(kmNow, app)) return false;
     pressKeyCombo(os == OS_MAC ? "GUI+SPACE" : "GUI");
     delay(os == OS_MAC ? 500 : 700);
     typeString(app);
     delay(os == OS_WINDOWS ? 900 : 700);
-    pressKeyCombo("ENTER");
+    return pressKeyCombo("ENTER");
 }
 
 // Run an exact command or URL through the run box (Windows Win+R, GNOME Alt+F2).
 // macOS has no run box, so it is refused there.
 static bool runLine(const char* line, HostOS os) {
-    if (os == OS_MAC) return false;
+    if (os == OS_MAC || !km::can(kmNow, line)) return false;
     if (os == OS_LINUX) {
         pressKeyCombo("ALT+F2");
         delay(600);
@@ -6801,7 +6883,7 @@ void handleDo(const JsonDocument& inDoc) {
         d["message"]="No equivalent on this computer's OS";
         d["os"]=hostOsName(os);
     } else {
-        pressKeyCombo(keys);
+        if (!pressKeyCombo(keys)) { kmNoKey(keys); return; }
         d["status"]="ok"; d["reply"]="done"; d["a"]=a; d["keys"]=keys; d["os"]=hostOsName(os);
     }
     sendJson(d);
@@ -6839,9 +6921,10 @@ void handleOpen(const JsonDocument& inDoc) {
     const char* run = inDoc["run"] | "";
     StaticJsonDocument<256> d;
     if (app[0]) {
-        openApp(app, os);
+        if (!openApp(app, os)) { kmCannotType(kmNow, false); return; }
         d["status"]="ok"; d["reply"]="opened"; d["via"]= os == OS_MAC ? "spotlight" : os == OS_LINUX ? "overview" : "start";
     } else if (run[0]) {
+        if (os != OS_MAC && !km::can(kmNow, run)) { kmCannotType(kmNow, false); return; }
         if (runLine(run, os)) { d["status"]="ok"; d["reply"]="opened"; d["via"]="run"; }
         else { d["status"]="error"; d["reply"]="no_equivalent"; d["message"]="macOS has no run box - use app"; }
     } else {
@@ -6866,6 +6949,7 @@ void handleSteps(const JsonDocument& inDoc) {
     if (s.isNull() || s.size() == 0 || s.size() > STEPS_MAX) {
         d["status"]="error"; d["message"]="s is an array of 1 to 32 steps"; sendJson(d); return;
     }
+    static const char* const CANNOT = "the computer's keyboard cannot type these letters now";
     uint32_t waited = 0;
     int i = 0;
     for (JsonVariantConst v : s) {
@@ -6876,12 +6960,14 @@ void handleSteps(const JsonDocument& inDoc) {
         const char* bad = nullptr;
         if (verb == "do") {
             const char* k = actionKeys(arg.c_str(), os);
-            if (!k) bad = "unknown action"; else if (!k[0]) bad = "no equivalent on this OS"; else pressKeyCombo(k);
+            if (!k) bad = "unknown action"; else if (!k[0]) bad = "no equivalent on this OS";
+            else if (!pressKeyCombo(k)) bad = "the computer's keyboard has no key for it";
         }
-        else if (verb == "open")  { if (arg.length()) openApp(arg.c_str(), os); else bad = "open needs an app name"; }
+        else if (verb == "open")  { if (!arg.length()) bad = "open needs an app name"; else if (!openApp(arg.c_str(), os)) bad = CANNOT; }
+        else if (verb == "run" && os != OS_MAC && !km::can(kmNow, arg.c_str())) bad = CANNOT;
         else if (verb == "run")   { if (!arg.length() || !runLine(arg.c_str(), os)) bad = "run needs a line, and not on macOS"; }
-        else if (verb == "type")  typeString(arg.c_str());
-        else if (verb == "key")   { if (arg.length()) pressKeyCombo(arg.c_str()); else bad = "key needs a combo"; }
+        else if (verb == "type")  { if (km::can(kmNow, arg.c_str())) typeString(arg.c_str()); else bad = CANNOT; }
+        else if (verb == "key")   { if (!arg.length()) bad = "key needs a combo"; else if (!pressKeyCombo(arg.c_str())) bad = "the computer's keyboard has no key for it"; }
         else if (verb == "click") hidMouseButtons(mapMouseButton(arg.length() ? arg.c_str() : "left"), 2, 1);
         else if (verb == "wait") {
             uint32_t ms = (uint32_t)constrain(arg.toInt(), 0, 5000);
@@ -6993,8 +7079,9 @@ void handleKeyDown(const JsonDocument& inDoc) {
         StaticJsonDocument<192> d; d["status"]="error"; d["message"]="Unknown key"; d["key"]=key; sendJson(d); return;
     }
     usbWakeHost();
-    Keyboard.press(k);
-    if (verboseLog) COM_SERIAL.printf("[KEY] down %s\n", key);    StaticJsonDocument<160> doc;
+    if (!screenKey(key, true)) { kmNoKey(key); return; }
+    if (verboseLog) COM_SERIAL.printf("[KEY] down %s\n", key);
+    StaticJsonDocument<160> doc;
     doc["status"]="ok"; doc["reply"]="key_down"; doc["key"]=key;
     sendJson(doc);
 }
@@ -7008,7 +7095,7 @@ void handleKeyUp(const JsonDocument& inDoc) {
     if (!k) {
         StaticJsonDocument<192> d; d["status"]="error"; d["message"]="Unknown key"; d["key"]=key; sendJson(d); return;
     }
-    Keyboard.release(k);
+    screenKey(key, false);
     if (verboseLog) COM_SERIAL.printf("[KEY] up %s\n", key);
     StaticJsonDocument<160> doc;
     doc["status"]="ok"; doc["reply"]="key_up"; doc["key"]=key;
@@ -7268,7 +7355,9 @@ void handleVaultType(const JsonDocument& inDoc) {
         StaticJsonDocument<160> d;
         d["status"]="error"; d["message"]="Empty slot"; sendJson(d); return;
     }
-    typeString(secret.c_str());
+    const km::Map* how = kmForSecret();              // US unless a person saw this computer's layout come out right
+    if (!km::can(how, secret.c_str())) { kmCannotType(how, true); return; }
+    { KmUse as(how); typeString(secret.c_str()); }
     if (inDoc["enter"] | false) {
         delay(POST_TYPE_DELAY);
         Keyboard.press(KEY_RETURN);
@@ -7398,8 +7487,6 @@ void handleVaultPin(const JsonDocument& inDoc) {
 // these, and anyone in radio range could unlock the PC with a single request.
 // The access PIN is what closes the second hole, so saving is refused until one
 // is set. That is a real control, not a formality.
-#define PC_SLOTS 8
-
 static String pcKey(char kind, int slot) { return String(kind) + String(slot); }
 
 // The OS saved against a slot, or OS_UNKNOWN for "whatever is attached".
@@ -7422,6 +7509,13 @@ void handlePcSave(const JsonDocument& inDoc) {
     String pw   = String(inDoc["password"] | "");
     name.trim();
     int slot = inDoc["slot"] | -1;
+    const char* keys = inDoc["keys"] | "";
+    if (!strcmp(keys, "here") && !kmForSecret()) {
+        StaticJsonDocument<224> d;
+        d["status"]="error"; d["reply"]="layout_not_tested";
+        d["message"]="Test this computer's keyboard layout first (Settings), so the password is not typed wrong";
+        sendJson(d); return;
+    }
 
     preferences.begin("pcprof", false);
     bool occupied = (slot >= 0 && slot < PC_SLOTS)
@@ -7461,17 +7555,26 @@ void handlePcSave(const JsonDocument& inDoc) {
     preferences.putString(pcKey('n', slot).c_str(), name);
     if (pw.length()) preferences.putString(pcKey('p', slot).c_str(), pw);
     preferences.putUChar(pcKey('o', slot).c_str(), (uint8_t)os);
+    // The sign-in screen's layout: "here" keeps the one in use now, "us" is as before; left out keeps what was saved.
+    if (!strcmp(keys, "here")) {
+        preferences.putBytes(pcKey('m', slot).c_str(), kmForSecret()->text, sizeof(kmPc.text));
+        preferences.putString(pcKey('y', slot).c_str(), kmName());
+    } else if (!strcmp(keys, "us") || !occupied) {
+        for (char c : {'m', 'y'}) if (preferences.isKey(pcKey(c, slot).c_str())) preferences.remove(pcKey(c, slot).c_str());
+    }
+    const String keysName = preferences.getString(pcKey('y', slot).c_str(), "US");
     preferences.end();
     COM_SERIAL.printf("[PC] saved profile %d (%s) os=%s, password %s\n",
                       slot, name.c_str(), hostOsName(os), pw.length() ? "updated" : "unchanged");
     StaticJsonDocument<256> doc;
     doc["status"]="ok"; doc["reply"]="pc_saved"; doc["slot"]=slot; doc["name"]=name;
     doc["os"] = hostOsName(os);
+    doc["keys"] = keysName;
     sendJson(doc);
 }
 
 void handlePcList() {
-    StaticJsonDocument<1024> doc;
+    StaticJsonDocument<1536> doc;
     doc["status"]="ok"; doc["reply"]="pc_list";
     JsonArray a = doc.createNestedArray("profiles");
     preferences.begin("pcprof", true);
@@ -7483,6 +7586,7 @@ void handlePcList() {
         o["name"] = n;                 // names only - never the password
         uint8_t v = preferences.getUChar(pcKey('o', i).c_str(), OS_UNKNOWN);
         o["os"] = hostOsName(v > OS_LINUX ? OS_UNKNOWN : (HostOS)v);
+        o["keys"] = preferences.isKey(pcKey('y', i).c_str()) ? preferences.getString(pcKey('y', i).c_str(), "US") : String("US");
     }
     preferences.end();
     doc["auth_set"] = authToken.length() > 0;
@@ -7501,6 +7605,7 @@ void handlePcDelete(const JsonDocument& inDoc) {
     preferences.remove(pcKey('n', slot).c_str());
     preferences.remove(pcKey('p', slot).c_str());
     preferences.remove(pcKey('o', slot).c_str());
+    for (char c : {'m', 'y'}) if (preferences.isKey(pcKey(c, slot).c_str())) preferences.remove(pcKey(c, slot).c_str());
     preferences.end();
     COM_SERIAL.printf("[PC] deleted profile %d\n", slot);
     StaticJsonDocument<160> doc;

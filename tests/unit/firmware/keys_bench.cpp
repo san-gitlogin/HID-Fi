@@ -99,8 +99,6 @@ public:
     size_t press(uint8_t k); size_t release(uint8_t k); void releaseAll(void);
 };
 #include "gen_core.inc"
-static Kbd Keyboard;
-
 static struct { void println(const char*) {} void printf(const char*, ...) {} } COM_SERIAL;
 class Preferences {                                  // one map for all of NVS
 public:
@@ -153,16 +151,20 @@ static void hidMouseAbs(int x, int y) { note("abs %d %d", x, y); }
 
 #include "typer.h"
 #include "combo.h"
+#include "keymap.h"
+static km::Tracked<Kbd> Keyboard;
+extern const km::Map* kmNow;
+static bool tud_mounted() { return true; }
 #include "gen_keys.inc"
 
-static void settle() {                               // loop(), until nothing is left to press
-    for (int i = 0; i < 400000; i++) {
+static void settle(int most) {                       // loop(), until nothing is left to press (or for `most` ms)
+    for (int i = 0; i < most; i++) {
         typerTick();
         if (!typer::busy(typerQ)) pressTick();
         if (!typer::busy(typerQ) && !combo::busy(pressQueue)) return;
         nowMs++;
     }
-    note("NEVER SETTLED");
+    if (most == 400000) note("NEVER SETTLED");
 }
 
 static void one(JsonDocument& in) {
@@ -172,12 +174,19 @@ static void one(JsonDocument& in) {
     if (!(in["_keep"] | false)) {
         pcLockState = PC_STATE_UNKNOWN; typerStop(); memset(&Keyboard._keyReport, 0, sizeof(KeyReport));
         Preferences::all().clear();
+        kmCable(false); kmBegin();
         nowMs += 1000;
     }
     for (JsonPair kv : in["_nvs"].as<JsonObject>()) Preferences::all()[kv.key().c_str()] = kv.value().as<std::string>();
     trace.clear(); reply.clear(); events.clear(); t0 = nowMs;
+    if (in["_layout"].is<const char*>()) {           // as the Companion sends it: the table, or "" for a US one
+        if (!kmFromCompanion(in["_layout"], String(in["_name"] | "Test"))) { printf("{\"refused\":true}\n"); return; }
+    }
+    if (in["_unplug"] | false) { kmCable(false); kmCable(true); }
+    if (in["_hostchange"] | false) kmHostChanged();
+    trace.clear();                                   // a layout change lets every key go: not part of the command
     dispatch(in);
-    settle();
+    settle(in["_nosettle"] | 400000);
     bool held = Keyboard._keyReport.modifiers; for (int i = 0; i < 6; i++) held |= Keyboard._keyReport.keys[i] != 0;
     printf("{\"reply\":%s,\"events\":[%s],\"keys\":\"%s\",\"held\":%s}\n", reply.empty() ? "null" : reply.c_str(),
            events.c_str(), trace.c_str(), held ? "true" : "false");
