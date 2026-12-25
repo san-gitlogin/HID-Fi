@@ -1247,3 +1247,29 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   usual value of a blank before a task is kept. Two scenarios added (764918f), each shown a planted fault; the first draft of one
   borrowed a step that does nothing and passed with the fault in place. No product code changed.
 - **After that:** static 422 and ui 1,391 passed; 808 scenarios, 299 of 299 controls, 95.5 %: OK. Nothing pushed; the owner decides.
+
+## 2026-12-25 night - v5.0 release run (owner asleep: "take ownership ... stable release, no neglected scenarios")
+
+- **GitHub's Rust is newer than this Mac's** (1.101 against 1.99): the first push failed on four machines, over three style lines in code only one
+  system compiles, then over 48 tests that no longer found their helper (cargo moved the test programs). `tools/lint_all_systems.sh` runs that
+  lint for macOS, Linux and Windows and the tests with the newest cargo, here, in two minutes. Shown the original faults: found all three.
+- **Hardware, Desk 4C39EC** (firmware bf2a2ee1): board 204, e2e 84, then 127 with Unicode input, perf and soak 14, 0 failed.
+  `test_ownership_hw` had skipped "the WiFi password never goes over WiFi" whenever it ran first: it now waits for the board's WiFi. Passed.
+- **Three flaws found by using it, all fixed before the release:**
+  - The AI asked Chrome by AppleScript what was open; macOS held that for two minutes with a question at the computer (D-55). After the fix: six
+    rounds with the real Claude, 48 of 48, the video on in 15 to 36 s, no question raised by macOS.
+  - Claude's process (250 MB) stayed after the last conversation of the day until somebody asked again. Now ended by the clock; seen on the real app, 16 min.
+  - `self_update_mac.py` had not run since v4.1 and offered "4.99.0" as newer than 5.0. Repaired: the Mac app updated itself in 9 s.
+- **iPhone, real Claude**: asked, kept, reloaded (not offered again), run, extended, updated, reloaded, forgotten: 0 tasks left.
+- **Windows 11 VM, the very .exe GitHub built**: system 9, window 14, window life 10, view 7, boards 19; rules 67, in the app 79, conversation 48, door 12,
+  remembered 9: all ok.
+- **Timing tests that a slow runner failed** (three): judged by the best of several. Then every Rust test three times here with three times more work than
+  cores: 0 failed.
+- **Not run, on purpose:** the tests that need a board without a PIN (that code has not changed since v4.9), the router's own, two homes with a hotspot, evdev.
+- **Windows again with the final .exe** (sha 1f389b1c): 9, 14, 10, 7 and 19, all ok. `boards.py` first stood still for 12 minutes: the VM's clock had been set back
+  eight hours in the middle and the test waited by it; it now uses a clock that cannot jump. The app went on streaming.
+- **v5.0 published 05:28** (tag on 0c2d31d; GitHub's Linux, Linux ARM, Windows, flasher and the 70-minute Linux suite green on it; its Mac job had no machine,
+  the same steps ran here). 13 files, sums and signature checked from the public download.
+- **Desk, put back to v4.9, updated itself from the published release**: found, downloaded in 34 s, restarted, tested itself, kept: 122 s, its name still there.
+- **Open:** the released 4.9.0 Mac app was not taken to 5.0.0 by its own button (the rehearsal was 5.0.0 to a higher number); the firmware holds three paths of the
+  build computer (as v4.9 did); a real sleeping computer; the real Claude on Windows; a conversation's answer is gone 15 minutes after the last look.

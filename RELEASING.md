@@ -137,5 +137,9 @@ at all (plain HTTP to github.com too) while it reached this Mac and DA1A2C, on
 identical WiFi, gateway and DNS, checked the live release - a per-device rule
 on the router, not the release (DA1A2C: "checked: up to date 4.2.2").
 
+`v5.0` (2026-12-25): the AI tab. `tools/lint_all_systems.sh` before the first push (GitHub's Rust is newer). After publishing, a board was put back to
+the version before and updated itself from the release: do that every time, it is what people go through. The Windows VM needs a minute after its start
+until its clock is right.
+
 Do not name a working branch like a tag (`v4.0.2`): `git push origin v4.0.2`
 then refuses as ambiguous. Push `refs/tags/vX.Y` explicitly if one exists.

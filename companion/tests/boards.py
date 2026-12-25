@@ -85,8 +85,8 @@ class App:
         self.p.stdin.write(cmd + "\n"); self.p.stdin.flush()
 
     def wait(self, pred, secs, what):
-        end = time.time() + secs
-        while time.time() < end:
+        end = time.monotonic() + secs
+        while time.monotonic() < end:
             try:
                 self.last = self.lines.get(timeout=0.2)
             except queue.Empty:
@@ -149,7 +149,7 @@ try:
     _, paired = pair(other, B, "Old Laptop")
     check("before: board B is paired with the old laptop", paired)
     other.quit()
-    t_off = time.time()
+    t_off = time.monotonic()
 
     # 1. Both boards plugged into this computer.
     app = App("System Test PC", [A, B]); apps.append(app)
@@ -253,13 +253,13 @@ try:
           and os.path.exists(os.path.join(app.store, f"pairing-{MAC_B.replace(':', '')}.key")), str(app.board(MAC_B)))
     # The board counts a computer online for 60 s after its last heartbeat
     # (COMP_ONLINE_MS): by then the old laptop shows as off, as it did live.
-    while time.time() - t_off < 75:
+    while time.monotonic() - t_off < 75:
         old = next((p for p in B.dash(cmd="companion_list").get("paired", []) if p["name"] == "Old Laptop"), {})
         if old and not old.get("online"):
             break
         time.sleep(2)
     check("board B shows the old laptop as off (not reachable) and keeps it listed",
-          old and not old.get("online"), f"{time.time() - t_off:.0f} s after it went off: {old}")
+          old and not old.get("online"), f"{time.monotonic() - t_off:.0f} s after it went off: {old}")
 finally:
     for a in apps:
         a.p.kill()
