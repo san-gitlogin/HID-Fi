@@ -80,7 +80,7 @@ def helpers():
         b.close()
 
 
-def notepad():
+def notepad(TEXTS=TEXTS):
     before = in_front()
     p = subprocess.Popen(["notepad.exe"])
     time.sleep(5)
@@ -113,7 +113,13 @@ def notepad():
 
 
 if __name__ == "__main__":
-    notepad()
-    helpers()
+    if "--every-language" in sys.argv:          # Notepad with each one there is: the program that lost letters when they came fast
+        import json
+        import pathlib
+        f = pathlib.Path(__file__).resolve().parents[2] / "tests" / "vectors" / "languages.json"
+        notepad([(v.get("t") or v["a"])[:200] for v in json.loads(f.read_text(encoding="utf8")).values()])
+    else:
+        notepad()
+        helpers()
     print("all right" if not insert_real.bad else f"{insert_real.bad} wrong")
     sys.exit(bool(insert_real.bad))
