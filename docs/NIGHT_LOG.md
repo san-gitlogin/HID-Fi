@@ -1290,7 +1290,9 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **An administrator's window on Windows** (which drops such letters without a word): recognised, nothing sent, and the phone is told. The 38 Windows terminal
   tasks again after the wrapper lost its backticks (Italian keyboards have none): all right.
 - **Tests on the final code:** static, build, unit 962, dashboard 1429 (43,956 screens; every control and dialog), Companion 592 with mac, Linux and Windows lint: 0 failed.
-- **Not done:** a real board. Desk's COM cable is not connected; without it an update restarts the board as another USB device, which macOS holds behind
-  "Allow accessory" until somebody is there. `tests/board/test_keyboard_layout.py` and `tests/e2e/test_layouts_e2e.py` are written and have **never run**.
+- **Real board, the next morning** (Desk, both cables in): the layout tests 4 of 4 (the restart test called a helper that did not exist: it now uses the COM
+  cable's reset line), board against simulator 77 of 77, real typing under seven Mac keyboards 21 of 21, ordinary typing and mouse 84 of 84, emoji and
+  accents 127 of 127, speed 12 of 12 (typing 45.3 characters a second, v5.0 the day before 45.3).
+- **Not done on a real board:** text sent through the Companion (D-57), a layout read by the Companion, a real update from v5.0, the rest of the board tier.
 - **Open:** the Mac's start-up screen; Linux in the Companion; a typing helper on a Mac; Word, Firefox; Tamil Anjal on Windows;
   stage 4 (languages on our own on-screen keyboard).

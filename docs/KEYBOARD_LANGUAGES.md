@@ -1,6 +1,6 @@
 # TODO: every language on the keyboard
 
-**Status 2026-12-26: stages 1 to 3 built and tested on this Mac and the Windows VM, not on a real board yet and not released (D-56,
+**Status 2026-12-26: stages 1 to 3 built and tested on this Mac and the Windows VM, typing and shortcuts also on a real board (not yet the Companion's part), not released (D-56,
 D-57; order of stages in `KEYBOARD_LANGUAGES_RESEARCH.md`). Left: stage 4, languages on our own on-screen keyboard; Linux; voice.**
 
 **Criticality: HIGHEST. The keyboard is the core of HID-Fi.** Unlocking, macros, terminal tasks, shortcuts and the AI all
