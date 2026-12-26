@@ -4,6 +4,7 @@ paired with the board. Takes the Mac's input source for the run and puts it back
 
     python3 tests/run.py run --tier e2e --port <COM> --allow-input-source-switch -k every_layout
 """
+import json
 import platform
 import shutil
 import statistics
@@ -55,6 +56,7 @@ def companions(_board_holder, sink, request):
     board.cmd({"cmd": "kb_layout", "use": use}, "kb_layout")
     if TOOK:
         t = sorted(TOOK.values())
+        (paths.TESTS / ".reports" / "layouts_known_after.json").write_text(json.dumps(TOOK, indent=1), encoding="utf-8")
         print(f"\n{len(t)} layouts: known to the board after {statistics.median(t):.1f} s in the middle, {t[-1]:.1f} s at most")
 
 
@@ -71,8 +73,14 @@ def _table(board, before, within=8):
 
 @pytest.mark.parametrize("source", sorted(HAS), ids=lambda s: str(s).rsplit(".", 1)[-1])
 def test_every_layout(companions, sink, drive, source):
-    from support.macos import input_source
+    from support.macos import input_source, tis
     board = companions
+    if source not in tis("list").split():
+        try:
+            tis("enable", source)
+        except RuntimeError:
+            pytest.skip("macOS switches this one on only as part of a typing helper")
+        tis("disable", source)
     before = board.cmd({"cmd": "kb_layout"}, "kb_layout")["layout"]
     with input_source(source):
         name, took = _table(board, before)
@@ -94,3 +102,34 @@ def test_every_layout(companions, sink, drive, source):
             return
         got, _ = sink.settle()
         assert got == "".join(has), f"the board knows it as {name!r}"
+
+
+def test_switching_quickly_ends_at_the_last_one(companions, sink, drive):
+    """Somebody pressing the globe key through their languages, then typing: the board has the last one, not one on the way
+    (2026-12-26: on a busy Mac it was three behind)."""
+    from support.macos import input_source, tis
+    ways = [s for s in ("French", "Russian", "German", "Greek", "Turkish-QWERTY-PC", "Lao") if "com.apple.keylayout." + s in HAS]
+    with input_source("com.apple.keylayout.Spanish-ISO"):
+        had = tis("list").split()
+        new = [s for s in ("com.apple.keylayout." + w for w in ways) if s not in had]
+        try:
+            for s in new:
+                tis("enable", s)
+            for _ in range(3):
+                for w in ways:
+                    tis("select", "com.apple.keylayout." + w)
+                    time.sleep(.55)                # each long enough to be noticed on its own
+            tis("select", "com.apple.keylayout.German")
+            t0 = time.time()
+            while companions.cmd({"cmd": "kb_layout"}, "kb_layout")["layout"] != "German" and time.time() - t0 < 4:
+                time.sleep(.1)
+            took = time.time() - t0
+            sink.set_mode("text")
+            sink.clear()
+            drive({"cmd": "type", "text": "zy{[]}@", "whole": True}, "typed")
+            got, _ = sink.settle()
+            assert got == "zy{[]}@" and took < 3, (got, took)
+        finally:
+            tis("select", "com.apple.keylayout.Spanish-ISO")
+            for s in new:
+                tis("disable", s)

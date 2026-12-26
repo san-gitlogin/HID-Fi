@@ -825,6 +825,7 @@ fn run(
     let mut paired: Vec<(Mac, PairKey)> = store.keys();
 
     let mut layout: Option<(String, String)> = None;
+    let mut waiting: Option<Cmd> = None; // read from the queue while looking for the newest layout
     let mut door = state.other_ai.then(|| open_door(&store, &keys)).flatten();
     loop {
         // What is on this computer's USB now. A board that left stops at once;
@@ -1235,9 +1236,22 @@ fn run(
         }
         wait = wait.min(USB_CHECK);
         let pick = |mac: &Option<String>, m: &Mac| mac.as_deref().is_none_or(|x| x == m.hex());
-        match rx.recv_timeout(wait) {
+        let next = waiting.take().map_or_else(|| rx.recv_timeout(wait), Ok);
+        match next {
             Ok(Cmd::Quit) | Err(RecvTimeoutError::Disconnected) => break,
-            Ok(Cmd::Layout(name, table)) => layout = Some((name, table)),
+            Ok(Cmd::Layout(name, table)) => {
+                let (l, other) = newest_layout((name, table), &rx);
+                waiting = other;
+                // At once, before this turn's looking around: somebody may type a second after switching. To boards on this
+                // computer's USB as it is now.
+                let now = hidfi_core::discovery::usb_macs(&env.usb.list());
+                for (_, h) in here.iter_mut().filter(|(m, _)| now.contains(m)) {
+                    if h.session.is_paired() && !h.session.lost() {
+                        h.session.send_keys(env.http.as_ref(), &l.0, &l.1);
+                    }
+                }
+                layout = Some(l);
+            }
             Ok(Cmd::PairAgain(mac)) => {
                 for (m, h) in here.iter_mut() {
                     if pick(&mac, m) {
@@ -1498,6 +1512,42 @@ pub fn short_mac(mac: &str) -> String {
     mac.get(mac.len().saturating_sub(6)..)
         .unwrap_or(mac)
         .to_uppercase()
+}
+
+/// The last of the layouts already waiting, and what came after them. A busy computer worked them off one by one, and the board
+/// typed by the one before the one before (found 2026-12-26 with 242 layouts in a row).
+fn newest_layout(
+    mut l: (String, String),
+    rx: &std::sync::mpsc::Receiver<Cmd>,
+) -> ((String, String), Option<Cmd>) {
+    loop {
+        match rx.try_recv() {
+            Ok(Cmd::Layout(name, table)) => l = (name, table),
+            other => return (l, other.ok()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_layout_is_sent_and_nothing_else_is_lost() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        for n in ["French", "Lao", "Latvian"] {
+            tx.send(Cmd::Layout(n.into(), n.into())).unwrap();
+        }
+        tx.send(Cmd::OtherAi(true)).unwrap();
+        tx.send(Cmd::Layout("Thai".into(), "Thai".into())).unwrap();
+        let first = || ("German".to_string(), String::new());
+        let (l, other) = newest_layout(first(), &rx);
+        assert_eq!(l.0, "Latvian");
+        assert!(matches!(other, Some(Cmd::OtherAi(true))));
+        let (l, other) = newest_layout(first(), &rx);
+        assert!(l.0 == "Thai" && other.is_none());
+        assert!(newest_layout(first(), &rx).0 .0 == "German");
+    }
 }
 
 #[cfg(test)]

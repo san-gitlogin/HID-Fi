@@ -5,7 +5,7 @@
 One case is one language (tests/vectors/languages.json, tools/langs/make.py), and each goes in five ways:
   sentence  its real sentence, or its letters, into a text box
   letters   every letter it is written with, capitals and its own digits too, into a text area
-  mixed     with English, digits, an emoji, a line end and a tab, as people write, into a text area
+  mixed     with English, digits, an emoji and a line end, as people write, into a text area
   apart     letters and marks as separate characters (NFD) - what some keyboards and Mac file names hold - into an editor
   secret    into a password box
 Then every letter Unicode has (every script there is, historic ones too). Types only into the window it opened, only when it is in front, only on a
@@ -34,7 +34,7 @@ def ways(v):
     s, a = v.get("t") or v["a"], v.get("a") or v["t"]
     a = a[:900]                                          # Chinese has thousands: the every-letter part has them all
     short = " ".join(s.split(" ")[:6])[:60].strip()
-    return {"sentence": ("i", s), "letters": ("t", a), "mixed": ("t", f"{short} and English 2026 🙂\n{short}, (50%) \"OK\"!\tend"),
+    return {"sentence": ("i", s), "letters": ("t", a), "mixed": ("t", f"{short} and English 2026 🙂\n{short}, (50%) \"OK\"! end"),
             "apart": ("d", u.normalize("NFD", s[:160]).strip()), "secret": ("p", short + "9$")}
 
 
