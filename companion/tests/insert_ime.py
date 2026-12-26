@@ -1,5 +1,6 @@
 """Windows, on its desktop: the Companion's insertion while a Chinese, Japanese or Korean typing helper is on (D-57), and into
-Notepad. The helper must be back on afterwards. Needs those languages (Settings, or Add-WindowsCapability Language.Basic~~~ja-JP).
+Notepad. The helper must be back on afterwards. Before --every-language run windows/notepad_plain.ps1 once
+(Notepad's autocorrect off). Needs those languages (Settings, or Add-WindowsCapability Language.Basic~~~ja-JP).
     HIDFI_INSERT=C:\\hidfi\\insert.exe python insert_ime.py"""
 import ctypes as C
 import os
