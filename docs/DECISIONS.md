@@ -1677,6 +1677,8 @@ then reported as failed; Tamil on an English keyboard not at all.
 - An AI app with no dashboard open (Claude Code, Cursor) can type too, after its person's yes there. Other keys still need the board.
 - A text may have 4,000 letters (1,000 before): a page a person can read before the yes, and in any script no more than goes in at once.
 - Without the Companion (`tools/hidfi.py`): all of a text or nothing, and the answer says what types it.
+- A command the AI runs knows every language's letters too. macOS tells an app from the Finder nothing of it (a Tamil word of 7
+  letters counted as 21, `pbcopy` garbled it), and Windows PowerShell wrote question marks into files.
 
 **Guarded by:**
 - `companion/crates/hidfi-stream/tests/talk.rs::a_text_no_key_makes_is_put_in_by_the_computer_once_and_the_rest_stays_with_the_board`
@@ -1684,6 +1686,8 @@ then reported as failed; Tamil on an English keyboard not at all.
 - `companion/crates/hidfi-stream/tests/talk.rs::with_no_dashboard_an_ai_app_types_any_language_after_its_persons_yes`
 - `companion/crates/hidfi-stream/tests/talk.rs::what_macos_does_not_allow_is_said_with_where_to_switch_it_on`
 - `companion/crates/hidfi-stream/tests/talk.rs::the_ai_types_every_language`
+- `companion/crates/hidfi-stream/src/ask.rs::a_command_knows_the_letters_of_every_language`
+- `companion/crates/hidfi-stream/src/ask.rs::a_text_in_any_language_survives_a_command`
 - `tests/ui/bdd/features/talk.feature: The AI types a language no key makes - in its turn, between the keys`
 - `tests/ui/bdd/features/talk.feature: What the computer could not type is the end of it - no Enter after half a text`
 - `tests/ui/bdd/features/talk.feature: The AI and a Companion from before this - nothing is half typed`

@@ -300,7 +300,10 @@ pub(crate) fn hidden_shell(command: &str) -> Command {
     let mut cmd = if cfg!(windows) {
         let mut c = Command::new("powershell.exe");
         // Windows PowerShell writes the console's old code page, and its progress bars into the errors.
-        let set = "$ProgressPreference='SilentlyContinue'; try { [Console]::OutputEncoding=[Text.Encoding]::UTF8 } catch {}; ";
+        // It also gives other programs question marks for every letter that is not English ($OutputEncoding), and files
+        // too (Set-Content), and reads UTF-8 files as something else: said once here, for what names no encoding (D-58).
+        let set = "$ProgressPreference='SilentlyContinue'; try { [Console]::OutputEncoding=[Text.Encoding]::UTF8 } catch {}; \
+                   $OutputEncoding=New-Object Text.UTF8Encoding $false; $PSDefaultParameterValues['*:Encoding']='utf8'; ";
         c.args(["-NoProfile", "-NonInteractive", "-Command"])
             .arg(format!("{set}{command}"));
         c
@@ -318,10 +321,30 @@ pub(crate) fn hidden_shell(command: &str) -> Command {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
+    if let Some((k, v)) = letters(|k| std::env::var(k).ok()) {
+        cmd.env(k, v);
+    }
     if let Some(h) = home() {
         cmd.current_dir(h);
     }
     cmd
+}
+
+/// What a letter is, for the programs a command starts: an app opened from the Finder or a menu is told nothing, and then
+/// `wc -m` counted 21 letters in a Tamil word of 7 and `pbcopy` put something unreadable on the clipboard (2026-12-26).
+/// Only that: not the language messages come in, nor how things are sorted. None: the person's own setting is there.
+fn letters(var: impl Fn(&str) -> Option<String>) -> Option<(&'static str, &'static str)> {
+    let said = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .any(|k| var(k).is_some_and(|v| !v.is_empty()));
+    (!cfg!(windows) && !said).then_some((
+        "LC_CTYPE",
+        if cfg!(target_os = "macos") {
+            "UTF-8"
+        } else {
+            "C.UTF-8"
+        },
+    ))
 }
 
 fn spawn_capture(mut cmd: Command, input: Option<&str>, deadline: Duration) -> Asked {
@@ -389,6 +412,53 @@ pub fn ran_reply(a: &Asked) -> serde_json::Value {
 #[cfg(test)]
 mod run_tests {
     use super::*;
+
+    /// A command's own programs know every language's letters, as in the person's terminal; what the person set stays.
+    #[test]
+    #[cfg(unix)]
+    fn a_command_knows_the_letters_of_every_language() {
+        assert_eq!(
+            letters(|k| (k == "LANG").then(|| "ta_IN.UTF-8".into())),
+            None
+        );
+        let (k, v) = letters(|_| None).expect("nothing is set");
+        let count = |set: bool| {
+            let mut c = Command::new("/bin/sh");
+            c.args(["-c", "printf %s வணக்கம் | wc -m"])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin");
+            if set {
+                c.env(k, v);
+            }
+            String::from_utf8(c.output().unwrap().stdout)
+                .unwrap()
+                .trim()
+                .to_string()
+        };
+        assert_eq!(count(true), "7");
+        assert_ne!(count(false), "7", "it would not show the fault");
+    }
+
+    /// Through the shell a command really gets: into a file, out of it, and through another program.
+    #[test]
+    fn a_text_in_any_language_survives_a_command() {
+        let f = std::env::temp_dir().join(format!("hidfi வணக்கம் 你好 {}", std::process::id()));
+        let words = "தமிழ் Ünï 你好 עברית 🙂";
+        let line = if cfg!(windows) {
+            format!("$f='{0}'; Set-Content -LiteralPath $f '{words}'; Get-Content -LiteralPath $f; '{words}' | findstr /r .; Remove-Item -LiteralPath $f", f.display())
+        } else {
+            format!("f='{0}'; printf '%s\\n' '{words}' > \"$f\"; cat \"$f\"; echo '{words}' | sed 's/x/y/'; rm \"$f\"", f.display())
+        };
+        let o = hidden_shell(&line).output().unwrap();
+        let out = String::from_utf8_lossy(&o.stdout).to_string();
+        assert_eq!(
+            out.matches(words).count(),
+            2,
+            "{out} {}",
+            String::from_utf8_lossy(&o.stderr)
+        );
+        assert!(!f.exists());
+    }
 
     #[test]
     fn a_command_runs_hidden_and_its_output_and_code_come_back() {
