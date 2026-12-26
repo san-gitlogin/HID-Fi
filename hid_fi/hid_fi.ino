@@ -343,6 +343,7 @@ uint32_t netCheckAt = 0;              // the next look, while online, at whether
 bool     netMoveScan = false;         // that look's scan is in flight
 uint8_t  netCount = 0;
 int8_t   netCurrent = -1;             // the row being joined or joined
+bool     netLeaving = false;          // a move has left this network, and the board has not noticed yet
 bool     staScanPending = false;      // the supervisor started a scan and is waiting for it
 bool     staAway = false;             // the last scan found no saved network in range
 uint32_t staScans = 0;
@@ -2366,6 +2367,7 @@ void staCameOnline(const String& ip) {
     }
     bool wasDown = staDownSince != 0;
     wifiConnected  = true;
+    netLeaving     = false;
     wifiIP         = ip;
     staPhase       = STA_ONLINE;
     staDownSince   = 0;
@@ -2430,6 +2432,7 @@ void staCameOnline(const String& ip) {
 
 void staWentAway() {
     wifiConnected = false;
+    netLeaving = false;
     wifiIP = "";
     staDrops++;
     staDownSince = millis();
@@ -2542,7 +2545,8 @@ void netOwnerHere(bool computer) {
     // in the moment before it runs must not anchor the network being left. Found on
     // 09F7C8 (D-14): the Mac's Companion beat inside that moment and pulled the board
     // back to the network it had just been asked to leave.
-    if (netMoveTo.length()) return;
+    // Nor in the half second between leaving and noticing it is gone (2026-12-27).
+    if (netMoveTo.length() || netLeaving) return;
     int i = netCurrent;
     bool dirty = false;
     if (!netUsed[i] || netUsed[i] != netUseCount) { netUsed[i] = ++netUseCount; dirty = true; }
@@ -2899,7 +2903,7 @@ void netMoveTick() {
     netMoveTo = "";
     const int i = netFind(ssid);
     if (i < 0) return;                             // forgotten meanwhile
-    if (wifiConnected) staDrop();
+    if (wifiConnected) { netLeaving = true; staDrop(); }
     // A join still on its way (a network just added) finishes even after a disconnect -
     // the driver completes the association - and the board then sat on the wrong network,
     // thinking it was the one it had been joining, until the next look 2 minutes on.

@@ -13,6 +13,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   or download, HID-Fi released the same memory twice. WiFi could stop working, or the board restarted. In every version up to v5.0.
 - **A WiFi that dies right after joining is noticed too** (D-59): the board joins again by itself instead of staying "online" with
   nothing getting through.
+- **Asked to move to another network, the board goes there**: once in a while a computer on the old one pulled it straight back.
 - **Any keyboard layout** (D-56): HID-Fi types by the computer's own layout - French, German, Turkish and every other. HID-Fi
   Companion finds it by itself; without it, pick it in Settings, Keyboard layout. Shortcuts now mean the letter: on a French
   Mac "Select all" was "Quit" and "Lock" did not lock. On a US keyboard nothing changes.

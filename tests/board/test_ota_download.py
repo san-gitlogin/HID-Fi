@@ -305,6 +305,9 @@ def test_power_lost_while_downloading_costs_nothing_and_is_said(env, at):
     env["srv"].faults["chunk_delay"] = 0.02
     assert board.cmd({"cmd": "ota_install"}, "ota_install")["status"] == "ok"
     size = len(env["img"])
+    if at > 0.8:                                    # the last 5 % pass in 1.4 s, between two looks: slower from here
+        wait_status(board, lambda s: s.get("ota_bytes", 0) >= size * (at - 0.15), 240, "nearly there")
+        env["srv"].faults["chunk_delay"] = 0.2
     st = wait_status(board, lambda s: s.get("ota_bytes", 0) >= size * at, 240, f"{at:.0%} of the download")
     assert st["ota_step"] == "downloading", f"it was over before the cut: {st['ota_step']}"
     for start in ("the first start", "a later start"):

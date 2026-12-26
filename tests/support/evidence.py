@@ -23,6 +23,7 @@ MUST_PASS = (
     "test_link_check_hw.py::test_a_network_dead_from_the_join_is_noticed",  # D-59
     "test_link_check_hw.py::test_a_network_that_stops_answering_is_joined_again",
     "test_http_client_order.py::test_no_connection_is_declared_after_its_http_client",
+    "test_networks_rehearsed.py::test_asked_to_move_a_computer_still_there_does_not_pull_it_back",
     "test_ota_rollback.py::test_a_crash_before_the_verdict_goes_back",
     "test_perf.py::test_heap_under_sustained_load",
     "test_perf.py::test_key_to_host_latency",

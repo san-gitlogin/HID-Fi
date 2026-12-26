@@ -145,11 +145,11 @@ class _Owner:
     """The owner's computer: a paired Companion beating every 2 s to wherever the board is."""
 
     def __init__(self, app):
-        self.app, self.ip, self.stop = app, None, threading.Event()
+        self.app, self.ip, self.stop, self.every = app, None, threading.Event(), 2
         self.thread = threading.Thread(target=self._run, daemon=True)
 
     def _run(self):
-        while not self.stop.wait(2):
+        while not self.stop.wait(self.every):
             ip = self.ip
             if not ip:
                 continue
@@ -380,6 +380,28 @@ def test_asked_to_move_during_a_join_it_goes_where_asked(board, home):
     assert r.get("status") == "ok", r
     _wait(board, _on(home), 30, f"on {home}, as asked while the join to {B} was on its way")
     _stays(board, home, 20)
+
+
+def test_asked_to_move_a_computer_still_there_does_not_pull_it_back(board, home):
+    """Found 2026-12-27: between leaving and noticing that the network is gone (up to half a second) a paired computer's
+    heartbeat from the old network counted, and the board went back there although a person had just asked it to move.
+    Here the computer beats all the time."""
+    _sim(board, nets=[{"ssid": B, "rssi": -50}], owners=home)
+    _add(board, B)
+    _wait(board, _on(B), 30, f"on {B}")
+    try:
+        for n in range(3):
+            board.cmd({"cmd": "wifi_prefer", "ssid": home, "now": True, "force": True}, "wifi_prefer")
+            _wait(board, _on(home), 30, f"on {home}")
+            OWNER.track(board)
+            OWNER.every = 0.05
+            time.sleep(1)
+            r = board.cmd({"cmd": "wifi_prefer", "ssid": B, "now": True, "force": True}, "wifi_prefer")
+            assert r.get("status") == "ok", r
+            _wait(board, _on(B), 30, f"on {B}, as asked (move {n + 1})")
+            OWNER.every = 2
+    finally:
+        OWNER.every = 2
 
 
 def test_two_homes_on_one_subnet_are_two_networks(board, home):
