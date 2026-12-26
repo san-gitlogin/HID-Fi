@@ -127,11 +127,17 @@ def test_stop_ends_the_task_and_closes_its_window(mac_link):
         _close_terminal_with(marker)
 
 
+def _terminal_ids():
+    r = subprocess.run(["osascript", "-e", 'tell application "Terminal" to get id of every window'], capture_output=True, text=True)
+    return {x.strip() for x in r.stdout.split(",") if x.strip()}
+
+
 def test_stop_while_still_typing_never_runs_it_and_closes_the_window(mac_link):
     """Stop before the command is typed whole: it must never run, and the window it opened must still close
     (fuzzing left nine open, 2026-12-11)."""
     board = mac_link
     marker = "hidfi-e2e-" + secrets.token_hex(4)
+    before = _terminal_ids()
     long_line = f"echo {marker} " + "x" * 1400              # ~2,300 characters: about 6 s of typing at the fast pace
     r = board.cmd({"cmd": "term_run", "line": long_line, "title": "stop-typing", "os": "mac"}, "term_run")
     try:
@@ -146,8 +152,9 @@ def test_stop_while_still_typing_never_runs_it_and_closes_the_window(mac_link):
         end = time.time() + 15
         while _terminal_with("HIDFI") and _terminal_with(marker[:6]) and time.time() < end:
             time.sleep(0.5)
-        r2 = subprocess.run(["osascript", "-e", 'tell application "Terminal" to count (every window whose busy is false '
-                             'and name does not contain "claude" and id > 9402)'], capture_output=True, text=True)
-        assert (r2.stdout.strip() or "0") == "0", "the stopped task's window is still open"
+        # Its own window: one that was not there before. Counting every idle window blamed the owner's (2026-12-26).
+        while (left := _terminal_ids() - before) and time.time() < end:
+            time.sleep(0.5)
+        assert not left, "the stopped task's window is still open"
     finally:
         _close_terminal_with(marker)

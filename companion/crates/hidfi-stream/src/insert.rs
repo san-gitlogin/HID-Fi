@@ -354,16 +354,30 @@ mod real {
         Some((ask(WM_GETTEXTLENGTH)?, ask(EM_GETSEL)?))
     }
 
-    /// Until that has changed, at most `within`.
-    fn arrived(w: HWND, before: (usize, usize), within: Duration) -> bool {
-        let end = std::time::Instant::now() + within;
-        while std::time::Instant::now() < end {
-            if state(w).is_some_and(|n| n != before) {
-                return true;
+    /// Until a letter of `units` (UTF-16) is in, at most `within`: the text exactly that much longer. Any change is not enough: on a
+    /// busy computer it can be the letter before (its cursor comes after its text), each next one is then taken for in too early, and
+    /// the end of the text is still on its way when we say it is done (2026-12-26). Where the length cannot tell, over marked text or
+    /// in a box that corrects words, changed and then at rest is enough.
+    fn arrived(w: HWND, before: (usize, usize), units: usize, within: Duration) -> bool {
+        const REST: Duration = Duration::from_millis(60);
+        let now = std::time::Instant::now;
+        let end = now() + within;
+        let marked = (before.1 & 0xffff) != (before.1 >> 16 & 0xffff);
+        let (mut last, mut since) = (before, now());
+        while now() < end {
+            if let Some(n) = state(w) {
+                if !marked && n.0 == before.0 + units {
+                    return true;
+                }
+                if n != last {
+                    (last, since) = (n, now());
+                } else if n != before && since.elapsed() >= REST {
+                    return true;
+                }
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-        false
+        last != before
     }
 
     fn pace() -> Duration {
@@ -491,7 +505,7 @@ mod real {
             "\t" => Some(0x09),
             _ => None,
         };
-        let sees = edit_box().filter(|_| key.is_none()); // Enter and Tab may close the box, or leave it
+        let sees = edit_box();
         let pace = pace();
         // One code point at a time: a letter of several (an emoji family) is put together by the program, as from any keyboard.
         for c in piece.chars() {
@@ -523,10 +537,17 @@ mod real {
             // A box that can be watched: a letter it dropped, as Notepad does while it is busy, is sent again. One that takes none
             // (read-only, full) is said, instead of typing on into nothing.
             if let Some((w, before)) = sees.and_then(|w| Some((w, state(w)?))) {
+                if key.is_some() {
+                    // Enter and Tab may close the box, or leave it: waited for, so that the next letter is not taken for in when
+                    // they arrive, but never sent twice and never an error.
+                    send()?;
+                    arrived(w, before, 1, Duration::from_millis(500));
+                    continue;
+                }
                 let mut there = false;
                 for _ in 0..3 {
                     send()?;
-                    there = arrived(w, before, Duration::from_millis(800));
+                    there = arrived(w, before, c.len_utf16(), Duration::from_secs(2));
                     if there {
                         break;
                     }
