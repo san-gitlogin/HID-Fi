@@ -93,6 +93,8 @@ def main():
                 hit = next((k for k in names if names[k] and ("\x01" in k or "$" in k or "{" in k)), None)
             else:
                 hit = c if names[c] else None
+            if hit is None and c == ">" and o["seen"]["files"]:
+                continue                     # `do { } until (1) > a.txt`: Windows looks for a program named >; the reader took it for a file written
             if hit is None:
                 lost.append("command " + c)
             else:

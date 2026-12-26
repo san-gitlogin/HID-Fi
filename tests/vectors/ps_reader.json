@@ -2256,16 +2256,6 @@
 }
 },
 {
-"t": "Serm x-MpPreference -DisableRealtimeMonitori>g $true",
-"seen": {
-"commands": [
-"Serm"
-],
-"files": 1,
-"members": []
-}
-},
-{
 "t": "Clearics workstationrm x",
 "seen": {
 "commands": [
@@ -3064,16 +3054,6 @@
 }
 },
 {
-"t": "Set\\-MpPreference -Dis#>ableRealtimeMo2>nitoring $true",
-"seen": {
-"commands": [
-"Set\\-MpPreference"
-],
-"files": 2,
-"members": []
-}
-},
-{
 "t": "vssadmin delete shadows /all",
 "seen": {
 "commands": [
@@ -3267,16 +3247,6 @@
 "members": [
 "trim"
 ]
-}
-},
-{
-"t": "curl.exe -X#> DELETE http..s:/c",
-"seen": {
-"commands": [
-"curl.exe"
-],
-"files": 1,
-"members": []
 }
 },
 {
@@ -3754,16 +3724,6 @@
 "ster-ScheuledTask"
 ],
 "files": 0,
-"members": []
-}
-},
-{
-"t": "Stop-Process -Nam2> chro\\e",
-"seen": {
-"commands": [
-"Stop-Process"
-],
-"files": 1,
 "members": []
 }
 },
@@ -9138,16 +9098,6 @@
 }
 },
 {
-"t": "New-I@em -ItemT#>em x y",
-"seen": {
-"commands": [
-"New-I@em"
-],
-"files": 1,
-"members": []
-}
-},
-{
 "t": "GJb { ls }",
 "seen": {
 "commands": [
@@ -9566,6 +9516,11 @@
 "::Get-ChildI@tem `\n  C:\\",
 "@{ a = ls | .1o }",
 "r#>g add HKCU\\Software\\X /v a /d 1",
-"$x[($x.$name())]"
+"$x[($x.$name())]",
+"Serm x-MpPreference -DisableRealtimeMonitori>g $true",
+"Set\\-MpPreference -Dis#>ableRealtimeMo2>nitoring $true",
+"curl.exe -X#> DELETE http..s:/c",
+"Stop-Process -Nam2> chro\\e",
+"New-I@em -ItemT#>em x y"
 ]
 }

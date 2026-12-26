@@ -24,6 +24,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   out every letter the keyboard does not have.
 - **It says when nothing happened**: Lock never says "Locked" when no key was pressed, nor Unlock "Unlock sent".
 - **On-screen keys by place, for games**, on computers that are not set to US.
+- **AI commands on Windows**: a block of commands written in an odd way right behind an option was not looked into; now it is
+  asked about every time.
 
 ## v5.0 - 2026-12-25
 

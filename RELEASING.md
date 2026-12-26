@@ -23,7 +23,7 @@ fix lands a minute later: that fix is the next version.
 
 - every tier ran whole on it (`static,unit,build,ui`, `board`, `e2e`, `perf`), and the newest result of every test is not a failure;
 - the tests that stand for something that once went wrong passed, not skipped (`MUST_PASS` in `tests/support/evidence.py`);
-- lint for all systems, Linux and the Windows VM are written down: `python3 tools/release_ready.py --record windows-vm "what ran, result"`.
+- lint for all systems, the command rules against the real shells, Linux and the Windows VM are written down: `python3 tools/release_ready.py --record windows-vm "what ran, result"`.
 
 `tests/run.py` keeps the evidence by itself. So: version number first, commit, then test, then release - a change after testing
 starts it over. A test that failed once and passed on a second run is named: find out why before going on. **A fault found by a person

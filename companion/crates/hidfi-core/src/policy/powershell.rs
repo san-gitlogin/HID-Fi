@@ -963,6 +963,10 @@ impl Reader {
                     if t.len() > 1 && t.ends_with('*') {
                         return None;
                     }
+                    // `-e2>=${rm x}`: glued to an option, Windows reads on as one word, and a block in it is code.
+                    if t.starts_with('-') {
+                        return None;
+                    }
                     // `2>`, `*>`: the stream, not a word
                     if t.chars().all(|c| c.is_ascii_digit() || c == '*') {
                         t.clear();
@@ -1125,6 +1129,21 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_block_behind_an_option_and_an_arrow_is_not_a_file() {
+        // Found by policy_parser.py against Windows' own parser, 2026-12-27.
+        for c in [
+            "ls -e2>=${rm x}",
+            "ls | % -Process2>=${rm x}",
+            "ls | % -e>=${rm x}",
+            "ls -e>${x}",
+        ] {
+            assert!(read(c).is_none(), "{c}");
+            assert!(judge(c).kind >= Danger, "{c}");
+        }
+        assert_eq!(judge("ls -Recurse > a.txt").kind, Change);
     }
 
     #[test]

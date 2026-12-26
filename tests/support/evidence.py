@@ -31,6 +31,8 @@ MUST_PASS = (
 )
 # Run by other programs: their result is recorded by hand, with what was run (tools/release_ready.py --record).
 RECORDED = {
+    "command-rules": "policy_parser.py 25000 <new seed> in the Windows VM, shell_reader.py 12000 <new seed>, awk_sed_real.py, vars_real.py "
+                     "(2026-12-27: a block hidden behind an option was not seen on Windows)",
     "lint-all-systems": "tools/lint_all_systems.sh /Volumes/HIDFi-Build",
     "linux": "tests/docker/run.sh, or GitHub's tests workflow (pinned)",
     "windows-vm": "companion/tests/windows/README.md with the .exe that ships",
