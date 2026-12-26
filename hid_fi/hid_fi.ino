@@ -502,9 +502,9 @@ bool heapWarned = false;
 #define  FW_TEST_SUFFIX ""
 #endif
 // FW_SERIES is FW_VERSION's MAJOR.MINOR (tests/static/test_project_rules.py checks).
-#define  FW_SERIES "5.0"
+#define  FW_SERIES "5.1"
 #ifndef HIDFI_TEST_PATCH
-#define  FW_VERSION "hid_fi_v5.0" FW_TEST_SUFFIX
+#define  FW_VERSION "hid_fi_v5.1" FW_TEST_SUFFIX
 #else
 // A test build that claims a newer patch of this series (tests/board/test_ota_download.py).
 #define  FW_STR2(x) #x
@@ -1621,6 +1621,12 @@ void loop() {
     if (prev) { uint32_t d = now - prev; sum += d; n++; if (d > mx) mx = d; }
     prev = now;
     if (now - winAt > 1000000) { loopMaxUs = mx; loopAvgUs = n ? sum / n : 0; mx = sum = n = 0; winAt = now; }
+#endif
+#ifdef HIDFI_TEST_OTA_KEY
+    // Test builds only: the whole heap, every two seconds. Damage is printed ("CORRUPT HEAP", which fails the test) when it
+    // happens, not when somebody trips over it an hour later (docs/TESTING.md, wifi_tx_panic).
+    static uint32_t heapAt = 0;
+    if (millis() - heapAt > 2000) { heapAt = millis(); heap_caps_check_integrity_all(true); }
 #endif
     SEC_T0
     // Handle serial commands (primary)

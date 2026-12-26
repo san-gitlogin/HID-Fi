@@ -7,7 +7,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## Next (not released)
+## v5.1 - 2026-12-27
 
 - **The board no longer gets stuck or restarts after a dropped connection**: when a server cut the connection during an update check
   or download, HID-Fi released the same memory twice. WiFi could stop working, or the board restarted. In every version up to v5.0.

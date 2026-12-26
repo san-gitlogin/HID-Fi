@@ -75,6 +75,7 @@ def test_a_failing_self_test_goes_back(_board_holder, two_slot, images):
     assert data_hashes(board) == before
 
 
+@pytest.mark.crashes_on_purpose
 def test_a_crash_before_the_verdict_goes_back(_board_holder, two_slot, images):
     board = _board_holder.get()
     before = data_hashes(board)

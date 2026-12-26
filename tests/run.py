@@ -227,6 +227,11 @@ def main():
     if timed_args is not None:
         timed_args += passthrough
 
+    from support import evidence
+    try:
+        code_name, dirty = evidence.code()          # before the run: what is tested, not what it is afterwards
+    except Exception:                               # not a git checkout
+        code_name, dirty = None, True
     print(f"\nHID-Fi tests - tiers: {', '.join(tiers)}"
           + ("" if args.board else "   (board tiers off: add --board / --e2e / --perf)") + "\n")
     import pytest
@@ -239,6 +244,12 @@ def main():
         if timed not in (0, 5):                 # 5: none selected for these tiers
             code = timed if code in (0, 5) else code
     report(col.rows, tiers, time.time() - t0, code)
+    if dirty:
+        print("  (uncommitted changes: this run does not count for a release)")
+    else:
+        # Stopped early (-x, Ctrl-C, a crash of pytest) or a part (-k): its results count, the tier as a whole does not.
+        whole = not (args.keyword or args.exitfirst or passthrough) and code in (0, 1)
+        evidence.save_run(code_name, col.rows, tiers, whole)
     if code == 5:            # nothing collected/selected
         print("  Nothing ran for these tiers on this machine.")
         return 0

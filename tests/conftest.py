@@ -155,6 +155,9 @@ def board_port(request):
 @pytest.fixture(scope="session")
 def _board_holder(board_port):
     h = _BoardHolder(board_port)
+    if not os.environ.get("HIDFI_KEEP_FIRMWARE"):
+        from support import this_firmware
+        this_firmware.ensure(h)
     yield h
     # Put back whatever the run changed, and say so.
     if h.snap is not None:
@@ -224,6 +227,22 @@ def _this_computer_stays_on_its_network(request):
         pytest.fail(f"this computer changed network during the test ({' -> '.join(str(a) for a in seen)}): "
                     "the result says nothing about the board - keep it on one network (macOS: turn off "
                     "Auto-Join for the board's own WiFi) and run it again", pytrace=False)
+
+
+@pytest.fixture(autouse=True)
+def _the_board_does_not_crash(request):
+    """No test passes over a crash, whatever it was looking at. (A test that makes the board crash on purpose says so:
+    pytest.mark.crashes_on_purpose.)"""
+    if not any(k in request.node.keywords for k in ("board", "e2e", "perf", "linux")):
+        yield
+        return
+    from support.board import Board
+    before = len(Board.crashes)
+    yield
+    new = Board.crashes[before:]
+    if new and "crashes_on_purpose" not in request.node.keywords:
+        pytest.fail(f"the board crashed during this test: {new[:6]} - run again with HIDFI_SERIAL_LOG=<file> for the backtrace",
+                    pytrace=False)
 
 
 # D-17: the owner's router is never stressed by tests. Rehearsals move the board in its

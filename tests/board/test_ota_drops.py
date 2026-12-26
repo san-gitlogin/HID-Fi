@@ -1,6 +1,9 @@
-"""How often dropped connections stick or crash the board (docs/TESTING.md, wifi_tx_panic: fixed 2026-12-26) when a server drops them the instant they open: one
-flash, many rounds, so that two firmwares can be compared with numbers. Only when asked: HIDFI_DROP_ROUNDS=30 (and HIDFI_DROP_LOG, a
-file that gets one line a round). It fails only when the board does not come back by itself (D-29)."""
+"""Dropped connections never stick or crash the board (docs/TESTING.md, wifi_tx_panic: fixed 2026-12-26).
+
+The update server drops two connections the instant they open, then the board has to get through: 30 rounds, about four minutes.
+Before the fix one round in ten got stuck or crashed, so 30 clean ones by luck are 3 in 100. HIDFI_DROP_ROUNDS=60 for more,
+HIDFI_DROP_LOG=<file> gets one line a round, HIDFI_SERIAL_LOG=<file> everything the board prints.
+"""
 import os
 import subprocess
 import time
@@ -11,7 +14,7 @@ from board.test_ota_download import NEXT, check, env, fresh  # noqa: F401
 from support.ota_board import wait_status
 
 pytestmark = [pytest.mark.board, pytest.mark.slow]
-ROUNDS = int(os.environ.get("HIDFI_DROP_ROUNDS", "0"))
+ROUNDS = int(os.environ.get("HIDFI_DROP_ROUNDS", "30"))
 
 
 def story(board, log):
@@ -25,9 +28,9 @@ def story(board, log):
         print("      ", line, file=log, flush=True)
 
 
-@pytest.mark.skipif(not ROUNDS, reason="set HIDFI_DROP_ROUNDS to measure how often dropped connections stick the WiFi driver")
 def test_drops(env):
     board, srv, stuck, restarts, panics = fresh(env), env["srv"], 0, 0, 0
+    heap = []
     log = open(os.environ.get("HIDFI_DROP_LOG", os.devnull), "a", encoding="utf-8")
     for n in range(ROUNDS):
         srv.faults["drop"], t0 = 2, time.time()
@@ -53,5 +56,9 @@ def test_drops(env):
         lines = list(board.net_log)
         again, crashed = sum("Last restart:" in x for x in lines), sum("Last restart: panic" in x for x in lines)
         restarts, panics = restarts + again, panics + crashed
+        heap.append(s.get("free_heap", 0))
         print(f"{n + 1} {'ok' if ok else 'STUCK'} back {back:.0f} s restarts {again} crashes {crashed} heap {s.get('free_heap')} rssi {s.get('wifi_rssi')}", file=log, flush=True)
     print(f"stuck {stuck} of {ROUNDS}, restarts {restarts}, of them crashes {panics}", file=log, flush=True)
+    assert (stuck, restarts, panics) == (0, 0, 0), f"{ROUNDS} rounds: {stuck} stuck, {restarts} restarts, {panics} of them crashes"
+    lost = max(heap[:5]) - max(heap[-5:])
+    assert lost < 4096, f"{lost} bytes of memory gone after {ROUNDS} rounds of dropped connections: {heap[:3]} .. {heap[-3:]}"

@@ -568,6 +568,17 @@ Measured on one board with `tests/board/test_ota_drops.py`, two dropped connecti
 rounds, the same evening's code in 19 of 212, with the order corrected in 0 of 180. `tests/static/test_http_client_order.py` keeps the order.
 Measure again: `HIDFI_DROP_ROUNDS=60 HIDFI_DROP_LOG=<file> HIDFI_SERIAL_LOG=<file>` (the second gets every line the board prints).
 
+**What it changed in the tests (2026-12-27), for good:**
+
+- any test during which the board prints a crash fails (`CRASH` in `tests/support/board.py`), whatever it was looking at. A test that
+  crashes the board on purpose is marked `crashes_on_purpose`;
+- a board run starts with this checkout's own firmware: another build on the board is replaced first (`tests/support/this_firmware.py`;
+  `HIDFI_KEEP_FIRMWARE=1` leaves it, to compare with a released version);
+- the test builds check the whole heap every two seconds, so damage is seen when it happens and not when somebody trips over it;
+- 30 rounds of dropped connections run with every board run, and the memory has to be the same after them;
+- a release is refused without all of it (RELEASING.md, The lock). Speed and memory have limits and this Mac's own past
+  (`tests/golden/perf_baseline.json`): 1.5 times worse fails, and the main ones must have run.
+
 Found and fixed in v4.4 (D-15): with the preferred network
 out of range, a board stayed on whichever network an owner ever used it landed on.
 

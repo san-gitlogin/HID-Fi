@@ -14,6 +14,9 @@ TAG="${1:-}"
     || { echo "HEAD is not at tag $TAG - check it out first (git checkout $TAG)"; exit 1; }
 [ -z "$(git status --porcelain -- hid_fi)" ] || { echo "hid_fi/ has local changes - the zip would not be $TAG"; exit 1; }
 
+# Everything passed on exactly this code, or there is no release (2026-12-27).
+python3 tools/release_ready.py || exit 1
+
 BUILD=hid_fi/build
 grep -q "hid_fi_$TAG" "$BUILD/hid_fi.ino.bin" 2>/dev/null \
     || { echo "the last build is not $TAG - run ./flash_esp.sh -c (or arduino-cli compile) first"; exit 1; }

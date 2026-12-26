@@ -12,6 +12,7 @@ running one, and the next acquire() re-opens (and re-boots) cleanly.
 """
 import collections
 import os
+import re
 import json
 import time
 
@@ -28,11 +29,18 @@ def find_ports():
     return [p.device for p in serial.tools.list_ports.comports() if (p.vid, p.pid) in BRIDGE_IDS]
 
 
+# What a crash looks like on the COM port. Any test during which one of these is printed fails (conftest.py): until
+# 2026-12-26 tests read past them, and the damaged memory behind them shipped in every version up to v5.0.
+CRASH = re.compile(r"Guru Meditation|CORRUPT HEAP|assert failed:|abort\(\) was called|Stack canary|stack overflow in task|"
+                   r"Last restart: (panic|interrupt_watchdog|task_watchdog|watchdog|cpu_lockup)")
+
+
 class BoardError(Exception):
     pass
 
 
 class Board:
+    crashes = []                 # over all openings of the port in this run
     def __init__(self, port):
         self.port = port
         self.ser = None
@@ -85,6 +93,8 @@ class Board:
             raise BoardError(f"serial port went away: {e}") from e
         # HIDFI_SERIAL_LOG=<file>: every line the board prints, for a crash report (Guru Meditation, the backtrace)
         # that the tests read past. Opt in only - lines can hold what a board was asked to type.
+        if line and CRASH.search(line):
+            Board.crashes.append(f"{time.strftime('%H:%M:%S')} {CRASH.search(line)[0]}")
         log = os.environ.get("HIDFI_SERIAL_LOG")
         if log and line:
             with open(log, "a", encoding="utf-8") as f:

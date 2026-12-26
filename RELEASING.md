@@ -16,6 +16,19 @@ by `FW_VERSION` in `hid_fi/hid_fi.ino`.
 **Published tags never move.** A tag that reached GitHub is permanent, even if a
 fix lands a minute later: that fix is the next version.
 
+## The lock
+
+`tools/make_release.sh` refuses unless `python3 tools/release_ready.py` says READY for exactly the committed code of `hid_fi/`,
+`companion/`, `android/` and `tests/`:
+
+- every tier ran whole on it (`static,unit,build,ui`, `board`, `e2e`, `perf`), and the newest result of every test is not a failure;
+- the tests that stand for something that once went wrong passed, not skipped (`MUST_PASS` in `tests/support/evidence.py`);
+- lint for all systems, Linux and the Windows VM are written down: `python3 tools/release_ready.py --record windows-vm "what ran, result"`.
+
+`tests/run.py` keeps the evidence by itself. So: version number first, commit, then test, then release - a change after testing
+starts it over. A test that failed once and passed on a second run is named: find out why before going on. **A fault found by a person
+or by measuring gets a test, and a line in `MUST_PASS`, in the same change as its fix.**
+
 ## Checklist
 
 - **The AI tab on a real board** (macOS, the app installed, nobody at the computer for two minutes; it presses keys, opens
