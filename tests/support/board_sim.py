@@ -1276,6 +1276,8 @@ class BoardSim:
             if not uni:                          # D-56: printable characters on no key of the computer's layout
                 n = self.kb.now()
                 skipped += sum(1 for ch in t if n and "!" <= ch <= "~" and ch not in n[0])
+            if b.get("whole"):                   # letters that only look like a phone's quotes
+                skipped += sum(ch in "\u02bc\u00b4" for ch in t)
             if skipped and b.get("whole"):
                 return {"status": "error", "reply": "typed", "error": "not_whole", "skipped": skipped,
                         "message": "Some of these characters are on no key of the computer's keyboard: nothing was typed"}

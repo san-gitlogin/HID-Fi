@@ -95,6 +95,14 @@ def test_whole_or_nothing(exe):
     assert r[3]["reply"]["error"] == "not_whole" and r[3]["keys"] == ""
 
 
+def test_an_apostrophe_that_is_a_letter_is_not_made_plain(exe):
+    """U+02BC in Yapese and Q'eqchi', U+00B4 in Tzeltal (found with every language, 2026-12-26); without `whole` as in v5.0."""
+    r = keys.run(exe, [{"cmd": "type", "text": "Q\u02bceqchi\u02bc", "whole": True}, {"cmd": "type", "text": "stz\u00b4i", "whole": True},
+                       {"cmd": "type", "text": "Q\u02bceqchi\u02bc"}])
+    assert [x["reply"].get("error") for x in r[:2]] == ["not_whole"] * 2 and r[0]["reply"]["skipped"] == 2 and not r[0]["keys"]
+    assert host(US, r[2]["keys"])[0] == "Q'eqchi'"
+
+
 def test_the_pace_never_cuts_a_character(exe):
     """T4: Shift, AltGr, the key and an accent's Space belong together, whatever the pace."""
     r = keys.run(exe, [{"cmd": "type_settings", "cps": 20, "rhythm": True}, {"cmd": "type", "text": "@^{", "_layout": wire(DE)},

@@ -27,6 +27,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.skipif(sys.platform != "darwin", reas
 APP = "/Applications/HID-Fi Companion.app/Contents/MacOS/hidfi-companion"
 LANGS = json.loads((paths.TESTS / "vectors" / "languages.json").read_text(encoding="utf-8"))
 TOOK = {}
+PLAIN = str.maketrans({**dict.fromkeys("\u2018\u2019\u201a", "'"), **dict.fromkeys("\u201c\u201d\u201e\u00ab\u00bb", '"'), **dict.fromkeys("\u2010\u2011\u2013\u2014", "-"), "\u2026": "...", "\u00a0": " "})
 
 
 def words(v):
@@ -102,8 +103,11 @@ def test_by_a_person(phone, sink, lang):
     sink.set_mode("text")
     sink.clear()
     sink.assert_focused()
+    # The quotes a phone makes by itself go in plain when a key makes all the rest: a pasted command has to work.
+    plain = text.translate(PLAIN)
+    text = plain if plain.isascii() else text
     t0 = time.time()
-    phone.evaluate("t=>{const e=document.getElementById('typeText');e.value=t;e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('btnType').click()}", text)
+    phone.evaluate("t=>{const e=document.getElementById('typeText');e.value=t;e.dispatchEvent(new Event('input',{bubbles:true}));document.getElementById('btnType').click()}", words(LANGS[lang]))
     got = arrives(sink, text, 12)
     TOOK.setdefault("person", {})[lang] = round(time.time() - t0, 3)
     assert got == text, (LANGS[lang]["name"], said(phone))

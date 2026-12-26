@@ -1649,6 +1649,8 @@ it sends places. The phone's own keyboard has every language already, so what wa
 
 - **The board decides first.** `type` with `whole`: if one character is on no key, nothing is typed and the phone hands the whole text
   to the Companion on the computer. Never half by keys and half inserted: the two travel separately and could swap places.
+- **Quotes a phone makes by itself** (’ “ „ – …) still go in plain when keys make the rest: a pasted command has to work. ʼ and ´ are
+  letters (Yapese, Q'eqchi', Tzeltal) and go in as they are, when a Companion can.
 - **Everything a key can type still goes by keys**, exactly as before. Without a Companion too: what can be typed is, the rest is counted.
 - **Only into the window that was in front when it began.** When another comes forward it stops and says how far it got.
 - **Measured, not assumed:** macOS gets whole words (letter by letter, Khmer came out in the wrong order), Windows one letter each 15 ms
@@ -1662,6 +1664,8 @@ it sends places. The phone's own keyboard has every language already, so what wa
 
 **Guarded by:**
 - `tests/unit/test_keymap.py::test_whole_or_nothing`
+- `tests/unit/test_keymap.py::test_an_apostrophe_that_is_a_letter_is_not_made_plain`
+- `tests/e2e/test_any_language_e2e.py::test_by_a_person`
 - `companion/crates/hidfi-stream/src/insert.rs::a_piece_is_short_and_never_cuts_a_letter`
 - `companion/crates/hidfi-stream/src/insert.rs::words_stay_whole_when_they_fit`
 - `companion/crates/hidfi-stream/src/insert.rs::no_piece_ends_behind_a_stacked_letter_if_it_can_end_elsewhere`
@@ -1698,6 +1702,8 @@ then reported as failed; Tamil on an English keyboard not at all.
 - `companion/crates/hidfi-stream/tests/talk.rs::with_no_dashboard_an_ai_app_types_any_language_after_its_persons_yes`
 - `companion/crates/hidfi-stream/tests/talk.rs::what_macos_does_not_allow_is_said_with_where_to_switch_it_on`
 - `companion/crates/hidfi-stream/tests/talk.rs::the_ai_types_every_language`
+- `tests/e2e/test_any_language_e2e.py::test_by_an_ai`
+- `tests/e2e/test_any_language_e2e.py::test_keys_and_words_mixed_come_in_order`
 - `companion/crates/hidfi-stream/src/ask.rs::a_command_knows_the_letters_of_every_language`
 - `companion/crates/hidfi-stream/src/ask.rs::a_text_in_any_language_survives_a_command`
 - `tests/ui/bdd/features/talk.feature: The AI types a language no key makes - in its turn, between the keys`

@@ -26,6 +26,13 @@ Feature: Typing in any language (D-57)
     Then the board typed "Hello, it’s me" by keys
     And the computer "Work" got nothing
 
+  Scenario: An apostrophe that is a letter arrives as that letter
+    Given a computer "Work" that takes letters is paired and running
+    When I open the "Keyboard" tab
+    And I send the text "Qʼeqchiʼ"
+    Then the computer "Work" got the text "Qʼeqchiʼ"
+    And the board typed nothing by keys
+
   Scenario: Without a Companion, what a key makes is typed and the rest is said
     When I open the "Keyboard" tab
     And I send the text "Hi 🙂"

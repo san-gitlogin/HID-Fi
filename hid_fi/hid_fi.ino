@@ -3996,6 +3996,11 @@ void handleType(const JsonDocument& inDoc) {
     }
     // "whole": all of it or nothing, so the dashboard can hand a text no key makes to the Companion - one text goes one
     // way, never half by keys and half inserted (D-57).
+    // Letters that only look like a phone's typographic quotes (Yapese, Q'eqchi': U+02BC, U+00B4) are no key's either then:
+    // no phone makes them by itself, so somebody means them. The quotes a phone does make stay plain, for commands.
+    if (inDoc["whole"] | false)
+        for (const char* p = text; *p; p++)
+            if ((p[0] == '\xCA' && p[1] == '\xBC') || (p[0] == '\xC2' && p[1] == '\xB4')) skipped++;
     if (skipped && (inDoc["whole"] | false)) {
         StaticJsonDocument<224> doc;
         doc["status"] = "error"; doc["reply"] = "typed"; doc["error"] = "not_whole"; doc["skipped"] = skipped;
