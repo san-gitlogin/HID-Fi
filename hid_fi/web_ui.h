@@ -2909,7 +2909,7 @@ function connect(){
       else if(m.event==='ota_progress'||m.event==='ota')otaEvent(m);
       else if(m.event==='term')termEvent(m);
       else if(m.event==='agent_use')aiUse(m.who);
-      else if(m.event==='agent_hold'){AI_HELD=!!m.on;if(m.who)AI_WHO=m.who;aiPaint();}
+      else if(m.event==='agent_hold'){AI_HELD=!!m.on;if(m.who)AI_WHO=m.who;aiPaint();if(AI_HELD&&TALK&&TALK.putCb&&TALK.ws)TALK.ws.send(JSON.stringify({t:'press_hold'}));}
       return;}
     if(m.reply==='status'||m.reply==='pong')applyStatus(m);
     // D-56: nothing was pressed. Said here, because a shortcut button does not wait for an answer.
@@ -6070,17 +6070,18 @@ function talkOpen(pc,first,otherwise,still){
   send({cmd:'screen_ticket',id:pc.id},t=>{
     if(still&&!still())return;
     if(!t||t.status!=='ok')return otherwise();
-    let ws,known=false;
+    let ws,known=false,puts=false;
     try{ws=new WebSocket('ws://'+t.ip+':'+t.port+'/');}catch(e){return otherwise();}
     const no=()=>{if(!known){known=true;clearTimeout(old);try{ws.close();}catch(e){}otherwise();}};
     const old=setTimeout(no,8000);
     ws.onopen=()=>ws.send(JSON.stringify({t:'hello',tn:t.tn,vn:t.vn,ticket:t.ticket}));
     ws.onmessage=ev=>{
       let m;try{m=JSON.parse(ev.data);}catch(e){return;}
-      if(m.t==='ready')return m.talks?ws.send(JSON.stringify(first)):no();      // an app from before this
+      if(m.t==='ready'){puts=!!m.puts;return m.talks?ws.send(JSON.stringify(first)):no();}      // an app from before this
       if(m.t==='error')return no();
       if(known&&(!TALK||TALK.ws!==ws))return;       // closed here meanwhile, or another one took its place
       if(m.t==='press_go')return talkPress(m);
+      if(m.t==='press_inserted')return void(TALK&&TALK.putCb&&TALK.putCb(m));
       if(m.t==='recipes'){const cb=TALK&&TALK.mineCb;if(cb){TALK.mineCb=null;cb(m);}else if(!known){no();mineGot(m);}else mineGot(m);return;}
       if(m.t!=='task')return;
       clearTimeout(old);
@@ -6090,7 +6091,7 @@ function talkOpen(pc,first,otherwise,still){
       if(!known){known=true;
         if(TALK&&TALK.waking)toast(pc.name+' is awake','ok');
         if(!TALK||TALK.waking||first.back||first.t!=='task_since'||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};
-        TALK.pc=pc;TALK.ws=ws;TALK.tries=0;$('talkCard').hidden=false;
+        TALK.pc=pc;TALK.ws=ws;TALK.puts=puts;TALK.putCb=null;TALK.tries=0;$('talkCard').hidden=false;
         if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;}
         if(first.t!=='task_since')$('talkCard').scrollIntoView({block:'nearest'});}     // asked from further down, too: the list of remembered tasks
       if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
@@ -6159,15 +6160,23 @@ function talkEvent(e){
 }
 // ---- real keys for the AI (D-44): the computer hands a pressing to one page, once; this page passes it to the board ----
 function talkPress(m){
-  const me=TALK,ws=TALK&&TALK.ws,todo=Array.isArray(m.do)?m.do.slice(0,12):[];
+  const me=TALK,ws=TALK&&TALK.ws,todo=Array.isArray(m.do)?m.do.slice(0,12):[];let at=-1;
   const end=(ok,text)=>{try{ws.send(JSON.stringify({t:'pressed',id:m.id,ok:ok,text:text||''}));}catch(e){}};
   const next=()=>{
     if(TALK!==me||me.over)return end(false,'stopped');
     if(AI_HELD)return end(false,'the person paused the AI on the board');
-    const d=todo.shift();if(!d)return end(true);
-    const o=d.keys?{cmd:'press',keys:d.keys}:d.text?{cmd:'type',text:d.text}:d.media?{cmd:'media',key:d.media}:null;
+    const d=todo[++at];if(!d)return end(true);
+    // No key makes it (Tamil, an emoji), or it is longer than the board takes: the computer puts that one in, in its turn (D-58).
+    const put=()=>{
+      if(!me.puts)return end(false,'no key of the computer\'s keyboard makes some of these letters - a newer HID-Fi Companion on it can type them');
+      me.putCb=a=>{me.putCb=null;a.ok?setTimeout(next,150):end(false,a.text||'it could not be typed');};
+      try{ws.send(JSON.stringify({t:'press_insert',id:m.id,n:at}));}catch(e){me.putCb=null;}
+    };
+    if(d.text&&new TextEncoder().encode(d.text).length>3900)return put();
+    const o=d.keys?{cmd:'press',keys:d.keys}:d.text?{cmd:'type',text:d.text,whole:true}:d.media?{cmd:'media',key:d.media}:null;
     if(!o)return end(false,'this dashboard does not know that');
     send(o,r=>{
+      if(d.text&&r&&r.error==='not_whole')return put();
       if(!r||r.status!=='ok')return end(false,(r&&r.message)||'the board did not answer');
       if(r.unknown&&r.unknown.length)return end(false,'the board does not know '+[].concat(r.unknown).join(', '));
       if(r.skipped)return end(false,'some characters could not be typed');

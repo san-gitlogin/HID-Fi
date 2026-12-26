@@ -80,6 +80,9 @@ class Board:
 
 def short(r):
     """A reply in the fewest tokens that still say what happened."""
+    if r.get("error") == "not_whole":         # never half a text: what no key makes needs the computer's help (D-58)
+        return ("refused: nothing was typed - no key of the computer's keyboard makes some of these characters. "
+                "The MCP server of HID-Fi Companion on that computer types any language (docs/AGENT_CONTROL.md)")
     if r.get("status") != "ok":
         return f"refused: {r.get('message') or r.get('reply')}" + (f" (step {r['at']})" if "at" in r else "")
     rep = r.get("reply")
@@ -209,7 +212,7 @@ def body_for(argv):
     if verb == "run" and rest:
         return {"cmd": "open", "run": " ".join(rest)}
     if verb == "type" and rest:
-        return {"cmd": "type", "text": " ".join(rest)}
+        return {"cmd": "type", "text": " ".join(rest), "whole": True}
     if verb == "key" and len(rest) == 1:
         return {"cmd": "press", "keys": rest[0]}
     if verb == "steps" and rest:
@@ -281,7 +284,7 @@ def tools(actions):
 def call(board, name, args):
     body = {"hidfi_do": lambda: {"cmd": "do", "a": args.get("a", "")},
             "hidfi_open": lambda: {"cmd": "open", "app": args.get("app", "")},
-            "hidfi_type": lambda: {"cmd": "type", "text": args.get("text", "")},
+            "hidfi_type": lambda: {"cmd": "type", "text": args.get("text", ""), "whole": True},
             "hidfi_steps": lambda: {"cmd": "steps", "s": args.get("s", [])},
             "hidfi_key": lambda: {"cmd": "press", "keys": args.get("keys", "")}}.get(name)
     if body is None:

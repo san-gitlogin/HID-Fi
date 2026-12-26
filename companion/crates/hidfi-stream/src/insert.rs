@@ -45,6 +45,19 @@ impl Why {
             Why::Busy => "busy",
         }
     }
+
+    /// For the AI, and through it for the person.
+    pub fn said(self) -> &'static str {
+        match self {
+            Why::Permission => "macOS does not let HID-Fi Companion type yet. The person switches it on at the computer: System Settings, Privacy & Security, Accessibility",
+            Why::Front => "another window came to the front",
+            Why::Admin => "the window belongs to a program run as administrator, which takes no text from other programs",
+            Why::Refused => "this computer took no more of it",
+            Why::Stopped => "it was stopped",
+            Why::TooLong => "it is too long for one time: give it in parts of up to 16 KB",
+            Why::Busy => "another text is still going in",
+        }
+    }
 }
 
 /// How many letters, as a person counts them, went out, and why not all.

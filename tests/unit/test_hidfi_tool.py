@@ -32,7 +32,7 @@ class SimLink:
     (["do", "copy"], {"cmd": "do", "a": "copy"}),
     (["open", "System", "Settings"], {"cmd": "open", "app": "System Settings"}),
     (["run", "calc"], {"cmd": "open", "run": "calc"}),
-    (["type", "hi", "there"], {"cmd": "type", "text": "hi there"}),
+    (["type", "hi", "there"], {"cmd": "type", "text": "hi there", "whole": True}),
     (["key", "CTRL+SHIFT+T"], {"cmd": "press", "keys": "CTRL+SHIFT+T"}),
     (["steps", "do copy", "wait 100"], {"cmd": "steps", "s": ["do copy", "wait 100"]}),
     (["actions"], {"cmd": "actions"}),

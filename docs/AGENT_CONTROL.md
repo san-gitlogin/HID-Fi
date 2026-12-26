@@ -61,6 +61,9 @@ With the Companion installed this is the better way: commands judged by risk, re
 screen, each asked about as the person expects. In the Companion's window switch on **Other AI apps**, then use one of the
 two copy buttons there - the setup for Cursor or Claude Desktop, or the command for Claude Code. (docs/DECISIONS.md, D-48)
 
+It types **any language**: `press` with `{"text": "வணக்கம் 🙂"}` arrives as written, whatever keyboard the computer is set to, up to
+4,000 letters a text and 12 steps a call. Never switch layouts and never spell a text out by keys. (D-58; macOS and Windows)
+
 ### MCP without the Companion
 
 Add it to the agent's MCP configuration. For Claude Code:
@@ -76,7 +79,7 @@ never in a prompt or on a command line. The agent then sees five tools:
 |---|---|---|
 | `hidfi_do` | `a`: one of the board's actions (the list is the tool's choices) | `{"a": "new_tab"}` |
 | `hidfi_open` | `app`: the name the OS's search shows | `{"app": "Terminal"}` |
-| `hidfi_type` | `text` | `{"text": "Hello"}` |
+| `hidfi_type` | `text` - all of it is typed or, if the computer's keyboard has no key for a letter, none | `{"text": "Hello"}` |
 | `hidfi_steps` | `s`: up to 32 steps | `{"s": ["do address_bar", "type example.com", "key ENTER"]}` |
 | `hidfi_key` | `keys`: a raw combo, when no action fits | `{"keys": "CTRL+SHIFT+ESC"}` |
 

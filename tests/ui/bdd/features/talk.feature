@@ -343,6 +343,34 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     Then the computer is told {"t": "pressed", "ok": false}
     And the board was not sent {"cmd": "press", "keys": "F"}
 
+  Scenario: The AI types a language no key makes - in its turn, between the keys
+    Given the computer types what no key makes
+    When I ask the computer "x"
+    And the AI has the board do [{"keys": "CTRL+L"}, {"text": "வணக்கம் 🙂"}, {"keys": "ENTER"}]
+    Then in this order: the board got {"cmd": "press", "keys": "CTRL+L"}, the computer typed text 1, the board got {"cmd": "press", "keys": "ENTER"}
+    And the computer is told {"t": "pressed", "ok": true}
+
+  Scenario: What the computer could not type is the end of it - no Enter after half a text
+    Given the computer types what no key makes, but says "3 of 9 letters typed: another window came to the front"
+    When I ask the computer "x"
+    And the AI has the board do [{"text": "你好世界"}, {"keys": "ENTER"}]
+    Then the computer is told {"t": "pressed", "ok": false, "text": "3 of 9 letters typed: another window came to the front"}
+    And the board was not sent {"cmd": "press", "keys": "ENTER"}
+
+  Scenario: The AI and a Companion from before this - nothing is half typed
+    When I ask the computer "x"
+    And the AI has the board do [{"text": "Hi 🙂"}, {"keys": "ENTER"}]
+    Then the computer is told {"t": "pressed", "ok": false}
+    And the computer was not told "press_insert"
+    And the board was not sent {"cmd": "press", "keys": "ENTER"}
+
+  Scenario: Pausing the AI reaches a text that is going in
+    Given the computer types what no key makes, but says "held"
+    When I ask the computer "x"
+    And the AI has the board do [{"text": "мир"}]
+    And the person pauses the AI on the board
+    Then the computer is told {"t": "press_hold"}
+
   Scenario: Typing is shown as it will be typed, and asked about
     When I ask the computer "search for lofi"
     And the AI asks to press "type \"lofi beats\"" every time

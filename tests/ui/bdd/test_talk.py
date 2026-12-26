@@ -425,6 +425,33 @@ def line_back(ctx):
     ctx["ui"].idle(500)
 
 
+@when(parsers.re(r'the AI has the board do (?P<todo>\[.*\])$'))
+def ai_does(ctx, todo):
+    runs(ctx, "Write it")
+    _pc(ctx).press(72, json.loads(todo))
+
+
+@given(parsers.re(r'the computer types what no key makes(, but says "(?P<why>.*)")?$'))
+def computer_puts(ctx, why):
+    _pc(ctx).puts = why or ""
+
+
+@when("the person pauses the AI on the board")
+def pauses_ai(ctx):
+    _until(ctx, lambda: any(m["t"] == "press_insert" for m in _pc(ctx).told), "the text was handed to the computer")
+    ctx["sim"]._push({"event": "agent_hold", "on": True, "who": "Work"})
+
+
+@then(parsers.parse("in this order: the board got {a}, the computer typed text {n:d}, the board got {b}"))
+def in_order(ctx, a, n, b):
+    _until(ctx, lambda: any(m["t"] == "pressed" for m in _pc(ctx).told), lambda: f"told {_pc(ctx).told}, sent {_sent(ctx)[-6:]}")
+    sent, a, b = _sent(ctx), json.loads(a), json.loads(b)
+    ia, ib = (next(i for i, c in enumerate(sent) if w.items() <= c.items()) for w in (a, b))
+    tried = next(i for i, c in enumerate(sent) if c.get("cmd") == "type" and c.get("whole"))
+    assert ia < tried < ib, sent
+    assert [(m["id"], m["n"]) for m in _pc(ctx).told if m["t"] == "press_insert"] == [(72, n)]
+
+
 @when("the AI is paused on the board")
 def ai_paused(ctx):
     ctx["ui"].page.evaluate("AI_HELD=true")

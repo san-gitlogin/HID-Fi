@@ -16,6 +16,10 @@ pub enum Press {
     Media(String),
 }
 
+/// Letters in one text: a page, which a person can still read before the yes - and in any script no more than goes in at
+/// once (hidfi-stream insert::MAX, 4 bytes a letter).
+const TEXT: usize = 4000;
+
 const MEDIA: &[&str] = &[
     "volume_up",
     "volume_down",
@@ -50,8 +54,10 @@ pub fn judge(p: &Press) -> Result<Verdict, String> {
     let combo = match p {
         Press::Media(m) if MEDIA.contains(&m.as_str()) => return v(Show),
         Press::Media(m) => return Err(m.clone()),
-        Press::Text(t) if t.is_empty() || t.chars().count() > 1000 => {
-            return Err("an empty or very long text".into())
+        Press::Text(t) if t.is_empty() || t.chars().count() > TEXT => {
+            return Err(format!(
+                "an empty text, or one of more than {TEXT} letters: give it in parts"
+            ))
         }
         Press::Text(_) => return v(Danger),
         Press::Keys(k) => k.to_uppercase(),
@@ -228,7 +234,7 @@ mod tests {
     #[test]
     fn a_text_has_a_length_and_every_modifier_counts() {
         let t = |n: usize| judge(&Press::Text("x".repeat(n)));
-        assert!(t(1).is_ok() && t(1000).is_ok() && t(1001).is_err());
+        assert!(t(1).is_ok() && t(TEXT).is_ok() && t(TEXT + 1).is_err());
         for (s, want) in [
             ("GUI+T", Change),
             ("CTRL+R", Change),

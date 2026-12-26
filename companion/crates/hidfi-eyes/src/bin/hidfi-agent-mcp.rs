@@ -157,7 +157,7 @@ mod imp {
                 .unwrap_or(0.0);
             let r = self
                 .board()?
-                .call(json!({"cmd": "type", "text": text, "enter": enter}))?;
+                .call(json!({"cmd": "type", "text": text, "enter": enter, "whole": true}))?;
             if r["status"] != "ok" {
                 return Err(format!("refused: {}", r["message"]));
             }

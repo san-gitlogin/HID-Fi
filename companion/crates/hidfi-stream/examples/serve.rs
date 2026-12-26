@@ -69,7 +69,9 @@ fn main() {
             if d.join("refuse").exists() {
                 return Err(hidfi_stream::insert::Why::Permission);
             }
-            std::thread::sleep(std::time::Duration::from_millis(30));
+            if !d.join("fast").exists() {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
             std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

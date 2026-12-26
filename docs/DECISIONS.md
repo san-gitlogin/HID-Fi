@@ -1659,3 +1659,32 @@ it sends places. The phone's own keyboard has every language already, so what wa
 - `companion/crates/hidfi-stream/tests/talk.rs::two_texts_never_mix`
 - `tests/ui/bdd/features/any_language.feature: A text in another language goes in through the Companion`
 - `tests/ui/bdd/features/any_language.feature: Without a Companion, what a key makes is typed and the rest is said`
+
+---
+
+## D-58 · 2026-12-26 · The AI types any language, in one call, and never half of a text
+
+**The owner:** "make sure that AI can also utilize them at the easiest and fullest and fastest to be able to type in different languages".
+
+**What was there:** the AI's `press` gave every text to the board. What no key makes was left out: "Hi 🙂" went in as "Hi " and was
+then reported as failed; Tamil on an English keyboard not at all.
+
+**Decided:**
+- `{"text": ..}` takes any language as it is. The AI needs to know nothing of layouts; the tool says so.
+- The board is asked first (`whole`), as for a person (D-57). What no key makes, HID-Fi Companion puts in, in its turn between the keys.
+  The dashboard keeps the order, so Stop, a pause on the board and another window in front work as before.
+- The dashboard only names which text (`press_insert`, once each); the words are the ones the person said yes to.
+- An AI app with no dashboard open (Claude Code, Cursor) can type too, after its person's yes there. Other keys still need the board.
+- A text may have 4,000 letters (1,000 before): a page a person can read before the yes, and in any script no more than goes in at once.
+- Without the Companion (`tools/hidfi.py`): all of a text or nothing, and the answer says what types it.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/tests/talk.rs::a_text_no_key_makes_is_put_in_by_the_computer_once_and_the_rest_stays_with_the_board`
+- `companion/crates/hidfi-stream/tests/talk.rs::another_window_a_pause_and_a_stop_end_the_ais_text_where_it_is`
+- `companion/crates/hidfi-stream/tests/talk.rs::with_no_dashboard_an_ai_app_types_any_language_after_its_persons_yes`
+- `companion/crates/hidfi-stream/tests/talk.rs::what_macos_does_not_allow_is_said_with_where_to_switch_it_on`
+- `companion/crates/hidfi-stream/tests/talk.rs::the_ai_types_every_language`
+- `tests/ui/bdd/features/talk.feature: The AI types a language no key makes - in its turn, between the keys`
+- `tests/ui/bdd/features/talk.feature: What the computer could not type is the end of it - no Enter after half a text`
+- `tests/ui/bdd/features/talk.feature: The AI and a Companion from before this - nothing is half typed`
+- `tests/ui/bdd/features/talk.feature: Pausing the AI reaches a text that is going in`

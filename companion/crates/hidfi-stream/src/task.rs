@@ -141,6 +141,10 @@ struct Shared {
     see_ok: AtomicBool,
     /// What the board is to press, until a dashboard takes it.
     presses: Mutex<HashMap<u32, Meant>>,
+    /// What a dashboard took and is passing on: its texts that no key makes are put in from here, each once (D-58).
+    taken: Mutex<HashMap<u32, Meant>>,
+    /// The person paused the AI on the board while a text was going in.
+    held: AtomicBool,
     /// Another AI app's: how to ask its person there, and the board whose dashboards are asked first.
     guest: Option<(Option<GuestLine>, u64)>,
     /// Claude's ear, while there is a Claude.
@@ -269,9 +273,9 @@ impl Task {
     fn take(&self, id: u32) -> Option<Vec<Press>> {
         let (all, meant) = lock(&self.sh.presses).remove(&id)?;
         let tx = lock(&self.sh.waiting).get(&id).cloned()?;
-        if let Some(m) = meant {
+        if let Some(m) = &meant {
             let now = crate::front::front();
-            if now.as_ref() != Some(&m) {
+            if now.as_ref() != Some(m) {
                 let other = now.map_or("something else".to_string(), |f| f.app);
                 let _ = tx.send(Reply::Pressed(
                     false,
@@ -284,7 +288,11 @@ impl Task {
             }
         }
         let _ = tx.send(Reply::Taken);
-        (!self.sh.stop.load(Ordering::SeqCst)).then_some(all)
+        if self.sh.stop.load(Ordering::SeqCst) {
+            return None;
+        }
+        lock(&self.sh.taken).insert(id, (all.clone(), meant));
+        Some(all)
     }
 
     pub fn tell(&self, t: Tell) {
@@ -440,6 +448,8 @@ impl Shared {
             sent_back: Mutex::default(),
             see_ok: AtomicBool::new(false),
             presses: Mutex::default(),
+            taken: Mutex::default(),
+            held: AtomicBool::new(false),
             stdin: Mutex::default(),
             learning: AtomicU32::new(0),
             draft: Mutex::default(),
@@ -950,6 +960,22 @@ impl Live {
         lock(&self.0).get(&tag)?.task.as_ref()?.take(id)
     }
 
+    /// A dashboard on a text the board has no key for; blocks until it is in. Not under the lock: a Stop has to get through.
+    pub fn insert(&self, tag: u64, id: u32, n: usize) -> Result<(), String> {
+        let sh = lock(&self.0)
+            .get(&tag)
+            .and_then(|k| k.task.as_ref().map(|t| t.sh.clone()))
+            .ok_or("this conversation is over")?;
+        put_nth(&sh, id, n)
+    }
+
+    /// The person paused the AI on the board: a text going in stops where it is.
+    pub fn hold(&self, tag: u64) {
+        if let Some(t) = lock(&self.0).get(&tag).and_then(|k| k.task.as_ref()) {
+            t.sh.held.store(true, Ordering::SeqCst);
+        }
+    }
+
     /// The task this conversation wrote down was kept: whoever opens the conversation later is not asked again (after a
     /// reload the card stood there once more, and a tap made a second one; seen on a phone, 2026-12-24).
     /// `r`: as it came from the dashboard, which may have renamed it; other tasks are saved over the same line.
@@ -1345,6 +1371,7 @@ fn press(a: &Value, sh: &Shared) -> String {
     }
     let v = match keys::judge_all(&all) {
         Ok(v) => v,
+        Err(k) if k.contains("text") => return format!("Not pressed: {k}."),
         Err(k) => return format!("Not pressed: the board does not know {k}."),
     };
     if let Some(no) = only_looks(sh, v.kind.max(Kind::Change)) {
@@ -1404,11 +1431,80 @@ fn shown(all: &[Press], front: Option<&Front>) -> String {
     t
 }
 
+/// A text put into the window the person was told of, as for a phone (D-57). Err: why not all of it, for the AI and the person.
+fn put_in(sh: &Shared, id: u32, text: &str, meant: Option<&Front>) -> Result<(), String> {
+    if let Some(m) = meant {
+        let now = crate::front::front();
+        if now.as_ref() != Some(m) {
+            let other = now.map_or("something else".to_string(), |f| f.app);
+            return Err(format!(
+                "{other} came to the front instead of {}: this text was not typed",
+                m.app
+            ));
+        }
+    }
+    let quit = AtomicBool::new(sh.stop.load(Ordering::SeqCst));
+    let mut told = Instant::now();
+    let d = crate::insert::insert(text, &quit, |_| {
+        if sh.stop.load(Ordering::SeqCst) || sh.held.load(Ordering::SeqCst) {
+            quit.store(true, Ordering::Relaxed);
+        }
+        if told.elapsed() > Duration::from_secs(5) {
+            told = Instant::now(); // a long text: whoever waits for it goes on waiting
+            if let Some(tx) = lock(&sh.waiting).get(&id) {
+                let _ = tx.send(Reply::Taken);
+            }
+        }
+    });
+    let Some(why) = d.why else { return Ok(()) };
+    Err(format!(
+        "{} of {} letters typed: {}",
+        d.typed,
+        d.of,
+        why.said()
+    ))
+}
+
+/// The board has no key for text `n` of a pressing a dashboard took: from here, once, and only what was shown to the person -
+/// the dashboard names it, it does not send it.
+fn put_nth(sh: &Shared, id: u32, n: usize) -> Result<(), String> {
+    let (text, meant) = {
+        let mut m = lock(&sh.taken);
+        let (all, meant) = m.get_mut(&id).ok_or("it is too late for that")?;
+        match all.get_mut(n) {
+            Some(Press::Text(t)) if !t.is_empty() => (std::mem::take(t), meant.clone()),
+            _ => return Err("there is no such text, or it was typed already".into()),
+        }
+    };
+    sh.held.store(false, Ordering::SeqCst);
+    put_in(sh, id, &text, meant.as_ref())
+}
+
+/// Only text, and Enter or Tab: can go in from here, with no board and no dashboard. None: something in it needs a key.
+fn as_text(all: &[Press]) -> Option<String> {
+    all.iter()
+        .map(|p| match p {
+            Press::Text(t) => Some(t.as_str()),
+            Press::Keys(k) if k.eq_ignore_ascii_case("ENTER") => Some("\n"),
+            Press::Keys(k) if k.eq_ignore_ascii_case("TAB") => Some("\t"),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Offers it to the dashboards and waits. `front`: the app the person was told of - another one in front by then, and
 /// nothing is pressed.
 fn hand_out(sh: &Shared, all: Vec<Press>, front: Option<Front>) -> (bool, String) {
     let front = front.filter(|_| !keys::anywhere(&all));
     let id = sh.next.fetch_add(1, Ordering::SeqCst);
+    // Another AI app whose person said yes over there, with no dashboard open: nobody could pass it to the board.
+    if sh.guest.as_ref().is_some_and(|g| !live().watched(g.1)) {
+        if let Some(text) = as_text(&all).filter(|_| crate::insert::able() && front.is_some()) {
+            sh.held.store(false, Ordering::SeqCst);
+            let r = put_in(sh, id, &text, front.as_ref());
+            return (r.is_ok(), r.err().unwrap_or_default());
+        }
+    }
     let (tx, rx) = channel();
     lock(&sh.waiting).insert(id, tx);
     lock(&sh.presses).insert(id, (all, front));
@@ -1440,6 +1536,7 @@ fn hand_out(sh: &Shared, all: Vec<Press>, front: Option<Front>) -> (bool, String
         }
     };
     lock(&sh.waiting).remove(&id);
+    lock(&sh.taken).remove(&id);
     got
 }
 
@@ -1907,7 +2004,7 @@ fn tools(recall: bool) -> Value {
              "choices": {"type": "array", "items": {"type": "string"}}},
              "required": ["question"]}},
         {"name": "press",
-         "description": "Real keys, pressed by the HID-Fi board on this computer: only for what no command can do (full screen, play or pause, an app's own shortcut). They go to the app in front. Typed text and Enter are put to the person each time: give the whole input in one call.",
+         "description": "Real keys, pressed by the HID-Fi board on this computer: only for what no command can do (full screen, play or pause, an app's own shortcut). They go to the app in front. {\"text\"} takes any language, script or emoji as it is, whatever keyboard the computer is set to: never switch layouts, never spell it out. Typed text and Enter are put to the person each time: give the whole input in one call.",
          "inputSchema": {"type": "object", "properties": {
              "do": {"type": "array", "description": "in order, each one of {\"keys\":\"CTRL+L\"} (CTRL ALT SHIFT GUI, ENTER ESC TAB SPACE UP DOWN PAGEDOWN F1-F12, a character), {\"text\":\"..\"}, {\"media\":\"play_pause\"} (volume_up volume_down mute next previous stop brightness_up brightness_down)",
                  "items": {"type": "object"}},

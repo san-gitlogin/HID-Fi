@@ -289,6 +289,13 @@ enum FromViewer {
         #[serde(default)]
         text: String,
     },
+    /// The board has no key for text `n` of that pressing: put it in from here (D-58). -> `press_inserted`
+    PressInsert {
+        id: u32,
+        n: usize,
+    },
+    /// The person paused the AI on the board.
+    PressHold,
     Stop,
     /// Write down what was just done (src/recipe.rs).
     Remember,
@@ -643,7 +650,11 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
     use crate::task::{live, Start, Tell};
     live().tidy();
     let mut told = Instant::now();
+    let (put, puts) = std::sync::mpsc::channel::<serde_json::Value>();
     loop {
+        while let Ok(m) = puts.try_recv() {
+            send(ws, m).map_err(|e| e.to_string())?;
+        }
         let Some((events, next)) = live().since(tag, at) else {
             let _ = send(ws, serde_json::json!({"t":"task","none":true}));
             let _ = ws.close(None);
@@ -693,6 +704,20 @@ fn talk(ws: &mut WebSocket<TcpStream>, tag: u64, mut at: (u32, usize)) -> Result
                 continue;
             }
             FromViewer::Pressed { id, ok, text } => Tell::Pressed { id, ok, text },
+            FromViewer::PressInsert { id, n } => {
+                // On its own thread: a Stop, or a pause, is read here meanwhile.
+                let put = put.clone();
+                std::thread::spawn(move || {
+                    let r = live().insert(tag, id, n);
+                    let _ = put.send(serde_json::json!({"t": "press_inserted", "id": id, "n": n,
+                        "ok": r.is_ok(), "text": r.err().unwrap_or_default()}));
+                });
+                continue;
+            }
+            FromViewer::PressHold => {
+                live().hold(tag);
+                continue;
+            }
             FromViewer::Bye => return Ok(()),
             _ => continue,
         };
@@ -847,7 +872,7 @@ fn serve(c: &Ctx, stream: TcpStream, peer: SocketAddr) -> Result<(), String> {
     let mut shown = (c.displays)();
     send(&mut ws, {
         let mut r =
-            serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown),"talks":true,"inserts":crate::insert::able()});
+            serde_json::json!({"t":"ready","displays":shown,"display":display::main_id(&shown),"talks":true,"inserts":crate::insert::able(),"puts":crate::insert::able()});
         if let Some(h) = &c.audio {
             r["audio"] = audio_json(&h.state(), here);
         }

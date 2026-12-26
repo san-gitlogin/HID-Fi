@@ -1550,3 +1550,146 @@ fn two_texts_never_mix() {
     inserted(&mut one);
     assert!(!a.typed().contains('X'));
 }
+
+// ---- the AI types any language (D-58) ----------------------------------------------------------------------------------
+
+/// A phone that took the pressing `todo`, and the pressing's id.
+fn taken(a: &App, todo: Value) -> (Phone, u64) {
+    let mut p = a.task(&format!(
+        "press {}",
+        json!({"do": todo, "app": "Notes", "why": "write"})
+    ));
+    p.allow(true);
+    let id = p.until(&["press"])["id"].clone();
+    p.say(json!({"t": "press_take", "id": id}));
+    assert_eq!(p.other("press_go")["do"], todo);
+    (p, id.as_u64().unwrap())
+}
+
+#[test]
+fn a_text_no_key_makes_is_put_in_by_the_computer_once_and_the_rest_stays_with_the_board() {
+    let a = app(None, "Notes");
+    let tamil = "வணக்கம் 🙂";
+    let (mut p, id) = taken(
+        &a,
+        json!([{"keys": "CTRL+L"}, {"text": tamil}, {"keys": "ENTER"}]),
+    );
+    p.say(json!({"t": "press_insert", "id": id, "n": 1}));
+    let m = p.other("press_inserted");
+    assert!(m["ok"] == true && m["n"] == 1, "{m}");
+    assert_eq!(a.typed(), tamil);
+    // Not twice, not a key, not one that is not there, not of another pressing: the phone names it, it never sends it.
+    for (id, n) in [(id, 1), (id, 0), (id, 9), (id + 7, 1)] {
+        p.others.clear();
+        p.say(json!({"t": "press_insert", "id": id, "n": n, "text": "from the phone"}));
+        assert_eq!(p.other("press_inserted")["ok"], false);
+    }
+    p.say(json!({"t": "pressed", "id": id, "ok": true}));
+    assert!(p.said().contains("Pressed in Notes"));
+    p.others.clear();
+    p.say(json!({"t": "press_insert", "id": id, "n": 1}));
+    assert_eq!(p.other("press_inserted")["ok"], false, "after it was over");
+    assert_eq!(a.typed(), tamil);
+}
+
+#[test]
+fn another_window_a_pause_and_a_stop_end_the_ais_text_where_it_is() {
+    for how in ["window", "press_hold", "stop"] {
+        let a = app(None, "Notes");
+        let text = "привет мир ".repeat(300);
+        let (mut p, id) = taken(&a, json!([{"text": text}]));
+        p.say(json!({"t": "press_insert", "id": id, "n": 0}));
+        std::thread::sleep(Duration::from_millis(400));
+        match how {
+            "window" => a.mark("window"),
+            t => p.say(json!({"t": t})),
+        }
+        if how == "stop" {
+            assert_eq!(p.until(&["ended"])["reason"], "stopped");
+        } else {
+            let m = p.other("press_inserted");
+            assert!(
+                m["ok"] == false && m["text"].as_str().unwrap().contains("letters typed"),
+                "{how}: {m}"
+            );
+        }
+        std::thread::sleep(Duration::from_millis(200));
+        let there = a.typed();
+        assert!(!there.is_empty() && there.len() < text.len(), "{how}");
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(a.typed(), there, "{how}: it went on");
+    }
+}
+
+#[test]
+fn with_no_dashboard_an_ai_app_types_any_language_after_its_persons_yes() {
+    let a = app(None, "Notes");
+    a.door(true);
+    let mut g = a.guest("Claude", yes());
+    let t0 = std::time::Instant::now();
+    let id = g.begin(
+        "press",
+        json!({"do": [{"text": "你好"}, {"keys": "enter"}, {"text": "abc"}], "app": "Notes", "why": "write"}),
+    );
+    let said = Guest::text(&g.answer(id));
+    assert!(said.contains("Pressed in Notes"), "{said}");
+    assert!(
+        t0.elapsed() < Duration::from_secs(5),
+        "it waited for a dashboard nobody has open"
+    );
+    assert_eq!(a.typed(), "你好\nabc");
+    assert_eq!(g.asked.len(), 1, "typing is asked about");
+    g.says = Some(json!({"action": "decline"}));
+    let id = g.begin(
+        "press",
+        json!({"do": [{"text": "你"}], "app": "Notes", "why": "x"}),
+    );
+    assert!(Guest::text(&g.answer(id)).contains("said no"));
+    assert_eq!(a.typed(), "你好\nabc", "a no types nothing");
+}
+
+#[test]
+fn what_macos_does_not_allow_is_said_with_where_to_switch_it_on() {
+    let a = app(None, "Notes");
+    a.mark("refuse");
+    a.door(true);
+    let mut g = a.guest("Claude", yes());
+    let id = g.begin(
+        "press",
+        json!({"do": [{"text": "你"}], "app": "Notes", "why": "x"}),
+    );
+    let said = Guest::text(&g.answer(id));
+    assert!(
+        said.contains("0 of 1 letters") && said.contains("Accessibility"),
+        "{said}"
+    );
+}
+
+/// Each language there is, by the AI: letter for letter through the real MCP server and the app's own code.
+#[test]
+fn the_ai_types_every_language() {
+    let all: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("../../../../tests/vectors/languages.json")).unwrap();
+    assert!(all.len() > 850);
+    let a = app(None, "Notes");
+    a.mark("fast");
+    a.door(true);
+    let texts: Vec<(&String, &str)> = all
+        .iter()
+        .map(|(k, v)| (k, v["t"].as_str().or(v["a"].as_str()).unwrap()))
+        .map(|(k, t)| (k, t.char_indices().nth(1000).map_or(t, |(i, _)| &t[..i])))
+        .collect();
+    let mut want = String::new();
+    for calls in texts.chunks(12 * 30) {
+        let mut g = a.guest("Claude", yes()); // 40 steps are the most in one conversation
+        for few in calls.chunks(12) {
+            let todo: Vec<Value> = few.iter().map(|(_, t)| json!({"text": t})).collect();
+            let id = g.begin("press", json!({"do": todo, "app": "Notes", "why": "write"}));
+            let said = Guest::text(&g.answer(id));
+            let names: Vec<_> = few.iter().map(|(k, _)| k).collect();
+            assert!(said.contains("Pressed in Notes"), "{names:?}: {said}");
+            few.iter().for_each(|(_, t)| want += t);
+            assert!(a.typed() == want, "one of {names:?} came out differently");
+        }
+    }
+}

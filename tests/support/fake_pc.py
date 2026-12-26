@@ -101,6 +101,7 @@ class FakePc:
         self.ask_reply = None    # D-27: {"text": ..., "code": n} or {"error": ...}
         # D-57: letters put into its window. None: an app from before that. "": all of it goes in; else the error it says.
         self.inserts, self.insert_held, self.inserted = None, False, []
+        self.puts = None                      # D-58: None - an app from before; "" - it types them; "held"; else why not
         self.talks = False       # a Companion with conversations (docs/AI_NEXT.md); before v4.10 it ignores "task"
         self.conv, self.talk_log, self.talkers, self.told = 0, [], [], []
         self.slow_look = False   # "what were we talking about?" is answered late: see let_look()
@@ -144,6 +145,8 @@ class FakePc:
                         ready["talks"] = True
                     if self.inserts is not None:
                         ready["inserts"] = True
+                    if self.puts is not None:
+                        ready["puts"] = True
                     ws.send(json.dumps(ready))
             elif m.get("t") == "offer" and self.behaviour == "live":
                 self.offers.append(m["sdp"])
@@ -237,7 +240,11 @@ class FakePc:
                 todo = self.presses.pop(m["id"], None)
                 if todo is not None:
                     ws.send(json.dumps({"t": "press_go", "id": m["id"], "do": todo}))
-            elif m.get("t") in ("allow", "answer", "more", "stop", "remember", "pressed") and ws in self.talkers:
+            elif m.get("t") == "press_insert" and ws in self.talkers and self.puts is not None:
+                self.told.append(m)              # D-58: a text of the AI's that no key makes, put in here
+                if self.puts != "held":
+                    ws.send(json.dumps({"t": "press_inserted", "id": m["id"], "n": m["n"], "ok": not self.puts, "text": self.puts}))
+            elif m.get("t") in ("allow", "answer", "more", "stop", "remember", "pressed", "press_hold") and ws in self.talkers:
                 self.told.append(m)
                 if m["t"] == "more":
                     self.happen({"t": "asked_for", "text": m["text"]})
