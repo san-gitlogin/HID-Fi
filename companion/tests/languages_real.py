@@ -90,6 +90,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--part", default="1/1")
     ap.add_argument("--no-every", action="store_true")
+    ap.add_argument("--pieces", default="", help="of every letter only the pieces that begin with these: 2E0B3,25CC")
     ap.add_argument("--now", action="store_true", help="do not wait for two quiet minutes")
     ap.add_argument("--out", default="")
     o = ap.parse_args()
@@ -101,6 +102,8 @@ def main():
     have = json.loads(kept.read_text(encoding="utf8")) if kept and kept.exists() else {}
     out, wrong, speed, every = have.get("right", {}), have.get("wrong", []), have.get("speed", []), have.get("every", 0)
     pieces = [] if o.no_every or o.only else [t for i, t in enumerate(every_letter()) if i % n == k - 1 and not (SHORT[0] and t[-1] > "\uffff")]
+    if o.pieces:
+        pieces = [t for t in every_letter() if f"{ord(t[0]):04X}" in o.pieces.split(",")]
     names = [x for x in names if x not in out]
     from playwright.sync_api import sync_playwright
 
