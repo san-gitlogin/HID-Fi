@@ -101,7 +101,8 @@ def notepad(TEXTS=TEXTS):
         if pid != before and edits:
             break
     else:
-        return print("     Notepad did not come to the front with a text box - not tested")
+        insert_real.bad += 1
+        return print("FAIL Notepad did not come to the front with a text box")
     time.sleep(2)
     e, wrong, empty = P(edits[-1]), [], C.create_unicode_buffer("")
     for t in TEXTS:
@@ -115,8 +116,10 @@ def notepad(TEXTS=TEXTS):
             wrong.append((t, got.value, said))
     say("Notepad", len(TEXTS) - len(wrong), len(TEXTS), wrong)
     u.SendMessageW(e, 0x0C, 0, C.addressof(empty))
-    p.kill()
-    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    # Closed as a person does: ended by force, Windows 11's Notepad comes up as an empty frame the next time.
+    u.PostMessageW(P(top), 0x10, 0, 0)
+    time.sleep(3)
+    p.poll()
 
 
 if __name__ == "__main__":

@@ -76,11 +76,11 @@ def test_windows_vm_up_does_not_hold_the_callers_pipe(tmp_path):
     (home / "vm").mkdir(parents=True)
     (home / "vm" / "disk.qcow2").write_text("", encoding="utf-8")
     stub = tmp_path / "qemu-system-aarch64"
-    stub.write_text("#!/bin/sh\n(sleep 30) &\nexit 0\n", encoding="utf-8")
+    stub.write_text("#!/bin/sh\n(sleep 120) &\nexit 0\n", encoding="utf-8")
     stub.chmod(0o755)
     env = dict(os.environ, HIDFI_WIN_VM_HOME=str(home), HIDFI_WIN_VM_RAM="1", HIDFI_WIN_VM_STATE=str(tmp_path / "s"),
                PATH=f"{tmp_path}:{os.environ.get('PATH', '')}")
     env.pop("HIDFI_WIN_VM_USB", None)
-    # It must return at all - well before the stand-in's 30 s; a held pipe raises TimeoutExpired here.
+    # It must return at all - well before the stand-in's 120 s, also on a busy Mac (20 s of 30 was not enough: 2026-12-26); a held pipe raises TimeoutExpired here.
     subprocess.run("bash companion/tests/windows/vm.sh up 2>/dev/null | cat", shell=True, cwd=ROOT, env=env,
-                   capture_output=True, text=True, timeout=20)
+                   capture_output=True, text=True, timeout=90)
