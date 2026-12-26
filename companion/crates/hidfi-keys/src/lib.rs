@@ -9,6 +9,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(windows)]
@@ -95,7 +97,10 @@ pub const USAGES: [u8; 50] = [
 ];
 
 /// At most 40 bytes, cut between letters: what the board stores.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
+#[cfg_attr(
+    not(any(windows, target_os = "macos", target_os = "linux")),
+    allow(dead_code)
+)]
 fn short(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars().filter(|c| !c.is_control()) {
@@ -113,7 +118,9 @@ pub fn read() -> Option<Layout> {
     return mac::read();
     #[cfg(windows)]
     return win::read();
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    return linux::read();
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     None
 }
 
@@ -134,14 +141,16 @@ fn stamp() -> Option<u64> {
     return mac::stamp();
     #[cfg(windows)]
     return win::stamp();
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    return linux::stamp();
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     None
 }
 
 /// Looks twice a second and calls `changed` with each new layout, the first one included. Never ends; one per program.
 /// On macOS the asking happens on the main thread, which must run its event loop.
 pub fn watch(changed: impl Fn(Layout) + Send + 'static) {
-    if cfg!(not(any(windows, target_os = "macos"))) {
+    if cfg!(not(any(windows, target_os = "macos", target_os = "linux"))) {
         return;
     }
     let ask = move || {

@@ -7,6 +7,8 @@
 //! 15 ms, lost letters in Notepad. A Chinese, Japanese or Korean typing helper swallows inserted letters on Windows, so it is
 //! closed for the length of the text and put back.
 //!
+//! On Linux (X11) unused keys are lent to the letters; Wayland lets no program type for another.
+//!
 //! The text goes to one window: when another comes to the front, it stops there and says how much went out.
 
 use crate::front;
@@ -77,7 +79,11 @@ pub fn into(f: Into) {
 
 /// Can this computer do it at all? Not: is it allowed to - that is asked when somebody uses it.
 pub fn able() -> bool {
-    INSTEAD.get().is_some() || cfg!(any(windows, target_os = "macos"))
+    #[cfg(target_os = "linux")]
+    let here = !crate::x11::on_wayland(); // no program may type for another there
+    #[cfg(not(target_os = "linux"))]
+    let here = cfg!(any(windows, target_os = "macos"));
+    INSTEAD.get().is_some() || here
 }
 
 /// Marks that join the letter after them to the one before: never the end of a piece.
@@ -106,31 +112,45 @@ fn joins_on(c: char) -> bool {
 }
 
 /// The text cut into what goes out at once: at most `most` UTF-16 units, at a space if there is one, never inside a letter.
-/// Line ends and tabs stand alone: they are keys. `most` 0: letter by letter.
+/// With no space (Khmer, Chinese), not behind a stacked letter if there is another place: Chromium's password box puts the
+/// cursor into that letter, and the next piece lands inside it (2026-12-26). Line ends and tabs stand alone: they are keys.
+/// `most` 0: letter by letter.
 pub fn pieces(text: &str, most: usize) -> Vec<String> {
     let units = |s: &str| s.encode_utf16().count();
-    let mut out: Vec<String> = Vec::new();
-    let mut now = String::new();
     let text = text.replace("\r\n", "\n");
+    // Whole letters: marks that join on keep the letter after them.
+    let mut letters: Vec<String> = Vec::new();
     for g in text.graphemes(true) {
+        match letters.last_mut() {
+            Some(l) if l.ends_with(joins_on) && !matches!(g, "\n" | "\t" | "\r") => l.push_str(g),
+            _ => letters.push(g.into()),
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut now: Vec<String> = Vec::new();
+    for g in letters {
         if g == "\n" || g == "\t" || g == "\r" {
-            out.extend((!now.is_empty()).then(|| std::mem::take(&mut now)));
+            out.extend((!now.is_empty()).then(|| std::mem::take(&mut now).concat()));
             out.push(if g == "\t" { "\t" } else { "\n" }.into());
             continue;
         }
-        let joined = now.chars().last().is_some_and(joins_on);
-        if !now.is_empty() && !joined && (most == 0 || units(&now) + units(g) > most) {
-            // back to the last space, if this piece has one
-            let cut = now
-                .rfind(' ')
-                .map(|i| i + 1)
-                .filter(|i| most > 0 && *i < now.len() && g != " ");
-            let rest = cut.map(|i| now.split_off(i)).unwrap_or_default();
-            out.push(std::mem::replace(&mut now, rest));
+        if !now.is_empty() && now.iter().map(|x| units(x)).sum::<usize>() + units(&g) > most {
+            let after = |ok: &dyn Fn(&String) -> bool| now.iter().rposition(ok).map(|i| i + 1);
+            let cut = after(&|x| x == " ")
+                .filter(|i| *i < now.len() && g != " ")
+                .or_else(|| after(&|x| !x.contains(joins_on)))
+                .filter(|_| most > 0)
+                .unwrap_or(now.len());
+            let rest = now.split_off(cut);
+            out.push(std::mem::replace(&mut now, rest).concat());
+            // What was kept back and this letter can be too long together, if it is a very long one.
+            if !now.is_empty() && now.iter().map(|x| units(x)).sum::<usize>() + units(&g) > most {
+                out.push(std::mem::take(&mut now).concat());
+            }
         }
-        now.push_str(g);
+        now.push(g);
     }
-    out.extend((!now.is_empty()).then_some(now));
+    out.extend((!now.is_empty()).then(|| now.concat()));
     out
 }
 
@@ -161,6 +181,8 @@ pub fn insert(text: &str, stop: &AtomicBool, mut progress: impl FnMut(usize)) ->
     }
     let _helper = instead.is_none().then(real::Quiet::new);
     let mut typed = 0;
+    #[cfg(target_os = "linux")]
+    let mut at = 0;
     for p in pieces(text, real::PIECE) {
         let why = if stop.load(Ordering::Relaxed) {
             Some(Why::Stopped)
@@ -169,7 +191,14 @@ pub fn insert(text: &str, stop: &AtomicBool, mut progress: impl FnMut(usize)) ->
         } else {
             match instead {
                 Some(f) => f(&p).err(),
+                #[cfg(not(target_os = "linux"))]
                 None => real::put(&p).err(),
+                #[cfg(target_os = "linux")]
+                None => {
+                    at += p.len();
+                    let rest = text.get(at..).unwrap_or("");
+                    real::put_with(&p, &real::ahead(rest)).err()
+                }
             }
         };
         if why.is_some() {
@@ -415,7 +444,211 @@ mod real {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// X11: no way to hand a program finished text, so keys nobody uses are lent to the letters needed, pressed by the server's own
+/// test keyboard, and given back. Programs read the keys' meaning when they are told it changed, a moment later: a key is lent
+/// again only when all are taken, the longest unused first, after what it typed has long arrived.
+#[cfg(target_os = "linux")]
+mod real {
+    use super::Why;
+    use std::sync::Mutex;
+    use std::time::Duration;
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xkb::{self, ConnectionExt as _};
+    use x11rb::protocol::xproto::{
+        ConnectionExt as _, ModMask, KEY_PRESS_EVENT, KEY_RELEASE_EVENT,
+    };
+    use x11rb::protocol::xtest::ConnectionExt as _;
+    use x11rb::rust_connection::RustConnection;
+
+    pub const PIECE: usize = 0; // letter by letter
+    const PACE: Duration = Duration::from_millis(4);
+    /// Until programs have read what the keys mean now, and before a key's meaning may change again.
+    const TOLD: Duration = Duration::from_millis(60);
+    const KEYBOARD: u16 = 0x100;
+
+    struct Lent {
+        c: RustConnection,
+        root: u32,
+        /// Symbols a key holds in the server's table.
+        wide: u8,
+        /// Keys nobody uses, and the letter each was lent to; the longest unused first.
+        keys: Vec<(u8, Option<char>)>,
+        caps: bool,
+    }
+    static NOW: Mutex<Option<Lent>> = Mutex::new(None);
+
+    fn lent() -> std::sync::MutexGuard<'static, Option<Lent>> {
+        NOW.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn open() -> Option<Lent> {
+        let (c, screen) = x11rb::connect(None).ok()?;
+        let s = c.setup();
+        let (root, lo, hi) = (s.roots.get(screen)?.root, s.min_keycode, s.max_keycode);
+        c.xtest_get_version(2, 2).ok()?.reply().ok()?;
+        c.xkb_use_extension(1, 0).ok()?.reply().ok()?;
+        let m = c.get_keyboard_mapping(lo, hi - lo + 1).ok()?.reply().ok()?;
+        let wide = m.keysyms_per_keycode;
+        let keys: Vec<_> = (lo..=hi)
+            .zip(m.keysyms.chunks(wide.max(1) as usize))
+            .filter(|(_, syms)| syms.iter().all(|s| *s == 0))
+            .map(|(k, _)| (k, None))
+            .collect();
+        let state = c.xkb_get_state(KEYBOARD).ok()?.reply().ok()?;
+        let caps = state.locked_mods.contains(ModMask::LOCK);
+        (keys.len() >= 4).then_some(Lent {
+            c,
+            root,
+            wide,
+            keys,
+            caps,
+        })
+    }
+
+    impl Lent {
+        fn caps_lock(&self, on: bool) -> Option<()> {
+            let set = if on {
+                ModMask::LOCK
+            } else {
+                ModMask::from(0u16)
+            };
+            self.c
+                .xkb_latch_lock_state(
+                    KEYBOARD,
+                    ModMask::LOCK,
+                    set,
+                    false,
+                    xkb::Group::M1,
+                    ModMask::from(0u16),
+                    false,
+                    0,
+                )
+                .ok()?;
+            self.c.sync()
+        }
+        fn mean(&self, key: u8, sym: u32) -> Option<()> {
+            let syms = vec![sym; self.wide as usize];
+            self.c
+                .change_keyboard_mapping(1, key, self.wide, &syms)
+                .ok()?;
+            Some(())
+        }
+        fn press(&self, key: u8) -> Option<()> {
+            for kind in [KEY_PRESS_EVENT, KEY_RELEASE_EVENT] {
+                self.c
+                    .xtest_fake_input(kind, key, 0, self.root, 0, 0, 0)
+                    .ok()?;
+            }
+            self.c.sync()
+        }
+        /// The key that types `ch`, lent to it now if none is; `next` are the letters after it, lent in the same go.
+        fn key(&mut self, ch: char, next: &[char]) -> Option<u8> {
+            if !self.keys.iter().any(|(_, c)| *c == Some(ch)) {
+                std::thread::sleep(TOLD); // what a key typed until now is still being read
+                let mut want: Vec<char> = Vec::new();
+                for c in std::iter::once(&ch).chain(next) {
+                    if !want.contains(c) && want.len() < self.keys.len() {
+                        want.push(*c);
+                    }
+                }
+                let missing: Vec<char> = want
+                    .iter()
+                    .copied()
+                    .filter(|w| !self.keys.iter().any(|(_, c)| *c == Some(*w)))
+                    .collect();
+                let mut free = (0..self.keys.len())
+                    .filter(|i| !self.keys[*i].1.is_some_and(|c| want.contains(&c)))
+                    .collect::<Vec<_>>()
+                    .into_iter();
+                for c in missing {
+                    let i = free.next()?;
+                    let u = c as u32;
+                    let sym = if matches!(u, 0x20..=0x7e | 0xa0..=0xff) {
+                        u
+                    } else {
+                        0x0100_0000 | u
+                    };
+                    self.mean(self.keys[i].0, sym)?;
+                    self.keys[i].1 = Some(c);
+                }
+                self.c.sync()?;
+                std::thread::sleep(TOLD);
+            }
+            let i = self.keys.iter().position(|(_, c)| *c == Some(ch))?;
+            let k = self.keys.remove(i);
+            self.keys.push(k);
+            Some(k.0)
+        }
+    }
+
+    trait Sync {
+        fn sync(&self) -> Option<()>;
+    }
+    impl Sync for RustConnection {
+        /// Everything sent has been done by the server.
+        fn sync(&self) -> Option<()> {
+            self.get_input_focus().ok()?.reply().ok().map(|_| ())
+        }
+    }
+
+    pub fn ready() -> Result<(), Why> {
+        if crate::x11::on_wayland() {
+            return Err(Why::Refused);
+        }
+        let l = open().ok_or(Why::Refused)?;
+        if l.caps {
+            l.caps_lock(false); // it would make capitals of letters that have them
+        }
+        *lent() = Some(l);
+        Ok(())
+    }
+
+    /// Gives the lent keys back, also after a panic.
+    pub struct Quiet;
+    impl Quiet {
+        pub fn new() -> Quiet {
+            Quiet
+        }
+    }
+    impl Drop for Quiet {
+        fn drop(&mut self) {
+            let Some(l) = lent().take() else { return };
+            std::thread::sleep(TOLD * 4); // what was typed last is still being read
+            for (k, _) in l.keys.iter().filter(|(_, c)| c.is_some()) {
+                l.mean(*k, 0);
+            }
+            if l.caps {
+                l.caps_lock(true);
+            }
+            let _ = l.c.sync();
+        }
+    }
+
+    /// The letters after this one, so that keys are lent for many at a time.
+    pub fn ahead(text: &str) -> Vec<char> {
+        text.chars()
+            .filter(|c| !matches!(c, '\n' | '\t'))
+            .take(400)
+            .collect()
+    }
+
+    pub fn put_with(piece: &str, next: &[char]) -> Result<(), Why> {
+        let mut now = lent();
+        let l = now.as_mut().ok_or(Why::Refused)?;
+        for ch in piece.chars() {
+            let key = match ch {
+                '\n' => 36,
+                '\t' => 23,
+                _ => l.key(ch, next).ok_or(Why::Refused)?,
+            };
+            l.press(key).ok_or(Why::Refused)?;
+            std::thread::sleep(PACE);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 mod real {
     use super::Why;
     pub const PIECE: usize = 20;
@@ -465,8 +698,8 @@ mod tests {
             for p in pieces(t, 20) {
                 let n = p.encode_utf16().count();
                 assert!(
-                    n <= 20 || p.graphemes(true).count() == 1 || p.chars().any(joins_on),
-                    "{n} units: {p}"
+                    n <= 20 || pieces(&p, 0).len() == 1,
+                    "{n} units, and macOS drops what is over 20: {p}"
                 );
                 assert!(
                     !p.chars().last().is_some_and(joins_on) || t.ends_with(&p),
@@ -491,6 +724,46 @@ mod tests {
             ["ខ្មែរ"],
             "letter by letter this came out in the wrong order"
         );
+    }
+
+    #[test]
+    fn no_piece_ends_behind_a_stacked_letter_if_it_can_end_elsewhere() {
+        let t = "ក្នុងផ្នែកសេចក្ដីថ្លៃ9$";
+        let p = pieces(t, 20);
+        assert_eq!(p.concat(), t);
+        assert_eq!(p[0], "ក្នុងផ្នែកសេច", "{p:?}");
+        // Nothing but stacked letters: whole letters all the same.
+        let t = "ក្ដី".repeat(12);
+        assert!(pieces(&t, 20)
+            .iter()
+            .all(|p| p.starts_with('ក') && p.ends_with('ី')));
+    }
+
+    /// Every language's own text and letters, in every size a system asks for.
+    #[test]
+    fn no_language_loses_or_splits_a_letter() {
+        let all: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(include_str!("../../../../tests/vectors/languages.json")).unwrap();
+        for (k, v) in &all {
+            for t in [&v["t"], &v["a"]].into_iter().filter_map(|t| t.as_str()) {
+                for most in [0, 20] {
+                    let p = pieces(t, most);
+                    assert_eq!(p.concat(), t, "{k}");
+                    for x in &p {
+                        assert!(!x.is_empty());
+                        let n = x.encode_utf16().count();
+                        assert!(
+                            most == 0 || n <= 20 || pieces(x, 0).len() == 1,
+                            "{k}: {n} units: {x}"
+                        );
+                    }
+                    assert!(
+                        p[..p.len() - 1].iter().all(|x| !x.ends_with(joins_on)),
+                        "{k}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

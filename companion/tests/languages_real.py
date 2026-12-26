@@ -30,9 +30,18 @@ GET = "i=>{const e=document.getElementById(i);return e.isContentEditable?e.inner
 CLEAR = "i=>{const e=document.getElementById(i);if(e.isContentEditable)e.innerText='';else e.value='';e.focus()}"
 
 
+# Chromium on Linux leaves out typed letters beyond U+FFFF, from any keyboard (Firefox takes them; both tried 2026-12-26).
+SHORT = [False]
+
+
 def ways(v):
+    w = every_way(v)
+    return {k: (b, "".join(c for c in t if c <= "\uffff").strip()) for k, (b, t) in w.items() if any("\x21" < c <= "\uffff" for c in t)} if SHORT[0] else w
+
+
+def every_way(v):
     s, a = v.get("t") or v["a"], v.get("a") or v["t"]
-    a = a[:900]                                          # Chinese has thousands: the every-letter part has them all
+    s, a = s[:900].strip(), a[:900].strip()                # Chinese has thousands: the every-letter part has them all
     short = " ".join(s.split(" ")[:6])[:60].strip()
     return {"sentence": ("i", s), "letters": ("t", a), "mixed": ("t", f"{short} and English 2026 🙂\n{short}, (50%) \"OK\"! end"),
             "apart": ("d", u.normalize("NFD", s[:160]).strip()), "secret": ("p", short + "9$")}
@@ -49,12 +58,16 @@ class Typist:
 
 
 def arrive(pg, box, want, within=2.5):
-    end = time.time() + within
+    """What is in the box, once it is right - or no letter has come for a while (a busy computer shows rare ones slowly)."""
+    last, end = None, time.time() + within
     while True:
-        got = pg.evaluate(GET, box)
-        got = got.replace("\xa0", " ")
-        if got == want or got.rstrip("\n") == want or time.time() > end:
-            return got.rstrip("\n") if got != want else got
+        got = pg.evaluate(GET, box).replace("\xa0", " ")
+        if got == want or got.rstrip("\n") == want:
+            return want
+        if got != last:
+            last, end = got, time.time() + within
+        if time.time() > end:
+            return got.rstrip("\n")
         time.sleep(.01)
 
 
@@ -80,13 +93,14 @@ def main():
     ap.add_argument("--now", action="store_true", help="do not wait for two quiet minutes")
     ap.add_argument("--out", default="")
     o = ap.parse_args()
+    SHORT[0] = sys.platform == "linux" and o.engine == "chromium"
     langs = json.loads((ROOT / "tests/vectors/languages.json").read_text(encoding="utf8"))
     k, n = map(int, o.part.split("/"))
     names = [x for i, x in enumerate(langs) if i % n == k - 1 and (not o.only or x.split(":")[1] in o.only.split(","))]
     kept = pathlib.Path(o.out) if o.out else None
     have = json.loads(kept.read_text(encoding="utf8")) if kept and kept.exists() else {}
     out, wrong, speed, every = have.get("right", {}), have.get("wrong", []), have.get("speed", []), have.get("every", 0)
-    pieces = [] if o.no_every or o.only or k != 1 else list(every_letter())
+    pieces = [] if o.no_every or o.only else [t for i, t in enumerate(every_letter()) if i % n == k - 1 and not (SHORT[0] and t[-1] > "\uffff")]
     names = [x for x in names if x not in out]
     from playwright.sync_api import sync_playwright
 
@@ -161,7 +175,7 @@ def main():
         print("NOT FINISHED")
     good = sum(all(r.values()) for r in out.values())
     ms = sorted(s[0] for s in speed)
-    print(f"{o.engine}: {good} of {len(out)} languages right in all five ways ({sum(sum(r.values()) for r in out.values())} of {5 * len(out)} texts)")
+    print(f"{o.engine}: {good} of {len(out)} languages right in all five ways ({sum(sum(r.values()) for r in out.values())} of {sum(map(len, out.values()))} texts)" + (" - without letters beyond U+FFFF, which this browser takes from no keyboard" if SHORT[0] else ""))
     if total:
         print(f"every letter of Unicode {u.unidata_version}: {total} characters, {lost} pieces of 250 wrong")
     if ms:
@@ -173,5 +187,5 @@ def main():
 
 
 if __name__ == "__main__":
-    assert MAC or sys.platform == "win32"
+    assert MAC or sys.platform in ("win32", "linux")
     sys.exit(main())

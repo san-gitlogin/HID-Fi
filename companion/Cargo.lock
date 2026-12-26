@@ -2011,6 +2011,7 @@ dependencies = [
  "core-foundation",
  "core-foundation-sys",
  "windows",
+ "x11rb",
 ]
 
 [[package]]
