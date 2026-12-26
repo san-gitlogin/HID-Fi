@@ -468,7 +468,16 @@ fn the_board_learns_the_layout_and_learns_it_again_after_forgetting() {
     assert!(s.send_keys(&m.http, "French", &fr));
     assert_eq!(now()["layout"], "French");
     assert!(s.send_keys(&m.http, "U.S.", ""));
-    assert_eq!(now()["layout"], "US");
+    assert_eq!(
+        (now()["layout"].clone(), now()["layout_from"].clone()),
+        (json!("US"), json!("auto"))
+    );
+    // A US keyboard is told again too (found on a real board, 2026-12-26: it said that nobody had told it).
+    m.post("/__cable", json!({"out": true}));
+    assert_eq!(now()["layout_from"], "none");
+    s.step(&m.http, &SystemClock);
+    assert!(s.send_keys(&m.http, "U.S.", ""));
+    assert_eq!(now()["layout_from"], "auto");
 }
 
 #[test]

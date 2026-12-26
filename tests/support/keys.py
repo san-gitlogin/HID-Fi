@@ -3,6 +3,7 @@
 `run(commands)` sends commands as a phone would and returns, for each, the board's reply and every USB report with its time.
 """
 import json
+import os
 import re
 import subprocess
 
@@ -79,7 +80,8 @@ def build(change=None, tag="keys_bench"):
         assert sum(hits) == 1, f"planted fault: {find!r} is there {sum(hits)} times - update it"
         text = text.replace(find, repl)
         headers = {k: v.replace(find, repl) for k, v in headers.items()}
-    gen = paths.CACHE / f"{tag}-src"
+    # Its own folder in each worker: a file half written by one was compiled by another (2026-12-26).
+    gen = paths.CACHE / f"{tag}-src{os.environ.get('PYTEST_XDIST_WORKER', '')}"
     gen.mkdir(parents=True, exist_ok=True)
     core = (usb / "USBHIDKeyboard.cpp").read_text(encoding="utf-8")
     core = core[core.index("size_t USBHIDKeyboard::pressRaw"):core.index("size_t USBHIDKeyboard::write")].replace("USBHIDKeyboard::", "Kbd::")
@@ -96,13 +98,14 @@ def build(change=None, tag="keys_bench"):
         lib = Path(user) / "libraries" / "ArduinoJson" / "src"
     if not lib.exists():
         pytest.skip("ArduinoJson not installed (arduino-cli lib install ArduinoJson)")
-    return firmware.build_host(tag, HERE / "keys_bench.cpp", include_dirs=[gen, lib], extra_inputs=[gen / n for n in files])
+    return firmware.build_host(tag + os.environ.get('PYTEST_XDIST_WORKER', ''), HERE / "keys_bench.cpp", include_dirs=[gen, lib], extra_inputs=[gen / n for n in files])
 
 
 def run(exe, commands):
-    f = paths.CACHE / f"{exe.name}.jsonl"
+    f = paths.CACHE / f"{exe.name}-{os.getpid()}.jsonl"          # workers run at the same time
     f.write_text("".join(json.dumps(c) + "\n" for c in commands), encoding="utf-8")
     r = subprocess.run([str(exe), "run", str(f)], capture_output=True, text=True, timeout=300)
+    f.unlink()
     assert r.returncode == 0, r.stderr[-2000:]
     out = [json.loads(line) for line in r.stdout.splitlines()]
     assert len(out) == len(commands)

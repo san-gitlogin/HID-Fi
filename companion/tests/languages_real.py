@@ -83,55 +83,82 @@ def main():
     langs = json.loads((ROOT / "tests/vectors/languages.json").read_text(encoding="utf8"))
     k, n = map(int, o.part.split("/"))
     names = [x for i, x in enumerate(langs) if i % n == k - 1 and (not o.only or x.split(":")[1] in o.only.split(","))]
-    while not o.now and idle() < 120:
-        time.sleep(5)
+    kept = pathlib.Path(o.out) if o.out else None
+    have = json.loads(kept.read_text(encoding="utf8")) if kept and kept.exists() else {}
+    out, wrong, speed, every = have.get("right", {}), have.get("wrong", []), have.get("speed", []), have.get("every", 0)
+    pieces = [] if o.no_every or o.only or k != 1 else list(every_letter())
+    names = [x for x in names if x not in out]
     from playwright.sync_api import sync_playwright
-    out, wrong, speed = {}, [], []
-    with sync_playwright() as p:
-        before = in_front()
-        kw = {"channel": "chrome"} if o.engine == "chrome" else {}
-        b = getattr(p, "chromium" if o.engine == "chrome" else o.engine).launch(headless=False, **kw)
-        try:
-            pg = b.new_page()
-            pg.set_content(PAGE)
-            time.sleep(1.5)
-            pg.bring_to_front()
-            time.sleep(.7)
-            pid = bring(before)
-            if not pid:
-                sys.exit("its window did not come to the front - nothing was tested")
-            typist = Typist(pid)
 
-            def one(box, text):
-                pg.evaluate(CLEAR, box)
-                said = typist.put(text)
-                if said["why"].startswith("not_ours"):
-                    raise SystemExit(f"another window came to the front ({said['why']}): stopped, nothing typed there")
-                got = arrive(pg, box, text)
-                return got, said
-            got, said = one("i", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd")
-            assert got == "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd" and got != "\u0ba4\u0bae\u0bbf\u0bb4", (got, said)
-            for x in names:
-                res = {}
-                for way, (box, text) in ways(langs[x]).items():
-                    got, said = one(box, text)
-                    ok = got == text and not said["why"]
-                    res[way] = ok
-                    if len(text) > 40:
-                        speed.append((said["ms"] / len(text), x, way))
-                    if not ok:
-                        wrong.append((x, langs[x]["name"], way, text, got, said["why"]))
-                out[x] = res
-            total = lost = 0
-            if not o.no_every and not o.only and k == 1:
-                for t in every_letter():
+    class Interrupted(Exception):
+        pass
+
+    def keep():
+        if kept:
+            kept.write_text(json.dumps({"right": out, "wrong": wrong, "speed": speed, "every": every}, ensure_ascii=False), encoding="utf8")
+
+    def sitting():
+        """One window, until all is done or somebody wants the computer."""
+        nonlocal every
+        with sync_playwright() as p:
+            before = in_front()
+            kw = {"channel": "chrome"} if o.engine == "chrome" else {}
+            b = getattr(p, "chromium" if o.engine == "chrome" else o.engine).launch(headless=False, **kw)
+            try:
+                pg = b.new_page()
+                pg.set_content(PAGE)
+                time.sleep(1.5)
+                pg.bring_to_front()
+                time.sleep(.7)
+                pid = bring(before)
+                if not pid:
+                    raise Interrupted("its window did not come to the front")
+                typist = Typist(pid)
+
+                def one(box, text):
+                    pg.evaluate(CLEAR, box)
+                    said = typist.put(text)
+                    if said["why"].startswith("not_ours") or said["why"] == "front":
+                        raise Interrupted(f"another window came to the front ({said['why']}): nothing typed there")
+                    return arrive(pg, box, text), said
+                got, said = one("i", "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd")
+                assert got == "\u0ba4\u0bae\u0bbf\u0bb4\u0bcd" and got != "\u0ba4\u0bae\u0bbf\u0bb4", (got, said)
+                for x in list(names):
+                    res, bad, ms = {}, [], []
+                    for way, (box, text) in ways(langs[x]).items():
+                        got, said = one(box, text)
+                        res[way] = got == text and not said["why"]
+                        if len(text) > 40:
+                            ms.append([said["ms"] / len(text), x, way])
+                        if not res[way]:
+                            bad.append([x, langs[x]["name"], way, text, got, said["why"]])
+                    out[x] = res
+                    wrong.extend(bad)
+                    speed.extend(ms)
+                    names.remove(x)
+                while every < len(pieces):
+                    t = pieces[every]
                     got, said = one("t", t)
-                    total += len(t)
                     if got != t:
-                        lost += 1
-                        wrong.append((f"U+{ord(t[0]):04X}", "every letter", "letters", t, got, said["why"]))
+                        wrong.append([f"U+{ord(t[0]):04X}", "every letter", "letters", t, got, said["why"]])
+                    every += 1
+            finally:
+                keep()
+                b.close()
+    for _ in range(40):
+        while not o.now and idle() < 120:
+            time.sleep(5)
+        t0 = time.time()
+        try:
+            sitting()
+            break
+        except Interrupted as e:
+            print(f"  {e}; {len(out)} languages done, going on when it is quiet again", flush=True)
         finally:
-            b.close()
+            print(f"  ({time.time() - t0:.0f} s of typing)", flush=True)
+    total, lost = sum(map(len, pieces[:every])), sum(w[1] == "every letter" for w in wrong)
+    if names or every < len(pieces):
+        print("NOT FINISHED")
     good = sum(all(r.values()) for r in out.values())
     ms = sorted(s[0] for s in speed)
     print(f"{o.engine}: {good} of {len(out)} languages right in all five ways ({sum(sum(r.values()) for r in out.values())} of {5 * len(out)} texts)")
@@ -142,9 +169,7 @@ def main():
     for w in wrong[:12]:
         at = next((i for i, (a, c) in enumerate(zip(w[3], w[4])) if a != c), min(len(w[3]), len(w[4])))
         print(f"  WRONG {w[0]} {w[1]} {w[2]} {w[5]}: at {at}: wanted {ascii(w[3][max(0, at - 3):at + 6])} got {ascii(w[4][max(0, at - 3):at + 6])}")
-    if o.out:
-        pathlib.Path(o.out).write_text(json.dumps({"right": out, "wrong": wrong, "speed": [list(s) for s in speed]}, ensure_ascii=False), encoding="utf8")
-    return 1 if wrong else 0
+    return 1 if wrong or names else 0
 
 
 if __name__ == "__main__":

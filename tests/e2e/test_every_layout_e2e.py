@@ -69,7 +69,7 @@ def _table(board, before, within=8):
     return before, None
 
 
-@pytest.mark.parametrize("source", sorted(HAS), ids=lambda s: s.rsplit(".", 1)[1])
+@pytest.mark.parametrize("source", sorted(HAS), ids=lambda s: str(s).rsplit(".", 1)[-1])
 def test_every_layout(companions, sink, drive, source):
     from support.macos import input_source
     board = companions

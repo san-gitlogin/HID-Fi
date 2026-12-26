@@ -407,7 +407,9 @@ def test_a_paired_computer_tells_its_keyboard_layout(board):
     r = app.keys(fr, "Français | é")
     assert r["status"] == "ok" and r["keys"] and app.beat()["keys"] == r["keys"], "every heartbeat says what the board has"
     assert ws(board, cmd="kb_layout")["layout"] == "Français | é"
-    assert app.keys("", "U.S.") == {"status": "ok", "keys": 0} and ws(board, cmd="kb_layout")["layout"] == "US"
+    assert app.keys("", "U.S.") == {"status": "ok", "keys": 1}, "told, and it is US: not the same as not told"
+    d = ws(board, cmd="kb_layout")
+    assert (d["layout"], d["layout_from"]) == ("US", "auto")
 
 
 def test_a_forged_or_replayed_layout_changes_nothing(board):

@@ -66,7 +66,7 @@ class Keyboard:
         return "US" if n is None else dict(known(self.os_of())).get(self.hand, self.read) if self.hand else self.read
 
     def source(self):
-        return "us" if self.us else ("hand" if self.now() else "hand_other") if self.hand else "auto" if self.auto else "none"
+        return "us" if self.us else ("hand" if self.now() else "hand_other") if self.hand else "auto" if self.auto or self.read else "none"
 
     def hash(self):
         n = self.now()
@@ -88,10 +88,10 @@ class Keyboard:
         return True
 
     def auto_hash(self):
-        return fnv(self.auto[0]) if self.auto else 0
+        return fnv(self.auto[0]) if self.auto else 1 if self.read else 0
 
     def unplugged(self):
-        if self.auto:
+        if self.auto or self.read:
             self.auto, self.read = None, ""
 
     def cannot(self, text, table=None):

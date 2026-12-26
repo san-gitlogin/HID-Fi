@@ -48,7 +48,7 @@ static String kmName() {
 static const char* kmSource() {
     if (kmUs) return "us";
     if (kmHandId.length()) return kmNow ? "hand" : "hand_other";      // picked for another kind of computer
-    return kmAutoHave ? "auto" : "none";
+    return kmAutoHave || kmAutoName.length() ? "auto" : "none";       // told that it is a US one, too
 }
 static bool kmProvenMap(const km::Map& m) {
     const uint32_t h = km::hash(m);
@@ -121,8 +121,8 @@ static void kmAnnounce() {
 // From updateHostDetect(): plugged in, pulled out, or another kind of computer.
 void kmCable(bool mounted) {
     if (mounted) { kmMountedAt = millis(); return; }
-    if (!kmAutoHave) return;
-    kmLetGo();
+    if (!kmAutoHave && !kmAutoName.length()) return;
+    if (kmNow == &kmAuto) kmLetGo();
     kmAutoHave = false; kmAutoName = "";
     kmChoose();
     kmAnnounce();
@@ -152,7 +152,8 @@ bool kmFromCompanion(const char* hex, const String& name) {
     return true;
 }
 // What the Companion compares with, in every heartbeat's answer: a board that restarted has forgotten.
-uint32_t kmAutoHash() { return kmAutoHave ? km::hash(kmAuto) : 0; }
+// 1: told, and it types as US; 0: nobody told - or a restarted board would look the same as one that knows (found on Desk).
+uint32_t kmAutoHash() { return kmAutoHave ? km::hash(kmAuto) : kmAutoName.length() ? 1 : 0; }
 // Just plugged in: a message from the computer it left may still be on its way.
 bool kmListening() { return tud_mounted() && millis() - kmMountedAt >= KM_SETTLE_MS; }
 
