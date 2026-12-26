@@ -296,12 +296,29 @@ mod real {
         KEYEVENTF_UNICODE, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, SendMessageTimeoutW, SMTO_ABORTIFHUNG,
-        WM_IME_CONTROL,
+        GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, SendMessageTimeoutW,
+        SMTO_ABORTIFHUNG, WM_IME_CONTROL,
     };
 
     pub const PIECE: usize = 0; // letter by letter
+    /// For any window: Notepad lost letters when they came faster.
     const PACE: Duration = Duration::from_millis(15);
+    /// For windows of a browser's engine, which keep every letter (every language, companion/tests/languages_real.py): Chrome,
+    /// Edge and the many apps built on them, and Firefox.
+    const QUICK: Duration = Duration::from_millis(3);
+    const ENGINES: [&str; 2] = ["Chrome_WidgetWin_1", "MozillaWindowClass"];
+
+    fn pace() -> Duration {
+        let mut name = [0u16; 64];
+        // SAFETY: a plain question, our own buffer.
+        let n = unsafe { GetClassNameW(GetForegroundWindow(), &mut name) }.clamp(0, 64) as usize;
+        let name = String::from_utf16_lossy(&name[..n]);
+        if ENGINES.contains(&name.as_str()) {
+            QUICK
+        } else {
+            PACE
+        }
+    }
     const SET_MODE: usize = 2; // IMC_SETCONVERSIONMODE, IMC_SETOPENSTATUS
     const SET_OPEN: usize = 6;
 
@@ -416,6 +433,7 @@ mod real {
             "\t" => Some(0x09),
             _ => None,
         };
+        let pace = pace();
         // One code point at a time: a letter of several (an emoji family) is put together by the program, as from any keyboard.
         for c in piece.chars() {
             let mut both = [0u16; 2];
@@ -438,7 +456,7 @@ mod real {
             if unsafe { SendInput(&list, size_of::<INPUT>() as i32) } as usize != list.len() {
                 return Err(Why::Refused);
             }
-            std::thread::sleep(PACE);
+            std::thread::sleep(pace);
         }
         Ok(())
     }
