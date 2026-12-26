@@ -40,6 +40,28 @@ def report():
         (paths.TESTS / ".reports" / "languages_e2e.json").write_text(json.dumps(TOOK, indent=0), encoding="utf-8")
 
 
+def idle():
+    out = subprocess.run(["ioreg", "-c", "IOHIDSystem", "-r", "-d", "1", "-k", "HIDIdleTime"], capture_output=True, text=True).stdout
+    return min([int(x.split("=")[1]) for x in out.splitlines() if '"HIDIdleTime"' in x] or [0]) / 1e9
+
+
+@pytest.fixture(autouse=True)
+def quiet(sink):
+    """Nearly two thousand tests take a while. Somebody who wants the computer has it: this waits for two quiet minutes, brings
+    its own window back and goes on."""
+    from support.sink_auto import activate
+    end = time.time() + 4 * 3600
+    while sink.auto and not (sink.auto.in_front() and sink.info().get("focused")):
+        assert time.time() < end, "the computer was in use for four hours"
+        if idle() >= 120:
+            activate(sink.auto.pid)
+            time.sleep(1.5)
+            if not (sink.auto.in_front() and sink.info().get("focused")):
+                raise pytest.fail.Exception("its window does not take the focus back", pytrace=False)
+        else:
+            time.sleep(5)
+
+
 @pytest.fixture(scope="module")
 def phone(_board_holder, sink):
     if not os.environ.get("HIDFI_PIN"):
