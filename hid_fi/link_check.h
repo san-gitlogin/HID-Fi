@@ -3,8 +3,8 @@
 // (tests/unit/test_link_check.py compiles it on the computer).
 //
 // Why: on 2026-12-11 a board stayed "online" at -47 dBm for 20 minutes while not one
-// packet went in or out - Espressif's closed WiFi driver had wedged after a run of
-// dropped connections (the same path that panics now and then, docs/TESTING.md
+// packet went in or out - the WiFi driver had wedged after a run of dropped connections
+// (our own update check had damaged the heap, found 2026-12-26: docs/TESTING.md
 // wifi_tx_panic). The driver never said so, so nothing rejoined, and the phone could
 // not reach the board until it was unplugged.
 //
@@ -12,6 +12,9 @@
 //   - once a minute, while joined, one ping to the router;
 //   - the check is ARMED only after the router has answered once since the join - a
 //     router that ignores ping can never cause a rejoin;
+//   - a router known to answer (it did after an earlier join) arms the check at once (D-59):
+//     a driver that got stuck before the first answer was never noticed. FORGET restarts in
+//     a row that did not bring an answer, and the router is no longer known to answer;
 //   - armed, a missed answer is asked again 5 s later; MISSES in a row (about 15 s)
 //     and the board leaves the network and joins it again;
 //   - a join starts over unarmed;
@@ -30,6 +33,7 @@ constexpr uint32_t EVERY_MS = 60000;
 constexpr uint32_t RETRY_MS = 5000;
 constexpr uint8_t  MISSES   = 3;
 constexpr uint32_t BACK_MS  = 60000;    // after a rejoin, the board must be back within this
+constexpr uint8_t  FORGET   = 3;        // useless restarts before a router stops counting as one that answers
 
 enum Act : uint8_t { NONE = 0, PROBE = 1, HEAL = 2, RESTART = 3 };
 
@@ -47,9 +51,24 @@ struct State {
 
 inline bool due(uint32_t now, uint32_t at) { return (int32_t)(now - at) >= 0; }
 
-// A join (or a rejoin) starts over: unarmed, first ask a little later.
-inline void joined(State& s, uint32_t now) {
-    s.armed = false;
+// Kept over a restart: the router that last answered a ping (its id, D-16; 0 none), and the
+// restarts of this check since.
+struct Memory { uint32_t router = 0; uint8_t restarts = 0; };
+
+inline bool answers(const Memory& m, uint32_t router) { return router && m.router == router && m.restarts < FORGET; }
+
+// The router answered. True when the memory changed and has to be saved.
+inline bool remember(Memory& m, uint32_t router) {
+    if (!router || (m.router == router && !m.restarts)) return false;
+    m.router = router;
+    m.restarts = 0;
+    return true;
+}
+
+// A join (or a rejoin) starts over, first ask a little later: armed only for a router known to
+// answer, and never after a rejoin of its own - three more misses there mean a restart.
+inline void joined(State& s, uint32_t now, bool known = false) {
+    s.armed = known && !s.suspect;
     s.misses = 0;
     s.inFlight = false;
     s.nextAt = now + s.first;

@@ -358,9 +358,12 @@ static int otaFetch(const String& url, uint8_t* buf, size_t max) {
 }
 
 static int otaFetchOnce(const String& url, uint8_t* buf, size_t max, int* transport) {
-    HTTPClient http;
+    // The connections come before the HTTP client: C++ destroys the last one first, and ~HTTPClient() still calls stop() on
+    // its connection when the server dropped it. The other way round that was a second release of freed memory - a damaged
+    // heap, a stuck WiFi driver, panics anywhere (docs/TESTING.md wifi_tx_panic; tests/static/test_http_client_order.py).
     NetworkClientSecure tls;
     NetworkClient plain;
+    HTTPClient http;
     bool https = url.startsWith("https://");
     if (https) { tls.useBuiltinCACertBundle(); tls.setHandshakeTimeout(15); }
     if (!(https ? http.begin(tls, url) : http.begin(plain, url))) return -1;
@@ -517,9 +520,9 @@ static void otaDoInstall() {
     int attempts = 0;
     bool ok = false, writeFailed = false;
     while (!job.cancel) {
-        HTTPClient http;
-        NetworkClientSecure tls;
+        NetworkClientSecure tls;             // before http, see otaFetchOnce
         NetworkClient plain;
+        HTTPClient http;
         bool https = url.startsWith("https://");
         if (https) { tls.useBuiltinCACertBundle(); tls.setHandshakeTimeout(15); }
         bool began = https ? http.begin(tls, url) : http.begin(plain, url);

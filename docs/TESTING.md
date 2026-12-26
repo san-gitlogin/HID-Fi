@@ -554,19 +554,19 @@ run fails, and the tag has to come off. `run.py` lists them under KNOWN ISSUES.
 Board tests use the same rule with `pytest.mark.xfail(strict=True,
 reason="known_issue:<key> ...")`.
 
-**One open, outside our code - `wifi_tx_panic`.** With the update server dropping
-every connection the instant it opens (`test_a_check_rides_out_a_wifi_blip`), the
-board panicked in 1 of 8 runs: `LoadProhibited` on core 0 inside Espressif's
-closed WiFi driver (`ppTask` > `lmacProcessTxComplete` > `lmacEndFrameExchangeSequence`,
-a garbage address `0xcc..ece2`), no HID-Fi function on the stack. The released
-v4.6 does the same at the same rate (A/B, 2026-12-11), so v4.7 carries it rather
-than adds it. The board restarts in about 3 s and the update check simply ends.
-Ruled out: power-save toggling (no `[PWR]` change near either crash), the DNS
-clear (lwIP core locking is on). The test excuses only that exact panic, from the
-board's own log; every other failure still fails. The same run once left the
-driver wedged without a panic - "online" for 20 minutes, no packet in or out -
-which D-29 now heals (a rejoin, then a restart). Next: report it upstream with the
-backtrace, and try a newer esp32 core when one ships.
+**Found and fixed 2026-12-26 - `wifi_tx_panic`, and it was ours.** With the update server dropping connections the instant they open
+the board panicked inside Espressif's closed WiFi driver (`ppTask` > `lmacProcessTxComplete`), or the driver stayed "online" with no
+packet in or out. Since v4.7 we called it Espressif's, because no HID-Fi function was on the stack and v4.6 did the same. Both were
+true and proved nothing: a damaged heap crashes whoever comes next. What told: many crashes side by side, each at another place, and
+one `CORRUPT HEAP` whose stored value was wrong by exactly one.
+
+The cause: `otaFetchOnce` and the download declared `HTTPClient` before the connection it uses. C++ destroys the last one first, and
+`~HTTPClient()` still calls `stop()` on a connection the server dropped: a second release of freed memory. In every version with
+updates over the air, up to v5.0.
+
+Measured on one board with `tests/board/test_ota_drops.py`, two dropped connections a round: v5.0 stuck or crashed in 10 of 63
+rounds, the same evening's code in 19 of 212, with the order corrected in 0 of 180. `tests/static/test_http_client_order.py` keeps the order.
+Measure again: `HIDFI_DROP_ROUNDS=60 HIDFI_DROP_LOG=<file> HIDFI_SERIAL_LOG=<file>` (the second gets every line the board prints).
 
 Found and fixed in v4.4 (D-15): with the preferred network
 out of range, a board stayed on whichever network an owner ever used it landed on.

@@ -1,7 +1,9 @@
 // Host bench for hid_fi/link_check.h - the router check (D-29). One request per line on
 // stdin, one answer each (tests/unit/test_link_check.py).
 //
-//   join <now_ms>                 -> ok
+//   join <now_ms> [router]        -> ok       (router: known to answer when the memory says so)
+//   answered <router>             -> 1 save | 0 nothing changed
+//   restarted                     -> ok       (one more useless restart, memory kept, state new)
 //   tick <now_ms> <online 0|1>    -> NONE|PROBE
 //   res <answered 0|1> <now_ms>   -> NONE|HEAL|RESTART
 //   st                            -> armed inFlight misses nextAt heals suspect after
@@ -17,14 +19,22 @@ static const char* act(linkchk::Act a) { return a == linkchk::PROBE ? "PROBE" : 
 
 int main() {
     linkchk::State s;
+    linkchk::Memory m;
     std::string line;
     while (std::getline(std::cin, line)) {
         std::istringstream in(line);
         std::string op;
         in >> op;
         if (op == "join") {
-            unsigned long t; in >> t;
-            linkchk::joined(s, (uint32_t)t);
+            unsigned long t, r = 0; in >> t; in >> r;
+            linkchk::joined(s, (uint32_t)t, linkchk::answers(m, (uint32_t)r));
+            std::cout << "ok\n";
+        } else if (op == "answered") {
+            unsigned long r; in >> r;
+            std::cout << linkchk::remember(m, (uint32_t)r) << "\n";
+        } else if (op == "restarted") {
+            m.restarts++;
+            s = linkchk::State();
             std::cout << "ok\n";
         } else if (op == "tick") {
             unsigned long t; int on; in >> t >> on;

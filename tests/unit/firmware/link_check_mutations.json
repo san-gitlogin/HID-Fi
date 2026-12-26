@@ -16,8 +16,8 @@
  },
  {
   "name": "a join keeps it armed",
-  "find": "inline void joined(State& s, uint32_t now) {\n    s.armed = false;",
-  "replace": "inline void joined(State& s, uint32_t now) {"
+  "find": "    s.armed = known && !s.suspect;",
+  "replace": "    s.armed = s.armed || (known && !s.suspect);"
  },
  {
   "name": "probes while offline",
@@ -78,5 +78,40 @@
   "name": "the minute starts at the wrong time",
   "find": "        s.healAt = now;\n",
   "replace": ""
+ },
+ {
+  "name": "a known router does not arm",
+  "find": "    s.armed = known && !s.suspect;",
+  "replace": "    s.armed = false;"
+ },
+ {
+  "name": "a useless rejoin rejoins for ever",
+  "find": "    s.armed = known && !s.suspect;",
+  "replace": "    s.armed = known;"
+ },
+ {
+  "name": "restarts for ever on a router that stopped answering",
+  "find": " && m.restarts < FORGET;",
+  "replace": ";"
+ },
+ {
+  "name": "any router counts as the known one",
+  "find": "return router && m.router == router && ",
+  "replace": "return router && "
+ },
+ {
+  "name": "an unknown router is remembered",
+  "find": "    if (!router || (m.router",
+  "replace": "    if ((m.router"
+ },
+ {
+  "name": "an answer does not clear the restarts",
+  "find": "    m.router = router;\n    m.restarts = 0;",
+  "replace": "    m.router = router;"
+ },
+ {
+  "name": "saved at every ping",
+  "find": "(m.router == router && !m.restarts)) return false;",
+  "replace": "false) return false;"
  }
 ]

@@ -1710,3 +1710,21 @@ then reported as failed; Tamil on an English keyboard not at all.
 - `tests/ui/bdd/features/talk.feature: What the computer could not type is the end of it - no Enter after half a text`
 - `tests/ui/bdd/features/talk.feature: The AI and a Companion from before this - nothing is half typed`
 - `tests/ui/bdd/features/talk.feature: Pausing the AI reaches a text that is going in`
+
+## D-59 · 2026-12-26 · A router known to answer is checked from the moment of the join
+
+**What happened:** D-29 armed only after the router had answered since the join. A board whose WiFi got stuck in the first ten seconds
+never armed: four times in one evening it said "online" for over four minutes with no packet in or out, until it was restarted by hand.
+(What stuck it was our own bug in the update check, TESTING.md `wifi_tx_panic`; the check has to work whatever the cause.)
+
+**Decided:** the board remembers which router last answered a ping (the id of D-16, never the address) and arms at the join when it is
+that one. Everything else of D-29 stays: three misses, a rejoin, three more misses, a restart that waits for a connected phone. A router
+that never answered can still cause nothing. One that answered once and then stops for good costs three restarts, then it counts as
+unknown until it answers again. The memory is written only when it changes.
+
+**Also tried and dropped:** asking the router at once after a failed connection. It did not help measurably.
+
+**Guarded by:**
+- `tests/unit/test_link_check.py::test_scenario`
+- `tests/unit/test_link_check.py::test_every_planted_bug_is_caught`
+- `tests/board/test_link_check_hw.py::test_a_network_dead_from_the_join_is_noticed`

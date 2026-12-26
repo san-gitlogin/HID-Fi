@@ -87,6 +87,21 @@ def test_a_network_that_stops_answering_is_joined_again(board, online):
     assert st["link_heals"] == heals + 1, "it kept rejoining once the network answered again"
 
 
+def test_a_network_dead_from_the_join_is_noticed(board, online):
+    """D-59: stuck before the router's first answer, the check never armed and the board stayed "online" for ever.
+    Staged: the router is known to answer, then the board joins again and not one answer comes."""
+    until(board, "the router answered a ping (armed)", lambda s: s.get("link_armed"), 15)
+    time.sleep(4)                                    # one more answer, with the router's id surely known
+    drops = board.status()["sta_drops"]
+    lc(board, deaf_s=60)
+    board.cmd({"cmd": "net_fault", "kind": "drop"}, "net_fault")
+    st = until(board, "online again after the drop", lambda s: s.get("sta_drops") > drops and s.get("wifi_connected"), 40)
+    heals = st["link_heals"]
+    until(board, "a rejoin although nothing answered since the join", lambda s: s.get("link_heals") > heals, 25)
+    lc(board, deaf_s=0)
+    until(board, "online and answered again", lambda s: s.get("wifi_connected") and s.get("link_armed"), 60)
+
+
 def test_the_knobs_are_usb_only_and_the_reply_has_its_shape(board, online):
     r = lc(board)
     assert {"armed", "misses", "heals", "fast", "deaf"} <= set(r) and r["fast"] is True and r["deaf"] is False

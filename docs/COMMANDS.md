@@ -654,7 +654,7 @@ drives the radio.
 | `sta_prev_ip` | the address before that, once it changed |
 | `sta_ip_changes` / `sta_drops` | since the board started |
 | `radio_joins` / `radio_drops` | real joins and disconnects since the board started: a rehearsal (`net_sim`, `net_fault`) moves the board in its logic only while the radio stays on the real network (DECISIONS.md D-17), so it adds none - the tests check that |
-| `link_armed` | D-29: the router has answered a ping since the board joined - only then can the check below rejoin |
+| `link_armed` | D-29: the router has answered a ping since the board joined, or is known to answer from an earlier join (D-59) - only then can the check below rejoin |
 | `link_heals` | rejoins since the board started because the network stopped carrying packets: three pings to the router in a row went unanswered (about 15 s) while the WiFi said it was up |
 | `sta_down_s` | seconds without the home network, while it is away |
 | `sta_retry_in_s` | seconds to the next attempt |

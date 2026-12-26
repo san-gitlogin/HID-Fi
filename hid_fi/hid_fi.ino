@@ -351,6 +351,7 @@ uint8_t  staBlindRound = 0;           // every few rounds, try a proven network 
 #define  STA_AWAY_GAP_LATE 120000     // ...and every 2 minutes once away for 10, to keep the AP smooth
 uint32_t staRetryAt   = 0;
 linkchk::State linkChk;               // D-29: the router check (link_check.h)
+linkchk::Memory linkMem;              // D-59: the router that answers, over restarts (NVS wifi_cfg ping_rt, ping_rs)
 uint32_t staRetryGap  = STA_RETRY_FIRST;
 bool     staSupervised = false;   // the join in flight was started by the supervisor or at boot
 bool     staProven     = false;   // these credentials have been online at least once
@@ -1855,6 +1856,8 @@ void setupWifi() {
         preferences.begin("wifi_cfg", true);
         apShare   = preferences.getBool("ap_share", false);
         staLastIp = preferences.getString("last_ip", "");
+        linkMem.router = preferences.getUInt("ping_rt", 0);
+        linkMem.restarts = preferences.getUChar("ping_rs", 0);
         preferences.end();
     }
     if (rtcFaultMagic == NET_FAULT_MAGIC) {     // net_fault at_boot: the router is "off" as we start
@@ -2382,7 +2385,7 @@ void staCameOnline(const String& ip) {
         uint32_t sn = netSimSubnet(netSsid[netCurrent], (uint32_t)WiFi.localIP() & (uint32_t)WiFi.subnetMask());
         if (sn && sn != netNet[netCurrent]) { netNet[netCurrent] = sn; netRouter[netCurrent] = 0; netDirty = true; }
         netRouterDone = false; netRouterTries = 0; netRouterAt = millis() + 1500;   // D-16: learn its router
-        linkchk::joined(linkChk, millis());                                       // D-29: unarmed until it answers
+        linkchk::joined(linkChk, millis(), linkchk::answers(linkMem, netRouter[netCurrent]));   // D-29, D-59
         uint32_t sm = (uint32_t)WiFi.subnetMask();
         if (sn && sm && sm != netSmask[netCurrent]) { netSmask[netCurrent] = sm; netDirty = true; }
     }
@@ -3052,6 +3055,7 @@ void netRouterTick() {
     netRouterDone = true;
     const uint32_t id = netGwId(mac);
     if (id != netRouter[netCurrent]) {
+        if (netRouter[netCurrent]) { linkChk.armed = false; linkChk.misses = 0; }   // another router: it has not answered yet
         netRouter[netCurrent] = id;
         netSave();
         COM_SERIAL.printf("[NET] %s: its router is known now\n", netSsid[netCurrent].c_str());
@@ -3073,6 +3077,13 @@ uint32_t linkDeafUntil = 0;
 static void linkPingOk(esp_ping_handle_t, void*)  { linkPingGot = true; }
 static void linkPingEnd(esp_ping_handle_t, void*) { linkPingEnded = true; }
 
+static void linkMemSave() {
+    preferences.begin("wifi_cfg", false);
+    preferences.putUInt("ping_rt", linkMem.router);
+    preferences.putUChar("ping_rs", linkMem.restarts);
+    preferences.end();
+}
+
 // The rejoin did not help: the WiFi driver itself is stuck. Never under someone using
 // the board (a phone connected, e.g. on its own access point) - the check asks again.
 static void linkRestart(const char* why) {
@@ -3085,6 +3096,8 @@ static void linkRestart(const char* why) {
     COM_SERIAL.printf("[NET] Still %s - restarting the board\n", why);
     Keyboard.releaseAll();
     hidMouseButtons(0x07, 0, 1);
+    if (linkMem.restarts < 255) linkMem.restarts++;
+    linkMemSave();
     pendingRestartAt = millis() + 100;
 }
 
@@ -3095,6 +3108,7 @@ void linkCheckTick() {
         bool ok = linkPingGot && !(linkDeafUntil && (int32_t)(linkDeafUntil - now) > 0);
         if (linkDeafUntil && (int32_t)(linkDeafUntil - now) <= 0) linkDeafUntil = 0;
         const linkchk::Act a = linkchk::result(linkChk, ok, now);
+        if (ok && netCurrent >= 0 && linkchk::remember(linkMem, netRouter[netCurrent])) linkMemSave();   // only when it changed
         if (a == linkchk::HEAL && wifiConnected) {
             COM_SERIAL.print("[NET] The network stopped answering (3 pings to its router) - joining it again\n");
             StaticJsonDocument<96> ev;

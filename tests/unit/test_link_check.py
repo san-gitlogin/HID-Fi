@@ -62,6 +62,17 @@ SCENARIOS = {
     "nothing_before_it_is_due_or_while_one_is_out_or_offline": (
         ["join 0", "tick 9999 1", "tick 10000 0", "tick 10000 1", "tick 10001 1", "res 1 10500", "tick 70499 1", "tick 70500 1"],
         ["ok", "NONE", "NONE", "PROBE", "NONE", "NONE", "NONE", "PROBE"]),
+    "a_router_known_to_answer_is_checked_from_the_join": (
+        ["answered 7", "join 0 7", "tick 10000 1", "res 0 10000", "tick 15000 1", "res 0 15000", "tick 20000 1", "res 0 20000",
+         "join 30000 7", "tick 40000 1", "res 0 40000", "tick 45000 1", "res 0 45000", "tick 50000 1", "res 0 50000"],
+        ["1", "ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL",
+         "ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "RESTART"]),
+    "another_router_or_an_unknown_one_is_not_armed": (
+        ["answered 7", "join 0 8", "st", "join 0 0", "st", "answered 0", "join 0 7", "st"],
+        ["1", "ok", "0 0 0 10000 0 0 0", "ok", "0 0 0 10000 0 0 0", "0", "ok", "1 0 0 10000 0 0 0"]),
+    "three_useless_restarts_and_the_router_no_longer_counts": (
+        ["answered 7", "restarted", "restarted", "join 0 7", "st", "restarted", "join 0 7", "st", "answered 7", "answered 7", "join 0 7", "st"],
+        ["1", "ok", "ok", "ok", "1 0 0 10000 0 0 0", "ok", "ok", "0 0 0 10000 0 0 0", "1", "0", "ok", "1 0 0 10000 0 0 0"]),
     "a_rejoin_starts_over_unarmed": (
         ["join 0", "tick 10000 1", "res 1 10000", "join 20000", "st",
          "tick 30000 1", "res 0 30000", "tick 90000 1", "res 0 90000", "tick 150000 1", "res 0 150000", "st"],
