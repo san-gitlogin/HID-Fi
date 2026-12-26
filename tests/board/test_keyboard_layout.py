@@ -1,6 +1,10 @@
 """D-56 on a real board: the layout is kept over a restart, passwords need a confirmed one, nothing is typed here.
 Every setting is put back. (What is typed on a computer with that layout: e2e/test_layouts_e2e.py.)"""
+import time
+
 import pytest
+
+from support.board import BoardError
 
 pytestmark = pytest.mark.board
 
@@ -8,7 +12,7 @@ pytestmark = pytest.mark.board
 @pytest.fixture
 def layout(board):
     before = board.cmd({"cmd": "kb_layout"}, "kb_layout")
-    os_ = board.status()["host_os"]
+    os_ = board.wait_host()["host_os"]   # also after the restart below
     if os_ not in ("mac", "windows", "linux"):
         pytest.skip("the board does not know what computer it is in")
     yield board
@@ -32,7 +36,18 @@ def test_every_known_layout_loads(layout):
 
 def test_it_survives_a_restart(layout):
     layout.cmd({"cmd": "kb_layout", "use": "fr", "places": True}, "kb_layout")
-    layout.reboot()
+    while (up := layout.status()["uptime_sec"]) < 15:
+        time.sleep(1)                     # so that a smaller number afterwards can only be a new start
+    layout.ser.rts = True                 # the COM cable's reset line, DTR left alone: a plain start, no network needed
+    time.sleep(0.2)
+    layout.ser.rts = False
+    end, now = time.time() + 30, None
+    while now is None and time.time() < end:
+        try:
+            now = layout.cmd({"cmd": "status"}, "status", timeout=2).get("uptime_sec")
+        except BoardError:
+            pass                          # still starting
+    assert now is not None and now < up, "the board did not restart"
     r = layout.cmd({"cmd": "kb_layout"}, "kb_layout", timeout=20)
     assert (r["use"], r["layout_places"]) == ("fr", True)
 
