@@ -100,7 +100,7 @@ def got_nothing(ctx, name):
 def _typed(ctx):
     """What the board really typed: a refused "whole" typed nothing."""
     from support.corpus import expect
-    return [c["text"] for c in ctx["sim"].received("type") if not (c.get("whole") and expect(c["text"].encode())[1])]
+    return [c["text"] for c in ctx["sim"].received("type") if not (c.get("whole") and (expect(c["text"].encode())[1] or set("\u02bc\u00b4") & set(c["text"])))]
 
 
 @then("the board typed nothing by keys")
