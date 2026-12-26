@@ -359,10 +359,15 @@ mod real {
     /// the end of the text is still on its way when we say it is done (2026-12-26). Where the length cannot tell, over marked text or
     /// in a box that corrects words, changed and then at rest is enough.
     fn arrived(w: HWND, before: (usize, usize), units: usize, within: Duration) -> bool {
-        const REST: Duration = Duration::from_millis(60);
         let now = std::time::Instant::now;
         let end = now() + within;
         let marked = (before.1 & 0xffff) != (before.1 >> 16 & 0xffff);
+        // The same length and only the cursor elsewhere is mostly the letter before, and part of the length half of this one: both
+        // have to stay so for long before they count (one text in 893 slipped through at 60 ms, and took two more with it).
+        let rest = |len: usize| {
+            let short = !marked && (before.0..before.0 + units).contains(&len);
+            Duration::from_millis(if short { 600 } else { 60 })
+        };
         let (mut last, mut since) = (before, now());
         while now() < end {
             if let Some(n) = state(w) {
@@ -371,7 +376,7 @@ mod real {
                 }
                 if n != last {
                     (last, since) = (n, now());
-                } else if n != before && since.elapsed() >= REST {
+                } else if n != before && since.elapsed() >= rest(n.0) {
                     return true;
                 }
             }
