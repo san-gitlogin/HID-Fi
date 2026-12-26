@@ -15,7 +15,6 @@ MAC = {"de": "German", "fr": "French", "es": "Spanish-ISO", "ch-de": "SwissGerma
 @pytest.fixture(scope="module", params=list(MAC))
 def computer(request, _board_holder, sink):
     board, id_ = _board_holder.get(), request.param
-    use = board.cmd({"cmd": "kb_layout"}, "kb_layout")["use"]
     if sink.host_os == "mac":
         if not request.config.getoption("--allow-input-source-switch"):
             pytest.skip("switches this Mac's keyboard for a moment - rerun with --allow-input-source-switch")
@@ -26,10 +25,14 @@ def computer(request, _board_holder, sink):
         if os.environ.get("HIDFI_LAYOUT") != id_:
             pytest.skip("set this computer to that keyboard and HIDFI_LAYOUT to its name")
         ctx = contextlib.nullcontext()
-    with ctx:
-        r = board.cmd({"cmd": "kb_layout", "use": id_}, "kb_layout")
-        assert r["layout_from"] == "hand"
-        yield id_, layouts.builtin()[id_, sink.host_os]
+    board.wait_host()                       # just started, it does not know the kind of computer yet, and a picked layout does not count
+    use = board.cmd({"cmd": "kb_layout"}, "kb_layout")["use"]
+    try:                                    # put back whatever happens: left on French, every test after it typed "qbcde" (2026-12-26)
+        with ctx:
+            r = board.cmd({"cmd": "kb_layout", "use": id_}, "kb_layout")
+            assert r["layout_from"] == "hand", r
+            yield id_, layouts.builtin()[id_, sink.host_os]
+    finally:
         board.cmd({"cmd": "kb_layout", "use": use}, "kb_layout")
 
 
