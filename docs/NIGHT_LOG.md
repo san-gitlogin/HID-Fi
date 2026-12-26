@@ -1293,6 +1293,13 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Real board, the next morning** (Desk, both cables in): the layout tests 4 of 4 (the restart test called a helper that did not exist: it now uses the COM
   cable's reset line), board against simulator 77 of 77, real typing under seven Mac keyboards 21 of 21, ordinary typing and mouse 84 of 84, emoji and
   accents 127 of 127, speed 12 of 12 (typing 45.3 characters a second, v5.0 the day before 45.3).
-- **Not done on a real board:** text sent through the Companion (D-57), a layout read by the Companion, a real update from v5.0, the rest of the board tier.
-- **Open:** the Mac's start-up screen; Linux in the Companion; a typing helper on a Mac; Word, Firefox; Tamil Anjal on Windows;
+- **Every language there is** (`tests/vectors/languages.json`: 893 entries, 572 languages, from Unicode CLDR and the Human Rights Declaration):
+  - the whole way, real board, installed app, real window: by an AI app 893 of 893 (0.14 s in the middle), from the phone's page 893 of 893 (0.22 s);
+  - Mac: Chromium and WebKit, five ways each, and all 150,433 characters Unicode 15 has: right, about 1,200 a second;
+  - Linux (X11), new today: 589 of 589 layouts read and typed back; 891 of 893 languages in Chromium and Firefox. The two are Maldivian: GTK loses
+    U+07AE from a real Maldivian keyboard too. Chromium there takes no letter beyond U+FFFF.
+- **The AI types any language** (D-58). Commands it runs knew no letter but English ones on a Mac and wrote "??" on Windows: fixed (v5.0 has it).
+- **Found by running all of it:** a restarted board was not told of a US keyboard; a busy Mac was three layouts behind (now only the newest goes, at
+  once: 0.1 s in the middle); Khmer in Chromium's password box; the letter apostrophe of Yapese and Q'eqchi' made plain; the key bench's workers shared a file.
+- **Open:** the Mac's start-up screen; Linux on Wayland; a typing helper on a Mac; Word, Firefox; Tamil Anjal on Windows;
   stage 4 (languages on our own on-screen keyboard).
