@@ -1619,7 +1619,10 @@ did not lock while the page said locked; on a French Windows a right password wa
 - **Built-in layouts** come from xkeyboard-config; single keys follow what a real Windows or macOS does. Whole layouts of Apple or
   Microsoft are never copied: they are read on the person's computer.
 - **While a Chinese, Japanese or Korean typing helper is on**, shortcuts work and text by keys is refused: `hello` became Korean letters.
-- Linux: the Companion does not read the layout there yet; it is picked by hand.
+- Linux: read from the X server on an X11 desktop (all 589 layouts of Ubuntu 24.04 typed back right, `companion/tests/linux/languages.sh`).
+  Wayland tells no program; there it is picked by hand.
+- **Only the newest layout is sent, and at once.** A busy Mac worked the changes off one by one and the board typed by an older one
+  (2026-12-26). "It is a US one" is told apart from "nobody told me", so a board that restarted is told again.
 
 **Guarded by:**
 - `tests/unit/test_keys.py::test_every_key_press_is_exactly_v5`
@@ -1634,6 +1637,10 @@ did not lock while the page said locked; on a French Windows a right password wa
 - `tests/unit/test_companion.py::test_a_forged_or_replayed_layout_changes_nothing`
 - `companion/crates/hidfi-keys/src/lib.rs::with_a_typing_helper_on_only_shortcuts_are_left`
 - `companion/crates/hidfi-agent/tests/model.rs::a_board_from_before_layouts_is_never_sent_one`
+- `companion/crates/hidfi-agent/tests/model.rs::the_board_learns_the_layout_and_learns_it_again_after_forgetting`
+- `companion/crates/hidfi-companion/src/service.rs::only_the_newest_layout_is_sent_and_nothing_else_is_lost`
+- `tests/e2e/test_every_layout_e2e.py::test_every_layout`
+- `tests/e2e/test_every_layout_e2e.py::test_switching_quickly_ends_at_the_last_one`
 
 ## D-57 · 2026-12-26 · What no key makes, the Companion puts in - the whole text, one way
 
@@ -1648,12 +1655,17 @@ it sends places. The phone's own keyboard has every language already, so what wa
   (faster lost letters in Notepad), and a Chinese, Japanese or Korean typing helper is closed meanwhile and put back in its own mode.
 - **A program run as administrator** on Windows drops such letters without a word: it is recognised before and said.
 - **Permission is asked when it is needed**, once, by macOS itself; the phone says where to switch it on, and keeps the text.
-- Passwords stay with the board: nothing secret goes to the Companion by itself. Linux: not yet; the board's own way (`set_unicode`) stays.
+- Passwords stay with the board: nothing secret goes to the Companion by itself. Linux: X11 only
+  (2026-12-26). No program may hand another finished text there, so keys nobody uses are lent to the letters and given back; on
+  Wayland the board's own way (`set_unicode`) stays. Chromium on Linux takes no letter beyond U+FFFF (emoji) from any keyboard.
+- **A piece never ends behind a stacked letter** if it can end elsewhere: Chromium's password box put the next one inside it (Khmer).
 
 **Guarded by:**
 - `tests/unit/test_keymap.py::test_whole_or_nothing`
 - `companion/crates/hidfi-stream/src/insert.rs::a_piece_is_short_and_never_cuts_a_letter`
 - `companion/crates/hidfi-stream/src/insert.rs::words_stay_whole_when_they_fit`
+- `companion/crates/hidfi-stream/src/insert.rs::no_piece_ends_behind_a_stacked_letter_if_it_can_end_elsewhere`
+- `companion/crates/hidfi-stream/src/insert.rs::no_language_loses_or_splits_a_letter`
 - `companion/crates/hidfi-stream/tests/talk.rs::any_language_goes_in_whole_and_in_order`
 - `companion/crates/hidfi-stream/tests/talk.rs::another_window_in_front_gets_nothing_of_it`
 - `companion/crates/hidfi-stream/tests/talk.rs::two_texts_never_mix`

@@ -15,7 +15,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **Passwords on other layouts**: tap Test, compare one line, and passwords use the layout too. A saved computer keeps the
   layout of its sign-in screen. A password with a letter the keyboard does not have is never half typed.
 - **Type in any language** (D-57): Tamil, Arabic, Chinese, emoji - write on the phone's own keyboard and send. HID-Fi Companion
-  puts it into the window in front, whatever the computer is set to (Windows, macOS). A Mac asks for permission once.
+  puts it into the window in front, whatever the computer is set to (Windows, macOS, Linux with X11). A Mac asks for permission once.
 - **The AI types any language too** (D-58): in one go, in its place between the keys, after your yes as always. Before, it left
   out every letter the keyboard does not have.
 - **It says when nothing happened**: Lock never says "Locked" when no key was pressed, nor Unlock "Unlock sent".

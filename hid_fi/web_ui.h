@@ -8215,7 +8215,7 @@ function typeSaid(r,v,el){
   if(r&&r.status==='error'){if(el&&!el.value)el.value=v;return toast(r.message||'The board did not type it','bad');}
   if(r&&r.skipped>0)toast(r.skipped+(r.skipped>1?' characters were':' character was')+' skipped. '+
     (KB.layout!=='US'&&/[!-~]/.test(v)?'The computer\'s keyboard ('+KB.layout+') may have no key for '+(r.skipped>1?'them':'it')
-    :OS==='linux'?'For emoji, see Settings \u2192 Emoji and symbols':'HID-Fi Companion on the computer types any language, emoji too'),'bad');
+    :'HID-Fi Companion on the computer types any language, emoji too'),'bad');
   // At a chosen pace the text takes a while: say so, with Pause and Stop.
   if(r&&r.status==='ok'&&r.cps>0&&r.queued>0)showTyping(r.queued,TYPE_PAUSED);
 }
