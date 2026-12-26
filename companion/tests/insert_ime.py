@@ -60,12 +60,14 @@ def helpers():
             u.PostMessageW(u.GetForegroundWindow(), 0x50, 0, u.LoadKeyboardLayoutW(kl, 0x81))
             time.sleep(1.5)
             if not turn_on(name):
-                print(f"     {name}: its helper does not turn on - not tested")
+                print(f"     {name}: its helper does not turn on - not tested (add the language: Set-WinUserLanguageList)")
+                insert_real.bad += 1                                # not tested is not "all right" (2026-12-27)
                 continue
             key(0x47)                           # g: the helper takes it - it is really on
             time.sleep(.3)
             if pg.evaluate("document.getElementById('a').value") == "g" and name != "Chinese":
                 print(f"     {name}: the helper is not on - not tested")
+                insert_real.bad += 1
                 continue
             key(0x1B), key(0x1B)
             wrong = []
