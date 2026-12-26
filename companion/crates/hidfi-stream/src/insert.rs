@@ -296,8 +296,8 @@ mod real {
         KEYEVENTF_UNICODE, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, SendMessageTimeoutW,
-        SMTO_ABORTIFHUNG, WM_IME_CONTROL,
+        GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
+        SendMessageTimeoutW, GUITHREADINFO, SMTO_ABORTIFHUNG, WM_GETTEXTLENGTH, WM_IME_CONTROL,
     };
 
     pub const PIECE: usize = 0; // letter by letter
@@ -307,6 +307,64 @@ mod real {
     /// Edge and the many apps built on them, and Firefox.
     const QUICK: Duration = Duration::from_millis(3);
     const ENGINES: [&str; 2] = ["Chrome_WidgetWin_1", "MozillaWindowClass"];
+
+    /// The box with the cursor, if it is one of Windows' own edit controls (Notepad, dialogs, many programs): those say how long
+    /// their text is, so each letter is seen to be in before the next one goes. By the clock alone, Windows 11's Notepad let
+    /// letters overtake each other on a busy computer: 391 of 893 languages came out wrong (2026-12-26). The same with
+    /// WM_CHAR instead of key presses; EM_REPLACESEL does not reach its box from another program.
+    fn edit_box() -> Option<HWND> {
+        // SAFETY: plain questions, our own buffers.
+        unsafe {
+            let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+            let mut g = GUITHREADINFO {
+                cbSize: size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            GetGUIThreadInfo(thread, &mut g).ok()?;
+            if g.hwndFocus.is_invalid() {
+                return None;
+            }
+            let mut name = [0u16; 64];
+            let n = GetClassNameW(g.hwndFocus, &mut name).clamp(0, 64) as usize;
+            let name = String::from_utf16_lossy(&name[..n]).to_lowercase();
+            (name == "edit" || name.starts_with("richedit")).then_some(g.hwndFocus)
+        }
+    }
+
+    /// How long its text is, and where its cursor and marking are: what every letter that arrives changes, also one over marked
+    /// text or in a box that completes words by itself. None: it does not answer.
+    fn state(w: HWND) -> Option<(usize, usize)> {
+        const EM_GETSEL: u32 = 0xb0;
+        let ask = |m: u32| {
+            let mut n = 0usize;
+            // SAFETY: a question without pointers, with a time limit.
+            let ok = unsafe {
+                SendMessageTimeoutW(
+                    w,
+                    m,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    Some(&mut n),
+                )
+            };
+            (ok.0 != 0).then_some(n)
+        };
+        Some((ask(WM_GETTEXTLENGTH)?, ask(EM_GETSEL)?))
+    }
+
+    /// Until that has changed, at most `within`.
+    fn arrived(w: HWND, before: (usize, usize), within: Duration) -> bool {
+        let end = std::time::Instant::now() + within;
+        while std::time::Instant::now() < end {
+            if state(w).is_some_and(|n| n != before) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        false
+    }
 
     fn pace() -> Duration {
         let mut name = [0u16; 64];
@@ -433,6 +491,7 @@ mod real {
             "\t" => Some(0x09),
             _ => None,
         };
+        let sees = edit_box().filter(|_| key.is_none()); // Enter and Tab may close the box, or leave it
         let pace = pace();
         // One code point at a time: a letter of several (an emoji family) is put together by the program, as from any keyboard.
         for c in piece.chars() {
@@ -452,11 +511,33 @@ mod real {
                     );
                 }
             }
-            // SAFETY: the list and its size.
-            if unsafe { SendInput(&list, size_of::<INPUT>() as i32) } as usize != list.len() {
-                return Err(Why::Refused);
+            let send = || {
+                // SAFETY: the list and its size.
+                let n = unsafe { SendInput(&list, size_of::<INPUT>() as i32) } as usize;
+                if n == list.len() {
+                    Ok(())
+                } else {
+                    Err(Why::Refused)
+                }
+            };
+            // A box that can be watched: a letter it dropped, as Notepad does while it is busy, is sent again. One that takes none
+            // (read-only, full) is said, instead of typing on into nothing.
+            if let Some((w, before)) = sees.and_then(|w| Some((w, state(w)?))) {
+                let mut there = false;
+                for _ in 0..3 {
+                    send()?;
+                    there = arrived(w, before, Duration::from_millis(800));
+                    if there {
+                        break;
+                    }
+                }
+                if !there {
+                    return Err(Why::Refused);
+                }
+            } else {
+                send()?;
+                std::thread::sleep(pace);
             }
-            std::thread::sleep(pace);
         }
         Ok(())
     }

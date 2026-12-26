@@ -83,20 +83,26 @@ def helpers():
 def notepad(TEXTS=TEXTS):
     before = in_front()
     p = subprocess.Popen(["notepad.exe"])
-    time.sleep(5)
-    pid, top = in_front(), u.GetForegroundWindow()
-    if pid == before:
-        return print("     Notepad did not come to the front - not tested")
-    edits = []
     cb = C.WINFUNCTYPE(C.c_bool, P, P)
+    edits = []
 
     def each(w, _):
         c = C.create_unicode_buffer(99)
         u.GetClassNameW(P(w), c, 99)
-        if "Edit" in c.value:
+        if "Edit" in c.value and u.IsWindowVisible(P(w)):
             edits.append(w)
         return True
-    u.EnumChildWindows(P(top), cb(each), None)
+    pid = 0
+    for _ in range(120):                       # its box comes long after its window on a slow computer (2026-12-26: 5 s and nothing)
+        time.sleep(.5)
+        pid, top = in_front(), u.GetForegroundWindow()
+        edits.clear()
+        u.EnumChildWindows(P(top), cb(each), None)
+        if pid != before and edits:
+            break
+    else:
+        return print("     Notepad did not come to the front with a text box - not tested")
+    time.sleep(2)
     e, wrong, empty = P(edits[-1]), [], C.create_unicode_buffer("")
     for t in TEXTS:
         u.SendMessageW(e, 0x0C, 0, C.addressof(empty))
@@ -104,6 +110,7 @@ def notepad(TEXTS=TEXTS):
         time.sleep(.3)
         got = C.create_unicode_buffer(2000)
         u.SendMessageW(e, 0x0D, 2000, C.addressof(got))
+        got.value = got.value.replace("\r", "\n")
         if got.value != t.strip():
             wrong.append((t, got.value, said))
     say("Notepad", len(TEXTS) - len(wrong), len(TEXTS), wrong)
