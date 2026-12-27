@@ -1311,7 +1311,7 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   router at once after a failure, was dropped: what looked like a 15 s recovery was the board crashing and starting again.
 - **D-59**: the router check works from the moment of the join.
 - **Found by the release's own runs, all in v5.0 too:** a PowerShell block glued to an option was not looked into (now asked about; 125,000 scrambled texts
-  against Windows' own parser, 0 missed); asked to move, the board could be pulled back by a computer still on the old network (half a second).
+  against Windows' own parser: one misread left, see Open); asked to move, the board could be pulled back by a computer still on the old network (half a second).
 - **Tests that said yes without looking**, now loud: any crash of the board fails the test it happens in; a board run starts with this checkout's firmware;
   the typing-helper test failed to say it had tested no helper; a release is refused without the evidence (RELEASING.md, The lock).
 - **Languages with the final app:** 893 of 893 by a person and 893 of 893 by an AI on the Mac, 893 of 893 in Chrome (five ways) and in Notepad on
@@ -1319,3 +1319,5 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
 - **Three tests were wrong, not the product:** the cut at 95 % of a download came too late; a title was measured while the buttons still shrank; one unit test
   held the old wording of a line.
 - **The case files (Rev F) are not in this release**: they wait for the owner's last look and a first print (branch `cases-rev-f`).
+- **Open:** the PowerShell reader takes `1e+3.Delete()`, a method called on a number written with an exponent, for a program of that name. A number has no
+  method that changes anything, and every way on from there (`.GetType().Assembly...`, a command in its brackets) is seen and asked about each time.
