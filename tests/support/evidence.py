@@ -145,6 +145,10 @@ def verdict(files):
     return problems, lines
 
 
+def plain(test_id):
+    return re.sub(r"@\w+$", "", test_id)
+
+
 def usable(files, now, tree=tree, text=_text):
     """(the evidence that still counts for commit `now`, what has to run again) - see the top of this file"""
     shared, tests = tree(now)
@@ -178,4 +182,7 @@ def usable(files, now, tree=tree, text=_text):
 
 def load(now):
     files = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder().glob("*.json"))]
+    for f in files:                                 # `test_x@compile`: only which worker ran it, not another test
+        for t in f.get("tests", []):
+            t["id"] = plain(t["id"])
     return usable([f for f in files if f.get("commit")], now)

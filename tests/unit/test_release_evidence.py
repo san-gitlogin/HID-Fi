@@ -121,3 +121,8 @@ def test_a_new_test_file_has_to_run():
     FILES["ui/test_new.py"] = "def test_n("
     out, again = book("new", old=("s", SAME), new=("s", {**SAME, "ui/test_new.py": 1}))()
     assert again == ["never ran: ui/test_new.py"]
+
+
+def test_a_worker_group_is_not_part_of_a_tests_name():
+    assert ev.plain("unit/test_a.py::test_x[1@2]@compile") == "unit/test_a.py::test_x[1@2]"
+    assert ev.plain("unit/test_a.py::test_x[a@b]") == "unit/test_a.py::test_x[a@b]"

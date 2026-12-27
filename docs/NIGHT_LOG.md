@@ -1303,3 +1303,19 @@ its scenario; Companion window 316 passed. Android 79 passed, 1 skipped (no Chro
   once: 0.1 s in the middle); Khmer in Chromium's password box; the letter apostrophe of Yapese and Q'eqchi' made plain; the key bench's workers shared a file.
 - **Open:** the Mac's start-up screen; Linux on Wayland; a typing helper on a Mac; Word, Firefox; Tamil Anjal on Windows;
   stage 4 (languages on our own on-screen keyboard).
+
+## 2026-12-26/27 night - v5.1 (owner asleep: "take ownership ... release a stable one", with the keyboard languages in it)
+
+- **`wifi_tx_panic` was ours** (TESTING.md): the update check destroyed its connection before the HTTPClient that still stops it. 19 of 212 rounds of
+  dropped connections stuck or crashed the board, v5.0 10 of 63, now 0 of 180. We had called it Espressif's since v4.7. An early idea, asking the
+  router at once after a failure, was dropped: what looked like a 15 s recovery was the board crashing and starting again.
+- **D-59**: the router check works from the moment of the join.
+- **Found by the release's own runs, all in v5.0 too:** a PowerShell block glued to an option was not looked into (now asked about; 125,000 scrambled texts
+  against Windows' own parser, 0 missed); asked to move, the board could be pulled back by a computer still on the old network (half a second).
+- **Tests that said yes without looking**, now loud: any crash of the board fails the test it happens in; a board run starts with this checkout's firmware;
+  the typing-helper test failed to say it had tested no helper; a release is refused without the evidence (RELEASING.md, The lock).
+- **Languages with the final app:** 893 of 893 by a person and 893 of 893 by an AI on the Mac, 893 of 893 in Chrome (five ways) and in Notepad on
+  Windows, 20 of 20 each with the Chinese, Japanese and Korean helpers on, 312 of 312 on Linux. Typing 45.3 characters a second, as v5.0.
+- **Three tests were wrong, not the product:** the cut at 95 % of a download came too late; a title was measured while the buttons still shrank; one unit test
+  held the old wording of a line.
+- **The case files (Rev F) are not in this release**: they wait for the owner's last look and a first print (branch `cases-rev-f`).
