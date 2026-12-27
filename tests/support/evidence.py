@@ -6,6 +6,7 @@ tools/release_ready.py reads them; tools/make_release.sh refuses without its yes
 What a run still says after another commit:
 - anything of the product (hid_fi/, companion/, android/) or of what tests share (support, golden files, vectors, conftest, run.py)
   changed: nothing. All of it runs again;
+- a program the unit tests build on the computer (tests/unit/firmware/) changed: nothing about the unit and hostsim tiers;
 - one test file changed: nothing about that file and the test files that import it. Those run again, every test in them;
 - the static tier reads the whole repository: it counts only on the very commit that is released.
 
@@ -52,6 +53,9 @@ def _git(*a):
     return subprocess.run(["git", *a], cwd=paths.TESTS.parent, capture_output=True, text=True, check=True).stdout.strip()
 
 
+BENCH = "tests/unit/firmware/"               # built and run by the unit tests, and by hostsim through them
+
+
 def _is_test(path):
     return re.fullmatch(r"tests/.*/test_\w+\.py", path) is not None
 
@@ -62,7 +66,7 @@ def tree(commit):
     shared, tests = [], {}
     for line in _git("ls-tree", "-r", commit, "--", *CODE).splitlines():
         what, path = line.split("\t", 1)
-        if _is_test(path):
+        if _is_test(path) or path.startswith(BENCH):
             tests[path[len("tests/"):]] = what.split()[2]
         elif path != "tests/support/evidence.py":        # this file only keeps the books
             shared.append(line)
@@ -77,9 +81,11 @@ def code():
 def stale(then, now, text):
     """The test files whose results from `then` say nothing `now`: changed, gone, or importing one that is."""
     out = {f for f in set(then) | set(now) if then.get(f) != now.get(f)}
+    if any(f.startswith("unit/firmware/") for f in out):
+        out = {f for f in out if not f.startswith("unit/firmware/")} | {f for f in now if f.startswith(("unit/test_", "hostsim/"))}
     while True:
         names = {f.rsplit("/", 1)[1][:-3] for f in out}
-        more = {f for f in now if f not in out and any(re.search(rf"import.*\b{n}\b|from\s[\w.]*\b{n}\b", text(f)) for n in names)}
+        more = {f for f in now if f.endswith(".py") and f not in out and any(re.search(rf"import.*\b{n}\b|from\s[\w.]*\b{n}\b", text(f)) for n in names)}
         if not more:
             return out
         out |= more
@@ -176,7 +182,7 @@ def usable(files, now, tree=tree, text=_text):
         out.append({**f, "tests": keep, "tiers": tiers})
     seen = {i.split("::")[0] for i in fresh}
     again = [f"changed, and not run again: {i}" for i in sorted(lost - fresh)]
-    again += [f"never ran: {t}" for t in sorted(tests) if t.split("/")[0] in TIERS and t.split("/")[0] != "static" and t not in seen
+    again += [f"never ran: {t}" for t in sorted(tests) if t.endswith(".py") and t.split("/")[0] in TIERS and t.split("/")[0] != "static" and t not in seen
               and not any(x.startswith(t + "::") for x in lost)]
     return out, again
 

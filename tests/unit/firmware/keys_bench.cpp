@@ -6,6 +6,7 @@
 //
 //   keys_bench run <commands.jsonl>   each line is a command as a phone sends it (plus "_os", "_layout", "_caps");
 //                                     prints one JSON line: the reply, and every report with its time
+#include <cstdarg>      // va_start: macOS brings it along, Linux does not
 #include <cstdio>
 #include <cstdint>
 #include <cstring>

@@ -141,3 +141,12 @@ def test_a_test_that_only_names_a_must_pass_is_not_it():
     e[0]["tests"] = [t for t in e[0]["tests"] if must not in t["id"]] + [
         {"id": f"unit/test_release_evidence.py::test_a_test_that_must_pass[gone-{must}]", "tier": "unit", "outcome": "passed"}]
     assert any(must in p for p in ev.verdict(e)[0])
+
+
+def test_a_changed_bench_runs_the_unit_tier_again_and_nothing_else():
+    FILES["unit/test_u.py"] = "def test_u("
+    was = {**SAME, "unit/test_u.py": 1, "unit/firmware/x_bench.cpp": 1}
+    b = book("new", old=("s", was), new=("s", {**was, "unit/firmware/x_bench.cpp": 2}))
+    seen = {"commit": "old", "tiers": ["unit"], "whole": True, "tests": [{"id": "unit/test_u.py::test_u", "tier": "unit", "outcome": "passed"}]}
+    out, again = b(seen)
+    assert again == ["changed, and not run again: unit/test_u.py::test_u"] and len(ids(out)) == 4
