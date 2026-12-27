@@ -127,14 +127,15 @@ def verdict(files):
         for k, v in seen.items():
             if v[1] in BAD:
                 first_bad.add(k)
-            last[k] = v
+            if v[1] != "skipped" or k not in last:      # a run that left it out (another tier's) takes nothing back
+                last[k] = v
     problems = [f"the {t} tier has not run whole on this code" for t in TIERS if t not in whole]
     for t in TIERS:
         if t in whole and not any(v == (t, "passed") for v in last.values()):
             problems.append(f"nothing of the {t} tier passed (all skipped?)")
     problems += [f"failed last time it ran: {k}" for k, v in sorted(last.items()) if v[1] in BAD]
     for m in MUST_PASS:
-        got = [v[1] for k, v in last.items() if m in k]
+        got = [v[1] for k, v in last.items() if k.split("[")[0].endswith("/" + m)]      # not a test that only names it
         if not got or any(g != "passed" for g in got):
             problems.append(f"must pass, and did not ({', '.join(sorted(set(got))) or 'never ran'}): {m}")
     problems += [f"not recorded: {c} ({how})" for c, how in RECORDED.items() if c not in notes]

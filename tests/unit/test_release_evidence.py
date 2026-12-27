@@ -126,3 +126,18 @@ def test_a_new_test_file_has_to_run():
 def test_a_worker_group_is_not_part_of_a_tests_name():
     assert ev.plain("unit/test_a.py::test_x[1@2]@compile") == "unit/test_a.py::test_x[1@2]"
     assert ev.plain("unit/test_a.py::test_x[a@b]") == "unit/test_a.py::test_x[a@b]"
+
+
+def test_a_later_skip_takes_no_pass_back_and_hides_no_failure():
+    must = ev.MUST_PASS[0]
+    assert ev.verdict(good() + [run_of(f"x/{must}", "board", "skipped")])[0] == []
+    bad = good() + [run_of("ui/test_a.py::t", "ui", "failed"), run_of("ui/test_a.py::t", "ui", "skipped")]
+    assert ev.verdict(bad)[0] == ["failed last time it ran: ui/test_a.py::t"]
+
+
+def test_a_test_that_only_names_a_must_pass_is_not_it():
+    must = ev.MUST_PASS[0]
+    e = good()
+    e[0]["tests"] = [t for t in e[0]["tests"] if must not in t["id"]] + [
+        {"id": f"unit/test_release_evidence.py::test_a_test_that_must_pass[gone-{must}]", "tier": "unit", "outcome": "passed"}]
+    assert any(must in p for p in ev.verdict(e)[0])
