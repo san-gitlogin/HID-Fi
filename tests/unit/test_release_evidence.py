@@ -74,3 +74,50 @@ def test_every_test_that_must_pass_exists():
         file, name = m.split("::")
         found = list(paths.TESTS.glob(f"*/{file}"))
         assert found and f"def {name}(" in found[0].read_text(encoding="utf-8"), m
+
+
+# ---- what a run still says after another commit ----
+FILES = {"ui/test_a.py": "def test_1(\ndef test_2(", "board/test_b.py": "def test_b(", "board/test_c.py": "from board.test_b import x\ndef test_c("}
+
+
+def book(now, **trees):
+    """usable() over made-up commits: {commit: (what is shared, {test file: content})}"""
+    runs = [{"commit": "old", "tiers": ["ui", "board", "static"], "whole": True, "tests": [
+        {"id": "ui/test_a.py::test_1", "tier": "ui", "outcome": "passed"}, {"id": "ui/test_a.py::test_2[x]", "tier": "ui", "outcome": "passed"},
+        {"id": "board/test_b.py::test_b", "tier": "board", "outcome": "passed"}, {"id": "board/test_c.py::test_c", "tier": "board", "outcome": "passed"},
+        {"id": "static/test_s.py::test_s", "tier": "static", "outcome": "passed"}]}, {"commit": "old", "check": "linux", "result": "ok"}]
+    return lambda *more: ev.usable(runs + list(more), now, lambda c: trees[c], FILES.__getitem__)
+
+
+SAME = {"ui/test_a.py": 1, "board/test_b.py": 1, "board/test_c.py": 1}
+ids = lambda out: {t["id"] for f in out for t in f.get("tests", [])}
+
+
+def test_nothing_changed_but_the_static_tier_runs_on_the_commit_itself():
+    out, again = book("new", old=("s", SAME), new=("s", SAME))()
+    assert again == [] and len(ids(out)) == 4 and out[0]["tiers"] == ["ui", "board"]
+
+
+def test_the_product_changed_and_nothing_counts():
+    out, again = book("new", old=("s", SAME), new=("other", SAME))()
+    assert out == [] and len(again) == 3
+
+
+def test_a_test_file_changed_and_every_test_in_it_runs_again():
+    b = book("new", old=("s", SAME), new=("s", {**SAME, "ui/test_a.py": 2}))
+    out, again = b()
+    assert ids(out) == {"board/test_b.py::test_b", "board/test_c.py::test_c"}
+    assert [a.split(": ")[1] for a in again] == ["ui/test_a.py::test_1", "ui/test_a.py::test_2[x]"]
+    part = {"commit": "new", "tiers": ["ui"], "whole": False, "tests": [{"id": "ui/test_a.py::test_1", "tier": "ui", "outcome": "passed"}]}
+    assert [a.split(": ")[1] for a in b(part)[1]] == ["ui/test_a.py::test_2[x]"]
+
+
+def test_a_test_file_that_imports_a_changed_one_runs_again_too():
+    out, again = book("new", old=("s", SAME), new=("s", {**SAME, "board/test_b.py": 2}))()
+    assert ids(out) == {"ui/test_a.py::test_1", "ui/test_a.py::test_2[x]"} and len(again) == 2
+
+
+def test_a_new_test_file_has_to_run():
+    FILES["ui/test_new.py"] = "def test_n("
+    out, again = book("new", old=("s", SAME), new=("s", {**SAME, "ui/test_new.py": 1}))()
+    assert again == ["never ran: ui/test_new.py"]

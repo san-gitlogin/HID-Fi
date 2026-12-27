@@ -25,8 +25,9 @@ fix lands a minute later: that fix is the next version.
 - the tests that stand for something that once went wrong passed, not skipped (`MUST_PASS` in `tests/support/evidence.py`);
 - lint for all systems, the command rules against the real shells, Linux and the Windows VM are written down: `python3 tools/release_ready.py --record windows-vm "what ran, result"`.
 
-`tests/run.py` keeps the evidence by itself. So: version number first, commit, then test, then release - a change after testing
-starts it over. A test that failed once and passed on a second run is named: find out why before going on. **A fault found by a person
+`tests/run.py` keeps the evidence by itself. So: version number first, commit, then test, then release. A change of the product or of
+what the tests share starts it all over; a changed test file runs again with the ones that import it; the static tier runs on the very
+commit that is released. A test that failed once and passed on a second run is named: find out why before going on. **A fault found by a person
 or by measuring gets a test, and a line in `MUST_PASS`, in the same change as its fix.**
 
 ## Checklist

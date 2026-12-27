@@ -171,7 +171,7 @@ def test_the_firmware_records_each_networks_mask_and_answers_bring_signed():
     loop = ino[ino.index("void loop() {"):]
     assert "netMoveTick();" in loop[:loop.index("\n}\n")]
     owner = ino[ino.index("void netOwnerHere(bool computer) {"):]
-    assert "if (netMoveTo.length()) return;" in owner[:owner.index("\n}\n")], \
+    assert "if (netMoveTo.length() || netLeaving) return;" in owner[:owner.index("\n}\n")], \
         "a heartbeat in the moment before an asked-for move must not anchor the network being left"
     online = ino[ino.index("void staCameOnline(const String& ip) {"):]
     assert "for (auto& c : compPaired) c.onLink = false;" in online[:online.index("\n}\n")]

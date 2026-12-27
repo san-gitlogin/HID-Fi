@@ -1,14 +1,21 @@
 """What was tested on exactly this code - and whether that is enough for a release.
 
-run.py writes one file a run (tests/.reports/evidence/<code>/), named by the content of hid_fi/, companion/, android/ and tests/
-as committed: change one of them and the evidence is for other code. A run on uncommitted code counts for nothing.
+run.py writes one file a run (tests/.reports/evidence/), with the commit it ran on. A run on uncommitted code counts for nothing.
 tools/release_ready.py reads them; tools/make_release.sh refuses without its yes.
+
+What a run still says after another commit:
+- anything of the product (hid_fi/, companion/, android/) or of what tests share (support, golden files, vectors, conftest, run.py)
+  changed: nothing. All of it runs again;
+- one test file changed: nothing about that file and the test files that import it. Those run again, every test in them;
+- the static tier reads the whole repository: it counts only on the very commit that is released.
 
 The rule: every tier in TIERS ran whole (no -k) at least once, the newest result of every test is not a failure, every test in
 MUST_PASS passed (not skipped), and every check in RECORDED was written down with its result.
 """
+import functools
 import hashlib
 import json
+import re
 import subprocess
 import time
 
@@ -45,34 +52,63 @@ def _git(*a):
     return subprocess.run(["git", *a], cwd=paths.TESTS.parent, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def _is_test(path):
+    return re.fullmatch(r"tests/.*/test_\w+\.py", path) is not None
+
+
+@functools.lru_cache(None)
+def tree(commit):
+    """(the product and what tests share, as one hash; {test file: its content}) of a commit"""
+    shared, tests = [], {}
+    for line in _git("ls-tree", "-r", commit, "--", *CODE).splitlines():
+        what, path = line.split("\t", 1)
+        if _is_test(path):
+            tests[path[len("tests/"):]] = what.split()[2]
+        elif path != "tests/support/evidence.py":        # this file only keeps the books
+            shared.append(line)
+    return hashlib.sha256("\n".join(shared).encode()).hexdigest()[:16], tests
+
+
 def code():
-    """(name of the committed code, is anything of it changed and not committed)"""
-    trees = [_git("rev-parse", f"HEAD:{d}") for d in CODE]
-    dirty = bool(_git("status", "--porcelain", "--", *CODE))
-    return hashlib.sha256(" ".join(trees).encode()).hexdigest()[:16], dirty
+    """(the commit, is anything of the code changed and not committed)"""
+    return _git("rev-parse", "HEAD"), bool(_git("status", "--porcelain", "--", *CODE))
 
 
-def folder(name):
-    return paths.REPORTS / "evidence" / name
+def stale(then, now, text):
+    """The test files whose results from `then` say nothing `now`: changed, gone, or importing one that is."""
+    out = {f for f in set(then) | set(now) if then.get(f) != now.get(f)}
+    while True:
+        names = {f.rsplit("/", 1)[1][:-3] for f in out}
+        more = {f for f in now if f not in out and any(re.search(rf"import.*\b{n}\b|from\s[\w.]*\b{n}\b", text(f)) for n in names)}
+        if not more:
+            return out
+        out |= more
 
 
-def _write(name, kind, data):
-    d = folder(name)
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{time.time_ns()}-{kind}.json"
-    f.write_text(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), **data}, indent=1), encoding="utf-8")
+def _text(f):
+    return (paths.TESTS / f).read_text(encoding="utf-8")
+
+
+def folder():
+    return paths.REPORTS / "evidence"
+
+
+def _write(commit, kind, data):
+    folder().mkdir(parents=True, exist_ok=True)
+    f = folder() / f"{time.time_ns()}-{kind}.json"
+    f.write_text(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "commit": commit, **data}, indent=1), encoding="utf-8")
     return f
 
 
-def save_run(name, rows, tiers, whole):
-    return _write(name, "run", {"tiers": list(tiers), "whole": whole,
-                                "tests": [{k: r[k] for k in ("id", "tier", "outcome")} for r in rows]})
+def save_run(commit, rows, tiers, whole):
+    return _write(commit, "run", {"tiers": list(tiers), "whole": whole,
+                                  "tests": [{k: r[k] for k in ("id", "tier", "outcome")} for r in rows]})
 
 
-def record(name, check, result):
+def record(commit, check, result):
     if check not in RECORDED:
         raise ValueError(f"{check} is not one of {', '.join(RECORDED)}")
-    return _write(name, "note", {"check": check, "result": result})
+    return _write(commit, "note", {"check": check, "result": result})
 
 
 def verdict(files):
@@ -109,5 +145,37 @@ def verdict(files):
     return problems, lines
 
 
-def load(name):
-    return [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder(name).glob("*.json"))]
+def usable(files, now, tree=tree, text=_text):
+    """(the evidence that still counts for commit `now`, what has to run again) - see the top of this file"""
+    shared, tests = tree(now)
+    out, lost, fresh = [], set(), set()
+    for f in files:
+        was, then = tree(f["commit"])
+        if was != shared:
+            continue
+        if "check" in f:
+            out.append(f)
+            continue
+        old = stale(then, tests, text)
+        keep = []
+        for t in f["tests"]:
+            file = t["id"].split("::")[0]
+            if file in old or (t["tier"] == "static" and f["commit"] != now):
+                name = t["id"].split("::")[-1].split("[")[0].split("@")[0]
+                if t["tier"] != "static" and file in tests and f"def {name}(" in text(file):
+                    lost.add(t["id"])                       # still there, so it has to be seen again
+            else:
+                keep.append(t)
+                fresh.add(t["id"])
+        tiers = [x for x in f["tiers"] if x != "static" or f["commit"] == now]
+        out.append({**f, "tests": keep, "tiers": tiers})
+    seen = {i.split("::")[0] for i in fresh}
+    again = [f"changed, and not run again: {i}" for i in sorted(lost - fresh)]
+    again += [f"never ran: {t}" for t in sorted(tests) if t.split("/")[0] in TIERS and t.split("/")[0] != "static" and t not in seen
+              and not any(x.startswith(t + "::") for x in lost)]
+    return out, again
+
+
+def load(now):
+    files = [json.loads(f.read_text(encoding="utf-8")) for f in sorted(folder().glob("*.json"))]
+    return usable([f for f in files if f.get("commit")], now)

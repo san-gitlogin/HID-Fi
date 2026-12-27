@@ -22,8 +22,10 @@ if __name__ == "__main__":
     if args.record:
         print(evidence.record(name, *args.record))
         sys.exit(0)
-    problems, lines = evidence.verdict(evidence.load(name))
-    print(f"code {name}\n  " + "\n  ".join(lines))
+    files, again = evidence.load(name)
+    problems, lines = evidence.verdict(files)
+    problems += again
+    print(f"commit {name[:9]}\n  " + "\n  ".join(lines))
     if problems:
         print("NOT READY:\n  " + "\n  ".join(problems))
         sys.exit(1)

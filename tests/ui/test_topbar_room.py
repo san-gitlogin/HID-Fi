@@ -21,6 +21,7 @@ def test_no_title_is_ever_cut(browser):
         cut = []
         for w in WIDTHS:
             ui.page.set_viewport_size({"width": w, "height": 760})
+            ui.page.wait_for_timeout(400)           # the buttons shrink over a moment: measured in the middle, a title was 3 px short
             for multi in (False, True):
                 ui.page.evaluate("m => { document.getElementById('btnVoiceTop').hidden = false;"
                                  "document.getElementById('connPill').classList.toggle('multi', m); }", multi)
