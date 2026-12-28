@@ -17,7 +17,12 @@ struct Desk {
     pull_after: Option<usize>,
 }
 #[derive(Clone, Default)]
-struct Fake(Arc<Mutex<Desk>>, FakeNet);
+struct Fake(
+    Arc<Mutex<Desk>>,
+    FakeNet,
+    Arc<Mutex<Option<Program>>>,
+    Arc<Mutex<BTreeMap<String, NewChip>>>,
+);
 struct FakePort {
     desk: Fake,
     mac: String,
@@ -35,6 +40,10 @@ impl Port for FakePort {
         for b in d {
             self.line.push(*b);
             if *b == b'\n' {
+                if self.line == b"?\n" && self.board.lock().unwrap().is_some() {
+                    self.out
+                        .extend(b"\n{\"hidfi_mini\":\"0.9\",\"mac\":\"x\"}\n");
+                }
                 if let Some(m) = self.board.lock().unwrap().as_mut() {
                     if let Some(a) = m.line(&self.line) {
                         self.out.extend(b"{\"hello\":1}\r\n");
@@ -213,7 +222,32 @@ impl Boards for FakeNet {
         }
     }
 }
+/// A new C3 on the cable: the flasher's simulated chip. When it has the program, it is a Mini.
+type NewChip = Arc<Mutex<hidfi_flash::sim::Sim>>;
+struct ChipPort(NewChip);
+impl Port for ChipPort {
+    fn write_all(&mut self, d: &[u8]) -> io::Result<()> {
+        self.0.lock().unwrap().write_all(d)
+    }
+    fn read(&mut self, b: &mut [u8], t: u32) -> io::Result<usize> {
+        std::thread::sleep(Duration::from_micros(20));
+        self.0.lock().unwrap().read(b, t)
+    }
+    fn set_dtr(&mut self, on: bool) -> io::Result<()> {
+        self.0.lock().unwrap().set_dtr(on)
+    }
+    fn set_rts(&mut self, on: bool) -> io::Result<()> {
+        self.0.lock().unwrap().set_rts(on)
+    }
+    fn set_baud(&mut self, _: u32) -> io::Result<()> {
+        Ok(())
+    }
+    fn sleep_ms(&mut self, _: u32) {}
+}
 impl Cables for Fake {
+    fn program(&self) -> Option<Program> {
+        *self.2.lock().unwrap()
+    }
     fn list(&self) -> Vec<Chip> {
         self.0
             .lock()
@@ -234,6 +268,20 @@ impl Cables for Fake {
             return Err("Another program is using this Mini's cable.".into());
         }
         *k.opened.entry(c.mac.clone()).or_default() += 1;
+        if let Some(chip) = self.3.lock().unwrap().get(&c.mac) {
+            let is_mini = {
+                let s = chip.lock().unwrap();
+                !s.waits_in_loader()
+                    && self
+                        .2
+                        .lock()
+                        .unwrap()
+                        .is_some_and(|p| s.flash[0x1_0000..].starts_with(p.parts.app))
+            };
+            if !is_mini {
+                return Ok(Box::new(ChipPort(chip.clone())));
+            }
+        }
         Ok(Box::new(FakePort {
             desk: self.clone(),
             mac: c.mac,
@@ -622,10 +670,10 @@ fn nothing_happens_nothing_is_drawn() {
     let n = app.changes.load(Ordering::Relaxed);
     std::thread::sleep(TURN * 4);
     assert_eq!(app.changes.load(Ordering::Relaxed), n);
+    let opened = f.0.lock().unwrap().opened[&mac(1)];
     assert_eq!(
-        f.0.lock().unwrap().opened[&mac(1)],
-        1,
-        "and the port is left alone"
+        opened, 2,
+        "who it is, and its version; then the port is left alone"
     );
 }
 
@@ -1202,4 +1250,178 @@ fn a_microphone_is_switched_only_where_there_is_one_and_somebody_to_tell_it() {
         e.contains("no microphone that can be switched") || e.contains("No HID-Fi"),
         "{e}"
     );
+}
+
+/// The program's files as mini/build.sh makes them, small.
+fn program() -> Program {
+    fn image(len: usize) -> Vec<u8> {
+        use sha2::{Digest, Sha256};
+        let mut v = vec![0u8; 24];
+        (v[0], v[1], v[12], v[23]) = (0xE9, 1, 5, 1);
+        v.extend([0, 0, 0, 0]);
+        v.extend((len as u32).to_le_bytes());
+        v.extend(vec![7; len]);
+        while v.len() % 16 != 15 {
+            v.push(0);
+        }
+        v.push(0);
+        let h = Sha256::digest(&v);
+        v.extend(h);
+        v
+    }
+    let mut table = vec![];
+    for (kind, sub, at, size) in [
+        (1u8, 2u8, 0x9000u32, 0x5000u32),
+        (1, 0, 0xE000, 0x2000),
+        (0, 16, 0x1_0000, 0x14_0000),
+        (0, 17, 0x15_0000, 0x14_0000),
+        (1, 130, 0x29_0000, 0x16_0000),
+    ] {
+        table.extend([0xAA, 0x50, kind, sub]);
+        table.extend(at.to_le_bytes());
+        table.extend(size.to_le_bytes());
+        table.extend([b'x'; 16]);
+        table.extend([0; 4]);
+    }
+    table.resize(0xC00, 0xFF);
+    let keep = |v: Vec<u8>| -> &'static [u8] { Box::leak(v.into_boxed_slice()) };
+    Program {
+        version: "1.0",
+        parts: hidfi_flash::mini::Parts {
+            boot: keep(image(3000)),
+            table: keep(table),
+            choice: keep(vec![1; 0x2000]),
+            app: keep(image(30_000)),
+            ear: keep(vec![9; 9000]),
+        },
+    }
+}
+impl Fake {
+    fn new_chip(&self, no: u8, chip_id: u32) -> NewChip {
+        let mut s = hidfi_flash::sim::Sim::new(
+            vec![0; hidfi_flash::sim::FLASH],
+            std::array::from_fn(|i| no + i as u8),
+        );
+        s.jtag = true;
+        s.faults.chip_id = Some(chip_id);
+        let s = Arc::new(Mutex::new(s));
+        self.3.lock().unwrap().insert(mac(no), s.clone());
+        self.plug(no, &mini(no));
+        s
+    }
+}
+fn cable(v: &MinisView, no: u8) -> Option<Cable> {
+    v.cables.iter().find(|c| c.mac == mac(no)).cloned()
+}
+
+#[test]
+fn two_new_chips_become_minis_at_once_and_a_wrong_one_is_left_as_it_is() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    *f.2.lock().unwrap() = Some(program());
+    f.new_chip(10, 5);
+    f.new_chip(30, 5);
+    let s3 = f.new_chip(50, 9);
+    let app = App::on(d.path(), &f);
+    app.until("all three offered", |v| {
+        v.cables.iter().filter(|c| c.is == OnCable::Else).count() == 3
+    });
+    for no in [10, 30, 50] {
+        app.act(Do::Make {
+            mac: mac(no),
+            keep: false,
+        })
+        .unwrap();
+    }
+    assert!(
+        app.act(Do::Make {
+            mac: mac(10),
+            keep: false
+        })
+        .is_err()
+            || cable(&app.view(), 10).unwrap().is == OnCable::New,
+        "not twice at once"
+    );
+    let v = app.until("two are Minis now", |v| {
+        is(v, 10) == Some(OnCable::New) && is(v, 30) == Some(OnCable::New)
+    });
+    assert_eq!(
+        cable(&v, 10).unwrap().version.as_deref(),
+        Some("0.9"),
+        "it says its version itself"
+    );
+    let v = app.until("the third says why not", |v| {
+        cable(v, 50).is_some_and(|c| c.note.is_some())
+    });
+    let c = cable(&v, 50).unwrap();
+    assert!(c.note.unwrap().1.contains("ESP32-S3") && !c.busy && c.making.is_none());
+    assert_eq!(s3.lock().unwrap().written_total(), 0);
+    app.set_up(10, "Hall", false).unwrap();
+}
+
+#[test]
+fn a_new_chip_that_is_pulled_out_says_so_and_works_the_next_time() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    *f.2.lock().unwrap() = Some(program());
+    let chip = f.new_chip(10, 5);
+    chip.lock().unwrap().faults.power_cut_after_bytes = Some(20_000);
+    let app = App::on(d.path(), &f);
+    app.until("offered", |v| is(v, 10) == Some(OnCable::Else));
+    app.act(Do::Make {
+        mac: mac(10),
+        keep: false,
+    })
+    .unwrap();
+    app.until("said", |v| {
+        cable(v, 10).is_some_and(|c| c.note.is_some() && !c.busy)
+    });
+    chip.lock().unwrap().reconnect();
+    app.act(Do::Make {
+        mac: mac(10),
+        keep: false,
+    })
+    .unwrap();
+    app.until("a Mini", |v| is(v, 10) == Some(OnCable::New));
+}
+
+#[test]
+fn a_board_is_offered_only_with_the_program_and_never_again_after_a_no() {
+    let (d, f) = (dir(), Fake::default());
+    f.new_chip(10, 5);
+    let app = App::on(d.path(), &f);
+    std::thread::sleep(LOOK + TURN * 2);
+    assert!(
+        app.view().cables.is_empty(),
+        "this app has no program: nothing to offer"
+    );
+    assert!(app
+        .act(Do::Make {
+            mac: mac(10),
+            keep: false
+        })
+        .is_err());
+    *f.2.lock().unwrap() = Some(program());
+    app.until("offered", |v| is(v, 10) == Some(OnCable::Else));
+    app.act(Do::NotThis { mac: mac(10) }).unwrap();
+    app.until("gone", |v| v.cables.is_empty());
+    app.w.quit();
+    let app = App::on(d.path(), &f);
+    std::thread::sleep(LOOK + TURN * 2);
+    assert!(app.view().cables.is_empty(), "also after a new start");
+}
+
+#[test]
+fn versions_are_compared_as_numbers() {
+    for (new, has, want) in [
+        ("0.10", "0.9", true),
+        ("1.0", "0.9.9", true),
+        ("0.1", "0.1", false),
+        ("0.1", "0.2", false),
+        ("0.1.1", "0.1", true),
+        ("x", "0.1", false),
+        ("0.2", "", false),
+    ] {
+        assert_eq!(newer(new, has), want, "{new} {has}");
+    }
 }

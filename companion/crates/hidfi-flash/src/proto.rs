@@ -69,18 +69,51 @@ pub enum SafeWrite {
     /// starts the firmware instead of the ROM loader (esptool's hard_reset for the
     /// ESP32-S3, arduino-esp32 issue 6762).
     ClearForceDownload,
+    /// ESP32-C3 reached over its own USB: its two watchdogs would restart it in the middle of a write. Their lock opened, the
+    /// first one off, the second one feeding itself, locked again (esptool v5.3.1, targets/esp32c3.py `disable_watchdogs`).
+    /// The next reset undoes all of it.
+    C3WatchdogOpen,
+    C3WatchdogOff,
+    C3WatchdogLock,
+    C3SuperOpen,
+    C3SuperFeeds,
+    C3SuperLock,
 }
 
 pub const RTC_CNTL_OPTION1_REG: u32 = 0x6000_812C;
+/// The C3's (its fuses lie elsewhere): never written either.
+pub const EFUSE_RANGE_C3: std::ops::Range<u32> = 0x6000_8800..0x6000_9000;
 pub const EFUSE_RANGE: std::ops::Range<u32> = 0x6000_7000..0x6000_8000;
 
 impl SafeWrite {
-    pub const ALL: &'static [SafeWrite] = &[SafeWrite::ClearForceDownload];
+    pub const QUIET_C3: &'static [SafeWrite] = &[
+        SafeWrite::C3WatchdogOpen,
+        SafeWrite::C3WatchdogOff,
+        SafeWrite::C3WatchdogLock,
+        SafeWrite::C3SuperOpen,
+        SafeWrite::C3SuperFeeds,
+        SafeWrite::C3SuperLock,
+    ];
+    pub const ALL: &'static [SafeWrite] = &[
+        SafeWrite::ClearForceDownload,
+        SafeWrite::C3WatchdogOpen,
+        SafeWrite::C3WatchdogOff,
+        SafeWrite::C3WatchdogLock,
+        SafeWrite::C3SuperOpen,
+        SafeWrite::C3SuperFeeds,
+        SafeWrite::C3SuperLock,
+    ];
 
     /// (address, value, mask)
     pub fn target(self) -> (u32, u32, u32) {
         match self {
             SafeWrite::ClearForceDownload => (RTC_CNTL_OPTION1_REG, 0, 0x1),
+            SafeWrite::C3WatchdogOpen => (0x6000_80A8, 0x50D8_3AA1, u32::MAX),
+            SafeWrite::C3WatchdogOff => (0x6000_8090, 0, u32::MAX),
+            SafeWrite::C3WatchdogLock => (0x6000_80A8, 0, u32::MAX),
+            SafeWrite::C3SuperOpen => (0x6000_80B0, 0x8F1D_312A, u32::MAX),
+            SafeWrite::C3SuperFeeds => (0x6000_80AC, 1 << 31, 1 << 31),
+            SafeWrite::C3SuperLock => (0x6000_80B0, 0, u32::MAX),
         }
     }
 
@@ -171,18 +204,33 @@ mod tests {
 
     #[test]
     fn the_only_register_writes_touch_no_efuse() {
+        // Each one by hand: a new write fails here until somebody has looked up what it does.
+        const KNOWN: [(u32, u32, u32); 7] = [
+            (0x6000_812C, 0, 1), // ESP32-S3 RTC_CNTL_OPTION1: only the force-download bit
+            (0x6000_80A8, 0x50D8_3AA1, u32::MAX), // ESP32-C3 RTC_CNTL_WDTWPROTECT: the key
+            (0x6000_8090, 0, u32::MAX), // ESP32-C3 RTC_CNTL_WDTCONFIG0: off
+            (0x6000_80A8, 0, u32::MAX), // ... locked again
+            (0x6000_80B0, 0x8F1D_312A, u32::MAX), // ESP32-C3 RTC_CNTL_SWD_WPROTECT: the key
+            (0x6000_80AC, 1 << 31, 1 << 31), // ESP32-C3 RTC_CNTL_SWD_CONF: only "feed yourself"
+            (0x6000_80B0, 0, u32::MAX), // ... locked again
+        ];
+        assert_eq!(
+            SafeWrite::ALL
+                .iter()
+                .map(|w| w.target())
+                .collect::<Vec<_>>(),
+            KNOWN
+        );
         for w in SafeWrite::ALL {
-            let (addr, _, mask) = w.target();
+            let (addr, _, _) = w.target();
             assert!(
-                !EFUSE_RANGE.contains(&addr),
-                "{w:?} writes into the eFuse block"
-            );
-            assert_eq!(
-                (addr, mask),
-                (RTC_CNTL_OPTION1_REG, 1),
-                "{w:?}: only the force-download bit"
+                !EFUSE_RANGE.contains(&addr) && !EFUSE_RANGE_C3.contains(&addr),
+                "{w:?} would burn a fuse"
             );
         }
+        assert!(SafeWrite::QUIET_C3
+            .iter()
+            .all(|w| SafeWrite::ALL.contains(w)));
     }
 
     #[test]

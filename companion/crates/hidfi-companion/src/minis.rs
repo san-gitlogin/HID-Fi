@@ -13,6 +13,10 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// build.rs puts it there: the files of HIDFI_MINI_DIR, or nothing.
+mod built_in {
+    include!(concat!(env!("OUT_DIR"), "/mini_program.rs"));
+}
 pub mod ear;
 pub mod line;
 mod web;
@@ -50,6 +54,10 @@ pub struct Cable {
     pub note: Option<(bool, String)>,
     /// It asks for a yes: it belongs to another home.
     pub ask: bool,
+    /// Its program's version, as it says itself.
+    pub version: Option<String>,
+    /// The program is being written, so many percent.
+    pub making: Option<u8>,
 }
 /// What became of the last thing a person asked for (the page shows each number once).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -82,6 +90,8 @@ pub struct MinisView {
     pub waiting: bool,
     /// Tasks for this computer may be said at a Mini. `None`: it does not listen (no speech model yet, or no home).
     pub tasks: Option<bool>,
+    /// The Mini's program that comes with this app.
+    pub program: Option<&'static str>,
     /// What a HID-Fi of the home hears from them now, by number; a Mini that is missing here is not known.
     pub there: BTreeMap<i32, line::Known>,
     pub said: Said,
@@ -113,6 +123,15 @@ pub enum Do {
     },
     Remove {
         node: i32,
+    },
+    /// Put the Mini's program on this board. `keep`: a newer one, its home stays.
+    Make {
+        mac: String,
+        keep: bool,
+    },
+    /// This board is something else: do not offer it again.
+    NotThis {
+        mac: String,
     },
     /// Its microphone: off, or on again.
     Mic {
@@ -156,6 +175,11 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
             room: text("room")?,
         }),
         "remove" => Some(Do::Remove { node: node()? }),
+        "make" => Some(Do::Make {
+            mac: mac()?,
+            keep: v["keep"].as_bool()?,
+        }),
+        "not_this" => Some(Do::NotThis { mac: mac()? }),
         "mic" => Some(Do::Mic {
             node: node()?,
             on: v["on"].as_bool()?,
@@ -185,6 +209,50 @@ enum Msg {
     Quit,
 }
 
+/// The Mini's program, as it came with this app.
+#[derive(Clone, Copy)]
+pub struct Program {
+    pub version: &'static str,
+    pub parts: hidfi_flash::mini::Parts<'static>,
+}
+enum Making {
+    At(u8),
+    Over(Result<(), String>),
+}
+fn why_not_made(e: &hidfi_flash::flasher::FlashError) -> String {
+    use hidfi_flash::flasher::FlashError as F;
+    match e {
+        F::WrongChip(9) => {
+            "This is an ESP32-S3, a HID-Fi's chip. A Mini needs an ESP32-C3. Nothing was changed."
+                .into()
+        }
+        F::WrongChip(_) => {
+            "This is not an ESP32-C3, and a Mini needs one. Nothing was changed.".into()
+        }
+        F::Port(_) => {
+            "The cable was pulled out, or the board went away. Plug it in and try again.".into()
+        }
+        F::Timeout(_) => {
+            "The board does not answer. Hold its BOOT button while you plug it in, then try again."
+                .into()
+        }
+        F::Cancelled => "Stopped.".into(),
+        F::Check(_) | F::Refused(..) => {
+            "It could not be written correctly. Try again, with another cable if it happens twice."
+                .into()
+        }
+    }
+}
+/// Is `new` newer than what the Mini says it has? Numbers with dots; anything else is not compared.
+pub fn newer(new: &str, has: &str) -> bool {
+    let n = |v: &str| {
+        v.split('.')
+            .map(|p| p.parse::<u32>().ok())
+            .collect::<Option<Vec<_>>>()
+    };
+    matches!((n(new), n(has)), (Some(a), Some(b)) if a > b)
+}
+
 /// A chip's own USB port on this computer: its address and its path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chip {
@@ -194,6 +262,10 @@ pub struct Chip {
 pub trait Cables: Send {
     fn list(&self) -> Vec<Chip>;
     fn open(&self, path: &str) -> Result<Box<dyn Port + Send>, String>;
+    /// What a new Mini gets. `None`: this app was built without it.
+    fn program(&self) -> Option<Program> {
+        None
+    }
 }
 /// How this computer writes down what is said.
 pub struct Engines {
@@ -231,6 +303,9 @@ impl Boards for NoBoards {
 }
 pub struct RealCables;
 impl Cables for RealCables {
+    fn program(&self) -> Option<Program> {
+        built_in::PROGRAM
+    }
     fn list(&self) -> Vec<Chip> {
         let Ok(ports) = serialport::available_ports() else {
             return Vec::new();
@@ -298,6 +373,7 @@ impl Worker {
                     looked: None,
                     ours: vec![],
                     nodes: vec![],
+                    making: BTreeMap::new(),
                     there: BTreeMap::new(),
                     damaged: false,
                     seen: BTreeMap::new(),
@@ -337,6 +413,7 @@ struct Run {
     /// The addresses of the home's HID-Fis, as of the last look: the lines ask twenty times a second.
     ours: Vec<String>,
     nodes: Vec<i32>,
+    making: BTreeMap<String, Receiver<Making>>,
     there: BTreeMap<i32, line::Known>,
     damaged: bool,
     seen: BTreeMap<String, Cable>,
@@ -356,10 +433,17 @@ impl Run {
                 self.looked = Some(Instant::now());
             }
             self.talk_lines();
-            match rx.recv_timeout(if self.lines.any() { STEP } else { TURN }) {
+            match rx.recv_timeout(if self.lines.any() || !self.making.is_empty() {
+                STEP.max(if self.lines.any() { STEP } else { TURN / 3 })
+            } else {
+                TURN
+            }) {
                 Ok(Msg::Do(d, done)) => {
                     let said = match &d {
-                        Do::SetUp { .. } | Do::Join { .. } => None, // told on its own card
+                        Do::SetUp { .. }
+                        | Do::Join { .. }
+                        | Do::Make { .. }
+                        | Do::NotThis { .. } => None, // told on its own card
                         Do::Tasks { on } => Some(if *on {
                             "Your Minis can ask this computer now."
                         } else {
@@ -405,10 +489,16 @@ impl Run {
             cables: self
                 .seen
                 .values()
-                .filter(|c| c.is != OnCable::Else)
+                .filter(|c| {
+                    c.is != OnCable::Else
+                        || c.making.is_some()
+                        || c.note.is_some()
+                        || self.bare(&c.mac)
+                })
                 .cloned()
                 .collect(),
             boards: self.near.values().cloned().collect(),
+            program: self.cables.program().map(|p| p.version),
             there: self.there.clone(),
             tasks: self
                 .lines
@@ -477,7 +567,10 @@ impl Run {
             });
         }
         let chips = self.cables.list();
-        self.seen.retain(|m, _| chips.iter().any(|c| c.mac == *m));
+        self.made();
+        // One that is being written goes away for a moment when it restarts
+        self.seen
+            .retain(|m, _| chips.iter().any(|c| c.mac == *m) || self.making.contains_key(m));
         for c in chips {
             if self.seen.contains_key(&c.mac) {
                 continue;
@@ -488,6 +581,8 @@ impl Run {
                 busy: false,
                 note: None,
                 ask: false,
+                version: None,
+                making: None,
             };
             self.seen.insert(c.mac.clone(), e.clone());
             // Not shown while it is asked: most boards on a desk are not Minis.
@@ -499,10 +594,119 @@ impl Run {
                 Ok(_) => OnCable::Else,
                 Err(why) => OnCable::Unusable(why),
             };
+            if !matches!(e.is, OnCable::Else | OnCable::Unusable(_)) {
+                e.version = self.version(&c);
+            }
             self.seen.insert(c.mac.clone(), e);
             self.show();
         }
         self.show();
+    }
+    /// A chip without a Mini's program, that could get one: this app has it, and nobody has said "not this one".
+    fn bare(&self, mac: &str) -> bool {
+        self.cables.program().is_some() && !self.store.no_minis().iter().any(|m| m == mac)
+    }
+    /// "?": what it is. Anything but a Mini's answer is no version.
+    fn version(&self, c: &Chip) -> Option<String> {
+        let mut port = self.cables.open(&c.path).ok()?;
+        port.write_all(b"\n?\n").ok()?;
+        let (end, mut got, mut b) = (
+            Instant::now() + Duration::from_millis(500),
+            Vec::new(),
+            [0u8; 512],
+        );
+        while Instant::now() < end && got.len() < 8192 {
+            let n = port.read(&mut b, 50).ok()?;
+            got.extend(&b[..n]);
+            let text = String::from_utf8_lossy(&got).into_owned();
+            let said = text.split('\n').rev().skip(1).find_map(|l| {
+                serde_json::from_str::<Value>(l.trim()).ok()?["hidfi_mini"]
+                    .as_str()
+                    .map(str::to_string)
+            });
+            if said.is_some() {
+                return said.filter(|v| v.len() <= 16 && v.chars().all(|c| c.is_ascii_graphic()));
+            }
+        }
+        None
+    }
+    /// The Mini's program onto a chip, in a thread of its own: it takes a while, and voices and other Minis do not wait for it.
+    fn make(&mut self, mac: &str, keep: bool) -> Result<(), String> {
+        let program = self
+            .cables
+            .program()
+            .ok_or("This app does not have the Mini's program with it.")?;
+        let chip = self
+            .cables
+            .list()
+            .into_iter()
+            .find(|c| c.mac == mac)
+            .ok_or("This board is not on a cable any more.")?;
+        let c = self
+            .seen
+            .get_mut(mac)
+            .ok_or("This board is not on a cable any more.")?;
+        let may = match c.is {
+            OnCable::Else | OnCable::New => true,
+            // What belongs somewhere only gets a newer program, and stays where it belongs
+            OnCable::Ours(_) | OnCable::Others => keep,
+            OnCable::Asking | OnCable::Unusable(_) => false,
+        };
+        if !may || c.busy {
+            return Err("This cannot be done with this board now.".into());
+        }
+        let at = hidfi_core::discovery::Mac::parse(mac).ok_or("This board has no address.")?;
+        let port = self.cables.open(&chip.path)?;
+        let (tx, rx) = channel();
+        (c.busy, c.note, c.making) = (true, None, Some(0));
+        self.making.insert(mac.to_string(), rx);
+        std::thread::Builder::new()
+            .name("a new Mini".into())
+            .spawn(move || {
+                let mut f = hidfi_flash::flasher::Flasher::new(crate::recovery::DynPort(port));
+                let r =
+                    hidfi_flash::mini::write(&mut f, at.0, program.parts, keep, &mut |n, all| {
+                        tx.send(Making::At((n * 100 / all.max(1)) as u8)).is_ok()
+                    });
+                let _ = tx.send(Making::Over(r.map_err(|e| why_not_made(&e))));
+            })
+            .map_err(|_| "This could not be begun.")?;
+        Ok(())
+    }
+    /// How far the new ones are.
+    fn made(&mut self) {
+        let mut over = vec![];
+        for (mac, rx) in &self.making {
+            loop {
+                match rx.try_recv() {
+                    Ok(Making::At(p)) => {
+                        if let Some(c) = self.seen.get_mut(mac) {
+                            c.making = Some(p);
+                        }
+                    }
+                    Ok(Making::Over(r)) => over.push((mac.clone(), r)),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        if !over.iter().any(|o| o.0 == *mac) {
+                            over.push((mac.clone(), Err("It broke off. Try again.".into())));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        for (mac, r) in over {
+            self.making.remove(&mac);
+            match r {
+                // It is asked again who it is, as if it had just been plugged in
+                Ok(()) => drop(self.seen.remove(&mac)),
+                Err(why) => {
+                    if let Some(c) = self.seen.get_mut(&mac) {
+                        (c.busy, c.making, c.note) = (false, None, Some((false, why)));
+                    }
+                }
+            }
+        }
     }
     /// One talk over one cable, to its end.
     fn talk(&mut self, c: &Chip, to: Become, yes: bool, most: Duration) -> Result<Status, String> {
@@ -702,6 +906,22 @@ impl Run {
         if let Do::Join { mac, yes } = d {
             return self.join(&mac, yes);
         }
+        if let Do::Make { mac, keep } = &d {
+            let r = self.make(mac, *keep);
+            if let (Err(why), Some(c)) = (&r, self.seen.get_mut(mac)) {
+                c.note = Some((false, why.clone()));
+            }
+            return r;
+        }
+        if let Do::NotThis { mac } = &d {
+            if let Some(c) = self.seen.get_mut(mac) {
+                c.note = None;
+            }
+            return self
+                .store
+                .not_a_mini(mac)
+                .map_err(|_| "This could not be saved.".into());
+        }
         if let Do::Mic { node, on } = d {
             let now = self.t0.elapsed().as_millis() as u32;
             let h = self
@@ -758,7 +978,12 @@ impl Run {
                 keys,
             } => h.house().shortcut(node, button, core, keys.trim()),
             Do::Remove { node } => h.house().remove(node),
-            Do::SetUp { .. } | Do::Join { .. } | Do::Tasks { .. } | Do::Mic { .. } => {
+            Do::SetUp { .. }
+            | Do::Join { .. }
+            | Do::Tasks { .. }
+            | Do::Mic { .. }
+            | Do::Make { .. }
+            | Do::NotThis { .. } => {
                 unreachable!()
             }
         }?;

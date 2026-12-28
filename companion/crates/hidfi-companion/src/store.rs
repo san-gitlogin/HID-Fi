@@ -134,6 +134,24 @@ impl Store {
         write_atomic(&self.dir.join("state.json"), &body, false)
     }
 
+    /// Boards a person said are something else: never offered as a new Mini again.
+    pub fn no_minis(&self) -> Vec<String> {
+        let t = fs::read_to_string(self.dir.join("not-minis")).unwrap_or_default();
+        t.lines().map(str::to_string).collect()
+    }
+    pub fn not_a_mini(&self, mac: &str) -> std::io::Result<()> {
+        let mut all = self.no_minis();
+        if all.iter().any(|m| m == mac) {
+            return Ok(());
+        }
+        all.push(mac.into());
+        write_atomic(
+            &self.dir.join("not-minis"),
+            all.join("\n").as_bytes(),
+            false,
+        )
+    }
+
     /// May tasks for this computer be said at a Mini? Off until a person says so: everybody in the room can speak to one.
     pub fn mini_tasks(&self) -> bool {
         self.dir.join("minis-may-ask").exists()

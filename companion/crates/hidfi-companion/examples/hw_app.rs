@@ -43,7 +43,29 @@ impl UsbList for OnlyBoard {
     }
 }
 
+/// What the app would write to its log file, on stderr.
+struct Say;
+impl log::Log for Say {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.target().starts_with("hidfi")
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!(
+                "LOG {:?} {}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|t| t.as_millis() % 1_000_000)
+                    .unwrap_or(0),
+                r.args()
+            );
+        }
+    }
+    fn flush(&self) {}
+}
+
 fn main() {
+    let _ = log::set_logger(&Say).map(|()| log::set_max_level(log::LevelFilter::Debug));
     let a: Vec<String> = std::env::args().collect();
     let store = Store::open(a[1].clone().into()).unwrap();
     let mut st = store.state();

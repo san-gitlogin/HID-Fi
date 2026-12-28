@@ -60,3 +60,6 @@ ureq = { version = "3.5.0", default-features = false, features = ["rustls-no-pro
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 ksni = { version = "0.3", default-features = false, features = ["async-io", "blocking"] }
 notify-rust = { version = "4", default-features = false, features = ["z"] }
+
+[dev-dependencies]
+sha2 = "0.10.9"

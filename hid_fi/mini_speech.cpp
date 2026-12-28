@@ -25,8 +25,10 @@ static model_iface_data_t* net = nullptr;
 static bool listed = false;
 volatile int speech_trouble[4], speech_step;
 static int nowhere(void*, const char*, int n) { return n; }
-void speech_quiet() {
-    static FILE* f = nullptr;
+void speech_quiet(bool quiet) {
+    static FILE *f = nullptr, *out = nullptr, *err = nullptr;
+    if (!quiet) { if (out) { stdout = out; stderr = err; out = nullptr; } return; }
+    if (!out) { out = stdout; err = stderr; }
     if (!f) f = funopen(nullptr, nullptr, nowhere, nullptr, nullptr);
     if (f) stdout = stderr = f;               // a task's own, in this system; everybody else prints as before
 }

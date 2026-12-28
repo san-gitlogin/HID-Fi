@@ -923,3 +923,8 @@ def _mini_second(win):
 @then(parsers.parse('the Minis stand in the order "{names}"'))
 def _mini_order(win, names):
     assert win.page.locator("#mgrid > .mini h3").all_inner_texts() == names.split(", ")
+
+
+@when(parsers.parse('I click the first "{label}"'))
+def _click_first(win, label):
+    win.page.locator("#mgrid").get_by_role("button", name=label, exact=True).first.click()

@@ -741,6 +741,14 @@ fn minis_json(v: &View) -> Value {
     use crate::minis::OnCable;
     use hidfi_mini::home::Seen;
     let ready = m.list["cores"].as_array().is_some_and(|c| !c.is_empty());
+    // The version it could have, if that is a newer one than its own
+    let newer = |c: &crate::minis::Cable| {
+        m.program.filter(|p| {
+            c.version
+                .as_deref()
+                .is_some_and(|v| crate::minis::newer(p, v))
+        })
+    };
     let cables: Vec<Value> = m
         .cables
         .iter()
@@ -769,10 +777,11 @@ fn minis_json(v: &View) -> Value {
                         .into(),
                 ),
                 OnCable::Unusable(why) => ("unusable", "Mini that cannot be reached", why.clone()),
-                OnCable::Asking | OnCable::Ours(_) | OnCable::Else => return None,
+                OnCable::Else => ("bare", "A board without a Mini's program", "Is it a new ESP32-C3? Then it can become a Mini. Everything on it is erased.".into()),
+                OnCable::Asking | OnCable::Ours(_) => return None,
             };
             Some(
-                json!({"mac": c.mac, "state": state, "title": title, "text": text, "busy": c.busy,
+                json!({"mac": c.mac, "state": state, "title": title, "text": text, "busy": c.busy, "making": c.making, "newer": newer(c),
             "note": c.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))}),
             )
         })
@@ -790,6 +799,7 @@ fn minis_json(v: &View) -> Value {
                 "listens": known.and_then(|k| k.mic),
                 "mutes": things.iter().any(|t| t["kind"] == "mic" && t["set"] == true),
             "things": things.iter().filter(|t| t["kind"] != "mic" && t["kind"] != "sign").map(|t| t["name"].clone()).collect::<Vec<_>>(),
+            "making": cable.and_then(|c| c.making), "newer": cable.and_then(newer),
             "plugged": cable.is_some(), "busy": cable.is_some_and(|c| c.busy),
             "note": cable.and_then(|c| c.note.as_ref()).map(|(good, t)| json!({"good": good, "text": t}))})
     }).collect();

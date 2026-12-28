@@ -19,6 +19,7 @@ const EN_US: u16 = 0x0409;
 fn main() {
     println!("cargo:rerun-if-changed=assets/app.ico");
     println!("cargo:rerun-if-changed=build.rs");
+    mini_program();
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -30,6 +31,28 @@ fn main() {
     // Bins only: the app and its examples' own .exe files are what Windows shows.
     println!("cargo:rustc-link-arg-bins={}", out.display());
     println!("cargo:rustc-link-arg-examples={}", out.display());
+}
+
+/// The Mini's own program, so that a new one needs no download: HIDFI_MINI_DIR is a folder with version, boot.bin, table.bin,
+/// choice.bin, app.bin and ear.bin (HID-Fi Mini: mini/pack.sh). Without it the app is built without, and does not offer it.
+fn mini_program() {
+    println!("cargo:rerun-if-env-changed=HIDFI_MINI_DIR");
+    let out = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let mut code = String::from("pub const PROGRAM: Option<super::Program> = None;\n");
+    if let Some(d) = env::var_os("HIDFI_MINI_DIR").map(PathBuf::from) {
+        let version = fs::read_to_string(d.join("version")).expect("HIDFI_MINI_DIR/version");
+        code = format!("pub const PROGRAM: Option<super::Program> = Some(super::Program {{ version: {:?}, parts: hidfi_flash::mini::Parts {{ ", version.trim());
+        for n in ["boot", "table", "choice", "app", "ear"] {
+            let from = d.join(format!("{n}.bin"));
+            println!("cargo:rerun-if-changed={}", from.display());
+            fs::copy(&from, out.join(format!("mini-{n}.bin")))
+                .expect("a part of the Mini's program");
+            code +=
+                &format!("{n}: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/mini-{n}.bin\")), ");
+        }
+        code += "} });\n";
+    }
+    fs::write(out.join("mini_program.rs"), code).unwrap();
 }
 
 /// The whole .res file: the empty entry every .res starts with, each image of the

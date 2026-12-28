@@ -57,6 +57,8 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-new-chips | 380 |
+      | minis-new-chips | 1280 |
       | minis-there-or-not | 380 |
       | minis-there-or-not | 880 |
       | minis-not-told-yet | 380 |
@@ -958,3 +960,23 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-there-or-not"
     And I click "Let it listen" on the Mini "Kitchen"
     Then the app is asked about a Mini {"op": "mic", "node": 2, "on": true}
+
+  Scenario: A new chip becomes a Mini after a yes, and says how far it is
+    When the app shows "minis-new-chips"
+    Then the window reads "Writing its program, 42 %. Leave it plugged in."
+    And the window reads "This is an ESP32-S3, a HID-Fi's chip."
+    When I click the first "Make it a Mini"
+    Then a dialog asks "Make this board a Mini?" naming "Everything on it is erased"
+    And the app is asked nothing about a Mini
+    When I answer "Make it a Mini"
+    Then the app is asked about a Mini {"op": "make", "mac": "0A0B0C000021", "keep": false}
+
+  Scenario: A board that is something else is not offered again
+    When the app shows "minis-new-chips"
+    And I click the first "Not this one"
+    Then the app is asked about a Mini {"op": "not_this", "mac": "0A0B0C000021"}
+
+  Scenario: A plugged-in Mini with an older program can be updated, and keeps its home
+    When the app shows "minis-new-chips"
+    And I click "Update to 0.2" on the Mini "Hall"
+    Then the app is asked about a Mini {"op": "make", "mac": "0A0B0C000011", "keep": true}

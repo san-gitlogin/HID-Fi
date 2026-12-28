@@ -130,6 +130,8 @@ fn minis(
                 busy,
                 note: note.map(|(g, t)| (g, t.into())),
                 ask: false,
+                version: None,
+                making: None,
             })
             .collect(),
         ..Default::default()
@@ -528,6 +530,12 @@ pub fn all() -> Vec<(&'static str, View)> {
             .into();
             states.push(("minis-there-or-not", one(m)));
         }
+        let mut m = minis(true, serde_json::json!([node(1, "0a0b0c000011", "Hall", "Upstairs", vec![thing("mic", "Microphone")])]), vec![
+            ("0A0B0C000021", Else, false, None), ("0A0B0C000022", Else, true, None), ("0A0B0C000023", Else, false, Some((false, "This is an ESP32-S3, a HID-Fi's chip. A Mini needs an ESP32-C3. Nothing was changed."))), ("0A0B0C000011", Ours(1), false, None)]);
+        m.program = Some("0.2");
+        m.cables[1].making = Some(42);
+        m.cables[3].version = Some("0.1".into());
+        states.push(("minis-new-chips", one(m)));
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

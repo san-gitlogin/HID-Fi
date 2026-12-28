@@ -52,6 +52,8 @@ pub enum Boot {
 
 pub struct Sim {
     pub flash: Vec<u8>,
+    /// Reached over the chip's own USB: which way it starts is taken when RTS goes on, not when it is let go.
+    pub jtag: bool,
     pub faults: Faults,
     pub mac: [u8; 6],
     /// Every opcode that reached the chip, refused or not - a test proves the
@@ -80,6 +82,7 @@ pub struct Sim {
     write_end: u32,
     mem: Vec<u8>,
     dtr: bool,
+    dtr_at_reset: bool,
     rts: bool,
     pending_read: Option<(u32, u32)>,
     read_origin: usize,
@@ -90,6 +93,7 @@ impl Sim {
         assert_eq!(flash.len(), FLASH);
         Sim {
             flash,
+            jtag: false,
             faults: Faults::default(),
             mac,
             seen: Vec::new(),
@@ -110,6 +114,7 @@ impl Sim {
             write_end: 0,
             mem: Vec::new(),
             dtr: false,
+            dtr_at_reset: false,
             rts: false,
             pending_read: None,
             read_origin: 0,
@@ -119,6 +124,10 @@ impl Sim {
     /// Bytes written to flash over the session (what a power-cut position counts).
     pub fn written_total(&self) -> usize {
         self.written_total
+    }
+
+    pub fn waits_in_loader(&self) -> bool {
+        self.in_download
     }
 
     pub fn is_dead(&self) -> bool {
@@ -368,6 +377,8 @@ impl Sim {
             Op::ReadReg => {
                 let m = self.faults.mac.unwrap_or(self.mac);
                 let v = match w(0) {
+                    0x6000_8844 => u32::from_be_bytes([m[2], m[3], m[4], m[5]]),
+                    0x6000_8848 => u32::from_be_bytes([0, 0, m[0], m[1]]),
                     0x6000_7044 => u32::from_be_bytes([m[2], m[3], m[4], m[5]]),
                     0x6000_7048 => u32::from_be_bytes([0, 0, m[0], m[1]]),
                     _ => 0,
@@ -513,11 +524,19 @@ impl Port for Sim {
     fn set_rts(&mut self, on: bool) -> io::Result<()> {
         // EN follows RTS: releasing it restarts the chip. GPIO0 (DTR) low at that
         // moment means the ROM loader; high means the firmware.
+        if !self.rts && on {
+            self.dtr_at_reset = self.dtr;
+        }
         if self.rts && !on {
             self.stub = false;
             self.out.clear();
             self.pending_read = None;
-            if self.dtr || self.force_download {
+            if (if self.jtag {
+                self.dtr_at_reset
+            } else {
+                self.dtr
+            }) || self.force_download
+            {
                 self.in_download = true; // GPIO0 low, or forced: the ROM loader again
             } else {
                 self.in_download = false;

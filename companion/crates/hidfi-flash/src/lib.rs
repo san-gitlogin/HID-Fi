@@ -4,10 +4,12 @@
 //!   register (eFuses), erase a whole chip or erase outside a checked write.
 //! - [`flasher`]: the client - every write read back by MD5.
 //! - [`update`]: the two update paths, the journal, cancel and resume.
+//! - [`mini`]: a HID-Fi Mini's program onto an ESP32-C3.
 //! - [`sim`]: a simulated ESP32-S3 the fault sweep (tests) runs everything against.
 
 pub mod flasher;
 pub mod image;
+pub mod mini;
 pub mod port;
 pub mod proto;
 #[cfg(feature = "serial")]

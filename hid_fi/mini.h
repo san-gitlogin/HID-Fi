@@ -566,14 +566,14 @@ static void earLoad() {
     seen.earIs = speech_chunk() < 1 || speech_chunk() > 1024 ? 4 : 5;  // 5: it listens
 }
 static void earTask(void*) {
-    speech_quiet();
+    speech_quiet(true);
     while (!stopNow) {
         if (!seen.home) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
         if (seen.earIs == 5) { core->ear(); continue; }
         if (seen.earIs == 0 || seen.earIs == 7) earLoad();
         if (seen.earIs != 5) vTaskDelay(pdMS_TO_TICKS(seen.earIs == 7 ? 3000 : 200));
     }
-    earGone = true; vTaskDelete(nullptr);
+    speech_quiet(false); earGone = true; vTaskDelete(nullptr);
 }
 static void earBegin() { earGone = xTaskCreatePinnedToCore(earTask, "miniear", 8192, nullptr, 1, nullptr, 0) != pdPASS; }
 

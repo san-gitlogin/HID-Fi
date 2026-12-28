@@ -18,6 +18,7 @@ const RAM_BLOCK: usize = 0x1800;
 /// read 2026-10-28); every ROM accepts them, so the native path always uses them.
 const USB_RAM_BLOCK: usize = 0x800;
 const MAC_EFUSE_REG: u32 = 0x6000_7044;
+const MAC_EFUSE_REG_C3: u32 = 0x6000_8844;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum FlashError {
@@ -149,6 +150,28 @@ impl<P: Port> Flasher<P> {
         Ok(())
     }
 
+    /// The same for a chip on its own USB (esptool's USBJTAGSerialReset): which way it starts is taken when the reset begins.
+    pub fn enter_bootloader_usb(&mut self) -> Result<(), FlashError> {
+        self.port.set_rts(false)?;
+        self.port.set_dtr(false)?;
+        self.port.sleep_ms(100);
+        self.port.set_dtr(true)?;
+        self.port.set_rts(false)?;
+        self.port.sleep_ms(100);
+        self.port.set_rts(true)?;
+        self.port.set_dtr(false)?;
+        self.port.set_rts(true)?; // Windows only passes DTR on together with RTS
+        self.port.sleep_ms(100);
+        self.port.set_dtr(false)?;
+        self.port.set_rts(false)?;
+        self.port.sleep_ms(200);
+        self.stub = false;
+        self.usb = true;
+        self.frames.clear();
+        self.dec = Decoder::default();
+        Ok(())
+    }
+
     /// EN pulse with GPIO0 high: the board starts its firmware. The port stays
     /// open - on macOS a new open would reset it again (AGENTS.md).
     pub fn hard_reset(&mut self) -> Result<(), FlashError> {
@@ -222,8 +245,15 @@ impl<P: Port> Flasher<P> {
 
     /// The factory MAC from eFuse BLOCK1 - read, never written.
     pub fn mac(&mut self) -> Result<[u8; 6], FlashError> {
-        let m0 = self.read_reg(MAC_EFUSE_REG)?;
-        let m1 = self.read_reg(MAC_EFUSE_REG + 4)?;
+        self.mac_at(MAC_EFUSE_REG)
+    }
+    /// An ESP32-C3's.
+    pub fn mac_c3(&mut self) -> Result<[u8; 6], FlashError> {
+        self.mac_at(MAC_EFUSE_REG_C3)
+    }
+    fn mac_at(&mut self, at: u32) -> Result<[u8; 6], FlashError> {
+        let m0 = self.read_reg(at)?;
+        let m1 = self.read_reg(at + 4)?;
         Ok([
             (m1 >> 8) as u8,
             m1 as u8,
@@ -266,7 +296,9 @@ impl<P: Port> Flasher<P> {
     }
 
     pub fn attach_flash(&mut self, size: u32) -> Result<(), FlashError> {
-        self.command(Op::SpiAttach, &le(&[0]), 0, 0, "attach the flash", 1000)?;
+        // The ROM wants a second word ("not the old way"), the stub does not.
+        let a: &[u32] = if self.stub { &[0] } else { &[0, 0] };
+        self.command(Op::SpiAttach, &le(a), 0, 0, "attach the flash", 1000)?;
         let p = [0, size, 0x10000, SECTOR, 0x100, 0xFFFF];
         self.command(Op::SpiSetParams, &le(&p), 0, 0, "set the flash size", 1000)?;
         Ok(())
