@@ -3,6 +3,7 @@ hid_fi/build/
 # build output may be a link to an external build drive (tools/ssd_builds.sh): ignore the link too
 hid_fi/build
 *.bin
+!companion/crates/hidfi-stt/models/ggml-silero-v5.1.2.bin
 *.elf
 *.map
 
