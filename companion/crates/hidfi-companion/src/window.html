@@ -316,6 +316,7 @@ dd span{min-width:0}
   <section id="minis" aria-labelledby="minis-h" hidden>
     <div class="toolbar"><h2 id="minis-h">Minis</h2></div>
     <div class="banner warn" id="mdam" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b>The list of your Minis cannot be read</b><p>Its file on this computer is damaged. Nothing was changed, and your Minis keep working.</p></div></div>
+    <div class="vnote" id="mwait" role="status" hidden><svg class="ic"><use href="#i-info"/></svg><span>Your HID-Fi does not have the latest changes yet. It gets them by itself as soon as it is on and in reach.</span></div>
     <div id="mgrid"></div>
   </section>
 </div>
@@ -676,7 +677,7 @@ function miniBoards(m){
   return MB.e;}
 function renderMinis(m){
   const all=[...m.cables.map(d=>["c"+d.mac,d]),...m.nodes.map(d=>["n"+d.mac,d])];
-  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;
+  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
   const seen=new Set(),want=all.map(([k,d])=>{seen.add(k);let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}miniPatch(r,d);return r.e;});
   for(const [k,r] of MI.cards)if(!seen.has(k)){r.e.remove();MI.cards.delete(k);}

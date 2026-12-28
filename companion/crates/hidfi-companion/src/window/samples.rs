@@ -482,6 +482,19 @@ pub fn all() -> Vec<(&'static str, View)> {
         );
         m.boards = vec![near(bb, true, None, false)];
         states.push(("minis-second-hidfi", two(m)));
+        let mut m = minis(
+            true,
+            serde_json::json!([node(
+                1,
+                "0a0b0c000011",
+                "Hall",
+                "Upstairs",
+                vec![thing("mic", "Microphone")]
+            )]),
+            vec![],
+        );
+        m.waiting = true;
+        states.push(("minis-not-told-yet", one(m)));
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

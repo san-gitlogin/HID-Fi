@@ -57,6 +57,7 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-not-told-yet | 380 |
       | mini-choose-hidfi | 380 |
       | mini-hidfi-elsewhere | 380 |
       | mini-hidfi-elsewhere | 880 |
@@ -914,3 +915,9 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-second-hidfi"
     Then the Mini "Add another HID-Fi" shows "Setting up…"
     And the button for the second HID-Fi cannot be clicked
+
+  Scenario: A HID-Fi that is off does not know the latest changes, and the window says so
+    When the app shows "minis-not-told-yet"
+    Then the window reads "Your HID-Fi does not have the latest changes yet"
+    When the app shows "minis-many"
+    Then the window does not read "Your HID-Fi does not have the latest changes yet"

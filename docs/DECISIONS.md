@@ -1728,3 +1728,20 @@ unknown until it answers again. The memory is written only when it changes.
 - `tests/unit/test_link_check.py::test_scenario`
 - `tests/unit/test_link_check.py::test_every_planted_bug_is_caught`
 - `tests/board/test_link_check_hw.py::test_a_network_dead_from_the_join_is_noticed`
+
+## D-60 · 2026-12-28 · A HID-Fi joins a home of Minis over WiFi, asked by a computer it is paired with
+
+**What happened:** a board joined a home only over the COM cable, which most people never plug in.
+
+**Decided:** `POST /api/companion {op:"home"}` carries the same talk as the cable, message by message. The key of the whole home goes
+through it over plain HTTP, so every message is encrypted and signed for itself (`hid_fi/src/mini/tunnel.h`): the key comes from the
+pairing, the direction, the board's one-use challenge and 16 random bytes of the computer. The last ones matter: without them, whoever
+hands the computer one challenge twice could read both messages.
+
+**What stays:** a board of another home is taken only with a person's yes. Leaving a home is still over the cable only. A board
+without a PIN has no pairing and so no way in. A paired computer could already reset the board, so it gains no new power over it.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_begins_the_home_and_then_a_mini_can_join`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::the_homes_key_is_never_on_the_air`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_of_another_home_needs_a_yes_and_one_of_ours_keeps_its_number`
