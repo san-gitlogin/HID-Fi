@@ -844,6 +844,36 @@ impl Live {
         self.put(tag, first, |out| Task::start(start, request, out));
     }
 
+    /// Something goes on that has not come to its answer yet.
+    fn busy(&self, tag: u64) -> bool {
+        lock(&self.0).get(&tag).is_some_and(|k| {
+            lock(&k.log).last().is_some_and(|e| {
+                !["said", "ended", "recipe", "kept"].contains(&e["t"].as_str().unwrap_or(""))
+            })
+        })
+    }
+
+    /// Said aloud at a Mini: everybody in the room can do that, so it never ends what a person has going on a dashboard.
+    /// `begin` otherwise, with the same questions. False: something is going on, or no AI is here.
+    pub fn offer(&self, tag: u64, start: Option<Start>, request: &str) -> bool {
+        if self.busy(tag) {
+            return false;
+        }
+        self.begin(tag, start, request, false);
+        lock(&self.0)
+            .get(&tag)
+            .is_some_and(|k| lock(&k.log).last().is_none_or(|e| e["t"] != "ended"))
+    }
+
+    /// "Stop", from whoever says it. False: there was nothing to stop.
+    pub fn halt(&self, tag: u64) -> bool {
+        let is = self.busy(tag);
+        if is {
+            self.tell(tag, Tell::Stop);
+        }
+        is
+    }
+
     /// A remembered task, as a conversation like any other.
     pub fn replay(
         &self,
@@ -3244,6 +3274,30 @@ for line in sys.stdin:
                 _ => {}
             }
         }
+    }
+
+    #[test]
+    fn a_voice_in_the_room_never_ends_what_a_person_has_going() {
+        let (tag, l) = (0xF0F0_0003, live());
+        assert!(!l.halt(tag), "nothing to stop");
+        assert!(
+            !l.offer(tag, None, "open the calculator"),
+            "no AI on this computer: said so"
+        );
+        l.put(
+            tag,
+            json!({"t": "asked_for", "text": "from the phone"}),
+            |_| None,
+        );
+        let mine = l.conv(tag);
+        assert!(!l.offer(tag, None, "something else"));
+        assert_eq!(l.conv(tag), mine, "the phone's goes on");
+        assert!(l.halt(tag), "and it can be stopped by voice");
+        lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "said", "text": "done"}));
+        assert!(!l.halt(tag), "over: nothing to stop");
+        l.offer(tag, None, "something else");
+        assert_ne!(l.conv(tag), mine, "after its answer the next one may come");
+        lock(&l.0).remove(&tag);
     }
 
     #[test]

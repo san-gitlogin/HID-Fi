@@ -132,7 +132,22 @@ pub fn for_minis(dir: &Path) -> crate::minis::Engines {
     }
     let (dir, path) = (dir.to_path_buf(), model_path(dir));
     let p = path.clone();
+    struct Here;
+    impl crate::minis::line::Tasks for Here {
+        fn begin(&self, board: &str, text: &str) -> bool {
+            use hidfi_stream::task::{live, Start};
+            tag(board).is_some_and(|t| live().offer(t, Start::here(), text))
+        }
+        fn stop(&self, board: &str) -> bool {
+            tag(board).is_some_and(|t| hidfi_stream::task::live().halt(t))
+        }
+    }
+    /// As the screen's tickets name a board: its MAC as a number.
+    fn tag(board: &str) -> Option<u64> {
+        u64::from_str_radix(board, 16).ok()
+    }
     crate::minis::Engines {
+        tasks: Arc::new(Here),
         ready: Box::new(move || path.exists()),
         make: Box::new(move || {
             let k = kept(&p);

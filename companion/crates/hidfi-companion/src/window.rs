@@ -800,7 +800,8 @@ fn minis_json(v: &View) -> Value {
                 "note": b.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))})
         })
         .collect();
-    json!({"boards": boards, "ready": ready, "waiting": m.waiting && !nodes.is_empty(), "damaged": m.damaged, "cables": cables, "nodes": nodes,
+    json!({"boards": boards, "ready": ready,
+        "tasks": if nodes.is_empty() { None } else { m.tasks }, "waiting": m.waiting && !nodes.is_empty(), "damaged": m.damaged, "cables": cables, "nodes": nodes,
         "said": {"no": m.said.no, "good": m.said.good, "text": m.said.text}})
 }
 

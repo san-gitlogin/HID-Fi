@@ -80,6 +80,8 @@ pub struct MinisView {
     pub boards: Vec<OnNet>,
     /// No HID-Fi has the latest changes yet, and it has had the time.
     pub waiting: bool,
+    /// Tasks for this computer may be said at a Mini. `None`: it does not listen (no speech model yet, or no home).
+    pub tasks: Option<bool>,
     pub said: Said,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -109,6 +111,10 @@ pub enum Do {
     },
     Remove {
         node: i32,
+    },
+    /// May tasks for this computer be said at a Mini?
+    Tasks {
+        on: bool,
     },
 }
 /// "mini:{...}" from the window's page. Only the shape is checked here; whether it can be done now, the worker knows.
@@ -143,6 +149,9 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
             room: text("room")?,
         }),
         "remove" => Some(Do::Remove { node: node()? }),
+        "tasks" => Some(Do::Tasks {
+            on: v["on"].as_bool()?,
+        }),
         _ => None,
     }
 }
@@ -179,6 +188,7 @@ pub trait Cables: Send {
 pub struct Engines {
     pub ready: Box<dyn Fn() -> bool + Send>,
     pub make: ear::Engines,
+    pub tasks: Arc<dyn line::Tasks>,
 }
 /// A HID-Fi that answers on the network: its address and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -335,6 +345,11 @@ impl Run {
                 Ok(Msg::Do(d, done)) => {
                     let said = match &d {
                         Do::SetUp { .. } | Do::Join { .. } => None, // told on its own card
+                        Do::Tasks { on } => Some(if *on {
+                            "Your Minis can ask this computer now."
+                        } else {
+                            "Your Minis only work with the home now."
+                        }),
                         Do::Rename { .. } => Some("Saved."),
                         Do::Shortcut { .. } => Some("Saved."),
                         Do::Remove { .. } => {
@@ -378,6 +393,11 @@ impl Run {
                 .cloned()
                 .collect(),
             boards: self.near.values().cloned().collect(),
+            tasks: self
+                .lines
+                .stops
+                .as_ref()
+                .map(|_| self.lines.tasks.is_some()),
             waiting: self.house.is_some() && self.lines.waiting(),
             said: self.said.clone(),
         };
@@ -524,6 +544,9 @@ impl Run {
         if self.engines.as_ref().is_some_and(|e| (e.ready)()) {
             let e = self.engines.take().expect("just seen");
             self.lines.listen(home, ear::Ear::start(e.make));
+            self.lines.tasks = self.store.mini_tasks().then(|| e.tasks.clone());
+            self.lines.stops = Some(e.tasks);
+            self.looked = None; // the window shows the switch now
         }
         let near: Vec<(String, String)> = self
             .boards
@@ -648,6 +671,18 @@ impl Run {
         if let Do::Join { mac, yes } = d {
             return self.join(&mac, yes);
         }
+        if let Do::Tasks { on } = d {
+            let t = self
+                .lines
+                .stops
+                .clone()
+                .ok_or("This computer does not listen to your Minis yet.")?;
+            self.store
+                .set_mini_tasks(on)
+                .map_err(|_| "This could not be saved: nothing was changed.")?;
+            self.lines.tasks = on.then_some(t);
+            return Ok(());
+        }
         let h = self
             .house
             .as_mut()
@@ -666,7 +701,7 @@ impl Run {
                 keys,
             } => h.house().shortcut(node, button, core, keys.trim()),
             Do::Remove { node } => h.house().remove(node),
-            Do::SetUp { .. } | Do::Join { .. } => unreachable!(),
+            Do::SetUp { .. } | Do::Join { .. } | Do::Tasks { .. } => unreachable!(),
         }?;
         for c in self.seen.values_mut() {
             if removed.is_some_and(|n| c.is == OnCable::Ours(n)) {

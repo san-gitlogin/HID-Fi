@@ -134,6 +134,19 @@ impl Store {
         write_atomic(&self.dir.join("state.json"), &body, false)
     }
 
+    /// May tasks for this computer be said at a Mini? Off until a person says so: everybody in the room can speak to one.
+    pub fn mini_tasks(&self) -> bool {
+        self.dir.join("minis-may-ask").exists()
+    }
+    pub fn set_mini_tasks(&self, on: bool) -> std::io::Result<()> {
+        let p = self.dir.join("minis-may-ask");
+        match fs::remove_file(&p) {
+            _ if on => write_atomic(&p, b"yes", true),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
     /// The home of Minis (hidfi-mini): its book with every key, owner-only like the pairing keys. The one from before the
     /// last change stays beside it, for a file that got damaged. `Err`: there is a home, and neither can be read - never
     /// begin a new one over it.

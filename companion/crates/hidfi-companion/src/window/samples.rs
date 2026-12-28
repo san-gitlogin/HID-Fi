@@ -480,6 +480,7 @@ pub fn all() -> Vec<(&'static str, View)> {
             )]),
             vec![],
         );
+        m.tasks = Some(true);
         m.boards = vec![near(bb, true, None, false)];
         states.push(("minis-second-hidfi", two(m)));
         let mut m = minis(
@@ -493,6 +494,7 @@ pub fn all() -> Vec<(&'static str, View)> {
             )]),
             vec![],
         );
+        m.tasks = Some(false);
         m.waiting = true;
         states.push(("minis-not-told-yet", one(m)));
         states.push((

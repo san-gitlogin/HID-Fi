@@ -211,6 +211,7 @@ dd span{min-width:0}
 
 /* ---- Minis ---- */
 #minis{display:flex;flex-direction:column;gap:var(--gap)}
+#mtask p{color:var(--fg3);font-size:.88em;max-width:72ch}
 #mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--gap);padding:4px}
 .mini{display:flex;flex-direction:column;gap:10px;padding:var(--pad);border-radius:var(--r);border:1px solid var(--line);background:var(--surface);min-width:0}
 .mini[data-state=new]{border-color:rgba(0,210,255,.30)}.mini[data-state=unusable]{border-color:rgba(255,176,46,.32)}
@@ -316,6 +317,8 @@ dd span{min-width:0}
   <section id="minis" aria-labelledby="minis-h" hidden>
     <div class="toolbar"><h2 id="minis-h">Minis</h2></div>
     <div class="banner warn" id="mdam" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b>The list of your Minis cannot be read</b><p>Its file on this computer is damaged. Nothing was changed, and your Minis keep working.</p></div></div>
+    <div id="mtask" hidden><button class="switch" role="switch" id="mtasks" data-role="minitasks" aria-describedby="mtaskt"><span class="track"></span><span>Minis may ask this computer</span></button>
+      <p id="mtaskt"></p></div>
     <div class="vnote" id="mwait" role="status" hidden><svg class="ic"><use href="#i-info"/></svg><span>Your HID-Fi does not have the latest changes yet. It gets them by itself as soon as it is on and in reach.</span></div>
     <div id="mgrid"></div>
   </section>
@@ -629,6 +632,7 @@ function select(mac,how){
 }
 function clearSel(){S.sel.clear();S.anchor=null;paintSel();}
 
+document.addEventListener("click",e=>{if(e.target.closest("#mtasks"))send("mini:"+JSON.stringify({op:"tasks",on:$("mtasks").getAttribute("aria-checked")!=="true"}));});
 // ---- Minis: one card each, patched and never rebuilt, so what a person is typing stays ----
 const MI={cards:new Map(),said:null};
 const miniSend=o=>send("mini:"+JSON.stringify(o));
@@ -677,7 +681,8 @@ function miniBoards(m){
   return MB.e;}
 function renderMinis(m){
   const all=[...m.cables.map(d=>["c"+d.mac,d]),...m.nodes.map(d=>["n"+d.mac,d])];
-  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;
+  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");
+  set($("mtaskt"),m.tasks?"Say \u201cHi ESP\u201d, then what you want, like \u201copen the calculator\u201d. Anyone near a Mini can ask. Before anything is changed, the dashboard asks you.":"Off: what you say to a Mini only works your home.");
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
   const seen=new Set(),want=all.map(([k,d])=>{seen.add(k);let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}miniPatch(r,d);return r.e;});
   for(const [k,r] of MI.cards)if(!seen.has(k)){r.e.remove();MI.cards.delete(k);}

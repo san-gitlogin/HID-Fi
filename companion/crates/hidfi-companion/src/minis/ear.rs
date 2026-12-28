@@ -1,7 +1,7 @@
 //! What is said at a Mini, from sound to orders. A thread of its own: writing down takes up to a second, and the lines to the
 //! HID-Fis must go on meanwhile. It has a copy of the home for the names. Nothing heard is kept, and no word goes to the log.
 use hidfi_mini::home::House;
-use hidfi_mini::judge::{over, Engine, Judge, Out, Sense};
+use hidfi_mini::judge::{over, plain, Engine, Judge, Out, Sense, QUIET};
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -44,6 +44,10 @@ pub enum Heard {
     Nothing(At),
     /// All that was asked for; empty: it was not understood, or may not be done by voice alone.
     Orders(At, Vec<Order>),
+    /// Nothing for the home: the words, for the computer itself. They are never logged.
+    Task(At, String),
+    /// "Stop", and nothing else.
+    Stop(At),
 }
 pub struct Ear {
     pub tx: Sender<In>,
@@ -87,7 +91,7 @@ impl Sense for Names<'_> {
     }
     fn ready(&mut self, t: &str) -> f32 {
         let a = self.acts(t);
-        over(t, !a.is_empty() && a.iter().all(|x| x["is"] != "unknown"))
+        patience(t, &a)
     }
     /// A Mini has no voice yet to ask with: what needs a yes is not done.
     fn asks(&mut self, _: &str) -> Option<String> {
@@ -109,6 +113,41 @@ pub fn orders(acts: &[serde_json::Value]) -> Vec<Order> {
         })
         .collect();
     all.unwrap_or_default()
+}
+
+/// After how much silence this is all: "stop" at once; what the home understands as judge.rs says; a half order to the home
+/// ("set the bedroom ...") 3 s; anything else is for the computer, and people think while they say it: 1.5 s.
+pub fn patience(text: &str, acts: &[serde_json::Value]) -> f32 {
+    if is_stop(text) {
+        return QUIET;
+    }
+    let whole = !acts.is_empty() && acts.iter().all(|x| x["is"] != "unknown");
+    let w = plain(text);
+    let home = ["turn", "switch", "set", "dim", "close"]
+        .iter()
+        .any(|v| w.iter().any(|x| x == v));
+    if whole || home || w.len() < 2 {
+        over(text, whole)
+    } else {
+        over(text, true).max(1.5)
+    }
+}
+fn is_stop(text: &str) -> bool {
+    matches!(
+        plain(text).join(" ").as_str(),
+        "stop" | "stop it" | "stop that" | "cancel" | "cancel that" | "never mind" | "please stop"
+    )
+}
+/// What a whole sentence is for. Only what the home understands nothing of is for the computer: a lamp that is asked about, a
+/// door that may not be opened by voice or an order with an "if" is the home's, and stays undone.
+pub fn meant(at: At, text: &str, acts: &[serde_json::Value]) -> Heard {
+    if is_stop(text) {
+        return Heard::Stop(at);
+    }
+    if plain(text).len() >= 2 && acts.iter().all(|a| a["is"] == "unknown") {
+        return Heard::Task(at, text.to_string());
+    }
+    Heard::Orders(at, orders(acts))
 }
 
 fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
@@ -194,7 +233,10 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
             };
             let heard = match out {
                 Out::NoCall { .. } | Out::Ask(_) => Heard::Nothing(at),
-                Out::Done { text, .. } => Heard::Orders(at, orders(&names.acts(&text))),
+                Out::Done { text, .. } => {
+                    let acts = names.acts(&text);
+                    meant(at, &text, &acts)
+                }
             };
             calls.remove(&at);
             if tx.send(heard).is_err() {

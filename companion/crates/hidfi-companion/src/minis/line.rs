@@ -5,6 +5,7 @@ use hidfi_mini::home::{Home, House};
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const PORT: u16 = 8786;
@@ -113,6 +114,14 @@ pub struct Lines {
     /// The calls being worked on, and when the Mini was last told so.
     busy: BTreeMap<At, Instant>,
     open: BTreeMap<(usize, i32), u32>,
+    /// What this computer itself can be asked for. `tasks` only while a person has allowed it; stopping is always allowed.
+    pub tasks: Option<Arc<dyn Tasks>>,
+    pub stops: Option<Arc<dyn Tasks>>,
+}
+/// The computer's own tasks (hidfi_stream::task), each with its questions on the dashboards of the HID-Fi `board`.
+pub trait Tasks: Send + Sync {
+    fn begin(&self, board: &str, text: &str) -> bool;
+    fn stop(&self, board: &str) -> bool;
 }
 /// How often a Mini hears that somebody is still at it: after 1.5 s without a word its HID-Fi asks another computer (ladder.h).
 const ALIVE: Duration = Duration::from_millis(400);
@@ -226,18 +235,47 @@ impl Lines {
     /// What the ear has made of it: orders out, and the Mini is told that it is over.
     fn answers(&mut self, home: &mut Home, now: u32) {
         while let Some(h) = self.ear.as_ref().and_then(|e| e.rx.try_recv().ok()) {
-            let (at, orders) = match h {
-                Heard::Nothing(at) => (at, None),
-                Heard::Orders(at, o) => (at, Some(o)),
-            };
+            let (Heard::Nothing(at) | Heard::Orders(at, _) | Heard::Task(at, _) | Heard::Stop(at)) =
+                h;
             if self.busy.remove(&at).is_none() {
                 continue; // its line has ended: somebody else has it now
             }
             let (line, node, _) = at;
             home.enough(line, node, now);
-            let Some(orders) = orders else {
-                home.finish(line, node, 2, now);
-                continue;
+            let board = self
+                .on
+                .iter()
+                .find(|o| o.1.line == line)
+                .map(|o| o.0.as_str())
+                .unwrap_or("");
+            let orders = match h {
+                Heard::Orders(_, o) => o,
+                Heard::Nothing(_) => {
+                    home.finish(line, node, 2, now);
+                    continue;
+                }
+                Heard::Task(_, text) => {
+                    let done = self.tasks.as_ref().is_some_and(|t| t.begin(board, &text));
+                    log::info!(
+                        "Mini {node}: something for this computer, {}",
+                        if done { "begun" } else { "not now" }
+                    );
+                    home.finish(line, node, u8::from(!done), now);
+                    continue;
+                }
+                Heard::Stop(_) => {
+                    let done = self.stops.as_ref().is_some_and(|t| t.stop(board));
+                    log::info!(
+                        "Mini {node}: stop, {}",
+                        if done {
+                            "stopped"
+                        } else {
+                            "nothing was going on"
+                        }
+                    );
+                    home.finish(line, node, u8::from(!done), now);
+                    continue;
+                }
             };
             let mut all = !orders.is_empty();
             for (k, o) in orders.iter().enumerate() {

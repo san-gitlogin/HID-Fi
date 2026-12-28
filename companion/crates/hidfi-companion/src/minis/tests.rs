@@ -1054,3 +1054,119 @@ fn without_a_speech_model_a_call_is_let_go_at_once() {
         Ok(ear::Heard::Nothing((0, 1, 7)))
     );
 }
+
+#[test]
+fn what_is_the_homes_and_what_is_the_computers() {
+    let at = (0, 1, 7);
+    let is = |k: &str| serde_json::json!({"is": k, "node": 1, "thing": 2, "value": 3});
+    let task = |t: &str, a: &[Value]| matches!(ear::meant(at, t, a), ear::Heard::Task(..));
+    assert!(task("open the calculator", &[is("unknown")]) && task("how much space is left", &[]));
+    for k in ["confirm", "never", "which", "later", "range", "read"] {
+        assert_eq!(
+            ear::meant(at, "open the front door", &[is(k)]),
+            ear::Heard::Orders(at, vec![]),
+            "{k}: the home's, and not done"
+        );
+        assert!(
+            !task(
+                "open the front door and the calculator",
+                &[is(k), is("unknown")]
+            ),
+            "half of it is the home's"
+        );
+    }
+    assert!(
+        !task("", &[]) && !task("calculator", &[]),
+        "one word is no request"
+    );
+    for t in ["Stop.", "stop it!", "Cancel that", "Never mind."] {
+        assert_eq!(
+            ear::meant(at, t, &[is("unknown")]),
+            ear::Heard::Stop(at),
+            "{t}"
+        );
+    }
+    assert!(
+        task("stop the music", &[is("unknown")]),
+        "that is a request"
+    );
+}
+
+struct Deaf;
+impl line::Tasks for Deaf {
+    fn begin(&self, _: &str, _: &str) -> bool {
+        false
+    }
+    fn stop(&self, _: &str) -> bool {
+        false
+    }
+}
+#[test]
+fn tasks_for_the_computer_are_off_until_a_person_allows_them() {
+    assert_eq!(
+        parse_msg(r#"mini:{"op":"tasks","on":true}"#),
+        Some(Do::Tasks { on: true })
+    );
+    assert_eq!(parse_msg(r#"mini:{"op":"tasks","on":"yes"}"#), None);
+    let d = dir();
+    with_home(d.path());
+    let start = |ready: bool| {
+        let v = Arc::new(Mutex::new(MinisView::default()));
+        let e = Engines {
+            ready: Box::new(move || ready),
+            make: Box::new(|| None),
+            tasks: Arc::new(Deaf),
+        };
+        let f = Fake::default();
+        let w = Worker::start(
+            Store::open(d.path().to_path_buf()).unwrap(),
+            Box::new(f.clone()),
+            Box::new(f.net()),
+            Some(e),
+            v.clone(),
+            || (),
+        );
+        App {
+            w,
+            v,
+            changes: Default::default(),
+        }
+    };
+    let app = start(false);
+    app.until("the home", |v| v.home);
+    assert_eq!(app.view().tasks, None, "no speech model: nothing to switch");
+    assert!(app.act(Do::Tasks { on: true }).is_err());
+    app.w.quit();
+    let app = start(true);
+    app.until("off at first", |v| v.tasks == Some(false));
+    app.act(Do::Tasks { on: true }).unwrap();
+    assert_eq!(app.view().tasks, Some(true));
+    app.w.quit();
+    let app = start(true);
+    app.until("still on after a new start", |v| v.tasks == Some(true));
+    app.act(Do::Tasks { on: false }).unwrap();
+    app.act(Do::Tasks { on: false }).unwrap();
+    app.w.quit();
+    start(true).until("and off again", |v| v.tasks == Some(false));
+}
+
+#[test]
+fn stop_is_quick_and_half_an_order_has_time() {
+    let (set, no) = (
+        serde_json::json!({"is": "set"}),
+        serde_json::json!({"is": "unknown"}),
+    );
+    for (t, a, want) in [
+        ("Stop.", &no, 0.8),
+        ("turn on the light", &set, 0.8),
+        ("set the bedroom", &no, 3.0),
+        ("turn on", &no, 3.0),
+        ("open the", &no, 3.0),
+        ("open", &no, 3.0),
+        ("open the calculator", &no, 1.5),
+        ("how much space is left on", &no, 1.5),
+        ("set it to twenty", &set, 1.4),
+    ] {
+        assert_eq!(ear::patience(t, std::slice::from_ref(a)), want, "{t}");
+    }
+}

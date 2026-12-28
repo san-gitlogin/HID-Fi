@@ -1745,3 +1745,21 @@ without a PIN has no pairing and so no way in. A paired computer could already r
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_begins_the_home_and_then_a_mini_can_join`
 - `companion/crates/hidfi-companion/src/minis/tests.rs::the_homes_key_is_never_on_the_air`
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_of_another_home_needs_a_yes_and_one_of_ours_keeps_its_number`
+
+## D-61 · 2026-12-28 · What a Mini hears may ask this computer only after a person said so
+
+**What happened:** a Mini can hand its sentence to the same AI tasks a phone starts. But a phone's person has given the PIN, and everybody
+in a room can speak to a Mini. A new task also ended the one going on.
+
+**Decided:**
+- A switch in the Companion's window, off at first. Without it a Mini works the home and nothing else.
+- With it, the questions are the phone's, never fewer: what changes something waits for a yes on a dashboard.
+- What is said at a Mini never ends a task that has not come to its answer. "Stop" does, from anybody: that is never the wrong thing.
+- Only a sentence the home understands nothing of goes to the computer. A door that is not opened by voice does not become a task.
+- The words are never logged.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::tasks_for_the_computer_are_off_until_a_person_allows_them`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::what_is_the_homes_and_what_is_the_computers`
+- `companion/crates/hidfi-stream/src/task.rs::a_voice_in_the_room_never_ends_what_a_person_has_going`
+- `tests/ui/companion/features/window.feature: Whether the Minis may ask this computer is a switch, and says what that means`
