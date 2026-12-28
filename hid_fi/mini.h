@@ -28,6 +28,7 @@
 #include "src/mini/roll.h"
 #include "src/mini/sound.h"
 #include "src/mini/many.h"
+#include "src/mini/ladder.h"
 
 namespace mini {
 constexpr int      ENTRIES   = 160;                                   // Minis, their things, buttons
@@ -48,7 +49,8 @@ struct Line { uint8_t n; uint8_t b[hm::P_MAX]; };                     // n 0: a 
 struct Seen {
     volatile bool     running = false, home = false, unsaved = false, radio = false;
     volatile int      core = -1, entries = 0, nodes = 0, there = 0, peers = 0;
-    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0;
+    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
+    volatile int      lastEnd = 0;                                    // how the last errand ended (ladder.h Ended)
     volatile int      lines = 0, ears = 0;                            // computers on the WiFi line; those that take sound
 };
 static Seen seen;
@@ -159,9 +161,11 @@ struct Net {
 struct Core {
     Net net; Net::One* via = nullptr;                                 // via: where the message just being read came from; none: the cable
     bool cableToo = false;                                            // a computer has spoken over the cable since the start
-    struct Voice { hm::Ear ear; uint8_t key[hm::KEY]; bool have = false; } voice[48];
+    struct Voice { hm::Ear ear; uint8_t key[hm::KEY]; bool have = false;
+        hm::Errand er; int16_t* tape = nullptr; uint16_t from = 0, n = 0, sent = 0, pre = 0; } voice[48];      // tape: the sentence being said, in PSRAM only as long as the errand lasts (ladder.h). from: place of its first piece
+    static constexpr int TAPES = 3; int tapes = 0;                    // so many people may speak at the same time; half a megabyte each
     struct Where { uint8_t mac[6]; bool known = false; } where[48];     // the radio address a node last proved itself from
-    hm::Many<> many; struct Asked { uint32_t mine = 0, theirs = 0; } asked[60];   // orders of the computers; mine: many's number
+    hm::Many<> many; struct Asked { uint32_t mine = 0, theirs = 0, call = 0; uint8_t speaker = 0; } asked[60];   // orders of the computers; mine: many's number
     HomeStore store; hm::Plug<HomeStore> plug{store};
     hm::Target target; hm::Peers peers; Book book; hm::Roll roll;
     uint8_t page[PAGE_ROOM];                                          // what is on its way to flash
@@ -217,25 +221,58 @@ struct Core {
     // ---- orders of a computer to a thing. The thing decides itself whether it may (things.h).
     void told(const hm::Many<>::Order& q, hm::Result r, uint32_t t) {
         seen.ordersDone += r == hm::OK && t == hm::DID;
-        for (auto& k : asked) if (k.mine == q.id && q.id) { answer(k.theirs, q.to - hm::CORES, r, t); k.mine = 0; return; }
+        for (auto& k : asked) if (k.mine == q.id && q.id) { over(k, q.to - hm::CORES, r, t); return; }
     }
     void answer(uint32_t id, int node, uint8_t r, uint8_t t) { uint8_t m[9]; m[0] = 'D'; hm::Open::w32(m + 1, id); hm::Open::w16(m + 5, node); m[7] = r; m[8] = t; all(m, 9); }
-    void order(const uint8_t* x) {
+    void over(Asked& k, int node, hm::Result r, uint32_t t) {
+        answer(k.theirs, node, r, t); k.mine = 0;
+        if (k.speaker && voice[k.speaker].er.call == k.call) voice[k.speaker].er.result(r == hm::OK ? t == hm::DID : r == hm::NOT_SENT ? 0 : -1);
+    }
+    static constexpr uint8_t NOT_YOURS = 5;                           // a result only computers see: this sentence is somebody else's by now
+    // spoken: behind the order stand the Mini that was spoken to 2, its call 4, which order of how many 1, 1. Without: from a page or a program, not from a voice
+    void order(const uint8_t* x, bool spoken) {
         const uint32_t id = hm::Open::r32(x + 1), body = hm::Open::r32(x + 7); const int node = hm::Open::r16(x + 5);
         const hm::Entry* e = node >= 1 && node <= 47 ? book.find(hm::P_NODE, node) : nullptr; Asked* at = nullptr; uint32_t replaced = 0;
         for (auto& k : asked) if (!k.mine) at = &k;
-        if (!e || e->gone || !at) { answer(id, node, hm::NOT_SENT, 0); return; }
+        const int who = spoken ? hm::Open::r16(x + 12) : 0; const uint32_t call = spoken ? hm::Open::r32(x + 14) : 0;
+        if (spoken && (who < 1 || who > 47 || !voice[who].er.order(helper(), call, x[18], x[19], millis()))) { seen.notYours++; answer(id, node, NOT_YOURS, 0); return; }
+        Asked now; now.theirs = id; now.speaker = who; now.call = call;
+        if (!e || e->gone || !at) { over(now, node, hm::NOT_SENT, 0); return; }
         many.late = 0; for (int i = 1; i < 48; i++) if (roll.n[i].paired && roll.seen(i, millis()) >= hm::SILENT) many.late |= 1ull << i;
         const uint32_t n = many.give(hm::atNode(node), body, x[11] == 1, replaced);
-        if (replaced) for (auto& k : asked) if (k.mine == replaced) { answer(k.theirs, node, hm::NOT_SENT, 0); k.mine = 0; }      // a newer order for the same thing took its place
-        if (!n) { answer(id, node, hm::NOT_SENT, 0); return; }
-        *at = {n, id}; seen.orders++;
+        if (replaced) for (auto& k : asked) if (k.mine == replaced) over(k, node, hm::NOT_SENT, 0);      // a newer order for the same thing took its place
+        if (!n) { over(now, node, hm::NOT_SENT, 0); return; }
+        now.mine = n; *at = now; seen.orders++;
     }
     void sendOrders() {
         many.tick(millis(), [&](const hm::Frame& f, uint8_t t) {
             const int n = t - hm::CORES; const hm::Entry* e = book.find(hm::P_NODE, n); uint8_t w[hm::WIRE];
             if (e && !e->gone && hm::toWire(e->d, f, 0, w)) put(to(n), w);
         }, [&](const auto& q, hm::Result r, uint32_t t) { told(q, r, t); });
+    }
+
+    // ---- who understands what is being said (ladder.h): the best helper that is there; if he goes silent, the next one gets the sentence from its beginning
+    int helper() const { return via ? 1 + (int)(via - net.c) : -1; }  // whoever is speaking on the line now
+    void helpers(hm::Helper* h) const { for (int i = 0; i < hm::HELPERS; i++) h[i] = hm::Helper(); h[0].there = true; for (int i = 0; i < Net::MOST; i++) { h[1 + i].can = hm::ALL_SPEECH; h[1 + i].there = net.c[i].fd >= 0 && net.c[i].ears; } }      // 0, this board itself: fixed phrases are not built yet
+    void forget(Voice& v) { if (v.tape) { heap_caps_free(v.tape); v.tape = nullptr; tapes--; } v.n = v.sent = 0; }
+    void ended(int node) {
+        Voice& v = voice[node]; const auto e = v.er.end; seen.lastEnd = e; seen.errands++; forget(v);
+        uint8_t m[8]; m[0] = 'Z'; hm::Open::w16(m + 1, node); hm::Open::w32(m + 3, v.er.call); m[7] = e; all(m, 8);
+        const bool sorry = e == hm::NOBODY_THERE || e == hm::NEEDS_COMPUTER || e == hm::NOT_KNOWN;
+        if (v.ear.open || sorry) { const uint32_t c = v.ear.call, a = v.ear.again; v.ear.close(); hush(node, v.ear.start, c, a, sorry); }
+    }
+    void errands() {
+        const uint32_t now = millis(); hm::Helper h[hm::HELPERS]; helpers(h);
+        for (int i = 1; i < 48; i++) {
+            Voice& v = voice[i]; if (!v.er.on) continue;
+            v.er.tick(now, h); if (!v.er.on) { ended(i); continue; }
+            if (v.er.replay() && v.sent) { v.sent = 0; seen.passedOn++; }
+            Net::One* c = v.er.with > 0 ? &net.c[v.er.with - 1] : nullptr; static uint8_t m[13 + hm::SAMPLES * 2], w[hm::PEER_WIRE];
+            for (int k = 0; c && v.tape && v.sent < v.n && k < 6 && c->held < Net::OUT / 2; k++, v.sent++) {       // a replay goes six times as fast as it was said
+                m[0] = 'P'; hm::Open::w16(m + 1, i); hm::Open::w32(m + 3, v.er.call); hm::Open::w16(m + 7, v.from + v.sent); hm::Open::w16(m + 9, v.pre); hm::Open::w16(m + 11, v.ear.again);
+                memcpy(m + 13, v.tape + v.sent * hm::SAMPLES, hm::SAMPLES * 2); net.put(*c, w, peers.say(m, sizeof m, now, w));
+            }
+        }
     }
 
     // ---- a voice. The Core understands nothing of it: it checks (sound.h) and hands it to the computers that asked for it, sealed anew.
@@ -246,19 +283,30 @@ struct Core {
         if (e && !e->gone && hm::keyFor(e->d, hm::K_HUSH, target.id, target.session, k) && hm::seal(k, o, b, w)) put(to(node), w);
     }
     void sound(const Air& a) {
-        static uint8_t body[hm::S_BODY], m[13 + hm::SAMPLES * 2], w[hm::PEER_WIRE]; hm::Open o; const hm::Entry* e;
+        static uint8_t body[hm::S_BODY]; hm::Open o; const hm::Entry* e;
         if (!o.get(a.b, a.n) || o.kind != hm::K_SOUND || o.core != target.id || o.node < 1 || o.node > 47 || !(e = book.find(hm::P_NODE, o.node)) || e->gone) { seen.refused++; return; }
         Voice& v = voice[o.node];
         if (!v.have) v.have = hm::keyFor(e->d, hm::K_SOUND, 0, 0, v.key);
         if (!v.have || !hm::unseal(v.key, a.b, a.n, o, body) || o.len != hm::S_BODY) { seen.refused++; return; }
         const uint32_t now = millis(); const hm::Piece p = hm::get(body); here(o.node, a.mac);
         const bool mine = p.session == target.session, fresh = target.fresh(p.when, now, hm::S_FRESH_MS);
-        if (mine && fresh && !seen.ears) { if (v.ear.due(now)) { seen.nobody++; hush(o.node, o.start, p.call, 0, 1); } return; }
-        const auto r = v.ear.take(o, p, target.session, fresh, now, [](const int16_t*) {});
+        hm::Helper hs[hm::HELPERS]; helpers(hs); bool any = false; for (auto& x : hs) any |= x.there && x.can;
+        if (mine && fresh && !any && !(v.er.on && v.er.call == p.call)) { if (v.ear.due(now)) { seen.nobody++; hush(o.node, o.start, p.call, 0, 1); } return; }
+        const uint32_t before = v.ear.call, beforeStart = v.ear.start; bool room = true;
+        const auto r = v.ear.take(o, p, target.session, fresh, now, [&](const int16_t* x) {
+            if (v.ear.call != before || v.ear.start != beforeStart) {   // a new call: the errand begins, the last one is over
+                if (!v.er.on || v.er.call != p.call) {
+                    forget(v); v.from = p.place; v.pre = p.pre;
+                    if (tapes < TAPES && (v.tape = (int16_t*)heap_caps_malloc((size_t)hm::LONGEST * hm::SAMPLES * 2, MALLOC_CAP_SPIRAM))) tapes++;
+                    room = v.tape && v.er.begin(p.call, now, hs);
+                }
+            }
+            if (!v.tape || v.n >= hm::LONGEST) return;
+            int16_t* t = v.tape + v.n++ * hm::SAMPLES; if (x) memcpy(t, x, hm::SAMPLES * 2); else memset(t, 0, hm::SAMPLES * 2);
+        });
+        if (!room) { forget(v); v.er.on = false; v.ear.close(); hush(o.node, o.start, p.call, 0, 1); return; }      // too many speak at once, or nobody is left
         if (r == hm::Ear::TAKEN) {
-            seen.sound++; m[0] = 'P'; hm::Open::w16(m + 1, o.node); hm::Open::w32(m + 3, p.call); hm::Open::w16(m + 7, p.place); hm::Open::w16(m + 9, p.pre); hm::Open::w16(m + 11, v.ear.again);
-            memcpy(m + 13, p.pcm, hm::SAMPLES * 2); const size_t z = peers.say(m, sizeof m, now, w);
-            for (auto& c : net.c) if (c.ears) net.put(c, w, z);
+            seen.sound++;                                             // it goes out with errands()
         } else if (r == hm::Ear::CLOSED) { if (v.ear.due(now)) hush(o.node, v.ear.start, v.ear.call, v.ear.again, 0); }
         else if (r == hm::Ear::WHO) {
             hm::Frame f{}; f.type = hm::CMD; f.node = o.node; f.start = o.start; f.num = o.num; hm::Frame h = target.here(f, now); h.body = v.ear.want;
@@ -266,7 +314,8 @@ struct Core {
         }
     }
     void broken() {                                                   // a call that ended in the middle: the computer goes on with what it has
-        for (int i = 1; i < 48; i++) { Voice& v = voice[i]; if (!v.ear.open || !v.ear.tick(millis())) continue; uint8_t m[9]; m[0] = 'E'; hm::Open::w16(m + 1, i); hm::Open::w32(m + 3, v.ear.call); hm::Open::w16(m + 7, v.ear.next); all(m, 9); }
+        for (int i = 1; i < 48; i++) { Voice& v = voice[i]; if (!v.ear.open || !v.ear.tick(millis())) continue;
+            v.er.quiet(millis()); uint8_t m[9]; m[0] = 'E'; hm::Open::w16(m + 1, i); hm::Open::w32(m + 3, v.ear.call); hm::Open::w16(m + 7, v.ear.next); all(m, 9); }
     }
     void all(const uint8_t* m, size_t n) { static uint8_t w[hm::PEER_WIRE]; const size_t z = peers.say(m, n, millis(), w); for (auto& c : net.c) if (c.proven) net.put(c, w, z); }
 
@@ -313,10 +362,13 @@ struct Core {
             else if (!book.changed && saveStep < 0) tell('K', mine);
             sumAt = millis() + 30;
         } else if (x[0] == 'V' && xn == 2 && via) { via->ears = x[1] == 1; via->voice = millis(); }
-        else if (x[0] == 'O' && xn == 12) order(x);
+        else if (x[0] == 'O' && (xn == 12 || xn == 20)) order(x, xn == 20);
+        else if (x[0] == 'W' && xn == 7) { const int node = hm::Open::r16(x + 1); if (node > 0 && node < 48) voice[node].er.alive(helper(), hm::Open::r32(x + 3), millis()); }
+        else if (x[0] == 'F' && xn == 8) { const int node = hm::Open::r16(x + 1); hm::Helper h[hm::HELPERS]; helpers(h); if (node > 0 && node < 48) voice[node].er.finish(helper(), hm::Open::r32(x + 3), x[7], millis(), h); if (node > 0 && node < 48 && !voice[node].er.on && voice[node].tape) ended(node); }
         else if (x[0] == 'H' && xn == 11) {
             const int node = hm::Open::r16(x + 1); if (node < 1 || node > 47) return;
-            hm::Ear& ear = voice[node].ear; if (!ear.open || hm::Open::r32(x + 3) != ear.call) return;
+            hm::Ear& ear = voice[node].ear; if (!ear.open || hm::Open::r32(x + 3) != ear.call || voice[node].er.with != helper()) return;
+            voice[node].er.quiet(millis());
             const uint32_t again = hm::Open::r32(x + 7); ear.close(); ear.again = again; hush(node, ear.start, ear.call, again, 0);
         }
     }
@@ -332,7 +384,7 @@ struct Core {
         int live = 0;
         for (int i = 1; i < 48; i++) {
             const hm::Entry* e = book.find(hm::P_NODE, i); const bool h = e && !e->gone; live += h;
-            if (target.key[i] != (h ? shortOf(e->d) : 0)) { voice[i] = Voice(); where[i] = Where(); }
+            if (target.key[i] != (h ? shortOf(e->d) : 0)) { forget(voice[i]); voice[i] = Voice(); where[i] = Where(); }
             target.pair(i, h ? shortOf(e->d) : 0);
             if (roll.n[i].paired != h) roll.pair(i, h);
         }
@@ -386,7 +438,7 @@ struct Core {
 
     // What a start does, also when the cable has given another home.
     void wake() {
-        net.shut(); cableToo = false;
+        net.shut(); cableToo = false; for (auto& v : voice) { forget(v); v = Voice(); }
         plug.changed = false; plug.load(); on = false; seen.home = false; seen.core = -1;
         if (!plug.has || plug.p.node < 48) { clearBook(); seen.nodes = seen.entries = 0; return; }   // given up over the cable: nothing of the home stays
         const uint8_t id = plug.p.node - 48;
@@ -412,7 +464,7 @@ struct Core {
     }
     void rest(bool still, Line& l) {
         if (xQueueReceive(inQ, &l, 0) == pdTRUE) line(l);
-        if (on) { net.tick(millis(), [&](Net::One& o, const uint8_t* b, size_t n) { via = &o; carried(b, n); via = nullptr; }); broken(); sendOrders(); }
+        if (on) { net.tick(millis(), [&](Net::One& o, const uint8_t* b, size_t n) { via = &o; carried(b, n); via = nullptr; }); broken(); errands(); sendOrders(); }
         give();
         if (on && sumAt && (int32_t)(millis() - sumAt) >= 0) { sumAt = 0; tell('S', book.sum()); }
         if (on) saveTick(still);
@@ -429,7 +481,8 @@ static Core* core = nullptr;
 static void task(void*) {
     xSemaphoreTake(lock, portMAX_DELAY); core->plug.load(); core->wake(); xSemaphoreGive(lock);
     while (!stopNow) core->tick(isStill());
-    core->net.shut(); if (seen.radio) esp_now_deinit();
+    core->net.shut(); for (auto& v : core->voice) core->forget(v);
+    if (seen.radio) esp_now_deinit();
     stopped = true; vTaskDelete(nullptr);
 }
 static bool start() {
