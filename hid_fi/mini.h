@@ -36,7 +36,7 @@
 #include "src/mini/sign.h"
 
 namespace mini {
-constexpr int      ENTRIES   = 160;                                   // Minis, their things, buttons
+constexpr int      ENTRIES   = hm::WHOLE_HOME;                        // Minis, their things, buttons
 constexpr size_t   PAGE_ROOM = 8 + 8 + ENTRIES * hm::ENTRY + 32;      // home, count and size, entries, hash
 constexpr size_t   SECTOR    = 4096;
 // In the "spare" partition: the speech model first (its library opens a partition by name and wants to find it at the beginning), the home behind it.
@@ -45,6 +45,7 @@ constexpr uint32_t HOME_MARK = 0x484D4648;                            // "HFMH"
 constexpr uint32_t STILL_MS  = 3000;                                  // input this recent means someone is using it (as OTA_IN_USE_MS)
 constexpr int      RADIO_PEERS = 16;                                  // ESP-NOW has room for 20; the oldest makes way
 constexpr size_t   SECTORS = (PAGE_ROOM + SECTOR - 1) / SECTOR;
+static_assert(BOOK_AT[0] + SECTORS * SECTOR <= BOOK_AT[1] && BOOK_AT[1] + SECTORS * SECTOR <= HOME_AT[0], "the home's book does not fit where it is kept");
 using Book = hm::Book<ENTRIES>;
 
 struct Air  { uint8_t mac[6]; uint16_t n; uint8_t b[hm::S_WIRE]; };    // a press and its answers, or 20 ms of sound

@@ -32,7 +32,7 @@ inline std::string js(const std::string& s) {
 inline std::string macText(const uint8_t* m) { char b[13]; for (int i = 0; i < 6; i++) snprintf(b + 2 * i, 3, "%02x", m[i]); return b; }
 
 struct House {
-    static constexpr int ENTRIES = 600;
+    static constexpr int ENTRIES = WHOLE_HOME;
     using Bk = Book<ENTRIES>;
     struct Mac { uint8_t mac[6] = {}; bool hasFresh = false; uint16_t node = 0; uint8_t fresh[32] = {}; };        // a Mini that was set up here, or is being set up
     Bk book; uint8_t home[8] = {}, key[32] = {}, cores[1 + CORES * 7] = {}; std::vector<Mac> known; uint32_t count = 0; bool open = false;

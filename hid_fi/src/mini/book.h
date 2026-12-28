@@ -19,6 +19,7 @@
 namespace hm {
 enum Page : uint8_t { P_NODE = 1, P_THING = 2, P_BOND = 3, P_DEAD = 4, P_KEY = 5, PAGE_END };             // P_NODE id: node 1-47. P_THING id: node << 4 | thing. P_BOND id: 0-63. P_DEAD: 8 bytes of a removed key's hash, id: two of them; count 1 and no editor, so that it is the same wherever it is written; never changed, never removed
 constexpr uint32_t JUMP = 100000; constexpr size_t DATA = 80, ENTRY = 12 + DATA;
+constexpr int WHOLE_HOME = 600;                                   // entries in one home, the same for its computers and its HID-Fis: with less room a HID-Fi leaves out what comes last, and nobody says so (2026-12-29: 27 Minis of 47)
 struct Entry { uint32_t ver = 0; uint8_t page = 0, by = 0; uint16_t id = 0; bool gone = false; uint8_t n = 0, d[DATA] = {}; };
 // data. P_NODE: key 32, name 24, room 24 (zero ended). P_THING: name 24, room 24 (empty: the node's), then what the node said of it (things.h, the 24 bytes before the name): so every Core and the voice know at once what it can do. The node itself still decides. P_BOND: from node, its button, to node, thing, how (1: the other way round), value 4
 inline bool text(const uint8_t* s, bool may) { const size_t n = strnlen((const char*)s, 24); if (n > NAME || (!n && !may) || !utf8((const char*)s, n)) return false; for (size_t i = n; i < 24; i++) if (s[i]) return false; return true; }
