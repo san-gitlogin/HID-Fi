@@ -724,6 +724,7 @@ static const char* kindOf(uint8_t w) {
     return w < hm::WHAT_END ? K[w] : K[0];
 }
 constexpr int PER_PAGE = 6;                                           // a home of 47 does not go through one answer: it would hold loop()
+static String versionOf(uint32_t v) { char t[16]; snprintf(t, sizeof t, "%u.%u.%u", (unsigned)(v >> 16 & 255), (unsigned)(v >> 8 & 255), (unsigned)(v & 255)); return String(t); }
 static void list(JsonDocument& d, int from) {
     Book& b = core->book; const uint32_t now = millis(); int next = 0, n = 0;
     d["core"] = core->target.id; d["unsaved"] = (bool)seen.unsaved; d["total"] = (int)seen.nodes;
@@ -737,6 +738,8 @@ static void list(JsonDocument& d, int from) {
         JsonObject o = a.add<JsonObject>(); const auto& r = core->roll.n[i];
         o["node"] = i; o["name"] = (const char*)e->d + 32; o["room"] = (const char*)e->d + 56; o["is"] = S[core->roll.seen(i, now)];
         if (r.ever) o["ago"] = (now - r.seen) / 1000;
+        { int32_t pv = 0; if (core->roll.value(i, hm::ALIVE, pv) && pv > 0) o["v"] = versionOf(pv); }
+        { const hm::Spreader* w = core->program.w; if (w && w->node[i].known && w->node[i].r.tried == w->s.version && w->node[i].r.version < w->s.version && w->node[i].r.tries >= hm::TRIES) o["back"] = true; }   // it tried the new one three times, and went back
         const auto& v = core->voice[i]; if (v.ear.open || (v.er.on && v.er.speaking)) o["hears"] = true; else if (v.er.on) o["works"] = true;       // somebody speaks to it; somebody works on what was said
         JsonArray ts = o["things"].to<JsonArray>();
         for (int t = 0; t < hm::MAX_THINGS; t++) {
@@ -753,6 +756,7 @@ static void list(JsonDocument& d, int from) {
     }
     if (next) d["next"] = next;
     if (from > 1) return;
+    if (seen.program && core->program.taker) { JsonObject p = d["program"].to<JsonObject>(); p["is"] = (int)seen.program; p["v"] = versionOf(core->program.taker->s.version); }      // 1 coming from the computer, 2 here and nobody needs it, 3 going out
     d["computers"] = (int)seen.ears; d["phrases"] = core->own.ready ? (int)seen.phrases : 0;           // who can understand speech at this moment
     JsonArray h = d["did"].to<JsonArray>();
     for (auto& k : core->did) if (k.id) { JsonObject q = h.add<JsonObject>(); q["id"] = k.id; q["node"] = k.node; q["thing"] = k.thing; q["ok"] = k.r == hm::OK && k.told == hm::DID; q["why"] = k.r == hm::OK ? (int)k.told : 100 + k.r; }

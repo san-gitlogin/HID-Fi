@@ -2548,6 +2548,7 @@ L.ms=Date.now()-t0;
           <div class="item warnbox" id="miniBlind" style="margin-top:12px" hidden><span class="dot bad"></span>
             <div class="tx"><b>This board hears none of them</b><span style="white-space:normal">All went silent at once, so it is most likely this board's radio or place, not your Minis. Restart the board, or move it a little.</span></div>
           </div>
+          <p class="hint" id="miniProg" role="status" style="margin-top:10px" hidden></p>
           <p class="hint" id="miniUnsaved" style="margin-top:10px" hidden>Your last change works already. The board writes it down once nobody has used it for three seconds, so leave it plugged in until this line is gone.</p>
         </div>
       </div>
@@ -8206,6 +8207,7 @@ function miniLoad(from,got,first){
     if(r.next){miniLoad(r.next,got,first);return;}
     miniBusy=false;MINIS=got;MINI=first;MINI_CORE=first.core;
     miniDone(first.did||[]);
+    miniProgram(first.program);
     $('miniBlind').hidden=!first.blind;$('miniUnsaved').hidden=!first.unsaved;
     miniPaint();miniAgain();
   });
@@ -8299,6 +8301,15 @@ function miniPaint(){
     b.onpointercancel=()=>{miniHold=false;miniDrawn='';miniPaint();};
   });
 }
+// A new program for the Minis: the computer's app brings it (its window has the button), and here one sees how far it is.
+function miniOlder(a,b){a=a.split('.').map(Number);b=b.split('.').map(Number);for(let i=0;i<3;i++)if(a[i]!==b[i])return a[i]<b[i];return false;}
+function miniProgram(p){
+  const e=$('miniProg'),back=MINIS.filter(m=>m.back),with_=MINIS.filter(m=>m.v),done=p?with_.filter(m=>!miniOlder(m.v,p.v)).length:0;
+  let t=!p?'':p.is===1?'A new program for your Minis is coming from your computer.':
+    p.is===3?'Your Minis are getting version '+p.v+' over the air: '+done+' of '+with_.length+' have it. One tries it first, then the others follow. Everything goes on working.':'';
+  if(back.length)t+=(t?' ':'')+back.map(m=>m.name).join(', ')+(back.length>1?' have':' has')+' tried the new program, and it did not work there: the old one is back.';
+  e.hidden=!t;if(e.textContent!==t)e.textContent=t;
+}
 function miniEdit(node){
   const m=MINIS.find(x=>x.node===node);if(!m)return;
   const bs=(m.things||[]).filter(t=>t.kind==='button');
@@ -8308,6 +8319,7 @@ function miniEdit(node){
     bs.map(t=>'<div class="fld"><label for="mi_k'+t.no+'">'+esc(t.name)+' presses</label>'+
       '<input id="mi_k'+t.no+'" maxlength="46" autocomplete="off" autocapitalize="characters" spellcheck="false" data-nofill placeholder="e.g. '+(OS==='mac'?'CMD+SHIFT+M':'CTRL+SHIFT+M')+'" value="'+esc(t.keys||'')+'">'+
       (t.keys&&t.core!==MINI_CORE?'<p class="hint" style="margin-top:6px">It presses this on another computer now. Change it here, and it is this computer\u2019s.</p>':'')+'</div>').join('')+
+    (m.v?'<p class="hint">Its program: version '+esc(m.v)+'</p>':'')+
     (bs.length?'<p class="hint">The shortcut goes to the computer this board is plugged into. Empty: the button does nothing. F13 to F24 are on no ordinary keyboard, so no program uses them yet.</p>':'')+
     '<div class="row" style="margin-top:14px"><button class="btn sm bad" id="mi_del">'+ico('trash','ic-sm')+'Remove</button>'+
     '<button class="btn ok" id="mi_ok">'+ico('check','ic-sm')+'Save</button></div>',

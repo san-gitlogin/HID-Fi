@@ -266,3 +266,31 @@ def mute_it(ctx, name):
 @when(parsers.parse('I let the Mini "{name}" listen again'))
 def unmute_it(ctx, name):
     ctx["ui"].page.get_by_role("button", name=f"Let listen: {name}", exact=True).tap()
+
+
+@when("a new program 0.10.0 is coming from the computer")
+def program_comes(ctx):
+    h = ctx["sim"].minis
+    for n in h["nodes"]:
+        n["v"] = "0.9.2"
+    h["program"] = {"is": 1, "v": "0.10.0"}
+
+
+@when("it goes out and 1 Mini has it")
+def program_out(ctx):
+    h = ctx["sim"].minis
+    h["nodes"][0]["v"] = "0.10.0"
+    h["program"] = {"is": 3, "v": "0.10.0"}
+
+
+@when("one tried it three times and went back")
+def program_back(ctx):
+    ctx["sim"].minis["nodes"][1]["back"] = True
+
+
+@when("it is over")
+def program_over(ctx):
+    h = ctx["sim"].minis
+    h["program"] = None
+    h["nodes"][1].pop("back")
+    wait(ctx, lambda: not ctx["ui"].page.locator("#miniProg").is_visible(), "still said")

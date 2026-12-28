@@ -735,7 +735,9 @@ For the dashboard (the Minis icon in the top bar; behind the PIN like everything
 Core of a home, `core`, `total`, `unsaved`, `blind` (all went silent at once: this board's own radio), `next` when there are more than six,
 and `nodes`: `node`, `name`, `room`, `is` (`there`, `silent` after 35 s, `away` after 65 s, `unknown`), `ago` in seconds, `things` (`no`,
 `kind`, `name`, `value`, `from`, `to`, `step`, `scale`, `unit` 1 percent 2 degrees C, `set` when it can be worked, `danger` 2 or 3; a button: `keys`
-and the `core` that presses them), `hears` while somebody speaks to it, `works` while that is worked on. The first page also has `computers`
+and the `core` that presses them), `hears` while somebody speaks to it, `works` while that is worked on, `v` its program's version,
+`back` when it tried a new program three times and went back. The first page also has `program` while a computer has brought one (`is` 1 coming,
+2 here and nobody needs it, 3 going out; `v` its version), `computers`
 (how many listen now), `phrases` (sentences this board understands alone) and `did`, what became of the last orders: `id`, `node`, `thing`,
 `ok`, `why` (0 done, 1 no such thing, 2 not allowed, 3 wants a yes, 4 only by hand, 103 not known, 104 not sent).
 `{"cmd":"mini_set","node":1,"thing":1,"value":100}` works a lamp or a switch by hand (`"yes":true` after asking, for `danger` 2 and 3) and

@@ -1391,6 +1391,8 @@ class BoardSim:
                     # who can understand speech now, and what became of the last orders of a page; an order is
                     # answered by the thing itself, so the list says it one question later (home["slow"]: that many later)
                     r.update(computers=home.get("computers", 1), phrases=home.get("phrases", 0))
+                    if home.get("program"):
+                        r["program"] = home["program"]
                     for o in home.setdefault("orders", []):
                         if o["wait"] > 0:
                             o["wait"] -= 1

@@ -248,3 +248,17 @@ Feature: The Minis of this home
     And I am on the Minis page
     Then the Mini "Motor" has nothing to mute
     And the Mini "Kitchen Mini" has nothing to mute
+
+  Scenario: A new program goes out to the Minis: how far it is, and who went back
+    Given this board is the Core of a home with four Minis
+    And the dashboard is open
+    When I tap the "#btnMinis" control
+    Then "#miniProg" is not on the screen
+    When a new program 0.10.0 is coming from the computer
+    Then "#miniProg" contains "is coming from your computer"
+    When it goes out and 1 Mini has it
+    Then "#miniProg" contains "version 0.10.0 over the air: 1 of 4 have it"
+    When one tried it three times and went back
+    Then "#miniProg" contains "did not work there: the old one is back"
+    When it is over
+    Then "#miniProg" is not on the screen
