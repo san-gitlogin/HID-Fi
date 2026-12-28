@@ -1,0 +1,92 @@
+# HID-Fi Mini
+
+A small board for each room that belongs to your HID-Fi. Say "Hi ESP" and what you want, press its button, or let it switch a light.
+It needs no app, no WiFi password and no internet: it speaks only with your HID-Fi, over the air and encrypted.
+
+> Not released yet. This page describes the branch `mini`.
+
+## What you need
+
+| | |
+|---|---|
+| ESP32-C3 Super Mini | the Mini itself. **C3**, not S3 or C6 |
+| INMP441 microphone board | only if it is to hear you. Without it, button and light work |
+| six short wires, a soldering iron | |
+| a USB-C cable **that carries data** | many charging cables do not: the Companion then does not see the board at all |
+| a USB charger | the Mini has to stay powered. HID-Fi too: if HID-Fi hangs on a computer that you switch off, give it its own charger |
+| HID-Fi (ESP32-S3) and HID-Fi Companion | the Companion on Mac, Windows or Linux understands what you say |
+
+## The wires
+
+![Six wires: VDD to 3.3, GND and L/R to G, SCK to 5, WS to 6, SD to 7](assets/mini-wiring.svg)
+
+| Microphone | Mini | |
+|---|---|---|
+| VDD | 3.3 | never to 5V: that breaks the microphone |
+| GND | G | |
+| L/R | G | the same G as GND |
+| SCK | 5 | |
+| WS | 6 | |
+| SD | 7 | |
+
+Go by the names printed on the boards: the picture shows what belongs together, not where the pins lie. Nothing plugged in while you solder. If the Mini later says it has no microphone, a wire is loose; SD is the most frequent one.
+
+## The first start
+
+1. Pair HID-Fi Companion with your HID-Fi, if it is not yet.
+2. Plug the Mini into the computer that runs the Companion, and open its window.
+3. **"A board without a Mini's program"**: click **Make it a Mini**. Everything on that board is erased; it takes about half a minute.
+4. **"Choose a HID-Fi for your Minis"**: only the first time. That one listens to your Minis, so it has to stay powered.
+5. Give the Mini a name and the room it will be in, and click **Add to my home**.
+6. Unplug it, and plug it into a charger in its room. After a few seconds the window says **In reach**.
+
+## Talking to it
+
+Say **"Hi ESP"**, then what you want, in one go or after a pause: *"Hi ESP, turn on the kitchen light."*
+
+| The blue light | |
+|---|---|
+| on, with a short wink every second | it is listening; sound leaves the Mini **only now** |
+| bright with two short dark blinks | it wants a **yes** first (a pump, for example). Anything but a clear yes is a no |
+| slowly on and off | your computer works on it |
+| two short flashes, again and again | the task needs an answer: look at the dashboard on your phone |
+| one long one | done |
+| three slow blinks | not possible, or nobody can understand speech right now |
+
+- **Mute:** in the Companion's window, on the dashboard, or hold the button for two seconds. It stays muted without power. A voice or a
+  program can mute it, but only a hand lets it listen again.
+- **Stop:** "Hi ESP, stop" ends a task on your computer.
+- **Tasks for your computer** ("open the calculator") are off until you switch on **Minis may ask this computer**. Anyone near a Mini can
+  speak to it. What changes something always waits for your yes on the dashboard.
+
+## The button
+
+One press does what you choose on the dashboard (Minis, the pencil): a shortcut on the computer your HID-Fi is plugged into.
+
+## What it cannot do
+
+- **It is no alarm system.** Never rely on it for smoke, gas, water, health, or a door lock. Radio fails, power fails, and nobody tells you in time.
+- **It opens no door by voice**, and nothing that heats or runs on mains power: a television can speak too.
+- **English only** for now, and one word to call it: "Hi ESP".
+- **Noise and distance:** near it in a quiet room it works well. A loud game or television, or a soft voice across the room, often does not.
+- **It does not know who is speaking.**
+- **Without a computer** only HID-Fi's own ear is left: whole sentences made of your names and rooms, and it misses more of them.
+- **It cannot answer aloud** yet.
+- It needs power all the time; there is no battery version.
+
+## When something does not work
+
+| | |
+|---|---|
+| The Companion does not show the board | another cable: most often it only charges. Then another USB port |
+| "The board does not answer" | hold **BOOT** on the board while you plug it in, then try again |
+| "Another program is using this Mini's cable" | close the Arduino IDE or another serial monitor, plug the Mini in again |
+| "It works with another home now" | it was set up before, perhaps by you on another computer. **Move to my home** takes it over |
+| Out of reach | does it have power? Is the HID-Fi on? Try it one room closer |
+| It never wakes up | is it muted? Does the window say "Microphone on"? If there is no microphone in the list, check the wires |
+
+## What is private
+
+Nothing is recorded or kept. Before "Hi ESP" no sound leaves the Mini. Afterwards it goes, encrypted, to your HID-Fi and to your own
+computer, which writes it down with a speech model of its own and forgets it. Nothing of it goes to the internet, except a task you give
+the AI on your computer: that one is told your sentence, as when you type it.
