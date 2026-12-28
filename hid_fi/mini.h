@@ -58,7 +58,7 @@ struct Seen {
     volatile bool     running = false, home = false, unsaved = false, radio = false;
     volatile int      core = -1, entries = 0, nodes = 0, there = 0, peers = 0;
     volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
-    volatile int      earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0, hearChunks = 0, surePct = 0;   // this board's own ear
+    volatile int      earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0, hearChunks = 0, surePct = 0, halves = 0, earAt = 0, earSpoke = 0, earLetters = 0, earMore = 0;   // this board's own ear
     volatile int      lastEnd = 0;                                    // how the last errand ended (ladder.h Ended)
     volatile uint32_t tasks = 0;                                      // how often a computer said "working" or "asking" at a Mini's light: the open pages look at that conversation
     volatile int      program = 0;                                    // a new one for the Minis: 0 none, 1 coming, 2 here and nobody needs it, 3 going out
@@ -176,7 +176,7 @@ struct Own {
     enum { NOTHING, HEARING, DONE_ };
     hm::PhraseList list; hm::Meaning meaning, mine; hm::Thing th[200], now[200]; uint16_t ids[200], nowIds[200]; int things = 0, nowThings = 0;
     volatile bool ready = false, dirty = true, works = false;
-    volatile int state = NOTHING; int node = 0; uint32_t call = 0; int at = 0; volatile uint32_t alive = 0; volatile int found = -2; char said[hm::PHRASE] = "";
+    volatile int state = NOTHING; int node = 0; uint32_t call = 0; int at = 0; volatile uint32_t alive = 0; volatile int found = -2; char said[hm::PHRASE] = ""; hm::GoesOn more; bool known = false;      // known: a sentence was recognised; does the person go on?
 };
 struct Core {
     Own own;
@@ -340,6 +340,7 @@ struct Core {
     // The errand is this board's own: the sound goes to its ear from the moment of the call on, and what it understands goes the way of every other order.
     void self(int node, Voice& v) {
         const uint32_t now = millis();
+        if (v.er.given || v.er.finished) return;                      // its orders are out, now the things answer: not the same sentence again (2026-12-29: that left the ear occupied for ever)
         if (own.state != Own::NOTHING && (own.node != node || own.call != v.er.call)) return;          // one after the other
         if (own.state == Own::NOTHING) {
             own.node = node; own.call = v.er.call; own.at = max(0, (int)v.pre - (int)v.from + earFrom) * hm::SAMPLES; own.found = -2; own.alive = now; own.state = Own::HEARING; return;
@@ -368,23 +369,31 @@ struct Core {
             seen.phrasesMade = own.list.n; seen.earThings = own.things; seen.phrases = own.list.n ? speech_list(s, own.list.n) : 0; seen.phrasesLeft = own.list.left; own.ready = seen.phrases > 0; return;
         }
         if (own.state != Own::HEARING) { vTaskDelay(pdMS_TO_TICKS(20)); return; }
-        static uint32_t cleanFor = 0; if (cleanFor != own.call + own.node * 0x1000000u) { speech_clean(); cleanFor = own.call + own.node * 0x1000000u; }
+        static uint32_t cleanFor = 0; if (cleanFor != own.call + own.node * 0x1000000u) { speech_clean(); own.more = hm::GoesOn(); own.known = false; cleanFor = own.call + own.node * 0x1000000u; }
         bool have = false, over = false;
         xSemaphoreTake(lock, portMAX_DELAY);
         Voice& v = voice[own.node];
         if (!v.er.on || v.er.call != own.call || v.er.with != 0 || !v.tape) over = true;
         else if (own.at + n <= v.n * hm::SAMPLES) { memcpy(pcm, v.tape + own.at, n * 2); own.at += n; have = true; }
-        else if (!v.ear.open) { memset(pcm, 0, n * 2); own.at += n; have = own.at < v.n * hm::SAMPLES + 16000; over = !have; own.found = over ? -2 : own.found; }      // the sentence is all there: half a second of silence behind it, then it must have understood
+        else if (!v.ear.open) { memset(pcm, 0, n * 2); own.at += n; have = own.at < v.n * hm::SAMPLES + 16000; over = !have; own.found = over && !own.known ? -2 : own.found; }      // the sentence is all there: half a second of silence behind it, then it must have understood
         own.alive = millis(); if (over) own.state = v.er.on && v.er.call == own.call && v.er.with == 0 ? Own::DONE_ : Own::NOTHING;
         xSemaphoreGive(lock);
         if (!have) { vTaskDelay(pdMS_TO_TICKS(8)); return; }
+        const float loud = hm::GoesOn::level(pcm, n);
+        if (own.known) {                                              // "turn off the fan" was understood; "... and the light" would make it half of what was said
+            const int g = own.more.after(loud, n / 16);
+            if (g >= 0) { seen.earMore = own.more.loud; if (g) { own.found = -2; seen.halves++; } own.state = Own::DONE_; }
+            vTaskDelay(1); return;
+        }
+        own.more.before(loud); own.more.line(loud, n / 16);
         const uint32_t t = millis(); float sure = 0; const int r = speech_hear(pcm, &sure); const int ms = millis() - t;
         seen.hearChunks++; seen.hearMsAll += ms; if (ms > seen.hearMsMax) seen.hearMsMax = ms;
-        if (r != -1) { own.found = r; if (r >= 0 && r < own.list.n) { strlcpy(own.said, own.list.t[r], sizeof own.said); seen.surePct = sure * 100; } own.state = Own::DONE_; }
+        if (r != -1) { own.found = r; if (r >= 0 && r < own.list.n) { strlcpy(own.said, own.list.t[r], sizeof own.said); seen.surePct = sure * 100; seen.earAt = own.at / 16; seen.earSpoke = own.more.spoke; seen.earLetters = strlen(own.said); own.known = true; } else own.state = Own::DONE_; }
         vTaskDelay(1);
     }
     void errands() {
         const uint32_t now = millis(); hm::Helper h[hm::HELPERS]; helpers(h);
+        if (own.state == Own::DONE_) { const Voice& o = voice[own.node]; if (!o.er.on || o.er.call != own.call || o.er.with != 0) own.state = Own::NOTHING; }      // nobody waits for this answer any more
         for (int i = 1; i < 48; i++) {
             Voice& v = voice[i]; if (!v.er.on) continue;
             v.er.tick(now, h); if (!v.er.on) { ended(i); continue; }

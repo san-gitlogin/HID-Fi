@@ -97,6 +97,7 @@ part ("Bringing it to your HID-Fi") is over.
 - **Noise and distance:** near it in a quiet room it works well. A loud game or television, or a soft voice across the room, often does not.
 - **It does not know who is speaking.**
 - **Without a computer** only HID-Fi's own ear is left: whole sentences made of your names and rooms, and it misses more of them.
+  If you add something ("... if it rains"), it mostly does nothing, but now and then it does the short sentence it knows. Only harmless things.
 - **It cannot answer aloud** yet.
 - It needs power all the time; there is no battery version.
 

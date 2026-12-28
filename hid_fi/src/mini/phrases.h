@@ -3,7 +3,10 @@
 // What such a sentence does is not written down here: the sentence that was recognised goes through meaning.h like one that a computer wrote down, with the room of the Mini that heard it. So there is one set of rules, and a changed name needs nothing but a new list.
 //  - 221 only what is harmless (danger 0 and 1): a Core without a computer cannot ask back;       222 what did not fit is counted, and a person can be told; the most useful sentences come first: every thing once before anything a second time;
 //  - 223 a sentence is only taken when meaning.h understands it, and as an order for just this thing (or: "which one?");       224 only what the recogniser can be told: letters and spaces ("Amma's" is told as "ammas", and meaning.h reads it so too). A name in another script or with a number is reported, not guessed.
+//  - 227 the recogniser is content with a sentence at the beginning of a longer one: "turn off the fan and the light", "turn on the light if it rains". Whoever goes on speaking has not said this sentence: nothing is done (2026-12-29: half of it was);
+//  - 228 but the end of the last word is no going on, nor is the noise of a room;       229 and what comes after a pause of its own is another matter: nobody is kept waiting for ever.
 #pragma once
+#include <math.h>
 #include "meaning.h"
 namespace hm {
 constexpr int PHRASES_MOST = 200; constexpr size_t PHRASE = 64;
@@ -31,5 +34,18 @@ private:
     void add(const char* a, const Thing& x, bool room, const char* z, int me, const Thing* th, int things, Meaning& m, uint8_t pc, uint8_t c) {
         char s[PHRASE]; if (strlen(a) + strlen(x.room) + 1 + strlen(x.name) + strlen(z) >= PHRASE) { left++; return; } s[0] = 0; low(s, a); char r[NAME + 2] = "", nm[NAME + 1] = ""; low(r, x.room); low(nm, x.name); if (room && *r && strncmp(nm, r, strlen(r))) { low(s, r); low(s, " "); } low(s, nm); low(s, z);
         m.of(s, th, things, x.room, pc, c); bool good = m.acts > 0; for (int k = 0; k < m.acts; k++) good &= ((m.a[k].is == Act::SET || (HM_FAULT == 221 && m.a[k].is == Act::CONFIRM)) && m.a[k].thing == me) || (m.a[k].is == Act::WHICH && m.acts > 1); if (good || HM_FAULT == 223) put(s); }
+};
+// Does somebody go on speaking after the sentence that was recognised? Told the loudness of each piece of sound, before and after.
+struct GoesOn {
+    static constexpr int TAIL = 160, LOOK = 640, SPEECH = 64;         // ms: the last word fades, how long to listen, that much speech is more than a rest (E50: 0 ms after 16 whole sentences, 96 and 160 after two longer ones)
+    float top = 0, low = 1e9f, soft = 0; int past = 0, loud = 0, spoke = 0; bool any = false;
+    static float level(const int16_t* x, int n) { float m = 0, s = 0; for (int i = 0; i < n; i++) m += x[i]; m /= n > 0 ? n : 1; for (int i = 0; i < n; i++) s += (x[i] - m) * (x[i] - m); return sqrtf(s / (n > 0 ? n : 1)); }
+    void before(float v) { soft = any ? soft + .3f * (v - soft) : v; any = true; if (soft > top) top = soft; if (soft < low) low = soft; }
+    // How long somebody has spoken until now, ms.
+    void line(float v, int ms) { if (v > low + .25f * (top - low) && v > .15f * top) spoke += ms; }
+    // -1: listen on; 0: that was all; 1: it goes on
+    int after(float v, int ms) {
+        if (HM_FAULT == 227) return 0; past += ms; if (past <= TAIL && HM_FAULT != 228) return -1;
+        const float line = low + .25f * (top - low); if (v > line && v > .15f * top) loud += ms; if (loud >= SPEECH) return 1; return past >= TAIL + LOOK && HM_FAULT != 229 ? 0 : -1; }
 };
 }  // namespace hm
