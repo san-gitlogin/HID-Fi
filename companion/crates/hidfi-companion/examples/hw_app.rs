@@ -43,6 +43,27 @@ impl UsbList for OnlyBoard {
     }
 }
 
+/// This computer's real cables, or none (HIDFI_HW_NO_CABLES=1: a second computer, far from the first one's), and a
+/// Downloads folder that is the test's own.
+struct Here(std::path::PathBuf);
+impl hidfi_companion::minis::Cables for Here {
+    fn list(&self) -> Vec<hidfi_companion::minis::Chip> {
+        if std::env::var_os("HIDFI_HW_NO_CABLES").is_some() {
+            return Vec::new();
+        }
+        hidfi_companion::minis::RealCables.list()
+    }
+    fn open(&self, path: &str) -> Result<Box<dyn hidfi_flash::port::Port + Send>, String> {
+        hidfi_companion::minis::RealCables.open(path)
+    }
+    fn downloads(&self) -> Option<std::path::PathBuf> {
+        Some(self.0.clone())
+    }
+    fn program(&self) -> Option<hidfi_companion::minis::Program> {
+        hidfi_companion::minis::RealCables.program()
+    }
+}
+
 /// What the app would write to its log file, on stderr.
 struct Say;
 impl log::Log for Say {
@@ -100,7 +121,7 @@ fn main() {
         recovery: None,
         // HIDFI_HW_MINIS=1: the Minis on this computer's real cables; stdin takes the window's own "mini:{...}".
         minis: std::env::var_os("HIDFI_HW_MINIS").map(|_| {
-            Box::new(hidfi_companion::minis::RealCables) as Box<dyn hidfi_companion::minis::Cables>
+            Box::new(Here(a[1].clone().into())) as Box<dyn hidfi_companion::minis::Cables>
         }),
         // HIDFI_HW_FACTORY=1: the real factory reset (docs/FACTORY_RESET.md) - stdin
         // "factory-reset <MAC>" starts it, as the window's countdown does.
@@ -131,7 +152,7 @@ fn main() {
                 "remembered": v.remembered.iter().map(|r| serde_json::json!({
                     "mac": r.mac, "url": r.url, "usb": r.usb})).collect::<Vec<_>>(),
                 "com_only": v.com_only,
-                "minis": {"home": v.minis.home, "list": v.minis.list, "there": v.minis.there.iter().map(|(n, k)| serde_json::json!({"node": n, "seen": format!("{:?}", k.seen), "mic": k.mic})).collect::<Vec<_>>(), "said": v.minis.said.text, "old": v.minis.old, "update": v.minis.update.as_ref().map(|u| serde_json::json!({"percent": u.percent, "done": u.done, "of": u.of, "gave_up": u.gave_up})),
+                "minis": {"home": v.minis.home, "saved": v.minis.saved, "not_opened": v.minis.not_opened, "list": v.minis.list, "there": v.minis.there.iter().map(|(n, k)| serde_json::json!({"node": n, "seen": format!("{:?}", k.seen), "mic": k.mic})).collect::<Vec<_>>(), "said": v.minis.said.text, "old": v.minis.old, "update": v.minis.update.as_ref().map(|u| serde_json::json!({"percent": u.percent, "done": u.done, "of": u.of, "gave_up": u.gave_up})),
                     "cables": v.minis.cables.iter().map(|c| serde_json::json!({"mac": c.mac, "is": format!("{:?}", c.is), "busy": c.busy, "note": c.note, "making": c.making, "version": c.version})).collect::<Vec<_>>(),
                     "boards": v.minis.boards.iter().map(|b| serde_json::json!({"mac": b.mac, "busy": b.busy, "ask": b.ask, "note": b.note})).collect::<Vec<_>>()},
                 "factory": v.factory.iter().map(|r| serde_json::json!({
