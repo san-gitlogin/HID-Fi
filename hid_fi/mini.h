@@ -107,7 +107,7 @@ static uint64_t rnd() { return (uint64_t)esp_random() << 32 | esp_random(); }
 static uint64_t shortOf(const uint8_t* k) { return hm::r64(k) | 1; }  // link.h's stand-in; wire.h does the real proving
 
 static void onAir(const esp_now_recv_info_t* i, const uint8_t* d, int n) {
-    if (n != (int)hm::WIRE && n != (int)hm::S_WIRE) return;
+    if (n != (int)hm::WIRE && n != (int)hm::S_WIRE && n != (int)hm::ASK_WIRE) return;
     static Air a;                                                     // the WiFi task alone comes here
     memcpy(a.mac, i->src_addr, 6); a.n = n; memcpy(a.b, d, n);
     if (xQueueSend(airQ, &a, 0) != pdTRUE) seen.airFull++;
@@ -195,7 +195,7 @@ struct Core {
 
     // ---- a new program for the Minis (link/courier.h, link/update.h): a computer brings it, it lies in PSRAM, one Mini tries it, the others follow
     struct Program {
-        hm::Taker* taker = nullptr; hm::Spreader* w = nullptr; uint8_t* b = nullptr; uint32_t saidAt = 0, needAt = 0; bool need = false;
+        hm::Taker* taker = nullptr; hm::Spreader* w = nullptr; uint8_t* b = nullptr; uint32_t saidAt = 0, needAt = 0, pieceAt = 0; bool need = false; static constexpr uint32_t PACE_MS = 14;
         uint8_t aim[48][6] = {}; uint8_t frame[hm::PIECE_WIRE];
         static void* psram(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
         void drop() { if (taker) { taker->~Taker(); heap_caps_free(taker); } if (w) { w->~Spreader(); heap_caps_free(w); } heap_caps_free(b); taker = nullptr; w = nullptr; b = nullptr; need = false; seen.program = 0; }
@@ -233,7 +233,10 @@ struct Core {
             for (auto& v : c.voice) if (v.ear.open || v.er.on) return;     // somebody speaks: that goes first
             static const uint8_t ALL[6] = {255, 255, 255, 255, 255, 255};
             if (w->news(now)) { hm::clearHead(frame, hm::K_NEWS, 0, 0, hm::SHEET + hm::SIG, 0); memcpy(frame + hm::PHEAD, taker->sheet, hm::SHEET + hm::SIG); c.put(ALL, frame, hm::NEWS_WIRE); }
+            // A Mini needs about 45 ms to put four pieces into its flash, and has room for five more meanwhile: quicker than that, most of them are lost and asked for again.
+            if (now - pieceAt < PACE_MS) return;
             uint16_t to, what; uint8_t p; if (!w->next(now, to, what, p)) return;
+            pieceAt = now;
             size_t n; const uint8_t* from;
             if (what & hm::T_TABLE) { const uint32_t at = (what & 0xFF) * hm::PIECE; n = min<size_t>(hm::PIECE, w->s.tableLen() - at); from = taker->table + at; }
             else { const uint32_t len = w->s.len(what), at = p * hm::PIECE; n = min<size_t>(hm::PIECE, len - at); from = b + what * hm::SECTOR + at; }

@@ -25,7 +25,7 @@
 #include <openssl/sha.h>
 #endif
 namespace hm {
-constexpr uint32_t SECTOR = 4096, PIECE = 1024, SHEET = 48, SIG = 64, SECTORS = 320, HASH = 16, TABLE = SECTORS * HASH; constexpr int PARTS = SECTOR / PIECE, SLOTS = 8, TRIES = 3;
+constexpr uint32_t SECTOR = 4096, PIECE = 1024, SHEET = 48, SIG = 64, SECTORS = 320, HASH = 16, TABLE = SECTORS * HASH; constexpr int PARTS = SECTOR / PIECE, SLOTS = 4, TRIES = 3;
 #ifndef HM_TRIAL_MS
 #define HM_TRIAL_MS 60000
 #endif
