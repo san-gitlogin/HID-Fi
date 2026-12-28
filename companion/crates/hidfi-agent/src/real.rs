@@ -75,7 +75,11 @@ impl UsbList for NusbList {
                 let mut rec = Vec::new();
                 let out = it
                     .map(|d| {
+                        let classes: Vec<u8> = d.interfaces().map(|i| i.class()).collect();
+                        let bare = hidfi_core::discovery::is_bare(d.product_string(), &classes);
+                        // A chip's own serial port (a Mini, any C3) is no recovery link: never opened, never asked.
                         if d.vendor_id() == 0x303A
+                            && !bare
                             && d.interfaces().any(|i| CDC.contains(&i.class()))
                         {
                             if let Some(m) = d.serial_number().and_then(Mac::parse) {
@@ -86,6 +90,7 @@ impl UsbList for NusbList {
                             vid: d.vendor_id(),
                             pid: d.product_id(),
                             serial: d.serial_number().map(str::to_string),
+                            bare,
                         }
                     })
                     .collect();

@@ -46,15 +46,18 @@ def crowded_board():
 
 # (state, how to enter it, how to leave it). Run in the page.
 # A home of Minis with everything that makes a row long: names and rooms of 23 letters, every state, a shortcut elsewhere.
-MINIS = ("MINI_CORE=2;MINIS=[{node:1,name:'Wohnzimmerfernbedienung',room:'Schlafzimmer im Dachbod',is:'there',ago:3,things:["
-         "{no:1,kind:'light',name:'Leselampe neben dem Bett',value:60,to:100},{no:2,kind:'button',name:'Knopf',keys:'CTRL+ALT+SHIFT+BACKSPACE',core:2}]},"
-         "{node:2,name:'Pooja room lamp',room:'Pooja room',is:'silent',ago:41,things:[{no:2,kind:'button',name:'Button',keys:'F18',core:3}]},"
-         "{node:3,name:'Motor',room:'',is:'away',ago:90000,things:[{no:2,kind:'button',name:'Button'},{no:4,kind:'number',name:'Temperature',value:213,scale:-1,to:500}]},"
-         "{node:4,name:'New one',room:'Hall',is:'unknown',things:[]}];")
+MINIS = ("$('btnMinis').hidden=false;$('miniN').textContent='3';clearTimeout(miniTimer);miniLoad=()=>{};MINI_CORE=2;MINI={computers:0,phrases:112};"
+         "MINIS=[{node:1,name:'Wohnzimmerfernbedienung',room:'Schlafzimmer im Dachbod',is:'there',ago:3,hears:true,things:[{no:0,kind:'mic',name:'Microphone',value:1},"
+         "{no:1,kind:'light',name:'Leselampe neben dem Bett',value:60,from:0,to:100,unit:1,set:true},{no:3,kind:'switch',name:'Ventilator an der Decke',value:1,from:0,to:1,set:true},"
+         "{no:2,kind:'button',name:'Knopf',keys:'CTRL+ALT+SHIFT+BACKSPACE',core:2}]},"
+         "{node:2,name:'Pooja room lamp',room:'Pooja room',is:'silent',ago:41,things:[{no:0,kind:'mic',name:'Microphone',value:0},{no:2,kind:'button',name:'Button',keys:'F18',core:3}]},"
+         "{node:3,name:'Motor',room:'',is:'away',ago:90000,things:[{no:0,kind:'mic',name:'Microphone'},{no:2,kind:'button',name:'Button'},{no:4,kind:'number',name:'Temperature',value:213,scale:-1,unit:2,from:-400,to:1250},"
+         "{no:5,kind:'switch',name:'Water pump',value:0,from:0,to:1,set:true,danger:2}]},"
+         "{node:4,name:'New one',room:'Pooja room',is:'unknown',things:[]}];")
 PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
     ("top bar voice mic", "$('btnVoiceTop').hidden=false", "$('btnVoiceTop').hidden=true;taskBanner(null)"),
-    ("tab setup minis", "go('setup');" + MINIS + "['miniCard','miniBlind','miniUnsaved'].forEach(i=>$(i).hidden=false);miniPaint()",
-     "['miniCard','miniBlind','miniUnsaved'].forEach(i=>$(i).hidden=true)"),
+    ("tab minis", MINIS + "go('minis');miniDrawn='';miniPaint();['miniBlind','miniUnsaved'].forEach(i=>$(i).hidden=false)",
+     "['miniBlind','miniUnsaved','btnMinis'].forEach(i=>$(i).hidden=true)"),
     ("tab short searched", "go('short');$('scq').value='a';renderSC()", "$('scq').value='';renderSC()"),
     # D-32: the terminal with a long command and a long line, and in full screen.
     ("terminal output", "go('ai');termLogStart('ls','ls -la ~/'+'Projects/'.repeat(12));termLogOut(['drwxr-xr-x '+'name'.repeat(40),'\\x1b[32mok\\x1b[0m']);"

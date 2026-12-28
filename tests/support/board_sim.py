@@ -340,7 +340,8 @@ class BoardSim:
             "link_armed": self.__dict__.get("link", {}).get("armed", False),
             "link_heals": self.__dict__.get("link", {}).get("heals", 0),
             "radio_joins": self.net.get("radio_joins", 0), "radio_drops": 0,
-            **({"minis": len(self.minis["nodes"])} if self.minis is not None else {}),
+            **({"minis": len(self.minis["nodes"]), "minis_there": sum(n["is"] == "there" for n in self.minis["nodes"])}
+               if self.minis is not None else {}),
             "sta_known": len(self.nets), "sta_away": self.away and not online, "sta_scans": self.scans,
             **({"sta_prev_ip": self.net["prev_ip"]} if self.net["prev_ip"] else {}),
             **({"sta_down_s": int(self.now() - self.net["down_since"])} if self.net["down_since"] is not None else {}),
@@ -1367,7 +1368,7 @@ class BoardSim:
             return OK("mini_status", possible=True, running=False, home=False, core=-1, radio=False, channel=6, nodes=0,
                       there=0, entries=0, unsaved=False, saves=0, acts=0, refused=0, radio_peers=0, cable_lost=0,
                       erase_ms_max=0, write_us_max=0, answer_us_max=0, stack_free=0, heap=160000)
-        if c in ("mini_list", "mini_name", "mini_key", "mini_remove"):
+        if c in ("mini_list", "mini_name", "mini_key", "mini_remove", "mini_set"):
             # The Minis of this home (hid_fi/mini.h). self.minis: None on a board without a home, else
             # {"core", "unsaved", "blind", "busy": answers still to refuse, "nodes": as mini_list gives them}.
             home = self.minis
@@ -1385,6 +1386,25 @@ class BoardSim:
                        nodes=json.loads(json.dumps(rest[:6])))
                 if len(rest) > 6:
                     r["next"] = rest[6]["node"]
+                if int(b.get("from", 1)) <= 1:
+                    # who can understand speech now, and what became of the last orders of a page; an order is
+                    # answered by the thing itself, so the list says it one question later (home["slow"]: that many later)
+                    r.update(computers=home.get("computers", 1), phrases=home.get("phrases", 0))
+                    for o in home.setdefault("orders", []):
+                        if o["wait"] > 0:
+                            o["wait"] -= 1
+                            continue
+                        if not o.get("told"):
+                            o["told"] = True
+                            n = next((n for n in home["nodes"] if n["node"] == o["node"]), None)
+                            t = next((t for t in (n or {}).get("things", []) if t["no"] == o["thing"]), None)
+                            o["why"] = home.get("why", 0) if n and n["is"] == "there" else 104
+                            if not n or t is None:
+                                o["why"] = 104
+                            elif not o["why"]:
+                                t["value"] = o["value"]
+                    r["did"] = [{"id": o["id"], "node": o["node"], "thing": o["thing"], "ok": o["why"] == 0, "why": o["why"]}
+                                for o in home["orders"][-12:] if o.get("told")]
                 return r
             m = next((n for n in nodes if n["node"] == b.get("node", 0)), None)
             if c == "mini_name":
@@ -1396,6 +1416,16 @@ class BoardSim:
                 if len(name.encode()) > 23 or len(room.encode()) > 23:
                     return E("Too long: 23 letters at most, fewer in some scripts", reply=c)
                 m["name"], m["room"] = name, room
+            elif c == "mini_set":
+                t = next((t for t in (m or {}).get("things", []) if t["no"] == b.get("thing")), None)
+                v = b.get("value")
+                if t is None or not t.get("set") or not isinstance(v, int) or not t["from"] <= v <= t["to"] \
+                        or (v - t["from"]) % t.get("step", 1):
+                    return E("This cannot be set", reply=c)
+                home["last"] = home.get("last", 0) + 1
+                home.setdefault("orders", []).append({"id": home["last"], "node": m["node"], "thing": t["no"], "value": v,
+                                                      "wait": home.get("slow", 0)})
+                return OK(c, id=home["last"])
             elif c == "mini_key":
                 keys = b.get("keys", "")
                 if keys and not all(self.knows_key(t.strip()) for t in keys.upper().split("+") if t.strip()):

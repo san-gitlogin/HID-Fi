@@ -31,6 +31,7 @@ impl UsbList for FakeUsb {
                 vid: 0x303a,
                 pid: 0x1001,
                 serial: Some(mac.clone()),
+                bare: false,
             })
             .collect()
     }

@@ -831,7 +831,12 @@ fn run(
         // What is on this computer's USB now. A board that left stops at once;
         // its pairing stays on disk for when it comes back.
         let usb_now = env.usb.list();
-        let on_usb = hidfi_core::discovery::usb_macs(&usb_now);
+        let known: Vec<Mac> = paired
+            .iter()
+            .map(|p| p.0)
+            .chain(here.keys().copied())
+            .collect();
+        let on_usb = hidfi_core::discovery::usb_macs_knowing(&usb_now, &known);
         let com_only = hidfi_core::discovery::usb_com_ports(&usb_now).saturating_sub(on_usb.len());
         let rec_links = env.usb.recovery_macs(); // from that same listing
         *links.lock().unwrap_or_else(|e| e.into_inner()) = rec_links.clone();
@@ -1244,7 +1249,7 @@ fn run(
                 waiting = other;
                 // At once, before this turn's looking around: somebody may type a second after switching. To boards on this
                 // computer's USB as it is now.
-                let now = hidfi_core::discovery::usb_macs(&env.usb.list());
+                let now = hidfi_core::discovery::usb_macs_knowing(&env.usb.list(), &known);
                 for (_, h) in here.iter_mut().filter(|(m, _)| now.contains(m)) {
                     if h.session.is_paired() && !h.session.lost() {
                         h.session.send_keys(env.http.as_ref(), &l.0, &l.1);

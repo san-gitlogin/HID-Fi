@@ -3228,6 +3228,10 @@ void handleMini(const char* cmd, const JsonDocument& in) {
     else if (!strcmp(cmd, "mini_list")) { d["home"] = true; mini::list(d, in["from"] | 1); }
     else if (!strcmp(cmd, "mini_name")) why = mini::rename(node, in["name"] | "", in["room"] | "");
     else if (!strcmp(cmd, "mini_key")) why = mini::bind(node, in["button"] | -1, in["keys"] | "");
+    else if (!strcmp(cmd, "mini_set")) {
+        const uint32_t id = mini::set(node, in["thing"] | -1, in["value"] | INT32_MIN, in["yes"] | false);
+        if (id) d["id"] = id; else why = "This cannot be set";
+    }
     else why = mini::removeNode(node);
     if (why) { d["status"] = "error"; d["message"] = why; }
     sendJson(d);
@@ -3793,6 +3797,7 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "mini_status") == 0) {
         if (cmdSource == SRC_SERIAL && !inDoc["ear_from"].isNull()) mini::earFrom = inDoc["ear_from"] | -2;      // for tests, over the cable, until the next start
         if (cmdSource == SRC_SERIAL && !inDoc["ear_sure"].isNull()) speech_threshold = inDoc["ear_sure"] | 0.0f;
+        if (cmdSource == SRC_SERIAL && !inDoc["ear_say"].isNull()) { char o[160]; COM_SERIAL.printf("[EAR] %s\n", speech_sounds(inDoc["ear_say"] | "", o, sizeof o) ? o : "-"); }
         handleMiniStatus();
     }
     else if (strcmp(cmd, "mini_leave") == 0) handleMiniLeave();
@@ -3800,6 +3805,7 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "mini_name") == 0) handleMini(cmd, inDoc);
     else if (strcmp(cmd, "mini_key") == 0) handleMini(cmd, inDoc);
     else if (strcmp(cmd, "mini_remove") == 0) handleMini(cmd, inDoc);
+    else if (strcmp(cmd, "mini_set") == 0) handleMini(cmd, inDoc);
     else if (strcmp(cmd, "wifi_networks") == 0) handleWifiNetworks();
     else if (strcmp(cmd, "wifi_forget") == 0) handleWifiForget(inDoc);
     else if (strcmp(cmd, "wifi_prefer") == 0) handleWifiPrefer(inDoc);
@@ -5072,7 +5078,7 @@ void buildStatusDoc(JsonDocument& doc) {
     // Exposure. lan_open true means the board is on a home network with no PIN,
     // which the dashboard turns into a warning rather than leaving it implicit.
     doc["lan_exposed"] = (wifiConnected && authToken.length() == 0);
-    if (mini::seen.home) doc["minis"] = mini::seen.nodes;      // only on the Core of a home: the dashboard then shows its Minis
+    if (mini::seen.home) { doc["minis"] = mini::seen.nodes; doc["minis_there"] = mini::seen.there; }      // only on the Core of a home: the dashboard then shows its Minis
     // Everything the dashboard needs to narrate a join as it happens.
     doc["sta_phase"] = staPhaseStr();
     doc["sta_error"] = staError;

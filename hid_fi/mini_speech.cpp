@@ -72,3 +72,10 @@ int speech_hear(const int16_t* pcm, float* sure) {
     *sure = r->prob[0];
     return r->command_id[0] - 1;
 }
+bool speech_sounds(const char* s, char* out, size_t n) {
+    char* p = flite_g2p(s, 1);
+    if (!p) return false;
+    strlcpy(out, p, n);
+    free(p);
+    return true;
+}

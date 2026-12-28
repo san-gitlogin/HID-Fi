@@ -1,5 +1,9 @@
 from pytest_bdd import given, parsers, scenarios, then, when
+import time
+
 import pytest
+
+from support.ui import Dashboard
 
 pytestmark = pytest.mark.ui
 scenarios("features/minis.feature")
@@ -9,6 +13,10 @@ def button(**kw):
     return dict({"no": 2, "kind": "button", "name": "Button"}, **kw)
 
 
+def mic(**kw):
+    return dict({"no": 0, "kind": "mic", "name": "Microphone", "from": 0, "to": 1}, **kw)
+
+
 def home(nodes):
     return {"core": 2, "unsaved": False, "blind": False, "busy": 0, "nodes": nodes}
 
@@ -16,14 +24,27 @@ def home(nodes):
 def four():
     return home([
         {"node": 1, "name": "Hall Mini", "room": "Hall", "is": "there", "ago": 4,
-         "things": [{"no": 0, "kind": "mic", "name": "Microphone", "value": 1, "to": 0},
-                    {"no": 1, "kind": "light", "name": "Lamp", "value": 60, "to": 100}, button(keys="F18", core=2)]},
+         "things": [mic(value=1), {"no": 1, "kind": "light", "name": "Lamp", "value": 60, "from": 0, "to": 100, "unit": 1, "set": True},
+                    button(keys="F18", core=2)]},
         {"node": 4, "name": "Kitchen Mini", "room": "Kitchen", "is": "silent", "ago": 41,
-         "things": [{"no": 1, "kind": "switch", "name": "Fan", "value": 1, "to": 1}, button(keys="CTRL+M", core=3)]},
+         "things": [mic(value=0), {"no": 1, "kind": "switch", "name": "Fan", "value": 1, "from": 0, "to": 1, "set": True}, button(keys="CTRL+M", core=3)]},
         {"node": 7, "name": "Motor", "room": "", "is": "away", "ago": 7300,
-         "things": [{"no": 3, "kind": "number", "name": "Temperature", "value": 213, "scale": -1, "to": 500}, button()]},
+         "things": [mic(), {"no": 3, "kind": "number", "name": "Temperature", "value": 213, "scale": -1, "unit": 2, "from": -400, "to": 1250}, button()]},
         {"node": 9, "name": "New one", "room": "Attic", "is": "unknown", "things": []},
     ])
+
+
+def boxes(ctx):
+    return ctx["ui"].page.locator("#miniRooms [data-mini-box]")
+
+
+def wait(ctx, test, what, seconds=6):
+    end = time.time() + seconds
+    while time.time() < end:
+        if test():
+            return
+        ctx["ui"].idle(60)
+    raise AssertionError(what)
 
 
 @given("this board is the Core of a home with four Minis")
@@ -33,13 +54,48 @@ def has_four(ctx):
 
 @given(parsers.parse("this board is the Core of a home with {n:d} Minis"))
 def has_n(ctx, n):
-    ctx["sim"].minis = home([{"node": i, "name": f"Mini number {i}", "room": "", "is": "there", "ago": 1, "things": [button()]}
+    ctx["sim"].minis = home([{"node": i, "name": f"Mini number {i}", "room": f"Room {i % 9}", "is": "there", "ago": 1, "things": [mic(value=1), button()]}
                              for i in range(1, n + 1)])
+
+
+@given("this board is the Core of a home with a pump")
+def has_pump(ctx):
+    ctx["sim"].minis = home([{"node": 3, "name": "Garden Mini", "room": "Garden", "is": "there", "ago": 2, "things": [
+        {"no": 5, "kind": "switch", "name": "Water pump", "value": 0, "from": 0, "to": 1, "set": True, "danger": 2}]}])
+
+
+@given("the pump is out of reach")
+def pump_away(ctx):
+    ctx["sim"].minis["nodes"][0].update({"is": "away", "ago": 900})
+
+
+@given("I am on the Minis page")
+def on_page(ctx, browser):
+    if not ctx.get("ui"):
+        ctx["ui"] = Dashboard(browser, ctx["sim"], device="phone", answers=ctx["answers"], init=ctx["init"]).open()
+    ctx["ui"].page.locator("#btnMinis").wait_for(state="visible", timeout=5000)
+    ctx["ui"].page.locator("#btnMinis").click()
+    wait(ctx, lambda: ctx["ui"].page.locator("#miniRooms").inner_text().strip(), "the page stays empty")
 
 
 @given(parsers.parse("the board is busy with a Mini for {n:d} questions"))
 def busy(ctx, n):
     ctx["sim"].minis["busy"] = n
+
+
+@given(parsers.parse("the things answer {n:d} questions later"))
+def slow(ctx, n):
+    ctx["sim"].minis["slow"] = n
+
+
+@given(parsers.parse("the things refuse with {why:d}"))
+def refuse(ctx, why):
+    ctx["sim"].minis["why"] = why
+
+
+@given(parsers.parse("{c:d} computers listen and the board knows {p:d} sentences"))
+def helpers(ctx, c, p):
+    ctx["sim"].minis.update(computers=c, phrases=p)
 
 
 @given("the board hears none of its Minis")
@@ -52,6 +108,34 @@ def becomes(ctx):
     ctx["sim"].minis = four()
     ctx["ui"].page.evaluate("refresh()")
     ctx["ui"].idle(400)
+
+
+@when("this board leaves its home")
+def leaves(ctx):
+    ctx["sim"].minis = None
+    ctx["ui"].page.evaluate("refresh()")
+    ctx["ui"].idle(400)
+
+
+@when(parsers.parse('somebody speaks to "{name}"'))
+def speaks(ctx, name):
+    next(n for n in ctx["sim"].minis["nodes"] if n["name"] == name)["hears"] = True
+
+
+@when(parsers.parse('what was said to "{name}" is being worked on'))
+def works(ctx, name):
+    n = next(n for n in ctx["sim"].minis["nodes"] if n["name"] == name)
+    n.pop("hears"), n.update(works=True)
+
+
+@when("somebody else turns the lamp off")
+def other(ctx):
+    ctx["sim"].minis["nodes"][0]["things"][1]["value"] = 0
+
+
+@when(parsers.parse('I move "{label}" to {v:d}'))
+def move(ctx, label, v):
+    ctx["ui"].page.get_by_label(label, exact=True).fill(str(v))
 
 
 @when(parsers.parse('I open the Mini "{name}"'))
@@ -70,9 +154,57 @@ def gone(ctx, name):
     ctx["sim"].minis["nodes"] = [n for n in ctx["sim"].minis["nodes"] if n["name"] != name]
 
 
-@then(parsers.parse('the Mini\'s shortcut still reads "{text}"'))
-def still(ctx, text):
-    assert ctx["ui"].page.locator("#mi_k2").input_value() == text
+def chip(ctx, name):
+    return ctx["ui"].page.locator("#miniRooms .chip", has_text=name)
+
+
+@then(parsers.parse('"{name}" is still on and waits'))
+def waits(ctx, name):
+    assert chip(ctx, name).get_attribute("aria-pressed") == "true", "shown as off before the lamp said so"
+    assert "wait" in chip(ctx, name).get_attribute("class")
+
+
+@then(parsers.parse('"{name}" is still on'))
+def still_on(ctx, name):
+    wait(ctx, lambda: "wait" not in chip(ctx, name).get_attribute("class"), "it waits for ever")
+    assert chip(ctx, name).get_attribute("aria-pressed") == "true"
+
+
+@then(parsers.parse('after a moment "{name}" is off'))
+def is_off(ctx, name):
+    wait(ctx, lambda: chip(ctx, name).get_attribute("aria-pressed") == "false" and "wait" not in chip(ctx, name).get_attribute("class"), f"{name} is not off")
+
+
+@then(parsers.parse('"{name}" cannot be tapped'))
+def dead(ctx, name):
+    assert chip(ctx, name).is_disabled()
+
+
+@then(parsers.parse('in the end I see the message "{text}"'))
+def in_the_end(ctx, text):
+    wait(ctx, lambda: text in ctx["ui"].page.locator("#toasts").inner_text(), f"never told: {text}", 12)
+
+
+@then(parsers.re(r'(after a moment )?the Mini "(?P<name>[^"]+)" says "(?P<text>.+)"$'))
+def says(ctx, name, text):
+    box = boxes(ctx).filter(has=ctx["ui"].page.get_by_text(name, exact=True))
+    wait(ctx, lambda: box.count() == 1 and text in box.inner_text() or any(
+        text in (i.get_attribute("value") or "") + " " + box.inner_text() for i in box.locator("input").all()), f"{name} does not say {text!r}: {box.all_inner_texts()}")
+
+
+@then("the Minis icon is hidden")
+def icon_hidden(ctx):
+    assert not ctx["ui"].page.locator("#btnMinis").is_visible()
+
+
+@then(parsers.parse("the Minis icon shows {n:d}"))
+def icon_shows(ctx, n):
+    wait(ctx, lambda: ctx["ui"].page.locator("#btnMinis").is_visible() and ctx["ui"].page.locator("#miniN").inner_text() == str(n), "the number is wrong")
+
+
+@then(parsers.parse('the tab bar has no "{name}"'))
+def no_tab(ctx, name):
+    assert ctx["ui"].page.evaluate("n => [...document.querySelectorAll('#tabbar [data-v], #navlist [data-v]')].every(b => !b.textContent.includes(n))", name)
 
 
 @then("there is no warning about the board's radio")
@@ -81,17 +213,19 @@ def no_warning(ctx):
     assert not ctx["ui"].page.locator("#miniUnsaved").is_visible()
 
 
-@then(parsers.parse('the list says nothing of "{text}"'))
-def nothing_of(ctx, text):
-    assert text not in ctx["ui"].page.locator("#miniList").inner_text()
+@then("the board is not asked for its Minis any more")
+def left_alone(ctx):
+    ctx["ui"].idle(400)
+    before = len(ctx["sim"].received("mini_list"))
+    ctx["ui"].idle(4500)
+    assert len(ctx["sim"].received("mini_list")) == before, "it goes on asking though nobody looks"
 
 
-@then("the Minis card is hidden")
-def hidden(ctx):
-    assert not ctx["ui"].page.locator("#miniCard").is_visible()
+@then(parsers.parse('the Mini\'s shortcut still reads "{text}"'))
+def still(ctx, text):
+    assert ctx["ui"].page.locator("#mi_k2").input_value() == text
 
 
 @then(parsers.parse("the list shows {n:d} Minis"))
 def shows(ctx, n):
-    ctx["ui"].idle(300)
-    assert ctx["ui"].page.locator("#miniList .item").count() == n
+    wait(ctx, lambda: boxes(ctx).count() == n, f"not {n}")

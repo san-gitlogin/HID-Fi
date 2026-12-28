@@ -11,5 +11,6 @@ extern volatile int speech_trouble[4];                  // of the last list: no 
 int  speech_list(const char* const* s, int n);           // the sentences from now on; how many it can say. Slow (seconds)
 extern volatile float speech_threshold;                  // how sure it has to be, 0 to 1; taken over with the next sentence. 0: the model's own
 int  speech_chunk();                                     // samples it wants at a time, 16 kHz
+bool speech_sounds(const char* s, char* out, size_t n);  // how it thinks this is spoken (for tests)
 void speech_clean();                                     // a new sentence begins
 int  speech_hear(const int16_t* pcm, float* sure);       // >= 0 this sentence; -1 go on; -2 it has given up

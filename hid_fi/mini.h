@@ -178,8 +178,9 @@ struct Core {
     struct Voice { hm::Ear ear; uint8_t key[hm::KEY]; bool have = false;
         hm::Errand er; int16_t* tape = nullptr; uint16_t from = 0, n = 0, sent = 0, pre = 0; } voice[48];      // tape: the sentence being said, in PSRAM only as long as the errand lasts (ladder.h). from: place of its first piece
     static constexpr int TAPES = 3; int tapes = 0;                    // so many people may speak at the same time; half a megabyte each
+    struct Did { uint32_t id = 0; uint8_t node = 0, thing = 0, r = 0, told = 0; } did[12]; int didAt = 0; uint32_t pageId = 0;      // what became of the orders from a page: the page asks for it (mini_list)
     struct Where { uint8_t mac[6]; bool known = false; } where[48];     // the radio address a node last proved itself from
-    hm::Many<> many; struct Asked { uint32_t mine = 0, theirs = 0, call = 0; uint8_t speaker = 0; } asked[60];   // orders of the computers; mine: many's number
+    hm::Many<> many; struct Asked { uint32_t mine = 0, theirs = 0, call = 0; uint8_t speaker = 0, thing = 0; bool page = false; } asked[60];   // orders of the computers; mine: many's number
     HomeStore store; hm::Plug<HomeStore> plug{store};
     hm::Target target; hm::Peers peers; Book book; hm::Roll roll;
     uint8_t page[PAGE_ROOM];                                          // what is on its way to flash
@@ -239,18 +240,19 @@ struct Core {
     }
     void answer(uint32_t id, int node, uint8_t r, uint8_t t) { uint8_t m[9]; m[0] = 'D'; hm::Open::w32(m + 1, id); hm::Open::w16(m + 5, node); m[7] = r; m[8] = t; all(m, 9); }
     void over(Asked& k, int node, hm::Result r, uint32_t t) {
+        if (k.page) { did[didAt++ % 12] = {k.theirs, (uint8_t)node, k.thing, (uint8_t)r, (uint8_t)t}; k.mine = 0; return; }
         answer(k.theirs, node, r, t); k.mine = 0;
         if (k.speaker && voice[k.speaker].er.call == k.call) voice[k.speaker].er.result(r == hm::OK ? t == hm::DID : r == hm::NOT_SENT ? 0 : -1);
     }
     static constexpr uint8_t NOT_YOURS = 5;                           // a result only computers see: this sentence is somebody else's by now
     // spoken: behind the order stand the Mini that was spoken to 2, its call 4, which order of how many 1, 1. Without: from a page or a program, not from a voice
-    void order(const uint8_t* x, bool spoken, int by) {
+    void order(const uint8_t* x, bool spoken, int by, bool page = false) {
         const uint32_t id = hm::Open::r32(x + 1), body = hm::Open::r32(x + 7); const int node = hm::Open::r16(x + 5);
         const hm::Entry* e = node >= 1 && node <= 47 ? book.find(hm::P_NODE, node) : nullptr; Asked* at = nullptr; uint32_t replaced = 0;
         for (auto& k : asked) if (!k.mine) at = &k;
         const int who = spoken ? hm::Open::r16(x + 12) : 0; const uint32_t call = spoken ? hm::Open::r32(x + 14) : 0;
         if (spoken && (who < 1 || who > 47 || !voice[who].er.order(by, call, x[18], x[19], millis()))) { seen.notYours++; answer(id, node, NOT_YOURS, 0); return; }
-        Asked now; now.theirs = id; now.speaker = who; now.call = call;
+        Asked now; now.theirs = id; now.speaker = who; now.call = call; now.page = page; now.thing = body >> 28;
         if (!e || e->gone || !at) { over(now, node, hm::NOT_SENT, 0); return; }
         many.late = 0; for (int i = 1; i < 48; i++) if (roll.n[i].paired && roll.seen(i, millis()) >= hm::SILENT) many.late |= 1ull << i;
         const uint32_t n = many.give(hm::atNode(node), body, x[11] == 1, replaced);
@@ -646,17 +648,31 @@ static void list(JsonDocument& d, int from) {
         JsonObject o = a.add<JsonObject>(); const auto& r = core->roll.n[i];
         o["node"] = i; o["name"] = (const char*)e->d + 32; o["room"] = (const char*)e->d + 56; o["is"] = S[core->roll.seen(i, now)];
         if (r.ever) o["ago"] = (now - r.seen) / 1000;
+        const auto& v = core->voice[i]; if (v.ear.open || (v.er.on && v.er.speaking)) o["hears"] = true; else if (v.er.on) o["works"] = true;       // somebody speaks to it; somebody works on what was said
         JsonArray ts = o["things"].to<JsonArray>();
         for (int t = 0; t < hm::MAX_THINGS; t++) {
             const hm::Entry* x = b.find(hm::P_THING, i << 4 | t); hm::Thing g;
             if (!x || !hm::sound(*x) || !hm::thingOf(*x, g)) continue;
             JsonObject q = ts.add<JsonObject>(); q["no"] = t; q["kind"] = kindOf(g.what); q["name"] = (const char*)g.name;
-            int32_t v; if (g.what != hm::BUTTON && core->roll.value(i, t, v)) { q["value"] = v; q["to"] = g.to; if (g.scale) q["scale"] = g.scale; }
+            int32_t v; if (g.what != hm::BUTTON && core->roll.value(i, t, v)) q["value"] = v;
+            if (g.what != hm::BUTTON) { q["from"] = g.from; q["to"] = g.to; if (g.step > 1) q["step"] = g.step; if (g.scale) q["scale"] = g.scale; if (g.unit) q["unit"] = g.unit; }
+            if (g.does & hm::SET) { q["set"] = true; if (g.danger > 1) q["danger"] = g.danger; }
             const int c = g.what == hm::BUTTON ? b.keyCore(i, t, 1) : -1;
             if (c >= 0) { q["keys"] = b.shortcut(i, t, 1, c); q["core"] = c; }
         }
     }
     if (next) d["next"] = next;
+    if (from > 1) return;
+    d["computers"] = (int)seen.ears; d["phrases"] = core->own.ready ? (int)seen.phrases : 0;           // who can understand speech at this moment
+    JsonArray h = d["did"].to<JsonArray>();
+    for (auto& k : core->did) if (k.id) { JsonObject q = h.add<JsonObject>(); q["id"] = k.id; q["node"] = k.node; q["thing"] = k.thing; q["ok"] = k.r == hm::OK && k.told == hm::DID; q["why"] = k.r == hm::OK ? (int)k.told : 100 + k.r; }
+}
+// By hand, from a page: 0 a value outside of what the thing can do, or no such thing; else the number of this order. What became of it stands in the list.
+static uint32_t set(int node, int no, int32_t v, bool yes) {
+    const hm::Entry* x = node > 0 && node < 48 && no >= 0 && no < hm::MAX_THINGS ? core->book.find(hm::P_THING, node << 4 | no) : nullptr; hm::Thing g; uint32_t body;
+    if (!x || !hm::sound(*x) || !hm::thingOf(*x, g) || !hm::allowed(g, v) || !hm::order(no, v, hm::HAND | (yes ? hm::BACK : 0), body)) return 0;
+    uint8_t b[12] = {'O'}; const uint32_t id = ++core->pageId ? core->pageId : ++core->pageId; hm::Open::w32(b + 1, id); hm::Open::w16(b + 5, node); hm::Open::w32(b + 7, body); b[11] = hm::again(g);
+    core->order(b, false, -1, true); return id;
 }
 static void changed() { core->keys(); core->sumAt = millis(); core->saveAt = millis() + 400; seen.unsaved = true; }
 // nullptr: done. Otherwise what is wrong, for a person.

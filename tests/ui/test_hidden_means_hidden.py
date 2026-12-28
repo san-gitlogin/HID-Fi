@@ -11,7 +11,7 @@ from support.ui import Dashboard
 
 pytestmark = pytest.mark.ui
 
-VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "game", "power", "setup"]
+VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "game", "power", "setup", "minis"]
 SHOWN_ANYWAY = """() => [...document.querySelectorAll('[hidden]')]
   .filter(e => getComputedStyle(e).display !== 'none')
   .map(e => e.id || (e.className && e.className.baseVal === undefined ? e.className : e.tagName))"""

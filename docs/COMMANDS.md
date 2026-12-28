@@ -731,13 +731,18 @@ The Core of a home (only that) listens on TCP 8786 for a computer of the same ho
 message sealed with the home's key. Nobody can be paired over it; who proves nothing is sent away after 5 s. `{"cmd":"mini_leave"}` (USB only) makes the board belong to no
 home; a factory reset does the same. Shortcuts also know `F13` to `F24` now: no ordinary keyboard has them, so they are free.
 
-For the dashboard (Settings, *Minis*; behind the PIN like everything else): `{"cmd":"mini_list","from":1}` returns `home` and, on the
+For the dashboard (the Minis icon in the top bar; behind the PIN like everything else): `{"cmd":"mini_list","from":1}` returns `home` and, on the
 Core of a home, `core`, `total`, `unsaved`, `blind` (all went silent at once: this board's own radio), `next` when there are more than six,
 and `nodes`: `node`, `name`, `room`, `is` (`there`, `silent` after 35 s, `away` after 65 s, `unknown`), `ago` in seconds, `things` (`no`,
-`kind`, `name`, `value`, `to`, `scale`; a button: `keys` and the `core` that presses them). `{"cmd":"mini_name","node":1,"name":"...","room":"..."}`,
+`kind`, `name`, `value`, `from`, `to`, `step`, `scale`, `unit` 1 percent 2 degrees C, `set` when it can be worked, `danger` 2 or 3; a button: `keys`
+and the `core` that presses them), `hears` while somebody speaks to it, `works` while that is worked on. The first page also has `computers`
+(how many listen now), `phrases` (sentences this board understands alone) and `did`, what became of the last orders: `id`, `node`, `thing`,
+`ok`, `why` (0 done, 1 no such thing, 2 not allowed, 3 wants a yes, 4 only by hand, 103 not known, 104 not sent).
+`{"cmd":"mini_set","node":1,"thing":1,"value":100}` works a lamp or a switch by hand (`"yes":true` after asking, for `danger` 2 and 3) and
+returns the order's `id`: done is only what the thing itself has said, in `did`. `{"cmd":"mini_name","node":1,"name":"...","room":"..."}`,
 `{"cmd":"mini_key","node":1,"button":2,"keys":"CTRL+M"}` (empty: nothing any more; always this board's computer) and
 `{"cmd":"mini_remove","node":1}` change the home's book. Any of them may answer `busy` for a few milliseconds: ask again. `status` has
-`minis` (how many) only on the Core of a home.
+`minis` (how many) and `minis_there` only on the Core of a home.
 
 **Rehearsing other networks.** `net_sim` (USB only, `usb_only` over WiFi) puts
 made-up networks into the board's scans, so the choices of DECISIONS.md D-02

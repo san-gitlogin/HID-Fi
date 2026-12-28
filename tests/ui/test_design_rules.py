@@ -7,7 +7,7 @@ from support.board_sim import BoardSim
 from support.ui import Dashboard
 
 pytestmark = pytest.mark.ui
-VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "power", "setup"]
+VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "power", "setup", "minis"]
 
 LOOK = r"""() => {
   const vis = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);

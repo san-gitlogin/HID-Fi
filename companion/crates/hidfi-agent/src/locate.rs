@@ -146,7 +146,8 @@ pub fn find(
     remembered: Option<(Mac, &str)>,
 ) -> Found {
     let devices = usb.list();
-    let macs = discovery::usb_macs(&devices);
+    let known: Vec<Mac> = remembered.iter().map(|r| r.0).collect();
+    let macs = discovery::usb_macs_knowing(&devices, &known);
     if macs.is_empty() {
         // Nothing of ours on this USB: do not even touch the network.
         return Found {
@@ -216,7 +217,12 @@ pub fn find_all_in(
     remembered: &[(Mac, String)],
     subnets: &[(Mac, Vec<String>)],
 ) -> FoundAll {
-    let macs = discovery::usb_macs(&usb.list());
+    let known: Vec<Mac> = remembered
+        .iter()
+        .map(|r| r.0)
+        .chain(subnets.iter().map(|s| s.0))
+        .collect();
+    let macs = discovery::usb_macs_knowing(&usb.list(), &known);
     if macs.is_empty() {
         return FoundAll::default();
     }
@@ -362,6 +368,7 @@ mod tests {
             vid: 0x303a,
             pid: 0x1001,
             serial: Some(serial.into()),
+            bare: false,
         }
     }
     fn status(mac: &str) -> (u16, String) {

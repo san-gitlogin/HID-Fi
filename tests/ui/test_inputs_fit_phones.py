@@ -10,7 +10,7 @@ from support.ui import Dashboard
 
 pytestmark = pytest.mark.ui
 
-VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "game", "power", "setup"]
+VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "game", "power", "setup", "minis"]
 SCAN = """v => [...document.querySelectorAll('#v-' + v + ' input:not([type=range]):not([type=checkbox]):not([type=radio]),'
   + '#v-' + v + ' textarea, #v-' + v + ' select')].filter(e => e.offsetParent).map(e => {
     const c = getComputedStyle(e);

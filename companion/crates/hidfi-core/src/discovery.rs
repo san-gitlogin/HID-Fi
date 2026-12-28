@@ -64,6 +64,21 @@ pub struct UsbDevice {
     pub vid: u16,
     pub pid: u16,
     pub serial: Option<String>,
+    /// It calls itself by the chip's own USB port ([`CHIP_PORT`]), not as a HID-Fi.
+    pub bare: bool,
+}
+
+/// What an Espressif chip's built-in USB-serial port is called, whatever program runs on it: every ESP32-C3 board,
+/// also a HID-Fi Mini, and an S3 in its bootloader. A running HID-Fi never says this: its keyboard has a name of its own.
+pub const CHIP_PORT: &str = "USB JTAG/serial debug unit";
+
+/// Is this Espressif device only a chip? By its name; where the system does not tell it (Windows, some hubs), by what it
+/// is: a HID-Fi always has a keyboard (interface class 3), the chip's own port never. Nothing known: not judged.
+pub fn is_bare(product: Option<&str>, interface_classes: &[u8]) -> bool {
+    match product {
+        Some(p) => p.trim() == CHIP_PORT,
+        None => !interface_classes.is_empty() && !interface_classes.contains(&3),
+    }
 }
 
 /// One board found on the network, from its `/api/status`.
@@ -104,11 +119,22 @@ pub fn usb_com_ports(devices: &[UsbDevice]) -> usize {
         .count()
 }
 
+/// The boards on this USB: Espressif devices that are not merely a chip (K1 of the Mini requirements: until v5.1 every
+/// ESP32-C3 on the desk stood in the window as a HID-Fi that never answers).
 pub fn usb_macs(devices: &[UsbDevice]) -> Vec<Mac> {
+    usb_macs_knowing(devices, &[])
+}
+
+/// As [`usb_macs`], and a chip whose MAC is one of `known` counts: a HID-Fi in its bootloader, in the middle of a cable
+/// update, is still that board and must not vanish from the window.
+pub fn usb_macs_knowing(devices: &[UsbDevice], known: &[Mac]) -> Vec<Mac> {
     let mut v: Vec<Mac> = devices
         .iter()
         .filter(|d| d.vid == ESPRESSIF_VID)
-        .filter_map(|d| d.serial.as_deref().and_then(Mac::parse))
+        .filter_map(|d| {
+            let mac = d.serial.as_deref().and_then(Mac::parse)?;
+            (!d.bare || known.contains(&mac)).then_some(mac)
+        })
         .collect();
     v.sort();
     v.dedup();
@@ -116,7 +142,8 @@ pub fn usb_macs(devices: &[UsbDevice]) -> Vec<Mac> {
 }
 
 pub fn select(usb: &[UsbDevice], net: &[NetBoard], remembered: Option<Mac>) -> Selection {
-    let local = usb_macs(usb);
+    let found: Vec<Mac> = net.iter().map(|b| b.mac).chain(remembered).collect();
+    let local = usb_macs_knowing(usb, &found);
     let mut here: Vec<NetBoard> = Vec::new();
     for b in net {
         if local.contains(&b.mac) && !here.iter().any(|h| h.mac == b.mac) {
@@ -160,6 +187,7 @@ mod tests {
             vid,
             pid,
             serial: None,
+            bare: false,
         };
         assert_eq!(
             usb_com_ports(&[d(0x1A86, 0x55D3), d(0x1A86, 0x55D3)]),
@@ -188,6 +216,13 @@ mod tests {
             vid,
             pid: 0x1001,
             serial: Some(serial.into()),
+            bare: false,
+        }
+    }
+    fn chip(serial: &str) -> UsbDevice {
+        UsbDevice {
+            bare: true,
+            ..usb(ESPRESSIF_VID, serial)
         }
     }
     fn net(mac: &str) -> NetBoard {
@@ -196,6 +231,61 @@ mod tests {
             mac: Mac::parse(mac).unwrap(),
             firmware: "hid_fi_v3.11".into(),
         }
+    }
+
+    #[test]
+    fn a_mini_or_any_other_c3_is_not_a_hidfi() {
+        const C3: &str = "588C81B06808";
+        let m1 = Mac::parse(M1).unwrap();
+        let c3 = Mac::parse(C3).unwrap();
+        assert_eq!(usb_macs(&[chip(C3)]), vec![], "a C3 alone");
+        assert_eq!(
+            usb_macs(&[chip(C3), usb(0x303a, M1), chip("10B41D4F8BDC")]),
+            vec![m1],
+            "two C3 beside a HID-Fi"
+        );
+        assert_eq!(
+            select(&[chip(C3)], &[], None),
+            Selection::NotPluggedIn { elsewhere: 0 },
+            "never: a board that is not on the network"
+        );
+        assert_eq!(
+            select(&[chip(C3), usb(0x303a, M1)], &[net(M1)], None),
+            Selection::Board(net(M1)),
+            "and never a choice between them"
+        );
+        // A HID-Fi in its bootloader (a cable update) says the same name: known, it stays.
+        assert_eq!(usb_macs_knowing(&[chip(M1)], &[m1]), vec![m1]);
+        assert_eq!(usb_macs_knowing(&[chip(C3)], &[m1]), vec![]);
+        assert_eq!(usb_macs_knowing(&[chip(C3)], &[c3]), vec![c3]);
+        assert_eq!(
+            select(&[chip(M1)], &[net(M1)], None),
+            Selection::Board(net(M1))
+        );
+        assert_eq!(
+            select(&[chip(M1)], &[], Some(m1)),
+            Selection::NotOnNetwork { mac: m1 }
+        );
+    }
+
+    #[test]
+    fn a_chip_is_known_by_its_name_or_by_having_no_keyboard() {
+        assert!(is_bare(Some(CHIP_PORT), &[2, 10, 255]));
+        assert!(!is_bare(Some("ESP32S3_DEV"), &[3, 3]));
+        assert!(
+            !is_bare(Some("ESP32S3_DEV"), &[2, 10]),
+            "a HID-Fi says who it is"
+        );
+        assert!(
+            is_bare(None, &[2, 10, 255]),
+            "no name: a serial port and nothing to type with"
+        );
+        assert!(!is_bare(None, &[3]), "no name, but a keyboard");
+        assert!(
+            !is_bare(None, &[2, 10, 3]),
+            "recovery mode: keyboard and serial port"
+        );
+        assert!(!is_bare(None, &[]), "nothing known: not judged");
     }
 
     #[test]
@@ -295,6 +385,7 @@ mod tests {
             vid: 0x303a,
             pid: 0x1001,
             serial: None,
+            bare: false,
         };
         assert_eq!(
             select(&[d], &[net(M1)], None),

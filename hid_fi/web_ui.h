@@ -156,6 +156,23 @@ body.rail-slim .railtoggle .ic{transform:rotate(180deg)}
 /* Narrower still: the round trip as its colour alone (the number stays in its title), then tighter spacing. */
 @media(max-width:400px){#trtt{display:none}.topbar .pill:not(.conn){padding:0 9px}}
 @media(max-width:359px){.topbar{gap:4px}.topbar .iconbtn{width:34px;height:34px}.topbar h1{font-size:14px}.topbar .pill{padding:0 7px}}
+/* Minis: the icon with how many are in reach. On a phone the refresh button makes room for it - nothing here needs refreshing by hand. */
+.minibtn{position:relative}.minibtn[hidden]{display:none}
+.minibtn b{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--acc);color:#04121a;font-size:10.5px;font-weight:700;line-height:17px;text-align:center;font-variant-numeric:tabular-nums}
+.minibtn.warn b{background:var(--warn)}.minibtn.on{border-color:var(--acc);color:var(--acc)}
+@media(max-width:430px){.minibtn:not([hidden])~#btnRefresh{display:none}}
+/* The Minis' page: a room is a card, a Mini a box in it; on a wide screen the rooms stand beside each other. */
+#miniRooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,390px),1fr));gap:var(--sp);margin-top:var(--sp);align-items:start}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,265px),1fr));gap:10px}
+.mini{display:flex;flex-direction:column;gap:10px;padding:13px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line);min-width:0}
+.mini.gone{opacity:.62}
+.minih{display:flex;align-items:center;gap:10px}.minih .tx{flex:1;min-width:0}.minih b{display:block;font-size:14.5px;font-weight:600;overflow-wrap:anywhere}.minih .tx span{display:block;font-size:12px;color:var(--fg3)}
+.mmic{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fg2)}.mmic .ic{width:16px;height:16px;flex:0 0 16px;color:var(--fg3)}
+.mmic.hears{color:var(--acc)}.mmic.hears .ic{color:var(--acc);animation:mhear 1s ease-in-out infinite}.mmic.works .ic{color:var(--warn)}
+@keyframes mhear{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.mmic.hears .ic{animation:none}}
+.mini .chip.wait{opacity:.6;pointer-events:none}.mini .slider{margin:0}.mini .slider label{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+.mini .mval{font-size:12.5px;color:var(--fg2)}.mini .mval b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.minisum{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--fg2)}.minisum span{display:inline-flex;align-items:center;gap:7px}
 /* The rail carries the mark wherever the rail exists, so this is the stand-in
    for the widths where it does not - the phone layout switches it on below.
    Showing both put the same logo on screen twice. flex:0 0 auto for the same
@@ -1959,6 +1976,7 @@ L.ms=Date.now()-t0;
 <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7.5" height="6.5" rx="1.2"/><rect x="13" y="4.5" width="7.5" height="6.5" rx="1.2"/><rect x="3.5" y="13" width="7.5" height="6.5" rx="1.2"/><rect x="13" y="13" width="7.5" height="6.5" rx="1.2"/></symbol>
 <symbol id="i-newwin" viewBox="0 0 24 24"><path d="M10.5 4.5h-5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M14 3.5h6.5V10M20.5 3.5l-9 9"/></symbol>
 <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3.5 8.5v-5h5M20.5 8.5v-5h-5M3.5 15.5v5h5M20.5 15.5v5h-5"/><rect x="8" y="8.5" width="8" height="7" rx="1.3"/></symbol>
+<symbol id="i-mini" viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="3.2"/><path d="M12 7.2v4.2M9.4 10.2a2.6 2.6 0 0 0 5.2 0"/><circle cx="12" cy="16.4" r="1.15" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
 
 <div class="app">
@@ -1981,6 +1999,7 @@ L.ms=Date.now()-t0;
       <div class="pill" title="round trip over the socket"><span class="dot" id="tdot"></span><b id="trtt">--</b></div>
       <div class="pill conn" id="connPill" role="button" tabindex="0" aria-label="Connected dashboards" title="dashboards connected to this board"><svg class="ic"><use href="#i-devices"/></svg><b id="connN">--</b></div>
       <button class="iconbtn" id="btnVoiceTop" type="button" aria-label="Voice command - say what to do on the computer" title="Voice command" hidden><svg class="ic"><use href="#i-mic"/></svg></button>
+      <button class="iconbtn minibtn" id="btnMinis" type="button" aria-label="Minis" title="Minis" hidden><svg class="ic"><use href="#i-mini"/></svg><b id="miniN" aria-hidden="true"></b></button>
       <button class="iconbtn" id="btnInfo" aria-label="Gestures"><svg class="ic"><use href="#i-info"/></svg></button>
       <button class="iconbtn" id="btnRefresh" aria-label="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
     </header>
@@ -2521,6 +2540,20 @@ L.ms=Date.now()-t0;
     </section>
 
     <!-- ============ SETTINGS ============ -->
+    <section class="view" id="v-minis">
+      <div class="grid">
+        <div class="card span" id="miniCard">
+          <div class="ch"><svg class="ic"><use href="#i-mini"/></svg><h2>Your Minis</h2></div>
+          <div class="minisum" id="miniSum"></div>
+          <div class="item warnbox" id="miniBlind" style="margin-top:12px" hidden><span class="dot bad"></span>
+            <div class="tx"><b>This board hears none of them</b><span style="white-space:normal">All went silent at once, so it is most likely this board's radio or place, not your Minis. Restart the board, or move it a little.</span></div>
+          </div>
+          <p class="hint" id="miniUnsaved" style="margin-top:10px" hidden>Your last change works already. The board writes it down once nobody has used it for three seconds, so leave it plugged in until this line is gone.</p>
+        </div>
+      </div>
+      <div id="miniRooms"></div>
+    </section>
+
     <section class="view" id="v-setup">
       <div class="grid">
         <div class="card">
@@ -2702,15 +2735,6 @@ L.ms=Date.now()-t0;
             <button class="btn sm bad" id="btnWifiReset">Reset WiFi</button>
           </div>
           <div class="log" id="log"></div>
-        </div>
-
-        <div class="card span" id="miniCard" hidden>
-          <div class="ch"><svg class="ic"><use href="#i-home"/></svg><h2>Minis</h2></div>
-          <div class="item warnbox" id="miniBlind" hidden><span class="dot bad"></span>
-            <div class="tx"><b>This board hears none of them</b><span style="white-space:normal">All went silent at once, so it is most likely this board's radio or place, not your Minis. Restart the board, or move it a little.</span></div>
-          </div>
-          <div class="list" id="miniList"></div>
-          <p class="hint" id="miniUnsaved" style="margin-top:10px" hidden>Your last change works already. The board writes it down once nobody has used it for three seconds, so leave it plugged in until this line is gone.</p>
         </div>
 
         <div class="card span" id="otaCard">
@@ -3518,6 +3542,9 @@ const VIEWS=[
   {id:'power',t:'Session',   s:'Power', i:'power'},
   {id:'setup',t:'Settings',  s:'Setup', i:'settings'}
 ];
+// Pages that are no tab: opened from the top bar, not in the tab bar, not reached by swiping.
+const PAGES=[{id:'minis',t:'Minis',i:'mini'}];
+const ALLVIEWS=VIEWS.concat(PAGES);
 let curView='pad';
 // =====================================================================
 //  sidebar width - a default from the viewport, overridable by the user
@@ -3600,11 +3627,13 @@ const hintObs=new MutationObserver(ms=>{if(ms.some(x=>{const e=x.target.nodeType
 hintObs.observe(document.documentElement,{subtree:true,childList:true,characterData:true});
 addEventListener('resize',clampHints);
 function go(id){
+  if(id==='minis'&&curView!=='minis')MINI_BACK=curView;       // the icon goes back to where one was
   curView=id;
   clampAhead($('v-'+id),$('main').clientWidth);
-  VIEWS.forEach(v=>$('v-'+v.id).classList.toggle('on',v.id===id));
+  ALLVIEWS.forEach(v=>$('v-'+v.id).classList.toggle('on',v.id===id));
+  $('btnMinis').classList.toggle('on',id==='minis');
   document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===id));
-  const v=VIEWS.find(x=>x.id===id);
+  const v=ALLVIEWS.find(x=>x.id===id);
   $('vtitle').textContent=v?v.t:'';
   $('btnInfo').setAttribute('aria-label',(v?v.t:'')+' help');
   $('main').scrollTop=0;
@@ -3615,7 +3644,8 @@ function go(id){
   if(!WATCH.on&&!WALL.on){try{location.hash=id;}catch(e){}}
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
-  if(id==='setup'&&wsUp){loadClients();miniLoad();}
+  if(id==='setup'&&wsUp)loadClients();
+  if(id==='minis')miniLoad();
   if(id==='ai'&&wsUp){termModeCheck();talkResume();mineLoad();}      // signed out, this asks for the PIN
   talkBar();
   if(id==='power'&&wsUp)wolList();
@@ -3626,7 +3656,7 @@ window.addEventListener('hashchange',()=>{
   if(id==='wall'){if(WATCH.on)watchLeave();if(!WALL.on)wallEnter();return;}
   if(WATCH.on)watchLeave();
   if(WALL.on)wallLeave();
-  if(VIEWS.some(v=>v.id===id)&&id!==curView)go(id);
+  if(ALLVIEWS.some(v=>v.id===id)&&id!==curView)go(id);
 });
 
 // =====================================================================
@@ -3703,7 +3733,8 @@ window.addEventListener('hashchange',()=>{
     // Never while the pad owns the host: a held button or key would be stranded.
     if(FS.on||dragging||grabLock||held.size||pts.size||watching())return;
     if(dt>MAXMS||Math.abs(dx)<DIST||Math.abs(dx)<RATIO*Math.abs(dy))return;
-    const i=VIEWS.findIndex(v=>v.id===curView)+(dx<0?1:-1);
+    const here=VIEWS.findIndex(v=>v.id===curView);if(here<0)return;     // a page that is no tab has no neighbours
+    const i=here+(dx<0?1:-1);
     if(i<0||i>=VIEWS.length)return;   // stop at the ends rather than wrap around
     go(VIEWS[i].id);buzz(12);
   },{passive:true});
@@ -7561,6 +7592,13 @@ const bytes=b=>b>1048576?(b/1048576).toFixed(1)+' MB':b>1024?(b/1024).toFixed(0)
 //  help - one sheet per view, so the info button is never generic
 // =====================================================================
 const HELP={
+ minis:['Minis',[
+  ['mic','Say "Hi ESP"','Then what you want: "turn on the kitchen light". The blue light on the Mini flickers as long as sound leaves it, and never otherwise.'],
+  ['bolt','Three slow blinks','The Mini heard you, but nobody can help right now: no computer listens, and this board does not know that sentence by itself.'],
+  ['power','Lamps and switches','Tap one. It changes here when the thing itself has said that it did it.'],
+  ['edit','The pencil','Name, room, and which shortcut its button presses on this computer.'],
+  ['cpu','Without a computer','This board understands whole sentences made of your names and rooms. A new name is learnt by itself.']
+ ],'A Mini is not an alarm system: never rely on it for smoke, gas, health or a door lock.'],
  pad:['Trackpad gestures',[
   ['cursor','One finger','Move the pointer.'],
   ['click','Tap','Left click.'],
@@ -7753,6 +7791,7 @@ function bindAll(){
   try{btnMouse=localStorage.getItem('btnview')==='mouse';}catch(e){}
   setBtnView(btnMouse);
   $('btnBtnView').onclick=()=>{btnMouse=!btnMouse;setBtnView(btnMouse);buzz(8);};
+  $('btnMinis').onclick=()=>go(curView==='minis'?MINI_BACK:'minis');
   $('btnRefresh').onclick=()=>{syncAll();toast('Refreshed');};
   $('btnInfo').onclick=showHelp;
 
@@ -8129,52 +8168,121 @@ function showDashboards(){
 }
 // ---- Minis: the small boards of this home, on the board that is their Core ----
 // Six come in one answer. Names, rooms and shortcuts are in the home's book on the board; a page only asks and tells.
-let MINIS=[],MINI_CORE=0,miniBusy=false;
+let MINIS=[],MINI=null,MINI_CORE=0,miniBusy=false,miniHold=false,miniDrawn='',MINI_BACK='pad',miniTimer=0;
+const MINI_WAIT={};                       // "node/thing" -> number of the order that is on its way
 function miniSeen(st){                    // from every status: "minis" is there only on the Core of a home
-  const c=$('miniCard'),home=st.minis!==undefined;
-  c.hidden=!home;
-  if(home&&curView==='setup')miniLoad();
+  const b=$('btnMinis'),home=st.minis!==undefined,n=st.minis_there||0;
+  b.hidden=!home;
+  if(home){
+    $('miniN').textContent=n;b.classList.toggle('warn',n<st.minis);
+    b.setAttribute('aria-label','Minis: '+n+' of '+st.minis+' in reach');b.title=n+' of '+st.minis+' in reach';
+  }else if(curView==='minis')go(MINI_BACK);   // the home is gone: nothing to show here
 }
 // "busy" is a matter of milliseconds: the board was just talking to a Mini.
 function miniAsk(o,cb,n){
   send(o,r=>{if(r&&r.busy&&(n||0)<8)setTimeout(()=>miniAsk(o,cb,(n||0)+1),120);else cb(r);});
 }
-function miniLoad(from,got){
-  if($('miniCard').hidden||(miniBusy&&!from))return;
+// As long as the page is open it asks again: every 2 s, and quickly while an order is on its way.
+function miniLoad(from,got,first){
+  clearTimeout(miniTimer);
+  if(curView!=='minis'||document.hidden){miniBusy=false;return;}
+  if(miniBusy&&!from)return;
   miniBusy=true;got=got||[];
   miniAsk({cmd:'mini_list',from:from||1},r=>{
-    if(!r||r.status!=='ok'||!r.home){miniBusy=false;return;}
-    got=got.concat(r.nodes||[]);
-    if(r.next){miniLoad(r.next,got);return;}
-    miniBusy=false;MINIS=got;MINI_CORE=r.core;
-    $('miniBlind').hidden=!r.blind;$('miniUnsaved').hidden=!r.unsaved;
-    miniPaint();
+    if(!r||r.status!=='ok'||!r.home){miniBusy=false;miniAgain();return;}
+    got=got.concat(r.nodes||[]);first=first||r;
+    if(r.next){miniLoad(r.next,got,first);return;}
+    miniBusy=false;MINIS=got;MINI=first;MINI_CORE=first.core;
+    miniDone(first.did||[]);
+    $('miniBlind').hidden=!first.blind;$('miniUnsaved').hidden=!first.unsaved;
+    miniPaint();miniAgain();
   });
 }
+function miniAgain(){clearTimeout(miniTimer);if(curView==='minis')miniTimer=setTimeout(miniLoad,Object.keys(MINI_WAIT).length?200:2000);}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&curView==='minis')miniLoad();});
 function miniAgo(s){return s<60?s+' s':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':(s<172800?'1 day':Math.floor(s/86400)+' days');}
 function miniState(m){
   return m.is==='there'?['ok','In reach']:m.is==='silent'?['warn','Silent for '+miniAgo(m.ago||0)]:
     m.is==='away'?['bad',m.ago===undefined?'Not heard since this board started':'Out of reach for '+miniAgo(m.ago)]:
     ['','Not heard yet'];
 }
-function miniThing(t){
-  if(t.kind==='button')return t.name+(t.keys?' presses '+t.keys+(t.core===MINI_CORE?'':' on another computer'):' presses nothing yet');
-  if(t.value===undefined||t.kind==='mic')return '';       // a microphone's number says nothing to a person
-  if(t.kind==='light'||t.kind==='switch')return t.name+(t.value?t.to===100&&t.value<100?' at '+t.value+' %':' on':' off');
-  return t.name+' '+(t.scale?+(t.value*Math.pow(10,t.scale)).toFixed(Math.max(0,-t.scale)):t.value);
+const MINI_UNIT={1:' %',2:' \u00b0C'};
+function miniVal(t,v){return (t.scale?+(v*Math.pow(10,t.scale)).toFixed(Math.max(0,-t.scale)):v)+(MINI_UNIT[t.unit]||'');}
+// What the thing itself has said. Nothing is changed on this page before that.
+const MINI_WHY={1:'This Mini has no such thing any more',2:'It cannot be set to that',3:'It wants a yes first',4:'That only works by hand, at the thing itself',
+  103:'Nobody knows whether it was done: the Mini did not answer',104:'Not done: the Mini is not in reach'};
+function miniDone(did){
+  for(const k in MINI_WAIT){
+    const d=did.find(x=>x.id===MINI_WAIT[k].id),late=Date.now()-MINI_WAIT[k].at>6000;
+    if(!d&&!late)continue;
+    delete MINI_WAIT[k];miniDrawn='';
+    if(!d)toast('The board has not said what became of it','warn');
+    else if(!d.ok)toast(MINI_WHY[d.why]||'It was not done','bad');
+    else{const m=MINIS.find(x=>x.node===d.node),t=m&&(m.things||[]).find(x=>x.no===d.thing);if(t&&t.want!==undefined)t.value=t.want;}
+  }
+}
+function miniSet(node,no,v,yes){
+  const m=MINIS.find(x=>x.node===node),t=m&&(m.things||[]).find(x=>x.no===no);if(!t)return;
+  if(t.danger&&!yes){
+    if(!confirm((v===t.from?'Turn off':'Turn on')+' "'+t.name+'"'+(m.room?' in '+m.room:'')+'?'+(t.danger>2?'\n\nMake sure nobody is in danger: you cannot see it from here.':''))){miniDrawn='';miniPaint();return;}
+    yes=true;
+  }
+  const k=node+'/'+no;MINI_WAIT[k]={id:0,at:Date.now()};miniDrawn='';miniPaint();
+  miniAsk({cmd:'mini_set',node:node,thing:no,value:v,yes:!!yes},r=>{
+    if(!r||r.status!=='ok'){delete MINI_WAIT[k];miniDrawn='';miniPaint();toast((r&&r.message)||'The board did not answer','bad');return;}
+    if(MINI_WAIT[k])MINI_WAIT[k].id=r.id;
+    clearTimeout(miniTimer);miniTimer=setTimeout(miniLoad,60);
+  });
+}
+function miniMic(m){
+  const t=(m.things||[]).find(x=>x.kind==='mic');if(!t)return '';
+  const off=m.is==='away'||m.is==='unknown',s=off?['','micoff','Nothing is known about its microphone']:t.value===0?['muted','micoff','Muted: it hears nobody']:
+    m.hears?['hears','mic','Somebody is speaking to it']:m.works?['works','mic','Working on what was said']:['','mic','Waits for "Hi ESP"'];
+  return '<div class="mmic '+s[0]+'">'+ico(s[1])+'<span>'+esc(s[2])+'</span></div>';
+}
+function miniThings(m){
+  const chips=[],rows=[],vals=[],gone=m.is==='away';
+  (m.things||[]).forEach(t=>{
+    const at=' data-n="'+m.node+'" data-t="'+t.no+'"',w=MINI_WAIT[m.node+'/'+t.no]?' wait':'',dis=gone?' disabled':'';
+    if(t.kind==='mic')return;
+    if(t.kind==='button'){vals.push('<div class="mval">'+esc(t.name)+(t.keys?' presses <b>'+esc(t.keys)+'</b>'+(t.core===MINI_CORE?'':' on another computer'):' presses nothing yet')+'</div>');return;}
+    if(t.set&&(t.kind==='light'||t.kind==='switch')&&t.from===0)
+      chips.push('<button class="chip'+(t.value?' on':'')+w+'" aria-pressed="'+!!t.value+'"'+at+dis+'>'+ico(t.kind==='light'?'sun':'power','ic-sm')+esc(t.name)+'</button>');
+    if(t.set&&t.to-t.from>1&&(t.kind==='light'||t.kind==='number'))
+      rows.push('<div class="slider"><label>'+esc(t.kind==='light'&&t.from===0?'Brightness':t.name)+'</label><input type="range" min="'+t.from+'" max="'+t.to+'" step="'+(t.step||1)+'" value="'+(t.value===undefined?t.from:t.value)+'" aria-label="'+esc(t.name+(t.kind==='light'&&t.from===0?', brightness':''))+'"'+at+dis+'><span class="v">'+(t.value===undefined?'?':esc(miniVal(t,t.value)))+'</span></div>');
+    else if(!t.set&&t.value!==undefined)vals.push('<div class="mval">'+esc(t.name)+' <b>'+esc(miniVal(t,t.value))+'</b></div>');
+  });
+  return (chips.length?'<div class="chips">'+chips.join('')+'</div>':'')+rows.join('')+vals.join('');
 }
 function miniPaint(){
-  const l=$('miniList');
-  if(!MINIS.length){l.innerHTML='<p class="hint">No Mini belongs to this home yet. Plug one into your computer to add it.</p>';return;}
-  const k=m=>(m.room||'\uffff')+' '+m.name;
-  MINIS.sort((a,b)=>k(a).localeCompare(k(b)));
-  l.innerHTML=MINIS.map(m=>{
-    const s=miniState(m),th=(m.things||[]).map(miniThing).filter(Boolean);
-    return '<div class="item"><span class="dot '+s[0]+'"></span><div class="tx"><b>'+esc(m.name)+'</b><span>'+
-      esc((m.room?m.room+' \u00b7 ':'')+s[1])+'</span>'+th.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>'+
-      '<button class="iconbtn" data-mini="'+m.node+'" aria-label="Change '+esc(m.name)+'">'+ico('edit','ic-sm')+'</button></div>';
-  }).join('');
-  l.querySelectorAll('[data-mini]').forEach(b=>b.onclick=()=>miniEdit(+b.dataset.mini));
+  if(miniHold)return;                      // a finger is on a slider: nothing moves under it
+  const now=JSON.stringify([MINIS.map(m=>Object.assign({},m,{ago:miniState(m)[1]})),MINI&&[MINI.computers,MINI.phrases],Object.keys(MINI_WAIT)]);
+  if(now===miniDrawn)return;
+  miniDrawn=now;
+  const there=MINIS.filter(m=>m.is==='there').length,rest=MINIS.length-there;
+  const who=!MINI?'':MINI.computers?['ok',(MINI.computers>1?MINI.computers+' computers understand':'Your computer understands')+' what you say']:
+    MINI.phrases?['ok','No computer listens: this board understands '+MINI.phrases+' sentences by itself']:['warn','Nobody can understand speech right now; lamps and buttons work'];
+  $('miniSum').innerHTML='<span><i class="dot '+(there?'ok':'')+'"></i>'+there+' in reach</span>'+(rest?'<span><i class="dot warn"></i>'+rest+' not in reach</span>':'')+
+    (who&&MINIS.length?'<span><i class="dot '+who[0]+'"></i>'+esc(who[1])+'</span>':'');
+  if(!MINIS.length){$('miniRooms').innerHTML='<p class="hint" style="padding:14px 4px">No Mini belongs to this home yet. Plug one into your computer to add it.</p>';return;}
+  const rooms={};MINIS.forEach(m=>{(rooms[m.room||'']=rooms[m.room||'']||[]).push(m);});
+  $('miniRooms').innerHTML=Object.keys(rooms).sort((a,b)=>!a?1:!b?-1:a.localeCompare(b)).map(k=>
+    '<div class="card"><div class="ch">'+ico('home')+'<h2>'+esc(k||'No room yet')+'</h2></div><div class="minis">'+
+    rooms[k].sort((a,b)=>a.name.localeCompare(b.name)).map(m=>{
+      const s=miniState(m);
+      return '<div class="mini'+(m.is==='away'?' gone':'')+'" data-mini-box="'+m.node+'"><div class="minih"><span class="dot '+s[0]+'"></span><div class="tx"><b>'+esc(m.name)+'</b><span>'+esc(s[1])+'</span></div>'+
+        '<button class="iconbtn" data-mini="'+m.node+'" aria-label="Change '+esc(m.name)+'">'+ico('edit','ic-sm')+'</button></div>'+miniMic(m)+miniThings(m)+'</div>';
+    }).join('')+'</div></div>').join('');
+  const box=$('miniRooms');
+  box.querySelectorAll('[data-mini]').forEach(b=>b.onclick=()=>miniEdit(+b.dataset.mini));
+  box.querySelectorAll('.chip[data-t]').forEach(b=>b.onclick=()=>{
+    const t=MINIS.find(x=>x.node===+b.dataset.n).things.find(x=>x.no===+b.dataset.t);t.want=t.value?t.from:t.to;miniSet(+b.dataset.n,+b.dataset.t,t.want);});
+  box.querySelectorAll('input[type=range]').forEach(b=>{
+    const t=MINIS.find(x=>x.node===+b.dataset.n).things.find(x=>x.no===+b.dataset.t);
+    b.oninput=()=>{miniHold=true;b.nextElementSibling.textContent=miniVal(t,+b.value);};
+    b.onchange=()=>{miniHold=false;t.want=+b.value;miniSet(+b.dataset.n,+b.dataset.t,t.want);};
+    b.onpointercancel=()=>{miniHold=false;miniDrawn='';miniPaint();};
+  });
 }
 function miniEdit(node){
   const m=MINIS.find(x=>x.node===node);if(!m)return;
@@ -9621,7 +9729,7 @@ bindStick($('stickL'),'l');bindStick($('stickR'),'r');
 renderQuick();renderKnobs();renderMacros();renderSC();gpSync();FS.sync();paintOsUi();paintGestureLabels();
 // D-36: the voice page sends its words here when the tab that opened it was gone (closed, reloaded): #voice=...
 const VOICE_IN=(location.hash.match(/^#voice=(.*)$/)||[])[1];
-go(VIEWS.some(v=>v.id===location.hash.replace('#',''))?location.hash.replace('#',''):(VOICE_IN!==undefined?'ai':'pad'));
+go(ALLVIEWS.some(v=>v.id===location.hash.replace('#',''))?location.hash.replace('#',''):(VOICE_IN!==undefined?'ai':'pad'));
 if(VOICE_IN!==undefined){let t='';try{t=decodeURIComponent(VOICE_IN).slice(0,300).trim();}catch(e){}
   if(t){$('taskAsk').value=t;renderTasks();toast('Heard: '+t,'ok');mineOffer(t,40);}}
 if(WATCH.on)watchEnter();

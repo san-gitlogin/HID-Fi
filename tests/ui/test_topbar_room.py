@@ -11,7 +11,7 @@ from support.ui import Dashboard
 
 pytestmark = pytest.mark.ui
 
-VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "game", "power", "setup"]
+VIEWS = ["pad", "screen", "keys", "short", "ai", "media", "game", "power", "setup", "minis"]
 WIDTHS = [320, 340, 360, 375, 390, 414, 430, 768, 1024, 1400]
 
 
@@ -24,6 +24,7 @@ def test_no_title_is_ever_cut(browser):
             ui.page.wait_for_timeout(400)           # the buttons shrink over a moment: measured in the middle, a title was 3 px short
             for multi in (False, True):
                 ui.page.evaluate("m => { document.getElementById('btnVoiceTop').hidden = false;"
+                                 "document.getElementById('btnMinis').hidden = false; document.getElementById('miniN').textContent = '47';"
                                  "document.getElementById('connPill').classList.toggle('multi', m); }", multi)
                 for v in VIEWS:
                     ui.page.evaluate(f"go('{v}')")
