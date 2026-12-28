@@ -134,9 +134,12 @@ pub fn for_minis(dir: &Path) -> crate::minis::Engines {
     let p = path.clone();
     struct Here;
     impl crate::minis::line::Tasks for Here {
-        fn begin(&self, board: &str, text: &str) -> bool {
+        fn begin(&self, board: &str, text: &str) -> Option<u32> {
             use hidfi_stream::task::{live, Start};
-            tag(board).is_some_and(|t| live().offer(t, Start::here(), text))
+            live().offer(tag(board)?, Start::here(), text)
+        }
+        fn how(&self, board: &str, task: u32) -> hidfi_stream::task::How {
+            hidfi_stream::task::live().how(tag(board).unwrap_or(0), task)
         }
         fn stop(&self, board: &str) -> bool {
             tag(board).is_some_and(|t| hidfi_stream::task::live().halt(t))

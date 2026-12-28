@@ -71,7 +71,7 @@ struct House {
     const char* remove(int n) { if (!node(n) || !book.remove(P_NODE, n)) return "no such Mini"; for (size_t i = 0; i < known.size();) if (known[i].node == n) known.erase(known.begin() + i); else i++; return nullptr; }
 
     // ---- what there is, as JSON. Never a key.
-    static const char* kind(uint8_t w) { static const char* const K[] = {"", "mic", "button", "switch", "light", "number", "text", "speaker"}; return w < WHAT_END ? K[w] : ""; }
+    static const char* kind(uint8_t w) { static const char* const K[] = {"", "mic", "button", "switch", "light", "number", "text", "speaker", "sign"}; return w < WHAT_END ? K[w] : ""; }
     std::string thingJson(const Entry& e) {
         Thing t; if (!thingOf(e, t)) return "{}"; char b[220]; snprintf(b, sizeof b, "\"danger\":%d,\"from\":%d,\"to\":%d,\"step\":%d,\"scale\":%d,\"unit\":%d,\"set\":%s", t.danger, (int)t.from, (int)t.to, (int)t.step, t.scale, t.unit, t.does & SET ? "true" : "false");
         std::string k; const Entry* q = book.find(P_KEY, e.id); if (q && !q->gone && sound(*q)) k = ",\"keys\":" + js((const char*)q->d + 1) + ",\"core\":" + std::to_string(q->d[0]);
@@ -83,7 +83,7 @@ struct House {
         return "{\"nodes\":[" + l + "],\"cores\":[" + c + "]}"; }
     std::string names() {
         nThings = book.all(things, ids, 200); std::string t, r; auto once = [](std::string& l, std::string w) { for (auto& c : w) if (c >= 'A' && c <= 'Z') c += 32; if (!w.empty() && (", " + l + ",").find(", " + w + ",") == std::string::npos) l += (l.empty() ? "" : ", ") + w; };
-        for (int i = 0; i < nThings; i++) if (things[i].what != MIC && things[i].what != BUTTON) { once(t, things[i].name); once(r, things[i].room); }
+        for (int i = 0; i < nThings; i++) if (things[i].what != MIC && things[i].what != BUTTON && things[i].what != SIGN) { once(t, things[i].name); once(r, things[i].room); }
         return "Hi ESP, what time is it? Things at home: " + t + ". Rooms: " + r + "."; }
     // What a sentence means in this home; room: where the Mini that heard it stands
     std::string acts(const std::string& room, const std::string& text) {

@@ -782,7 +782,7 @@ fn minis_json(v: &View) -> Value {
         let things = n["things"].as_array().unwrap_or(&none);
         json!({"node": n["node"], "mac": n["mac"].as_str().unwrap_or("").to_uppercase(), "name": n["name"], "room": n["room"],
             "mic": things.iter().any(|t| t["kind"] == "mic"),
-            "things": things.iter().filter(|t| t["kind"] != "mic").map(|t| t["name"].clone()).collect::<Vec<_>>(),
+            "things": things.iter().filter(|t| t["kind"] != "mic" && t["kind"] != "sign").map(|t| t["name"].clone()).collect::<Vec<_>>(),
             "plugged": cable.is_some(), "busy": cable.is_some_and(|c| c.busy),
             "note": cable.and_then(|c| c.note.as_ref()).map(|(good, t)| json!({"good": good, "text": t}))})
     }).collect();

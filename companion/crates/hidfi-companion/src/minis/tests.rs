@@ -1094,8 +1094,11 @@ fn what_is_the_homes_and_what_is_the_computers() {
 
 struct Deaf;
 impl line::Tasks for Deaf {
-    fn begin(&self, _: &str, _: &str) -> bool {
-        false
+    fn begin(&self, _: &str, _: &str) -> Option<u32> {
+        None
+    }
+    fn how(&self, _: &str, _: u32) -> hidfi_stream::task::How {
+        hidfi_stream::task::How::Over
     }
     fn stop(&self, _: &str) -> bool {
         false

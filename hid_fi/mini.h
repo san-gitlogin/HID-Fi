@@ -560,6 +560,7 @@ static void earLoad() {
     seen.earIs = speech_chunk() < 1 || speech_chunk() > 1024 ? 4 : 5;  // 5: it listens
 }
 static void earTask(void*) {
+    speech_quiet();
     while (!stopNow) {
         if (!seen.home) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
         if (seen.earIs == 5) { core->ear(); continue; }
@@ -651,7 +652,7 @@ struct Held {
     ~Held() { if (ok) xSemaphoreGive(lock); }
 };
 static const char* kindOf(uint8_t w) {
-    static const char* const K[] = {"?", "mic", "button", "switch", "light", "number", "text", "speaker"};
+    static const char* const K[] = {"?", "mic", "button", "switch", "light", "number", "text", "speaker", "sign"};
     return w < hm::WHAT_END ? K[w] : K[0];
 }
 constexpr int PER_PAGE = 6;                                           // a home of 47 does not go through one answer: it would hold loop()
@@ -673,6 +674,7 @@ static void list(JsonDocument& d, int from) {
         for (int t = 0; t < hm::MAX_THINGS; t++) {
             const hm::Entry* x = b.find(hm::P_THING, i << 4 | t); hm::Thing g;
             if (!x || !hm::sound(*x) || !hm::thingOf(*x, g)) continue;
+            if (g.what == hm::SIGN) continue;                         // its light's own language, nothing to switch
             JsonObject q = ts.add<JsonObject>(); q["no"] = t; q["kind"] = kindOf(g.what); q["name"] = (const char*)g.name;
             int32_t v; if (g.what != hm::BUTTON && core->roll.value(i, t, v)) q["value"] = v;
             if (g.what != hm::BUTTON) { q["from"] = g.from; q["to"] = g.to; if (g.step > 1) q["step"] = g.step; if (g.scale) q["scale"] = g.scale; if (g.unit) q["unit"] = g.unit; }

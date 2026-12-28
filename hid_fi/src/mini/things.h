@@ -6,7 +6,7 @@
 #define HM_FAULT 0
 #endif
 namespace hm {
-enum What : uint8_t { MIC = 1, BUTTON, SWITCH, LIGHT, NUMBER, TEXT, SPEAKER, WHAT_END };
+enum What : uint8_t { MIC = 1, BUTTON, SWITCH, LIGHT, NUMBER, TEXT, SPEAKER, SIGN, WHAT_END };      // SIGN: what its light says about a task (sign.h); no thing of the home, so neither voice nor page shows it
 enum Does : uint8_t { READ = 1, SET = 2, TELLS = 4 };
 enum After : uint8_t { OFF = 0, AS_BEFORE = 1, ON = 2 };
 constexpr int MAX_THINGS = 16; constexpr size_t NAME = 23, THING = 24;          // THING: bytes before the name
@@ -23,6 +23,7 @@ inline const char* wrong(const Thing& t) {
     if (!n || n > NAME || !utf8(t.name, n)) return "name"; if (t.scale < -9 || t.scale > 9) return "scale"; if (t.danger > 3) return "danger"; if (t.after > ON) return "after a restart";
     if ((t.does & SET) && (t.from > t.to || t.step < 1)) return "range";
     if ((t.what == MIC || t.what == BUTTON) && (t.does & SET)) return "cannot be set"; if ((t.what == SWITCH || t.what == LIGHT) && t.danger < 1) return "a thing that acts is not harmless to look at";
+    if (t.what == SIGN && (t.danger || (t.does & ~SET))) return "a sign only shows";
     if (t.danger == 3 && t.after != OFF && HM_FAULT != 41) return "dangerous, and on after a restart"; if (t.danger == 3 && (t.does & SET) && !t.most_s && HM_FAULT != 42) return "dangerous, without an end";
     return nullptr;
 }

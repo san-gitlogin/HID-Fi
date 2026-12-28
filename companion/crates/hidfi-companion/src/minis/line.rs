@@ -2,6 +2,7 @@
 //! a dashboard come back. The messages are sealed by the rules themselves; here they only travel, each with its length first.
 use super::ear::{At, Ear, Heard, In};
 use hidfi_mini::home::{Home, House};
+use hidfi_stream::task::How;
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -117,10 +118,34 @@ pub struct Lines {
     /// What this computer itself can be asked for. `tasks` only while a person has allowed it; stopping is always allowed.
     pub tasks: Option<Arc<dyn Tasks>>,
     pub stops: Option<Arc<dyn Tasks>>,
+    /// The tasks asked for at a Mini: its light says how they stand (sign.h).
+    asked: Vec<Asked>,
+}
+struct Asked {
+    line: usize,
+    node: i32,
+    board: String,
+    task: u32,
+    how: How,
+    said: Instant,
+}
+/// A Mini forgets "working" after 65 s, should this computer be gone.
+const RENEW: Duration = Duration::from_secs(25);
+/// sign.h `Says`.
+fn says(h: How) -> i32 {
+    match h {
+        How::Over => 0,
+        How::Working => 1,
+        How::Done => 2,
+        How::Failed => 3,
+        How::Asks => 4,
+    }
 }
 /// The computer's own tasks (hidfi_stream::task), each with its questions on the dashboards of the HID-Fi `board`.
 pub trait Tasks: Send + Sync {
-    fn begin(&self, board: &str, text: &str) -> bool;
+    /// -> its number, for `how`. `None`: not now.
+    fn begin(&self, board: &str, text: &str) -> Option<u32>;
+    fn how(&self, board: &str, task: u32) -> How;
     fn stop(&self, board: &str) -> bool;
 }
 /// How often a Mini hears that somebody is still at it: after 1.5 s without a word its HID-Fi asks another computer (ladder.h).
@@ -156,6 +181,7 @@ impl Lines {
         self.tried.clear();
         self.busy.clear();
         self.open.clear();
+        self.asked.clear();
     }
     /// `cores`: address and web address of the home's HID-Fis that can be reached now. -> something new came: save the house.
     pub fn tick(
@@ -210,6 +236,7 @@ impl Lines {
             }
         }
         self.answers(home, now);
+        self.alive(home, now);
         if news {
             self.told(home);
         }
@@ -229,6 +256,7 @@ impl Lines {
             home.close(o.line);
             self.busy.retain(|at, _| at.0 != o.line);
             self.open.retain(|k, _| k.0 != o.line);
+            self.asked.retain(|a| a.line != o.line);
         }
         self.tried.insert(mac.into(), Instant::now());
     }
@@ -255,12 +283,25 @@ impl Lines {
                     continue;
                 }
                 Heard::Task(_, text) => {
-                    let done = self.tasks.as_ref().is_some_and(|t| t.begin(board, &text));
+                    let board = board.to_string();
+                    let task = self.tasks.as_ref().and_then(|t| t.begin(&board, &text));
                     log::info!(
                         "Mini {node}: something for this computer, {}",
-                        if done { "begun" } else { "not now" }
+                        if task.is_some() { "begun" } else { "not now" }
                     );
-                    home.finish(line, node, u8::from(!done), now);
+                    home.finish(line, node, u8::from(task.is_none()), now);
+                    if let Some(task) = task {
+                        self.asked.retain(|a| (a.line, a.node) != (line, node));
+                        sign(home, line, node, How::Working, now);
+                        self.asked.push(Asked {
+                            line,
+                            node,
+                            board,
+                            task,
+                            how: How::Working,
+                            said: Instant::now(),
+                        });
+                    }
                     continue;
                 }
                 Heard::Stop(_) => {
@@ -291,6 +332,19 @@ impl Lines {
             );
             home.finish(line, node, u8::from(!all), now);
         }
+        let Some(t) = self.stops.clone() else { return };
+        self.asked.retain_mut(|a| {
+            let how = t.how(&a.board, a.task);
+            if how != a.how || a.said.elapsed() >= RENEW {
+                (a.how, a.said) = (how, Instant::now());
+                sign(home, a.line, a.node, how, now);
+            }
+            // Done is not the end of a conversation, but of what this Mini was asked
+            matches!(how, How::Working | How::Asks)
+        });
+    }
+    /// As long as somebody works on what was said, its Mini hears so.
+    fn alive(&mut self, home: &mut Home, now: u32) {
         for (at, told) in &mut self.busy {
             if told.elapsed() >= ALIVE {
                 *told = Instant::now();
@@ -301,6 +355,25 @@ impl Lines {
     /// No HID-Fi has the latest changes on its flash, for longer than that takes.
     pub fn waiting(&self) -> bool {
         self.behind.is_some_and(|t| t.elapsed() > PATIENCE)
+    }
+}
+/// To the Mini's light. One without a sign is told nothing.
+fn sign(home: &mut Home, line: usize, node: i32, how: How, now: u32) {
+    let l = home.house().list();
+    let no = l["nodes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|n| n["node"] == node)
+        .and_then(|n| {
+            n["things"]
+                .as_array()?
+                .iter()
+                .find(|t| t["kind"] == "sign")?["no"]
+                .as_i64()
+        });
+    if let Some(no) = no {
+        home.order(line, node, no as i32, says(how), 0, None, now);
     }
 }
 /// What the line says of somebody speaking.

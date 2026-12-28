@@ -810,6 +810,14 @@ fn over(sh: &Shared, text: &str) {
 
 /// Kept here, not by the phone: a phone locks, its WiFi blinks, another one opens the dashboard. Whoever comes back gets
 /// everything that happened, then what happens next. One per board; a new request ends the one before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum How {
+    Working,
+    Asks,
+    Done,
+    Failed,
+    Over,
+}
 #[derive(Default)]
 pub struct Live(Mutex<HashMap<u64, Talk>>);
 
@@ -855,14 +863,36 @@ impl Live {
 
     /// Said aloud at a Mini: everybody in the room can do that, so it never ends what a person has going on a dashboard.
     /// `begin` otherwise, with the same questions. False: something is going on, or no AI is here.
-    pub fn offer(&self, tag: u64, start: Option<Start>, request: &str) -> bool {
+    /// -> the conversation, for [`Live::how`].
+    pub fn offer(&self, tag: u64, start: Option<Start>, request: &str) -> Option<u32> {
         if self.busy(tag) {
-            return false;
+            return None;
         }
         self.begin(tag, start, request, false);
-        lock(&self.0)
-            .get(&tag)
-            .is_some_and(|k| lock(&k.log).last().is_none_or(|e| e["t"] != "ended"))
+        let m = lock(&self.0);
+        let k = m.get(&tag)?;
+        let begun = lock(&k.log).last().is_none_or(|e| e["t"] != "ended");
+        begun.then_some(k.conv)
+    }
+
+    /// How that conversation stands, for whoever asked aloud and has no screen. Gone, stopped or replaced by another: `Over`.
+    pub fn how(&self, tag: u64, conv: u32) -> How {
+        let m = lock(&self.0);
+        let Some(k) = m.get(&tag).filter(|k| k.conv == conv) else {
+            return How::Over;
+        };
+        let l = lock(&k.log);
+        let Some(e) = l.last() else {
+            return How::Working;
+        };
+        match e["t"].as_str().unwrap_or("") {
+            "said" | "recipe" | "kept" => How::Done,
+            "ended" if e["reason"] == "stopped" => How::Over,
+            "ended" => How::Failed,
+            // A person has to do something at a dashboard: say yes, answer, or have it open for the keys
+            "need_allow" | "need_answer" | "press" => How::Asks,
+            _ => How::Working,
+        }
     }
 
     /// "Stop", from whoever says it. False: there was nothing to stop.
@@ -3277,11 +3307,43 @@ for line in sys.stdin:
     }
 
     #[test]
+    fn how_a_conversation_stands_for_somebody_without_a_screen() {
+        let (tag, l) = (0xF0F0_0004, live());
+        l.put(tag, json!({"t": "asked_for", "text": "x"}), |_| None);
+        let c = l.conv(tag).unwrap();
+        assert_eq!(l.how(tag, c), How::Working);
+        for (e, want) in [
+            (json!({"t": "step"}), How::Working),
+            (json!({"t": "need_allow"}), How::Asks),
+            (json!({"t": "answered"}), How::Working),
+            (json!({"t": "need_answer"}), How::Asks),
+            (json!({"t": "step_done"}), How::Working),
+            (json!({"t": "press"}), How::Asks),
+            (json!({"t": "said"}), How::Done),
+            (json!({"t": "asked_for"}), How::Working),
+            (json!({"t": "ended", "reason": "failed"}), How::Failed),
+            (json!({"t": "ended", "reason": "stopped"}), How::Over),
+        ] {
+            lock(&lock(&l.0).get(&tag).unwrap().log).push(e.clone());
+            assert_eq!(l.how(tag, c), want, "{e}");
+        }
+        l.put(tag, json!({"t": "asked_for", "text": "another"}), |_| None);
+        assert_eq!(
+            l.how(tag, c),
+            How::Over,
+            "somebody asked for something else meanwhile"
+        );
+        lock(&l.0).remove(&tag);
+        assert_eq!(l.how(tag, c), How::Over);
+    }
+
+    #[test]
     fn a_voice_in_the_room_never_ends_what_a_person_has_going() {
         let (tag, l) = (0xF0F0_0003, live());
         assert!(!l.halt(tag), "nothing to stop");
-        assert!(
-            !l.offer(tag, None, "open the calculator"),
+        assert_eq!(
+            l.offer(tag, None, "open the calculator"),
+            None,
             "no AI on this computer: said so"
         );
         l.put(
@@ -3290,7 +3352,7 @@ for line in sys.stdin:
             |_| None,
         );
         let mine = l.conv(tag);
-        assert!(!l.offer(tag, None, "something else"));
+        assert_eq!(l.offer(tag, None, "something else"), None);
         assert_eq!(l.conv(tag), mine, "the phone's goes on");
         assert!(l.halt(tag), "and it can be stopped by voice");
         lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "said", "text": "done"}));

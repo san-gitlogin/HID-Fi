@@ -23,7 +23,7 @@ struct PhraseList {
         static const char* const ALL_[] = {"turn off all the lights", "turn on all the lights"}; for (const char* s : ALL_) { m.of(s, th, things, "", percent, celsius); bool good = m.acts > 0; for (int k = 0; k < m.acts; k++) good &= m.a[k].is == Act::SET; if (good) put(s); }
     }
 private:
-    static bool takes(const Thing& x) { return (x.does & SET) && (x.danger <= 1 || HM_FAULT == 221) && x.what != TEXT && x.what != SPEAKER; }
+    static bool takes(const Thing& x) { return (x.does & SET) && (x.danger <= 1 || HM_FAULT == 221) && x.what != TEXT && x.what != SPEAKER && x.what != SIGN; }
     static bool plain(const char* s, bool may) { if (!*s) return may; for (; *s; s++) if (!((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z') || *s == ' ' || (*s == '\'' && s[1]))) return HM_FAULT == 224; return true; }
     static bool can(const Thing& x) { return plain(x.name, false) && plain(x.room, true); }
     void put(const char* s) { for (int i = 0; i < n; i++) if (!strcmp(t[i], s)) return; if (n == PHRASES_MOST) { if (HM_FAULT != 222) left++; return; } strcpy(t[n++], s); }

@@ -1,4 +1,5 @@
 #include "mini_speech.h"
+#include <stdio.h>
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 extern "C" {
@@ -23,6 +24,12 @@ static const esp_mn_iface_t* mn = nullptr;
 static model_iface_data_t* net = nullptr;
 static bool listed = false;
 volatile int speech_trouble[4], speech_step;
+static int nowhere(void*, const char*, int n) { return n; }
+void speech_quiet() {
+    static FILE* f = nullptr;
+    if (!f) f = funopen(nullptr, nullptr, nowhere, nullptr, nullptr);
+    if (f) stdout = stderr = f;               // a task's own, in this system; everybody else prints as before
+}
 volatile float speech_threshold = 0;
 
 bool speech_begin(const char* partition) {
