@@ -974,6 +974,7 @@ void handleNetHere();
 void handleMiniStatus();
 void handleMiniLeave();
 void miniKeys();
+void miniTasks();
 void handleMini(const char* cmd, const JsonDocument& in);
 bool netHostIsName(const char* host);
 void handleNetFault(const JsonDocument& inDoc);
@@ -1740,6 +1741,7 @@ void loop() {
     // between its letters). Only here: pressDrain() itself never waits for typing.
     if (!typer::busy(typerQ)) pressTick();
     miniKeys();
+    miniTasks();
     typerTick();
     updateWiggle();
     updateLedBlink();
@@ -3213,6 +3215,13 @@ void miniKeys() {
     if (miniKnows(s) && pressQueued(s)) mini::seen.keys++; else mini::seen.keysUnknown++;
 }
 
+// Somebody asked a Mini for something on the computer. A question of the AI is answered on a page: those that are open look now.
+void miniTasks() {
+    static uint32_t told = 0; const uint32_t n = mini::seen.tasks;
+    if (n == told) return;
+    told = n;
+    char t[] = "{\"event\":\"mini_task\"}"; webSocket.broadcastTXT(t);
+}
 // The Minis of this home, for the dashboard: mini_list (six at a time: "from"), mini_name, mini_key, mini_remove. No key is in any answer.
 void handleMini(const char* cmd, const JsonDocument& in) {
     JsonDocument d; d["status"] = "ok"; d["reply"] = cmd;

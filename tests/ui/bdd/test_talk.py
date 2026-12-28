@@ -866,3 +866,49 @@ def room_between(ctx, a, b):
     gap = ctx["ui"].page.evaluate("([a, b]) => document.querySelector(b).getBoundingClientRect().top - "
                                   "document.querySelector(a).getBoundingClientRect().bottom", [a, b])
     assert gap >= 8, f"{gap} px"
+
+
+def _mini_news(ctx):
+    ctx["sim"]._push({"event": "mini_task"})
+
+
+@when(parsers.parse('somebody asks at a Mini "{text}"'))
+def asked_at_a_mini(ctx, text):
+    pc = _pc(ctx)
+    pc.conv, pc.talk_log = pc.conv + 1, [{"t": "asked_for", "text": text}]
+    _mini_news(ctx)
+    ctx["ui"].idle(300)
+
+
+@when("the board says that a Mini was asked for something")
+def mini_news(ctx):
+    _mini_news(ctx)
+    ctx["ui"].idle(600)
+
+
+@when(parsers.parse('the AI of that task asks "{question}" with "{a}" or "{b}"'))
+def task_asks(ctx, question, a, b):
+    _pc(ctx).happen({"t": "need_answer", "id": 100 + _n(ctx), "question": question, "choices": [a, b]})
+
+
+@when("the conversation ends and its line is closed")
+def over_and_closed(ctx):
+    _pc(ctx).happen({"t": "ended", "reason": "idle", "text": ""})
+    ctx["ui"].idle(200)
+    _pc(ctx).drop_line()
+    _until(ctx, lambda: ctx["ui"].page.evaluate("!!TALK&&TALK.over&&!TALK.ws"), "over, and its line closed")
+
+
+@then(parsers.parse('the bar says "{text}"'))
+def bar_says(ctx, text):
+    _until(ctx, lambda: text in ctx["ui"].page.inner_text("#talkBar"), lambda: ctx["ui"].page.inner_text("#talkBar"))
+
+
+@then(parsers.parse('the conversation does not read "{text}"'))
+def reads_not(ctx, text):
+    assert text not in _log(ctx)
+
+
+@then(parsers.parse('the conversation reads "{text}" once'))
+def reads_once(ctx, text):
+    assert _log(ctx).count(text) == 1, _log(ctx)

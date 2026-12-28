@@ -58,6 +58,7 @@ struct Seen {
     volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
     volatile int      earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0, hearChunks = 0, surePct = 0;   // this board's own ear
     volatile int      lastEnd = 0;                                    // how the last errand ended (ladder.h Ended)
+    volatile uint32_t tasks = 0;                                      // how often a computer said "working" or "asking" at a Mini's light: the open pages look at that conversation
     volatile int      program = 0;                                    // a new one for the Minis: 0 none, 1 coming, 2 here and nobody needs it, 3 going out
     volatile int      lines = 0, ears = 0;                            // computers on the WiFi line; those that take sound
 };
@@ -309,6 +310,7 @@ struct Core {
         const int who = spoken ? hm::Open::r16(x + 12) : 0; const uint32_t call = spoken ? hm::Open::r32(x + 14) : 0;
         if (spoken && (who < 1 || who > 47 || !voice[who].er.order(by, call, x[18], x[19], millis()))) { seen.notYours++; answer(id, node, NOT_YOURS, 0); return; }
         Asked now; now.theirs = id; now.speaker = who; now.call = call; now.page = page; now.thing = body >> 28;
+        if (!page && !spoken && e && !e->gone) { const hm::Entry* t = book.find(hm::P_THING, node << 4 | now.thing); hm::Thing g; const uint32_t v = body & 0xffffff; if (t && !t->gone && hm::thingOf(*t, g) && g.what == hm::SIGN && (v == hm::WORKING_ || v == hm::ASKS_)) seen.tasks++; }
         if (!e || e->gone || !at) { over(now, node, hm::NOT_SENT, 0); return; }
         many.late = 0; for (int i = 1; i < 48; i++) if (roll.n[i].paired && roll.seen(i, millis()) >= hm::SILENT) many.late |= 1ull << i;
         const uint32_t n = many.give(hm::atNode(node), body, x[11] == 1, replaced);

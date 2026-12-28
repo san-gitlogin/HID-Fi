@@ -2939,6 +2939,7 @@ function connect(){
       else if(m.event==='wifi_moving')toast((m.why==='looking'?'Nobody used the board on '+(m.from||'')+' - trying ':'Moving to the network it is used over: ')+(m.to||''),'ok');
       else if(m.event==='companion_pending'){toast((m.name||'A computer')+' wants to share its screen','info');scrList();}
       else if(m.event==='companion_online')scrList();
+      else if(m.event==='mini_task')talkElsewhere();
       else if(m.event==='ota_progress'||m.event==='ota')otaEvent(m);
       else if(m.event==='term')termEvent(m);
       else if(m.event==='agent_use')aiUse(m.who);
@@ -6106,6 +6107,16 @@ function talkResume(){
     const pc=r.paired.find(p=>p.online);if(pc)talkOpen(pc,{t:'task_since',conv:0,from:0},()=>{},still);
   });
 }
+// A Mini was asked for something on a computer, and the board says so: its questions are answered here. A conversation that is
+// open on this page brings its own news; one that is over makes room, but only once there is another.
+function talkElsewhere(){
+  const was=TALK;if(!wsUp||!authOK||(was&&(was.ws||was.waking||!was.over)))return;
+  const n=++talkLook,still=()=>n===talkLook&&TALK===was;
+  send({cmd:'companion_list'},r=>{
+    if(!still()||!r||r.status!=='ok'||!Array.isArray(r.paired))return;
+    r.paired.filter(p=>p.online).forEach(pc=>talkOpen(pc,{t:'task_since',conv:0,from:0,look:1},()=>{},still));
+  });
+}
 function talkOpen(pc,first,otherwise,still){
   send({cmd:'screen_ticket',id:pc.id},t=>{
     if(still&&!still())return;
@@ -6125,9 +6136,9 @@ function talkOpen(pc,first,otherwise,still){
       if(m.t==='recipes'){const cb=TALK&&TALK.mineCb;if(cb){TALK.mineCb=null;cb(m);}else if(!known){no();mineGot(m);}else mineGot(m);return;}
       if(m.t!=='task')return;
       clearTimeout(old);
-      if(m.none){known=true;if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone('closed');return;}
+      if(m.none){known=true;if(first.look)try{ws.close();}catch(e){}else if(first.t==='task_since'&&TALK&&TALK.ws===null)talkGone('closed');return;}
       // Too late, or this conversation is open on another line already: it would be shown twice.
-      if(!known&&((still&&!still())||(first.t==='task_since'&&TALK&&TALK.ws&&TALK.conv===m.conv))){known=true;try{ws.close();}catch(e){}return;}
+      if(!known&&((still&&!still())||(first.t==='task_since'&&TALK&&(TALK.ws||first.look)&&TALK.conv===m.conv))){known=true;try{ws.close();}catch(e){}return;}
       if(!known){known=true;
         if(TALK&&TALK.waking)toast(pc.name+' is awake','ok');
         if(!TALK||TALK.waking||first.back||first.t!=='task_since'||TALK.conv!==m.conv)TALK={conv:m.conv,upto:0,ev:[],need:null,busy:false,over:false,tries:0};

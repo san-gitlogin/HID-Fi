@@ -789,3 +789,29 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I reload the dashboard
     And I open the "AI" tab
     Then the conversation reads "Update "Latest stream"?"
+
+  Scenario: A Mini was asked for something on the computer: the page that is open anywhere shows the question
+    When I open the "Media" tab
+    And somebody asks at a Mini "clean my desktop"
+    Then "#talkBar" is on the screen
+    When the AI of that task asks "Which folder?" with "The old one" or "Both"
+    Then the bar says "needs an answer from you"
+    When I open the "AI" tab
+    And I tap "Both" in the conversation
+    Then the computer is told {"t": "answer", "text": "Both"}
+
+  Scenario: A task from a Mini takes the place of a conversation that is over
+    When I ask the computer "show my disk space"
+    And Claude says "Plenty."
+    And the conversation ends and its line is closed
+    And somebody asks at a Mini "clean my desktop"
+    Then the conversation reads "clean my desktop"
+    And the conversation does not read "show my disk space"
+
+  Scenario: A Mini's task on a conversation that is over and still the newest: nothing is shown twice, nothing is lost
+    When I ask the computer "show my disk space"
+    And Claude says "Plenty."
+    And the conversation ends and its line is closed
+    And the board says that a Mini was asked for something
+    Then the conversation reads "show my disk space" once
+    And the conversation reads "Plenty."
