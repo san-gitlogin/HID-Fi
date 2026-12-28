@@ -33,7 +33,7 @@ fn b(mac: &str, board: BoardState, session: Status, ms: Option<u32>, viewers: us
     v
 }
 
-fn view(boards: Vec<BoardView>) -> View {
+pub fn view(boards: Vec<BoardView>) -> View {
     View {
         board: boards
             .first()

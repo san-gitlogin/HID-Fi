@@ -351,6 +351,8 @@ pub struct Engines {
 pub struct Board {
     pub mac: String,
     pub base: String,
+    /// On this computer's USB.
+    pub here: bool,
 }
 pub trait Boards: Send {
     /// Those this computer reaches now.
@@ -885,13 +887,17 @@ impl Run {
             self.lines.stops = Some(e.tasks);
             self.looked = None; // the window shows the switch now
         }
-        let near: Vec<(String, String)> = self
-            .boards
-            .list()
+        let near: Vec<Board> = self.boards.list();
+        let near: Vec<Board> = near
             .into_iter()
             .filter(|b| self.ours.contains(&b.mac))
-            .map(|b| (b.mac, b.base))
             .collect();
+        self.lines.here = near
+            .iter()
+            .filter(|b| b.here)
+            .map(|b| b.mac.clone())
+            .collect();
+        let near: Vec<(String, String)> = near.into_iter().map(|b| (b.mac, b.base)).collect();
         let was = self.lines.waiting();
         let now = self.t0.elapsed().as_millis() as u32;
         let news = self

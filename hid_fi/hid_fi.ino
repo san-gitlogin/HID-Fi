@@ -3196,7 +3196,7 @@ void handleMiniStatus() {
     d["keys"] = m.keys; d["keys_late"] = m.keysLate; d["keys_unknown"] = m.keysUnknown;
     d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["orders"] = m.orders; d["orders_done"] = m.ordersDone; d["passed_on"] = m.passedOn; d["not_yours"] = m.notYours; d["last_end"] = m.lastEnd; d["errands"] = m.errands; d["phrases"] = m.phrases; d["phrases_left"] = m.phrasesLeft; d["phrases_made"] = m.phrasesMade; d["ear"] = m.earIs; d["ear_things"] = m.earThings; d["ear_step"] = speech_step;
     { JsonArray a = d["phrases_trouble"].to<JsonArray>(); for (int i = 0; i < 4; i++) a.add((int)speech_trouble[i]); } d["hear_ms_max"] = m.hearMsMax; d["hear_ms"] = m.hearChunks ? m.hearMsAll / m.hearChunks : 0; d["sure"] = m.surePct; d["psram"] = ESP.getFreePsram(); d["air_full"] = m.airFull;
-    d["program"] = m.program; d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
+    d["program"] = m.program; d["tasks"] = m.tasks; d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
     sendJson(d);
 }
 

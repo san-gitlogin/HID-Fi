@@ -106,6 +106,9 @@ struct Net {
     bad: &'static str,
     count: usize,
     takes_line: bool,
+    /// Its address now, and those the lines went to.
+    at: u8,
+    went: Vec<String>,
     lines: usize,
     pipe: Option<Pipe>,
     /// Everything that was on the air, in both directions.
@@ -143,8 +146,9 @@ impl line::Wire for Pipe {
     }
 }
 impl Boards for FakeNet {
-    fn line(&self, _: &str) -> io::Result<Box<dyn line::Wire>> {
+    fn line(&self, base: &str) -> io::Result<Box<dyn line::Wire>> {
         let mut n = self.0.lock().unwrap();
+        n.went.push(base.into());
         n.lines += 1;
         n.pipe = n.takes_line.then(Pipe::default);
         n.pipe
@@ -153,14 +157,13 @@ impl Boards for FakeNet {
             .ok_or(io::ErrorKind::ConnectionRefused.into())
     }
     fn list(&self) -> Vec<super::Board> {
-        self.0
-            .lock()
-            .unwrap()
-            .boards
+        let n = self.0.lock().unwrap();
+        n.boards
             .iter()
             .map(|b| super::Board {
                 mac: b.0.clone(),
-                base: b.0.clone(),
+                base: format!("{}@{}", b.0, n.at),
+                here: n.at != 9,
             })
             .collect()
     }
@@ -170,6 +173,7 @@ impl Boards for FakeNet {
     fn post(&self, base: &str, r: &hidfi_core::proto::Request) -> Result<Value, String> {
         use hidfi_core::proto::Request;
         use hidfi_mini::home::{test_board_answers, test_board_opens};
+        let base = base.split('@').next().unwrap();
         let mut n = self.0.lock().unwrap();
         n.count += 1;
         if n.bad == "gone" {
@@ -1587,4 +1591,39 @@ fn only_a_home_may_be_a_long_message() {
     let m = format!(r#"mini:{{"op":"open_home","file":"{file}","code":"x","replace":false}}"#);
     assert!(matches!(parse_msg(&m), Some(Do::OpenHome { file, .. }) if file.len() == 60_000));
     assert_eq!(parse_msg(&m.replace("open_home", "save_home")), None);
+}
+
+#[test]
+fn a_hidfi_at_another_address_has_its_line_at_once() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    f.1 .0.lock().unwrap().takes_line = true;
+    let app = App::on(d.path(), &f);
+    join(&app, 100, false).unwrap();
+    let wait = |n: usize| {
+        let end = Instant::now() + Duration::from_secs(3);
+        while f.1 .0.lock().unwrap().went.len() < n {
+            assert!(Instant::now() < end, "no line number {n}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    wait(1);
+    f.1 .0.lock().unwrap().at = 7;
+    wait(2);
+    std::thread::sleep(Duration::from_millis(600));
+    let went = f.1 .0.lock().unwrap().went.clone();
+    assert_eq!(went.len(), 2, "one line, and one after the move: {went:?}");
+    assert!(went[0].ends_with("@0") && went[1].ends_with("@7"));
+}
+
+#[test]
+fn a_request_for_another_computer_is_passed_on_and_a_busy_one_keeps_it() {
+    assert_eq!(
+        [
+            line::taken(true, true),
+            line::taken(false, true),
+            line::taken(false, false)
+        ],
+        [0, 1, 3]
+    );
 }

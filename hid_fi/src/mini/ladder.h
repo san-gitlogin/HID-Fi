@@ -6,7 +6,8 @@
 //  - 213 a helper shows every SIGN_MS that it lives. A line that is silent is dead, also when nobody has told so;       214 whoever was tried is not asked again for this sentence;
 //  - 215 every errand ends, and the person is told how: done, only partly, not understood, nobody there, not known;     216 "done" only when all that was announced was carried out by the things themselves;
 //  - 217 late is never: LAST_MS after the person stopped speaking no order is taken any more;                           218 a helper with fixed phrases that does not know the sentence has not understood it: that is told as "needs the computer", not as nonsense;
-//  - 219 a question ("shall I really?") can only be asked by the helper that has the errand; time for the answer counts as speaking;    220 not a call after all (the computer has looked twice): it ends without a word to the person.
+//  - 219 a question ("shall I really?") can only be asked by the helper that has the errand; time for the answer counts as speaking;    220 not a call after all (the computer has looked twice): it ends without a word to the person;
+//  - 225 a computer that has understood it but may not do it, or has nothing to stop, says so (3): then the next computer gets the same sentence;    226 only another computer: fixed phrases know nothing of it, and "needs the computer" would be wrong.
 #pragma once
 #include <stdint.h>
 #ifndef HM_FAULT
@@ -34,9 +35,10 @@ struct Errand {
         given++; of = n; sign = orderAt = now; return true; }
     // What the thing said to it: 1 done, 0 refused, -1 nobody knows
     void result(int r) { if (!on) return; if (r > 0) done++; else if (r == 0) bad++; else unsure++; }
-    // The helper has finished. what: 0 all orders given, 1 not understood, 2 that was no call
+    // The helper has finished. what: 0 all orders given, 1 not understood, 2 that was no call, 3 understood, but not for me: another computer
     void finish(int who, uint32_t c, int what, uint32_t now, const Helper* h) {
         if (!on || who != with || c != call || finished) return; if (what == 2 && !given) { close(HM_FAULT == 220 ? NOT_UNDERSTOOD : NO_CALL); return; }
+        if (!given && what == 3 && HM_FAULT != 225) { bool other = false; for (int i = 0; i < HELPERS; i++) other |= i != who && !(tried >> i & 1) && h[i].there && (h[i].can == ALL_SPEECH || (HM_FAULT == 226 && h[i].can)); if (other) { next(now, h); return; } }
         if (!given) { if (what == 0) what = 1; if (h[who].can == PHRASES && HM_FAULT != 218) { phrasesOnly = true; next(now, h); return; } close(NOT_UNDERSTOOD); return; } finished = true; orderAt = now; }
     // often. h: who is there now
     void tick(uint32_t now, const Helper* h) {

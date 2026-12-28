@@ -770,15 +770,26 @@ struct HomeBoards(Arc<Mutex<View>>, crate::factory::RealNet);
 impl crate::minis::Boards for HomeBoards {
     fn list(&self) -> Vec<crate::minis::Board> {
         let v = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        // Those on this computer's USB, and the paired ones in other rooms that answer
+        let far = v.remembered.iter().filter(|r| r.usb.is_some());
+        let far = far.filter_map(|r| {
+            Some(crate::minis::Board {
+                mac: r.mac.clone(),
+                base: r.url.clone()?.trim_end_matches('/').to_string(),
+                here: false,
+            })
+        });
         v.boards
             .iter()
             .filter_map(|b| match &b.board {
                 BoardState::Found { url, .. } => Some(crate::minis::Board {
                     mac: b.mac.clone(),
                     base: url.clone(),
+                    here: true,
                 }),
                 _ => None,
             })
+            .chain(far)
             .collect()
     }
     fn post(
@@ -1853,6 +1864,36 @@ mod usb_of_tests {
             usb_of(r#"{"mac":"B8:1F:3F:DA:1A:2C"}"#, "b81f3fda1a2c"),
             Some(None),
             "an older board"
+        );
+    }
+
+    /// A home's HID-Fi may be in any room: it needs the network, not this computer's USB.
+    #[test]
+    fn the_minis_hidfis_are_those_on_usb_and_the_paired_ones_that_answer() {
+        use super::{HomeBoards, Remembered};
+        use crate::minis::Boards as _;
+        use std::sync::{Arc, Mutex};
+        let far = |mac: &str, usb| Remembered {
+            mac: mac.into(),
+            url: Some(format!("http://{mac}/")),
+            usb,
+        };
+        let mut v = crate::window::samples::view(vec![]);
+        v.remembered = vec![
+            far("a", Some(true)),
+            far("b", None),
+            far("c", Some(false)),
+            Remembered {
+                url: None,
+                ..far("d", Some(true))
+            },
+        ];
+        let l = HomeBoards(Arc::new(Mutex::new(v)), Default::default()).list();
+        let l: Vec<_> = l.iter().map(|b| b.base.as_str()).collect();
+        assert_eq!(
+            l,
+            ["http://a", "http://c"],
+            "one that is off is not tried for ever"
         );
     }
 }

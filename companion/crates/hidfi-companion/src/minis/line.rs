@@ -118,12 +118,16 @@ fn whole(have: &mut Vec<u8>) -> io::Result<Option<Vec<u8>>> {
 
 struct One {
     line: usize,
+    /// Where the HID-Fi was when it was opened.
+    base: String,
     wire: Box<dyn Wire>,
 }
 #[derive(Default)]
 pub struct Lines {
     on: BTreeMap<String, One>,
     tried: BTreeMap<String, Instant>,
+    /// The HID-Fis on this computer's own USB: a task for the computer is done where its keyboard is.
+    pub here: std::collections::BTreeSet<String>,
     behind: Option<Instant>,
     ear: Option<Ear>,
     /// The calls being worked on, and when the Mini was last told so.
@@ -237,6 +241,11 @@ impl Lines {
             self.end(home, &m);
         }
         for (mac, base) in cores {
+            // Another network, another address: the old line would only be given up after 20 s of silence
+            if self.on.get(mac).is_some_and(|o| o.base != *base) {
+                self.end(home, mac);
+                self.tried.remove(mac);
+            }
             if self.on.contains_key(mac) || self.tried.get(mac).is_some_and(|t| t.elapsed() < AGAIN)
             {
                 continue;
@@ -245,7 +254,14 @@ impl Lines {
             match connect(base) {
                 Ok(wire) => {
                     let line = home.open(me, self.ear.is_some(), now);
-                    self.on.insert(mac.clone(), One { line, wire });
+                    self.on.insert(
+                        mac.clone(),
+                        One {
+                            line,
+                            wire,
+                            base: base.clone(),
+                        },
+                    );
                 }
                 Err(e) => log::debug!("no line to the HID-Fi {mac}: {e}"),
             }
@@ -339,12 +355,18 @@ impl Lines {
                 }
                 Heard::Task(_, text) => {
                     let board = board.to_string();
-                    let task = self.tasks.as_ref().and_then(|t| t.begin(&board, &text));
+                    let mine = self.tasks.is_some() && self.here.contains(&board);
+                    let task = self
+                        .tasks
+                        .as_ref()
+                        .filter(|_| mine)
+                        .and_then(|t| t.begin(&board, &text));
                     log::info!(
                         "Mini {node}: something for this computer, {}",
                         if task.is_some() { "begun" } else { "not now" }
                     );
-                    home.finish(line, node, u8::from(task.is_none()), now);
+                    // Not allowed here, or not this computer's HID-Fi: another computer may
+                    home.finish(line, node, taken(task.is_some(), mine), now);
                     if let Some(task) = task {
                         self.asked.retain(|a| (a.line, a.node) != (line, node));
                         sign(home, line, node, How::Working, now);
@@ -369,7 +391,7 @@ impl Lines {
                             "nothing was going on"
                         }
                     );
-                    home.finish(line, node, u8::from(!done), now);
+                    home.finish(line, node, if done { 0 } else { 3 }, now); // another computer may be at it
                     continue;
                 }
             };
@@ -587,6 +609,15 @@ fn turn(o: &mut One, home: &mut Home, now: u32) -> io::Result<()> {
         return Err(io::ErrorKind::TimedOut.into());
     }
     Ok(())
+}
+/// What the HID-Fi hears of a request for a computer (ladder.h): 0 begun here; 1 this computer is busy with another one;
+/// 3 it is not for this one (not allowed, or the HID-Fi is not on its USB), so the next computer is asked.
+pub fn taken(begun: bool, mine: bool) -> u8 {
+    match (begun, mine) {
+        (true, _) => 0,
+        (false, true) => 1,
+        (false, false) => 3,
+    }
 }
 /// The home as it stands in the file.
 pub fn home(b: &[u8]) -> Option<Home> {
