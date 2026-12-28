@@ -10,7 +10,9 @@
 #include "things.h"
 #include "seal.h"
 #ifndef ESP_PLATFORM
+#ifndef HM_OWN_CRYPTO
 #include <openssl/sha.h>
+#endif
 #else
 #include <mbedtls/sha256.h>
 #endif
@@ -63,6 +65,8 @@ template <int N> struct Book {
     uint64_t sum() const { uint64_t s = 0; for (int i = 0; i < n; i++) { uint8_t h[32], b[ENTRY]; put(e[i], b);
 #ifdef ESP_PLATFORM
         mbedtls_sha256(b, ENTRY, h, 0);
+#elif defined(HM_OWN_CRYPTO)
+        hm_sha256(b, ENTRY, h);
 #else
         SHA256(b, ENTRY, h);
 #endif
@@ -76,6 +80,8 @@ template <int N> struct Book {
     static void hash(const uint8_t* b, size_t z, uint8_t* h) {
 #ifdef ESP_PLATFORM
         mbedtls_sha256(b, z, h, 0);
+#elif defined(HM_OWN_CRYPTO)
+        hm_sha256(b, z, h);
 #else
         SHA256(b, z, h);
 #endif

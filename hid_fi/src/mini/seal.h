@@ -7,8 +7,12 @@
 #include <mbedtls/hkdf.h>
 #include <mbedtls/md.h>
 #else
+#ifdef HM_OWN_CRYPTO                            // a program that brings its own (the Companion: RustCrypto): three plain functions, nothing else of the rules changes
+extern "C" { void hm_sha256(const uint8_t* in, size_t n, uint8_t out[32]); void hm_hmac(const uint8_t key[32], const uint8_t* in, size_t n, uint8_t out[32]); void hm_aes_ctr(const uint8_t key[16], const uint8_t iv[16], const uint8_t* in, uint8_t* out, size_t n); }
+#else
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#endif
 #endif
 #ifndef HM_FAULT
 #define HM_FAULT 0
@@ -29,9 +33,13 @@ inline bool hkdf(const uint8_t master[32], const uint8_t* info, size_t n, uint8_
     return mbedtls_hkdf(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), nullptr, 0, master, 32, info, n, out, KEY) == 0;
 #else
     uint8_t zero[32] = {}, prk[32], t[32], m[100]; unsigned l = 32; if (n > 60) return false;
+#ifdef HM_OWN_CRYPTO
+    (void)l; hm_hmac(zero, master, 32, prk); memcpy(m, info, n); m[n] = 1; hm_hmac(prk, m, n + 1, t); memcpy(out, t, 32); memcpy(m, t, 32); memcpy(m + 32, info, n); m[32 + n] = 2; hm_hmac(prk, m, 33 + n, t); memcpy(out + 32, t, KEY - 32); return true;
+#else
     if (!HMAC(EVP_sha256(), zero, 32, master, 32, prk, &l)) return false;
     memcpy(m, info, n); m[n] = 1; if (!HMAC(EVP_sha256(), prk, 32, m, n + 1, t, &l)) return false; memcpy(out, t, 32);
     memcpy(m, t, 32); memcpy(m + 32, info, n); m[32 + n] = 2; if (!HMAC(EVP_sha256(), prk, 32, m, 33 + n, t, &l)) return false; memcpy(out + 32, t, KEY - 32); return true;
+#endif
 #endif
 }
 // The key for a message: way up, sound, or down from this Core since this start of it.
@@ -45,6 +53,8 @@ inline bool ctr(const uint8_t key[KEY], const uint8_t n[NONCE], const uint8_t* i
     uint8_t iv[16] = {}; memcpy(iv, n, NONCE); if (!len) return true;
 #ifdef ESP_PLATFORM
     mbedtls_aes_context a; uint8_t block[16]; size_t off = 0; mbedtls_aes_init(&a); const bool ok = mbedtls_aes_setkey_enc(&a, key, 128) == 0 && mbedtls_aes_crypt_ctr(&a, len, &off, iv, block, in, out) == 0; mbedtls_aes_free(&a); return ok;
+#elif defined(HM_OWN_CRYPTO)
+    hm_aes_ctr(key, iv, in, out, len); return true;
 #else
     EVP_CIPHER_CTX* c = EVP_CIPHER_CTX_new(); int l; const bool ok = EVP_EncryptInit_ex(c, EVP_aes_128_ctr(), 0, key, iv) && EVP_EncryptUpdate(c, out, &l, in, len); EVP_CIPHER_CTX_free(c); return ok;
 #endif
@@ -54,6 +64,8 @@ inline bool mac(const uint8_t key[KEY], const uint8_t* msg, size_t n, uint8_t ta
     if (HM_FAULT == 25) { static thread_local uint8_t t[1600]; memcpy(t, msg, n); t[3] = 0; msg = t; }
 #ifdef ESP_PLATFORM
     return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key + 16, 32, msg, n, tag) == 0;
+#elif defined(HM_OWN_CRYPTO)
+    hm_hmac(key + 16, msg, n, tag); return true;
 #else
     unsigned l = 32; return HMAC(EVP_sha256(), key + 16, 32, msg, n, tag, &l) != nullptr;
 #endif

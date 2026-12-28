@@ -1,0 +1,19 @@
+[package]
+name = "hidfi-mini"
+description = "The Minis of a home, for the companion: the same rules as on the board (hid_fi/src/mini), compiled in, not written again."
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aes = "0.8.4"
+ctr = "0.9.2"
+hmac = "0.12.1"
+sha2 = "0.10.9"
+
+[build-dependencies]
+cc = "1.2"
+
+[dev-dependencies]
+hex = "0.4.3"
