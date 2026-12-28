@@ -928,3 +928,25 @@ def _mini_order(win, names):
 @when(parsers.parse('I click the first "{label}"'))
 def _click_first(win, label):
     win.page.locator("#mgrid").get_by_role("button", name=label, exact=True).first.click()
+
+
+HOME_FILE = b"HIDFI-HOME1 not a real one"
+
+
+@when(parsers.parse('I choose a saved home and the code "{code}"'))
+def _choose_home(win, code):
+    win.page.locator("#mfile").set_input_files({"name": "x.hidfi-home", "mimeType": "application/octet-stream", "buffer": HOME_FILE})
+    win.page.get_by_label("Its code").fill(code)
+
+
+@then(parsers.re(r'the app is given the saved home with the code "(?P<code>[^"]+)", and it replaces (?P<what>nothing|the one here)$'))
+def _given_home(win, code, what):
+    import base64
+    win.page.wait_for_function("__sent.some(m => m.startsWith('mini:'))")
+    assert mini_sent(win) == [{"op": "open_home", "file": base64.b64encode(HOME_FILE).decode(), "code": code, "replace": what != "nothing"}]
+    assert win.page.get_by_label("Its code").input_value() == "", "the code does not stay on the page"
+
+
+@when("the file has been read")
+def _file_read(win):
+    win.page.locator("#scrim.on").wait_for()

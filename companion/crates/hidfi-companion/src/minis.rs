@@ -5,6 +5,7 @@
 //! board and is left alone until it is plugged in again. Opening a port never restarts a Mini (RTS is let go before DTR).
 //! Several at once are done one after the other, each named by its own address, never by its place in a list.
 use crate::store::Store;
+use base64::Engine as _;
 use hidfi_flash::port::Port;
 use hidfi_mini::home::{Adopt, Become, Home, House, State, Status};
 use serde_json::Value;
@@ -95,6 +96,10 @@ pub struct MinisView {
     /// Minis that are there and have an older one, and it can go over the air.
     pub old: usize,
     pub update: Option<Update>,
+    /// Where the home was saved, and the code for it: shown, never logged, gone when the window is told to hide it.
+    pub saved: Option<(String, String)>,
+    /// Why the home of another computer was not taken, or that this one would be replaced.
+    pub not_opened: Option<String>,
     /// What a HID-Fi of the home hears from them now, by number; a Mini that is missing here is not known.
     pub there: BTreeMap<i32, line::Known>,
     pub said: Said,
@@ -136,6 +141,15 @@ pub enum Do {
     UpdateAll {
         on: bool,
     },
+    /// The home into a file for another computer, or for the day this one is gone; its code is shown until [`Do::HideCode`].
+    SaveHome,
+    HideCode,
+    /// The home of another computer, from its file and code. `replace`: this computer has one already, and a person said yes.
+    OpenHome {
+        file: Vec<u8>,
+        code: String,
+        replace: bool,
+    },
     /// This board is something else: do not offer it again.
     NotThis {
         mac: String,
@@ -150,9 +164,16 @@ pub enum Do {
         on: bool,
     },
 }
+const OPEN_HOME: &str = "mini:{\"op\":\"open_home\"";
 /// "mini:{...}" from the window's page. Only the shape is checked here; whether it can be done now, the worker knows.
 pub fn parse_msg(msg: &str) -> Option<Do> {
-    let js = msg.strip_prefix("mini:").filter(|j| j.len() <= 1000)?;
+    // Only a home that is brought along may be long: its file, as base64
+    let most = if msg.starts_with(OPEN_HOME) {
+        300_000
+    } else {
+        1000
+    };
+    let js = msg.strip_prefix("mini:").filter(|j| j.len() <= most)?;
     let v: Value = serde_json::from_str(js).ok()?;
     let text = |k: &str| {
         v[k].as_str()
@@ -189,6 +210,15 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
         "update_all" => Some(Do::UpdateAll {
             on: v["on"].as_bool()?,
         }),
+        "save_home" => Some(Do::SaveHome),
+        "hide_code" => Some(Do::HideCode),
+        "open_home" => Some(Do::OpenHome {
+            file: base64::engine::general_purpose::STANDARD
+                .decode(v["file"].as_str()?)
+                .ok()?,
+            code: text("code")?,
+            replace: v["replace"] == true,
+        }),
         "not_this" => Some(Do::NotThis { mac: mac()? }),
         "mic" => Some(Do::Mic {
             node: node()?,
@@ -200,6 +230,9 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
         _ => None,
     }
 }
+/// Asked before this computer's own home makes way for another one.
+pub const REPLACES: &str =
+    "This computer has a home already. Opened here, the other one takes its place.";
 /// The rules' words as a sentence for a person.
 fn sentence(t: &str) -> String {
     let mut c = t.chars();
@@ -296,6 +329,10 @@ pub struct Chip {
 pub trait Cables: Send {
     fn list(&self) -> Vec<Chip>;
     fn open(&self, path: &str) -> Result<Box<dyn Port + Send>, String>;
+    /// Where a saved home goes.
+    fn downloads(&self) -> Option<std::path::PathBuf> {
+        dirs::download_dir()
+    }
     /// What a new Mini gets. `None`: this app was built without it.
     fn program(&self) -> Option<Program> {
         None
@@ -405,6 +442,8 @@ impl Worker {
                     house: None,
                     lines: Default::default(),
                     looked: None,
+                    saved: None,
+                    not_opened: None,
                     ours: vec![],
                     nodes: vec![],
                     making: BTreeMap::new(),
@@ -445,6 +484,8 @@ struct Run {
     lines: line::Lines,
     looked: Option<Instant>,
     /// The addresses of the home's HID-Fis, as of the last look: the lines ask twenty times a second.
+    saved: Option<(String, String)>,
+    not_opened: Option<String>,
     ours: Vec<String>,
     nodes: Vec<i32>,
     making: BTreeMap<String, Receiver<Making>>,
@@ -478,12 +519,15 @@ impl Run {
                         | Do::Join { .. }
                         | Do::Make { .. }
                         | Do::NotThis { .. }
-                        | Do::UpdateAll { .. } => None, // told on its own card
+                        | Do::UpdateAll { .. }
+                        | Do::SaveHome
+                        | Do::HideCode => None, // told on its own card
                         Do::Tasks { on } => Some(if *on {
                             "Your Minis can ask this computer now."
                         } else {
                             "Your Minis only work with the home now."
                         }),
+                        Do::OpenHome { .. } => Some("This computer belongs to the home now."),
                         Do::Mic { .. } => Some("Asked. The Mini shows here what it did."),
                         Do::Rename { .. } => Some("Saved."),
                         Do::Shortcut { .. } => Some("Saved."),
@@ -534,6 +578,8 @@ impl Run {
                 .collect(),
             boards: self.near.values().cloned().collect(),
             program: self.cables.program().map(|p| p.version),
+            saved: self.saved.clone(),
+            not_opened: self.not_opened.clone(),
             old: self.old(),
             update: self.lines.update(&self.there),
             there: self.there.clone(),
@@ -838,7 +884,16 @@ impl Run {
             .collect();
         let was = self.lines.waiting();
         let now = self.t0.elapsed().as_millis() as u32;
-        let news = self.lines.tick(home, &near, now, |b| self.boards.line(b));
+        let news = self
+            .lines
+            .tick(home, &near, self.store.mini_me(), now, |b| {
+                self.boards.line(b)
+            });
+        if std::mem::take(&mut self.lines.double) {
+            // Both took the same number: this one takes another, and begins again with it
+            self.store.set_mini_me(line::another(self.store.mini_me()));
+            self.lines.forget(home);
+        }
         let there = self.lines.there(home, &self.nodes, now);
         let moved = self.lines.giving_moved(home) | (there != self.there);
         self.there = there;
@@ -939,7 +994,75 @@ impl Run {
             |e| e.to_string(),
         )
     }
+    fn save_home_file(&mut self) -> Result<(), String> {
+        let h = self
+            .house
+            .as_mut()
+            .ok_or("There is no home on this computer yet.")?;
+        let (file, code) = hidfi_mini::carry::seal(&h.house().plain());
+        let p = self
+            .cables
+            .downloads()
+            .ok_or("There is no Downloads folder on this computer.")?;
+        // Never over an older one: its code is the only one that opens it
+        let p = (1..100)
+            .map(|n| {
+                p.join(if n == 1 {
+                    "HID-Fi home.hidfi-home".into()
+                } else {
+                    format!("HID-Fi home {n}.hidfi-home")
+                })
+            })
+            .find(|p| !p.exists());
+        let p = p.ok_or("There are too many saved homes in the Downloads folder.")?;
+        std::fs::write(&p, file)
+            .map_err(|_| "The file could not be written to the Downloads folder.")?;
+        self.saved = Some((p.display().to_string(), code));
+        Ok(())
+    }
+    fn open_home_file(&mut self, file: &[u8], code: &str, replace: bool) -> Result<(), String> {
+        use hidfi_mini::carry::Wrong;
+        let plain = hidfi_mini::carry::open(file, code).map_err(|e| match e {
+            Wrong::File => "This is not a saved HID-Fi home.",
+            Wrong::Code => "The code has 20 letters and digits, like ABCD-EFGH-JKMN-PQRS-TVWX.",
+            Wrong::NoMatch => "This code does not belong to this file. Look at both again.",
+        })?;
+        let new = House::read(&plain)
+            .ok_or("This home was saved by a newer version. Update this app first.")?;
+        if (self.house.is_some() || self.damaged) && !replace {
+            return Err(REPLACES.into());
+        }
+        if let Some(h) = self.house.as_mut() {
+            self.lines.forget(h);
+        }
+        self.store
+            .save_home_twice(&plain)
+            .map_err(|_| "The home could not be saved on this computer.")?;
+        // Two computers in one home are told apart by their numbers
+        self.store.set_mini_me(line::another(self.store.mini_me()));
+        self.house = Some(Home::new(new));
+        (self.damaged, self.looked) = (false, None);
+        self.seen.clear();
+        Ok(())
+    }
     fn act(&mut self, d: Do) -> Result<(), String> {
+        match d {
+            Do::SaveHome => return self.save_home_file(),
+            Do::HideCode => {
+                (self.saved, self.not_opened) = (None, None);
+                return Ok(());
+            }
+            Do::OpenHome {
+                file,
+                code,
+                replace,
+            } => {
+                let r = self.open_home_file(&file, &code, replace);
+                self.not_opened = r.as_ref().err().cloned();
+                return r;
+            }
+            _ => {}
+        }
         if self.damaged {
             return Err("The file of this home is damaged: nothing was done.".into());
         }
@@ -1048,7 +1171,10 @@ impl Run {
             | Do::Mic { .. }
             | Do::Make { .. }
             | Do::NotThis { .. }
-            | Do::UpdateAll { .. } => {
+            | Do::UpdateAll { .. }
+            | Do::SaveHome
+            | Do::HideCode
+            | Do::OpenHome { .. } => {
                 unreachable!()
             }
         }?;

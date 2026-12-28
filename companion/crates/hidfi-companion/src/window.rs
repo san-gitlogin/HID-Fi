@@ -825,6 +825,11 @@ fn minis_json(v: &View) -> Value {
         })
         .collect();
     json!({"boards": boards, "ready": ready,
+        // This computer has no home, and a HID-Fi it knows has one: the home can be opened here
+        "home": m.home, "elsewhere": if m.home { vec![] } else { v.boards.iter().filter(|b| b.wifi.as_ref().is_some_and(|w| w.minis.is_some())).map(crate::service::board_label).collect::<Vec<_>>() },
+        "saved": m.saved.as_ref().map(|(path, code)| json!({"path": path, "code": code})),
+        "not_opened": m.not_opened, "replaces": crate::minis::REPLACES,
+
         "old": m.old, "program": m.program,
         "update": m.update.as_ref().map(|u| json!({"percent": u.percent, "done": u.done, "of": u.of,
             "gave_up": u.gave_up.iter().filter_map(|n| m.list["nodes"].as_array()?.iter().find(|x| x["node"] == *n)?["name"].as_str().map(str::to_string)).collect::<Vec<_>>()})),

@@ -65,6 +65,8 @@ struct Win {
 const POLL_WAIT: Duration = Duration::from_secs(25);
 /// Pages asking at once (each holds a thread while it waits).
 const MAX_POLLS: usize = 6;
+/// A click is short; a home that is brought along (minis.rs, open_home) is its file.
+const MOST_BODY: usize = 320_000;
 
 /// One "Open the dashboard": where to look, and the browser it opened in.
 #[derive(Clone)]
@@ -192,10 +194,14 @@ fn serve(
         && (method != "POST"
             || origin.as_deref().is_none_or(|o| o.strip_prefix("http://").is_some_and(here)));
     let mut body = String::new();
-    if method == "POST" && len <= 256 {
+    if method == "POST" && len <= MOST_BODY {
         let mut b = vec![0u8; len];
         r.read_exact(&mut b)?;
         body = String::from_utf8_lossy(&b).into_owned();
+        // Nothing but a Mini's home is ever longer than a click
+        if len > 256 && !body.starts_with("mini:") {
+            return Ok(());
+        }
     } else if method == "POST" {
         return Ok(());
     }

@@ -11,8 +11,21 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const PORT: u16 = 8786;
-/// This computer's number among those of a home. A second computer will get 9.
-const ME: i32 = 8;
+/// A computer's number among those of a home: 8 for the one that began it, another one for each that joined (8 to 15).
+pub fn another(than: i32) -> i32 {
+    let mut b = [0u8; 1];
+    getrandom::fill(&mut b).expect("the system gives random bytes");
+    let n = 9 + (b[0] % 7) as i32;
+    if n == than {
+        if n == 15 {
+            9
+        } else {
+            n + 1
+        }
+    } else {
+        n
+    }
+}
 const AGAIN: Duration = Duration::from_secs(5);
 /// A change needs a moment to get there and be written down; only after that it is worth a word.
 const PATIENCE: Duration = Duration::from_secs(12);
@@ -121,6 +134,8 @@ pub struct Lines {
     pub stops: Option<Arc<dyn Tasks>>,
     /// The tasks asked for at a Mini: its light says how they stand (sign.h).
     asked: Vec<Asked>,
+    /// Another computer has this one's number.
+    pub double: bool,
     /// The new program that is being brought to the Minis, and what is known of it: to the HID-Fi in percent, who has it, who gave up.
     program: Option<Program>,
     given: Vec<usize>,
@@ -204,6 +219,7 @@ impl Lines {
         &mut self,
         home: &mut Home,
         cores: &[(String, String)],
+        me: i32,
         now: u32,
         connect: impl Fn(&str) -> io::Result<Box<dyn Wire>>,
     ) -> bool {
@@ -224,7 +240,7 @@ impl Lines {
             self.tried.insert(mac.clone(), Instant::now());
             match connect(base) {
                 Ok(wire) => {
-                    let line = home.open(ME, self.ear.is_some(), now);
+                    let line = home.open(me, self.ear.is_some(), now);
                     self.on.insert(mac.clone(), One { line, wire });
                 }
                 Err(e) => log::debug!("no line to the HID-Fi {mac}: {e}"),
@@ -238,6 +254,7 @@ impl Lines {
             }
             while let Some(e) = home.event(o.line) {
                 news |= e["book"] == true;
+                self.double |= e["double"] == true;
                 hear(&self.ear, &mut self.open, &mut self.busy, o.line, &e);
             }
             while let Some(p) = home.sound(o.line) {

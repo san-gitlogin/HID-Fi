@@ -1930,6 +1930,7 @@ dependencies = [
 name = "hidfi-companion"
 version = "5.1.0"
 dependencies = [
+ "base64 0.22.1",
  "dirs 7.0.0",
  "getrandom 0.4.3",
  "hex",

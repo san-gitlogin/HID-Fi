@@ -259,6 +259,7 @@ pub fn all() -> Vec<(&'static str, View)> {
         own: "ESP32-HID-4C39EC".into(),
         ip: "192.168.0.114".into(),
         name: String::new(),
+        minis: None,
     };
     let net = |board: &str, here: bool| hidfi_core::proto::NetFacts {
         board: board.into(),
@@ -576,6 +577,43 @@ pub fn all() -> Vec<(&'static str, View)> {
             }),
         );
         states.push(("minis-update-done", one(m)));
+        let mut here = b(a, found("192.168.0.104"), Status::Online, Some(12), 0);
+        here.wifi = Some(crate::service::BoardWifi {
+            joined: true,
+            ssid: "HOME".into(),
+            rssi: -50,
+            minis: Some(3),
+            ..Default::default()
+        });
+        states.push((
+            "minis-home-elsewhere",
+            View {
+                minis: crate::minis::MinisView {
+                    not_opened: Some(
+                        "This code does not belong to this file. Look at both again.".into(),
+                    ),
+                    ..Default::default()
+                },
+                ..view(vec![here])
+            },
+        ));
+        let mut m = minis(
+            true,
+            serde_json::json!([node(
+                1,
+                "0a0b0c000011",
+                "Hall",
+                "Upstairs",
+                vec![thing("mic", "Microphone")]
+            )]),
+            vec![],
+        );
+        states.push(("minis-home-here", one(m.clone())));
+        m.saved = Some((
+            "/Users/me/Downloads/HID-Fi home.hidfi-home".into(),
+            "7K2M-X4QR-0ABC-DEFG-HJKM".into(),
+        ));
+        states.push(("minis-home-saved", one(m)));
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

@@ -57,6 +57,9 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-home-elsewhere | 380 |
+      | minis-home-saved | 380 |
+      | minis-home-saved | 1280 |
       | minis-old | 380 |
       | minis-update-coming | 380 |
       | minis-update-one-back | 380 |
@@ -1003,3 +1006,35 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-update-coming"
     And I click "Stop"
     Then the app is asked about a Mini {"op": "update_all", "on": false}
+
+  Scenario: The home is saved for another computer, with a code that is shown once
+    When the app shows "minis-home-here"
+    And I click "Use your home on another computer"
+    Then the app is sent "mini:{"op":"save_home"}"
+    When the app shows "minis-home-saved"
+    Then the window reads "7K2M-X4QR-0ABC-DEFG-HJKM"
+    And the window reads "the file alone opens nothing"
+    When I click "I have it"
+    Then the app is sent "mini:{"op":"hide_code"}"
+
+  Scenario: A HID-Fi has Minis that this computer does not know: their home is opened here
+    When the app shows "minis-home-elsewhere"
+    Then the window reads "HID-Fi 0A0BB8 has Minis"
+    And the window reads "This code does not belong to this file. Look at both again."
+    When I click "Open it here"
+    Then the window reads "Choose the file first."
+    And the app is asked nothing about a Mini
+    When I choose a saved home and the code "7k2m x4qr"
+    And I click "Open it here"
+    Then the app is given the saved home with the code "7k2m x4qr", and it replaces nothing
+
+  Scenario: Another home here takes the place of this one only after a yes
+    When the app shows "minis-home-here"
+    And I click "Open another home here"
+    And I choose a saved home and the code "7K2M"
+    And I click "Open it here"
+    And the file has been read
+    Then a dialog asks "Open another home here?" naming "takes its place"
+    And the app is asked nothing about a Mini
+    When I answer "Open it"
+    Then the app is given the saved home with the code "7K2M", and it replaces the one here

@@ -134,6 +134,18 @@ impl Store {
         write_atomic(&self.dir.join("state.json"), &body, false)
     }
 
+    /// This computer's number in the home of Minis: 8 for the one that began it.
+    pub fn mini_me(&self) -> i32 {
+        let n = fs::read_to_string(self.dir.join("mini-me"))
+            .ok()
+            .and_then(|t| t.trim().parse().ok());
+        n.filter(|n| (8..=15).contains(n)).unwrap_or(8)
+    }
+    pub fn set_mini_me(&self, n: i32) {
+        if let Err(e) = write_atomic(&self.dir.join("mini-me"), n.to_string().as_bytes(), false) {
+            log::warn!("this computer's number in the home could not be saved: {e}");
+        }
+    }
     /// Boards a person said are something else: never offered as a new Mini again.
     pub fn no_minis(&self) -> Vec<String> {
         let t = fs::read_to_string(self.dir.join("not-minis")).unwrap_or_default();

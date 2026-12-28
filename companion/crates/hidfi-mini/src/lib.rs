@@ -1,6 +1,7 @@
 //! The Minis of a home. The rules (who may say what, what is believed, how a book heals) are the C++ headers the board and
 //! the Minis run (`hid_fi/src/mini`); this crate brings them into the app: one truth, not two (requirement C5).
 
+pub mod carry;
 mod crypto;
 pub mod home;
 pub mod judge;

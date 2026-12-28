@@ -80,6 +80,8 @@ pub struct BoardWifi {
     pub ip: String,
     /// The name people gave it ("" until named) - from the same status reply.
     pub name: String,
+    /// It belongs to a home of Minis, so many of them.
+    pub minis: Option<u32>,
 }
 
 impl BoardWifi {
@@ -116,6 +118,10 @@ pub fn wifi_of(body: &str, mac: &str) -> Option<BoardWifi> {
         .and_then(|x| x.as_bool())
         .unwrap_or(false);
     Some(BoardWifi {
+        minis: v
+            .get("minis")
+            .and_then(|x| x.as_u64())
+            .map(|n| n.min(99) as u32),
         joined,
         ssid: if joined {
             s("wifi_ssid")

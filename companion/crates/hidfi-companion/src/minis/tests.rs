@@ -22,6 +22,7 @@ struct Fake(
     FakeNet,
     Arc<Mutex<Option<Program>>>,
     Arc<Mutex<BTreeMap<String, NewChip>>>,
+    Arc<Mutex<Option<std::path::PathBuf>>>,
 );
 struct FakePort {
     desk: Fake,
@@ -245,6 +246,9 @@ impl Port for ChipPort {
     fn sleep_ms(&mut self, _: u32) {}
 }
 impl Cables for Fake {
+    fn downloads(&self) -> Option<std::path::PathBuf> {
+        self.4.lock().unwrap().clone()
+    }
     fn program(&self) -> Option<Program> {
         *self.2.lock().unwrap()
     }
@@ -1525,4 +1529,64 @@ fn an_update_for_all_needs_a_signed_program_and_a_hidfi_in_reach() {
         .unwrap_err()
         .contains("No HID-Fi"));
     assert_eq!(app.view().update, None);
+}
+
+#[test]
+fn a_home_is_saved_and_opened_on_another_computer() {
+    let (a, b, f) = (dir(), dir(), Fake::default());
+    with_home(a.path());
+    let one = App::on(a.path(), &f);
+    f.plug(1, &mini(1));
+    one.until("new", |v| is(v, 1) == Some(OnCable::New));
+    one.set_up(1, "Hall", false).unwrap();
+    *f.4.lock().unwrap() = Some(a.path().to_path_buf());
+    one.act(Do::SaveHome).unwrap();
+    let (path, code) = one.view().saved.unwrap();
+    one.act(Do::SaveHome).unwrap();
+    assert_ne!(one.view().saved.unwrap().0, path, "never over an older one");
+    one.act(Do::HideCode).unwrap();
+    assert_eq!(one.view().saved, None);
+    let file = std::fs::read(&path).unwrap();
+    let open = |app: &App, code: &str, replace| {
+        app.act(Do::OpenHome {
+            file: file.clone(),
+            code: code.into(),
+            replace,
+        })
+    };
+    let two = App::on(b.path(), &f);
+    assert!(two.act(Do::SaveHome).is_err(), "there is none yet");
+    assert!(open(&two, "0000-0000-0000-0000-0000", false)
+        .unwrap_err()
+        .contains("does not belong"));
+    assert!(two.view().not_opened.is_some() && !two.view().home);
+    open(&two, &code.to_lowercase(), false).unwrap();
+    let v = two.until("the same home, and its Mini", |v| {
+        v.home && is(v, 1) == Some(OnCable::Ours(1))
+    });
+    assert_eq!(
+        (&v.list["nodes"][0]["name"], &v.not_opened),
+        (&"Hall".into(), &None)
+    );
+    let me = |d: &Folder| Store::open(d.path().to_path_buf()).unwrap().mini_me();
+    assert_eq!(me(&a), 8);
+    assert!((9..=15).contains(&me(&b)), "a number of its own");
+    // It has one now: the next one only with a yes
+    assert_eq!(open(&two, &code, false), Err(REPLACES.into()));
+    open(&two, &code, true).unwrap();
+    two.w.quit();
+    App::on(b.path(), &f).until("also after a new start", |v| v.home);
+    for _ in 0..200 {
+        let n = line::another(9);
+        assert!((9..=15).contains(&n) && n != 9);
+    }
+}
+
+#[test]
+fn only_a_home_may_be_a_long_message() {
+    use base64::Engine as _;
+    let file = base64::engine::general_purpose::STANDARD.encode(vec![7u8; 60_000]);
+    let m = format!(r#"mini:{{"op":"open_home","file":"{file}","code":"x","replace":false}}"#);
+    assert!(matches!(parse_msg(&m), Some(Do::OpenHome { file, .. }) if file.len() == 60_000));
+    assert_eq!(parse_msg(&m.replace("open_home", "save_home")), None);
 }
