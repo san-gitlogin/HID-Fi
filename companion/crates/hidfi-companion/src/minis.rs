@@ -609,13 +609,13 @@ impl Run {
     /// "?": what it is. Anything but a Mini's answer is no version.
     fn version(&self, c: &Chip) -> Option<String> {
         let mut port = self.cables.open(&c.path).ok()?;
-        port.write_all(b"\n?\n").ok()?;
-        let (end, mut got, mut b) = (
-            Instant::now() + Duration::from_millis(500),
-            Vec::new(),
-            [0u8; 512],
-        );
-        while Instant::now() < end && got.len() < 8192 {
+        let (begin, mut asked, mut got, mut b) = (Instant::now(), 0, Vec::new(), [0u8; 512]);
+        while begin.elapsed() < Duration::from_millis(1500) && got.len() < 8192 {
+            // One that has just started may miss the first question
+            if begin.elapsed() >= Duration::from_millis(300) * asked {
+                port.write_all(b"\n?\n").ok()?;
+                asked += 1;
+            }
             let n = port.read(&mut b, 50).ok()?;
             got.extend(&b[..n]);
             let text = String::from_utf8_lossy(&got).into_owned();
@@ -1001,11 +1001,9 @@ impl Run {
             .into_iter()
             .find(|c| c.mac == mac)
             .ok_or("This Mini is not on a cable any more.")?;
-        let Some(c) = self
-            .seen
-            .get_mut(mac)
-            .filter(|c| matches!(c.is, OnCable::New | OnCable::Ours(_) | OnCable::Others))
-        else {
+        let Some(c) = self.seen.get_mut(mac).filter(|c| {
+            !c.busy && matches!(c.is, OnCable::New | OnCable::Ours(_) | OnCable::Others)
+        }) else {
             return Err("This is no Mini that can be set up now.".into());
         };
         (c.busy, c.note, c.ask) = (true, None, false);

@@ -664,7 +664,7 @@ function miniCard(key){
 // Is it there, in words; and how much that matters.
 function miniAt(d){const t=d.minutes<1?"less than a minute":d.minutes===1?"1 minute":d.minutes<120?d.minutes+" minutes":d.minutes<2880?Math.round(d.minutes/60)+" hours":Math.round(d.minutes/1440)+" days";
   return d.is==="there"?["In reach","ok"]:d.is==="silent"?["Quiet for "+t,"warn"]:d.is==="away"?["Out of reach for "+t,"bad"]:["",""];}
-function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bare",mk=d.making!=null,form=ours?!!r.edit:d.state==="new"||d.state==="other";
+function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bare",mk=d.making!=null,form=d.making==null&&(ours?!!r.edit:d.state==="new"||d.state==="other");
   r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);const at=ours?miniAt(d):["",""];set(r.w,[ours&&d.room,at[0]].filter(Boolean).join(" · "));r.w.hidden=!r.w.textContent;r.w.dataset.at=at[1];
   const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&(d.listens===true?["Microphone on","info"]:d.listens===false?["Microphone muted","warn"]:["Microphone",""]),...d.things.slice(0,6).map(x=>[x,""]),d.things.length>6&&["and "+(d.things.length-6)+" more",""]].filter(Boolean):[];
   const k=sig(ch);if(r.ck!==k){r.ck=k;r.chips.replaceChildren(...ch.map(([x,c])=>{const p=el("span","chip "+c);p.append(el("span","t",x));p.title=x;return p;}));}

@@ -1357,6 +1357,17 @@ fn two_new_chips_become_minis_at_once_and_a_wrong_one_is_left_as_it_is() {
     assert!(c.note.unwrap().1.contains("ESP32-S3") && !c.busy && c.making.is_none());
     assert_eq!(s3.lock().unwrap().written_total(), 0);
     app.set_up(10, "Hall", false).unwrap();
+    f.new_chip(90, 5);
+    app.until("offered", |v| is(v, 90) == Some(OnCable::Else));
+    app.act(Do::Make {
+        mac: mac(90),
+        keep: false,
+    })
+    .unwrap();
+    assert!(
+        app.set_up(90, "Too early", false).is_err(),
+        "while its program is being written"
+    );
 }
 
 #[test]
