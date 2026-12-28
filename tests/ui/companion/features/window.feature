@@ -1076,7 +1076,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: A Mini with the key from before is plugged in: one click, and its name is there already
     When the app shows "minis-new-keys"
-    Then the first Mini is "Its new key"
+    Then the Minis shown are "Kitchen Mini: its new key, Hall Mini"
     And the window reads "still has the one from before. Plug it into this computer once."
     When I click "Give it its new key"
     Then the app is sent "mini:{"op":"setup","mac":"0A0B0C000012","name":"Kitchen Mini","room":"Kitchen","yes":true}"

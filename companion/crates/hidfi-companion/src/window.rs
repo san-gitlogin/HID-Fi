@@ -797,14 +797,16 @@ fn minis_json(v: &View) -> Value {
                 OnCable::Asking | OnCable::Ours(_) => return None,
             };
             Some(
-                json!({"mac": c.mac, "state": state, "title": title, "text": text, "busy": c.busy, "making": c.making, "newer": newer(c),
+                json!({"mac": c.mac, "state": state, "title": old(&c.mac).filter(|_| state == "again").and_then(|n| n["name"].as_str()).map_or(title.to_string(), |n| format!("{n}: its new key")), "text": text, "busy": c.busy, "making": c.making, "newer": newer(c),
                 "was": old(&c.mac).map(|n| json!({"name": n["name"], "room": n["room"]})),
             "note": c.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))}),
             )
         })
         .collect();
     let none = Vec::new();
-    let nodes: Vec<Value> = m.list["nodes"].as_array().unwrap_or(&none).iter().map(|n| {
+    let nodes: Vec<Value> = m.list["nodes"].as_array().unwrap_or(&none).iter()// One card for each: this one is on the cable, and gets its new key there
+        .filter(|n| n["old"] != true || !ready || !m.cables.iter().any(|c| c.is == OnCable::Others && old(&c.mac) == Some(*n)))
+        .map(|n| {
         let cable = m.cables.iter().find(|c| matches!(c.is, OnCable::Ours(k) if n["node"] == k));
         let things = n["things"].as_array().unwrap_or(&none);
             let known = n["node"].as_i64().and_then(|k| m.there.get(&(k as i32)));
