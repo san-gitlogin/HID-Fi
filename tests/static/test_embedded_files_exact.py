@@ -14,13 +14,13 @@ EMBED = re.compile(r'include_(?:str|bytes)!\("([^"]+)"\)')
 BINARY = {".png", ".bin", ".ico", ".icns"}
 
 
-def _embedded():
+def _embedded(all_of_them=False):
     for rs in (ROOT / "companion" / "crates").rglob("*.rs"):
         if "target" in rs.parts:
             continue
         for m in EMBED.finditer(rs.read_text(encoding="utf-8")):
             p = (rs.parent / m.group(1)).resolve()
-            if p.suffix not in BINARY and p.suffix != ".rs":
+            if all_of_them or (p.suffix not in BINARY and p.suffix != ".rs"):
                 yield p.relative_to(ROOT).as_posix()
 
 
@@ -36,6 +36,7 @@ def test_embedded_data_files_are_never_line_converted():
 def test_every_embedded_file_is_in_git():
     """2026-12-29: `*.bin` in .gitignore kept a speech model out of every commit. It lay in the working copy, so everything
     passed there, and a fresh copy did not build."""
-    files = sorted(set(_embedded()))
+    files = sorted(set(_embedded(all_of_them=True)))
     known = set(subprocess.run(["git", "ls-files", "--", *files], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines())
-    assert files and not [f for f in files if f not in known]
+    assert any(f.endswith(".bin") for f in files)
+    assert not [f for f in files if f not in known]
