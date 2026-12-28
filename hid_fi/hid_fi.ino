@@ -165,6 +165,7 @@ int32_t absX = 16384, absY = 16384;      // virtual cursor for absolute mode, 0.
 
 // ==================== WiFi + WEB SERVER ====================
 #define WS_MAX_CLIENTS 8
+void wsTell(String& out);                    // an event for the pages that have signed in
 // The WebSockets library has its own limit (5 unless told otherwise), and a
 // #define here never reaches it: it is compiled on its own. hid_fi/build_opt.h
 // gives every file the same number (the ESP32 core passes it to libraries too).
@@ -1095,7 +1096,6 @@ uint8_t hidKeyFor(const char* name);
 
 // Updates: which slot runs, the self-test after an update, rollback (docs/OTA.md).
 static void broadcastJson(const JsonDocument& doc);
-void wsTell(String& out);
 #include "ota.h"
 #define PC_SLOTS 8                  // saved computers (SAVED PC PASSWORDS)
 static String pcKey(char kind, int slot);
