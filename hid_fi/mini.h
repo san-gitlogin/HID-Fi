@@ -12,6 +12,7 @@
 #include <esp_mac.h>
 #include <esp_now.h>
 #include <esp_partition.h>
+#include <Preferences.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
@@ -26,6 +27,7 @@
 #include "src/mini/book.h"
 #include "src/mini/roll.h"
 #include "src/mini/sound.h"
+#include "src/mini/many.h"
 
 namespace mini {
 constexpr int      ENTRIES   = 160;                                   // Minis, their things, buttons
@@ -46,7 +48,7 @@ struct Line { uint8_t n; uint8_t b[hm::P_MAX]; };                     // n 0: a 
 struct Seen {
     volatile bool     running = false, home = false, unsaved = false, radio = false;
     volatile int      core = -1, entries = 0, nodes = 0, there = 0, peers = 0;
-    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0;
+    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0;
     volatile int      lines = 0, ears = 0;                            // computers on the WiFi line; those that take sound
 };
 static Seen seen;
@@ -157,7 +159,9 @@ struct Net {
 struct Core {
     Net net; Net::One* via = nullptr;                                 // via: where the message just being read came from; none: the cable
     bool cableToo = false;                                            // a computer has spoken over the cable since the start
-    struct Voice { hm::Ear ear; uint8_t key[hm::KEY]; bool have = false; uint8_t mac[6]; } voice[48];
+    struct Voice { hm::Ear ear; uint8_t key[hm::KEY]; bool have = false; } voice[48];
+    struct Where { uint8_t mac[6]; bool known = false; } where[48];     // the radio address a node last proved itself from
+    hm::Many<> many; struct Asked { uint32_t mine = 0, theirs = 0; } asked[60];   // orders of the computers; mine: many's number
     HomeStore store; hm::Plug<HomeStore> plug{store};
     hm::Target target; hm::Peers peers; Book book; hm::Roll roll;
     uint8_t page[PAGE_ROOM];                                          // what is on its way to flash
@@ -188,9 +192,15 @@ struct Core {
         const uint32_t t = micros(); hm::Open o; hm::Frame f, answer; bool act = false, back; const hm::Entry* e;
         if (!on) return;
         if (a.n == hm::S_WIRE) { sound(a); return; }
+        if (o.get(a.b, hm::WIRE) && o.node == hm::asCore(target.id) && o.core >= hm::CORES) {        // a thing answers an order of mine
+            const int n = o.core - hm::CORES; const hm::Entry* e = n >= 1 && n <= 47 ? book.find(hm::P_NODE, n) : nullptr; hm::Frame f;
+            if (!e || e->gone || !hm::fromWire(e->d, a.b, hm::WIRE, f) || hm::up(f.type)) { seen.refused++; return; }
+            here(n, a.mac); f.tag = hm::sign(1, f); many.take(f, millis(), [&](const auto& q, hm::Result r, uint32_t t) { told(q, r, t); });
+            return;
+        }
         if (!o.get(a.b, hm::WIRE) || o.node < 1 || o.node > 47 || !(e = book.find(hm::P_NODE, o.node)) || e->gone ||
             !hm::fromWire(e->d, a.b, hm::WIRE, f)) { seen.refused++; return; }
-        f.tag = hm::sign(target.key[f.node], f);
+        here(f.node, a.mac); f.tag = hm::sign(target.key[f.node], f);
         if (f.type == hm::HELLO && f.core == target.id) { answer = target.here(f, millis()); back = true; }
         else back = target.take(f, millis(), act, answer);
         if (act) {
@@ -201,12 +211,39 @@ struct Core {
         if (micros() - t > seen.answerMaxUs) seen.answerMaxUs = micros() - t;
     }
 
+    void here(int node, const uint8_t* mac) { memcpy(where[node].mac, mac, 6); where[node].known = true; }
+    const uint8_t* to(int node) { static const uint8_t ALL[6] = {255, 255, 255, 255, 255, 255}; return where[node].known ? where[node].mac : ALL; }      // not heard since this start: to all, sealed as always
+
+    // ---- orders of a computer to a thing. The thing decides itself whether it may (things.h).
+    void told(const hm::Many<>::Order& q, hm::Result r, uint32_t t) {
+        seen.ordersDone += r == hm::OK && t == hm::DID;
+        for (auto& k : asked) if (k.mine == q.id && q.id) { answer(k.theirs, q.to - hm::CORES, r, t); k.mine = 0; return; }
+    }
+    void answer(uint32_t id, int node, uint8_t r, uint8_t t) { uint8_t m[9]; m[0] = 'D'; hm::Open::w32(m + 1, id); hm::Open::w16(m + 5, node); m[7] = r; m[8] = t; all(m, 9); }
+    void order(const uint8_t* x) {
+        const uint32_t id = hm::Open::r32(x + 1), body = hm::Open::r32(x + 7); const int node = hm::Open::r16(x + 5);
+        const hm::Entry* e = node >= 1 && node <= 47 ? book.find(hm::P_NODE, node) : nullptr; Asked* at = nullptr; uint32_t replaced = 0;
+        for (auto& k : asked) if (!k.mine) at = &k;
+        if (!e || e->gone || !at) { answer(id, node, hm::NOT_SENT, 0); return; }
+        many.late = 0; for (int i = 1; i < 48; i++) if (roll.n[i].paired && roll.seen(i, millis()) >= hm::SILENT) many.late |= 1ull << i;
+        const uint32_t n = many.give(hm::atNode(node), body, x[11] == 1, replaced);
+        if (replaced) for (auto& k : asked) if (k.mine == replaced) { answer(k.theirs, node, hm::NOT_SENT, 0); k.mine = 0; }      // a newer order for the same thing took its place
+        if (!n) { answer(id, node, hm::NOT_SENT, 0); return; }
+        *at = {n, id}; seen.orders++;
+    }
+    void sendOrders() {
+        many.tick(millis(), [&](const hm::Frame& f, uint8_t t) {
+            const int n = t - hm::CORES; const hm::Entry* e = book.find(hm::P_NODE, n); uint8_t w[hm::WIRE];
+            if (e && !e->gone && hm::toWire(e->d, f, 0, w)) put(to(n), w);
+        }, [&](const auto& q, hm::Result r, uint32_t t) { told(q, r, t); });
+    }
+
     // ---- a voice. The Core understands nothing of it: it checks (sound.h) and hands it to the computers that asked for it, sealed anew.
     void hush(int node, uint32_t start, uint32_t call, uint32_t again, uint32_t why) {      // why 1: nobody is there who could listen
         hm::Open o; o.kind = hm::K_HUSH; o.core = target.id; o.node = node; o.len = 24; o.start = (uint32_t)target.session; o.num = ++said;
         uint8_t b[24] = {}, k[hm::KEY], w[hm::WIRE]; hm::Open::w32(b, start); hm::Open::w32(b + 4, call); hm::Open::w32(b + 8, again); hm::Open::w32(b + 12, why);
         const hm::Entry* e = book.find(hm::P_NODE, node);
-        if (e && !e->gone && hm::keyFor(e->d, hm::K_HUSH, target.id, target.session, k) && hm::seal(k, o, b, w)) put(voice[node].mac, w);
+        if (e && !e->gone && hm::keyFor(e->d, hm::K_HUSH, target.id, target.session, k) && hm::seal(k, o, b, w)) put(to(node), w);
     }
     void sound(const Air& a) {
         static uint8_t body[hm::S_BODY], m[13 + hm::SAMPLES * 2], w[hm::PEER_WIRE]; hm::Open o; const hm::Entry* e;
@@ -214,7 +251,7 @@ struct Core {
         Voice& v = voice[o.node];
         if (!v.have) v.have = hm::keyFor(e->d, hm::K_SOUND, 0, 0, v.key);
         if (!v.have || !hm::unseal(v.key, a.b, a.n, o, body) || o.len != hm::S_BODY) { seen.refused++; return; }
-        const uint32_t now = millis(); const hm::Piece p = hm::get(body); memcpy(v.mac, a.mac, 6);
+        const uint32_t now = millis(); const hm::Piece p = hm::get(body); here(o.node, a.mac);
         const bool mine = p.session == target.session, fresh = target.fresh(p.when, now, hm::S_FRESH_MS);
         if (mine && fresh && !seen.ears) { if (v.ear.due(now)) { seen.nobody++; hush(o.node, o.start, p.call, 0, 1); } return; }
         const auto r = v.ear.take(o, p, target.session, fresh, now, [](const int16_t*) {});
@@ -276,6 +313,7 @@ struct Core {
             else if (!book.changed && saveStep < 0) tell('K', mine);
             sumAt = millis() + 30;
         } else if (x[0] == 'V' && xn == 2 && via) { via->ears = x[1] == 1; via->voice = millis(); }
+        else if (x[0] == 'O' && xn == 12) order(x);
         else if (x[0] == 'H' && xn == 11) {
             const int node = hm::Open::r16(x + 1); if (node < 1 || node > 47) return;
             hm::Ear& ear = voice[node].ear; if (!ear.open || hm::Open::r32(x + 3) != ear.call) return;
@@ -294,7 +332,7 @@ struct Core {
         int live = 0;
         for (int i = 1; i < 48; i++) {
             const hm::Entry* e = book.find(hm::P_NODE, i); const bool h = e && !e->gone; live += h;
-            if (target.key[i] != (h ? shortOf(e->d) : 0)) voice[i] = Voice();
+            if (target.key[i] != (h ? shortOf(e->d) : 0)) { voice[i] = Voice(); where[i] = Where(); }
             target.pair(i, h ? shortOf(e->d) : 0);
             if (roll.n[i].paired != h) roll.pair(i, h);
         }
@@ -354,6 +392,9 @@ struct Core {
         const uint8_t id = plug.p.node - 48;
         load(id); peers.start(id, plug.p.key, rnd(), millis()); target.start(id, rnd(), millis()); roll.start(millis());
         for (auto& k : target.key) k = 0;
+        // As a speaker this Core counts its starts like a node (link.h): a thing would take a second first word for a recording. One small write at the start, never later.
+        Preferences p; uint32_t starts = 0; if (p.begin("minicore", false)) { starts = p.getUInt("starts", 0) + 1; if (p.putUInt("starts", starts) != 4) starts = 0; p.end(); }
+        many.begin(hm::asCore(id), starts); for (auto& k : asked) k = Asked();
         keys(); if (!seen.radio) radioUp(); seen.core = id; seen.home = on = true;
     }
     void line(const Line& l) {
@@ -371,7 +412,7 @@ struct Core {
     }
     void rest(bool still, Line& l) {
         if (xQueueReceive(inQ, &l, 0) == pdTRUE) line(l);
-        if (on) { net.tick(millis(), [&](Net::One& o, const uint8_t* b, size_t n) { via = &o; carried(b, n); via = nullptr; }); broken(); }
+        if (on) { net.tick(millis(), [&](Net::One& o, const uint8_t* b, size_t n) { via = &o; carried(b, n); via = nullptr; }); broken(); sendOrders(); }
         give();
         if (on && sumAt && (int32_t)(millis() - sumAt) >= 0) { sumAt = 0; tell('S', book.sum()); }
         if (on) saveTick(still);

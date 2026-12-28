@@ -7,7 +7,7 @@
 //  - 185 somebody else speaks with my number (a copied Core, two pairings): that is told, not swallowed;                       186 a new start begins to count anew, or nobody would hear a restarted Core;   189 and what was said before the proof counts as heard;
 //  - 187 clocks run apart: the question is asked again every AGAIN_MS;          188 questions do not make a storm: whoever hears nonsense asks seldom.
 // On a line of WiFi between a computer and a Core (TCP, port LINE): one message after the other, each with its length before it (2 bytes), and nothing else. There is no pairing on it and no way to ask for it.
-// Its words: 'S' sum of the book, 'B' an entry, 'K' kept in flash (book.h); from the computer 'V' (1: give me the sound; said again every few seconds), 'H' node 2, call 4, again 4 (enough of this call); from the Core 'P' node 2, call 4, place 2, pre 2, again 2, 640 bytes of sound; 'E' node 2, call 4, next 2 (it broke off).
+// Its words: 'S' sum of the book, 'B' an entry, 'K' kept in flash (book.h); from the computer 'V' (1: give me the sound; said again every few seconds), 'H' node 2, call 4, again 4 (enough of this call); from the Core 'P' node 2, call 4, place 2, pre 2, again 2, 640 bytes of sound; 'E' node 2, call 4, next 2 (it broke off). 'O' id 4, node 2, body 4 (things.h order), harmless 1: the computer wants a thing to do something; 'D' id 4, node 2, result 1, told 1: what became of it, always.
 #pragma once
 #include "link.h"
 #include "seal.h"

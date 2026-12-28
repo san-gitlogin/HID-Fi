@@ -3192,7 +3192,7 @@ void handleMiniStatus() {
     d["acts"] = m.acts; d["refused"] = m.refused; d["radio_peers"] = m.peers; d["cable_lost"] = m.cableLost;
     d["erase_ms_max"] = m.eraseMaxMs; d["write_us_max"] = m.writeMaxUs; d["answer_us_max"] = m.answerMaxUs;
     d["keys"] = m.keys; d["keys_late"] = m.keysLate; d["keys_unknown"] = m.keysUnknown;
-    d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["air_full"] = m.airFull;
+    d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["orders"] = m.orders; d["orders_done"] = m.ordersDone; d["air_full"] = m.airFull;
     d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
     sendJson(d);
 }
