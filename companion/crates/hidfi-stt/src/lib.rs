@@ -8,7 +8,10 @@
 //! text that is only filler, and segments the model itself thinks are not speech.
 
 use std::path::Path;
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{
+    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperVadContext,
+    WhisperVadContextParams, WhisperVadParams,
+};
 
 /// Whisper listens at 16 kHz, mono.
 pub const RATE: u32 = 16_000;
@@ -79,6 +82,25 @@ impl Stt {
 
     /// 16 kHz mono samples (-1..1) to text. Empty when nothing was said.
     pub fn transcribe(&self, pcm: &[f32]) -> Result<String, SttError> {
+        // What people ask a computer for, as a hint to the model (whisper's initial prompt): measured on 80 commands
+        // in four accents (docs/TEST_PLAN_VOICE.md, U9) - "Wi-Fi" stopped being "wife", "open" stopped being "hope".
+        self.run(pcm, VOCABULARY, SamplingStrategy::Greedy { best_of: 1 })
+    }
+
+    /// The same with a hint of the caller's (empty: none), looking harder: for a Mini, where "Hi ESP" has to be told from
+    /// what only sounds like it (the Mini project's E14).
+    pub fn hear(&self, pcm: &[f32], hint: &str) -> Result<String, SttError> {
+        self.run(
+            pcm,
+            hint,
+            SamplingStrategy::BeamSearch {
+                beam_size: 5,
+                patience: -1.0,
+            },
+        )
+    }
+
+    fn run(&self, pcm: &[f32], hint: &str, how: SamplingStrategy) -> Result<String, SttError> {
         if pcm.len() < (RATE as usize) / 4 {
             return Ok(String::new()); // under 0.25 s: a tap, not words
         }
@@ -86,7 +108,7 @@ impl Stt {
             .ctx
             .create_state()
             .map_err(|e| SttError::Run(format!("{e:?}")))?;
-        let mut p = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        let mut p = FullParams::new(how);
         p.set_language(Some("en"));
         p.set_no_context(true); // condition_on_previous_text=False: no carried-over hallucination
         p.set_single_segment(false);
@@ -96,9 +118,9 @@ impl Stt {
         p.set_print_special(false);
         p.set_suppress_blank(true);
         p.set_no_speech_thold(0.6);
-        // What people ask a computer for, as a hint to the model (whisper's initial prompt): measured on 80 commands
-        // in four accents (docs/TEST_PLAN_VOICE.md, U9) - "Wi-Fi" stopped being "wife", "open" stopped being "hope".
-        p.set_initial_prompt(VOCABULARY);
+        if !hint.is_empty() {
+            p.set_initial_prompt(hint);
+        }
         // Half the cores, at most 4: the screen stream and the computer's own work keep the rest (the voice
         // flow map, U6). Measured on the M3 Pro: base.en stays ~130 ms per command.
         p.set_n_threads(
@@ -121,6 +143,55 @@ impl Stt {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" "))
+    }
+}
+
+/// Where somebody speaks (Silero VAD): by loudness alone a sentence in a real room never ends, a soft voice is only 5 to 12 dB
+/// above it (the Mini project's E20). Small and quick: its model is part of the program.
+pub struct Vad(WhisperVadContext);
+const VAD_MODEL: &[u8] = include_bytes!("../models/ggml-silero-v5.1.2.bin");
+
+impl Vad {
+    /// `dir`: where the model is put for the engine, which only reads files.
+    pub fn new(dir: &Path) -> Result<Vad, SttError> {
+        let p = dir.join("speech-finder-5.1.2.bin");
+        let bad = |e: &dyn std::fmt::Display| SttError::Model(e.to_string());
+        if std::fs::read(&p).ok().as_deref() != Some(VAD_MODEL) {
+            let tmp = p.with_extension("tmp");
+            std::fs::write(&tmp, VAD_MODEL).map_err(|e| bad(&e))?;
+            std::fs::rename(&tmp, &p).map_err(|e| bad(&e))?;
+        }
+        let path = p
+            .to_str()
+            .ok_or_else(|| SttError::Model("path is not text".into()))?;
+        let mut c = WhisperVadContextParams::new();
+        c.set_n_threads(1);
+        c.set_use_gpu(false);
+        WhisperVadContext::new(path, c)
+            .map(Vad)
+            .map_err(|e| SttError::Model(format!("{e:?}")))
+    }
+    /// From and to, in seconds.
+    pub fn spoken(&mut self, pcm: &[f32]) -> Result<Vec<(f32, f32)>, SttError> {
+        if pcm.len() < RATE as usize / 10 {
+            return Ok(Vec::new());
+        }
+        let mut p = WhisperVadParams::new();
+        p.set_min_silence_duration(100);
+        p.set_speech_pad(0);
+        p.set_min_speech_duration(60);
+        let s = self
+            .0
+            .segments_from_samples(p, pcm)
+            .map_err(|e| SttError::Run(format!("{e:?}")))?;
+        Ok((0..s.num_segments())
+            .filter_map(|i| {
+                Some((
+                    s.get_segment_start_timestamp(i)? / 100.0,
+                    s.get_segment_end_timestamp(i)? / 100.0,
+                ))
+            })
+            .collect())
     }
 }
 
