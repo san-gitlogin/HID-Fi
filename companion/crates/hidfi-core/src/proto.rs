@@ -101,6 +101,14 @@ pub enum Request {
         chal: String,
         mac: String,
     },
+    /// This board becomes the HID-Fi of this computer's home of Minis (companion.h compHome): one message of the
+    /// cable's talk, sealed for this challenge alone (hidfi_mini::home::Tunnel).
+    Home {
+        id: String,
+        chal: String,
+        #[serde(rename = "box")]
+        sealed: String,
+    },
     /// D-56: this computer's keyboard layout, for the board on its own USB (companion.h compKeys). `map` is
     /// hidfi_keys' table, `name_hex` the layout's name as hex.
     Keys {

@@ -705,13 +705,20 @@ pub fn start(store: Store, env: Env) -> Handle {
             .ok()?;
         let state: Arc<Mutex<crate::minis::MinisView>> = Arc::default();
         let (v2, n2, s2) = (view.clone(), notify.clone(), state.clone());
-        Some(crate::minis::Worker::start(own, cables, state, move || {
-            let now = s2.lock().unwrap_or_else(|e| e.into_inner()).clone();
-            v2.lock().unwrap_or_else(|e| e.into_inner()).minis = now;
-            if let Some(f) = n2.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-                f();
-            }
-        }))
+        let boards = Box::new(HomeBoards(view.clone(), Default::default()));
+        Some(crate::minis::Worker::start(
+            own,
+            cables,
+            boards,
+            state,
+            move || {
+                let now = s2.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                v2.lock().unwrap_or_else(|e| e.into_inner()).minis = now;
+                if let Some(f) = n2.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                    f();
+                }
+            },
+        ))
     });
     let rec = recovery.clone();
     let v = view.clone();
@@ -748,6 +755,31 @@ pub fn start(store: Store, env: Env) -> Handle {
         notify,
         recovery,
         minis,
+    }
+}
+
+/// The HID-Fis the service has found, for the Minis' worker.
+struct HomeBoards(Arc<Mutex<View>>, crate::factory::RealNet);
+impl crate::minis::Boards for HomeBoards {
+    fn list(&self) -> Vec<crate::minis::Board> {
+        let v = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        v.boards
+            .iter()
+            .filter_map(|b| match &b.board {
+                BoardState::Found { url, .. } => Some(crate::minis::Board {
+                    mac: b.mac.clone(),
+                    base: url.clone(),
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+    fn post(
+        &self,
+        base: &str,
+        r: &hidfi_core::proto::Request,
+    ) -> Result<serde_json::Value, String> {
+        self.1.post(base, r)
     }
 }
 

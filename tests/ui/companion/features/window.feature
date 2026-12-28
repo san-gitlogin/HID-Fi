@@ -57,6 +57,10 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | mini-choose-hidfi | 380 |
+      | mini-hidfi-elsewhere | 380 |
+      | mini-hidfi-elsewhere | 880 |
+      | minis-second-hidfi | 380 |
 
   Scenario Outline: The grid uses the width it has
     Given the window is <width> px wide
@@ -819,7 +823,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: Before a HID-Fi belongs to the home, a Mini cannot be added and the window says what is missing
     When the app shows "mini-no-hidfi-yet"
-    Then the Mini "New Mini" shows "A HID-Fi has to belong to your home first"
+    Then the Mini "New Mini" shows "Choose a HID-Fi for your Minis first"
     And the Mini "New Mini" has no button "Add to my home"
 
   Scenario: A Mini of another home is moved only after a yes
@@ -886,3 +890,27 @@ Feature: The Companion's window - a card per board
     Then the window reads "The list of your Minis cannot be read"
     When the app shows "one-online"
     Then nothing about Minis is shown
+
+  Scenario: The first step with a Mini is to choose the HID-Fi it works with
+    When the app shows "mini-choose-hidfi"
+    Then the Mini "Choose a HID-Fi for your Minis" shows "HID-Fi 0A0BB8"
+    When I click "Use this one: HID-Fi 0A0BB8"
+    Then the app is asked about a Mini {"op": "join", "mac": "DCB4D90A0BB8", "yes": false}
+
+  Scenario: A HID-Fi of another home is moved only after a yes, and one that is too old says so
+    When the app shows "mini-hidfi-elsewhere"
+    Then the Mini "Choose a HID-Fi for your Minis" shows "needs an update before it can work with Minis"
+    When I click "Move to my home: HID-Fi 0A0BB8"
+    Then a dialog asks "Move HID-Fi 0A0BB8 to your home?" naming "stop working with it"
+    And the app is asked nothing about a Mini
+    When I answer "Move it"
+    Then the app is asked about a Mini {"op": "join", "mac": "DCB4D90A0BB8", "yes": true}
+
+  Scenario: No HID-Fi in reach: the window says what to do
+    When the app shows "mini-no-hidfi-yet"
+    Then the Mini "Choose a HID-Fi for your Minis" shows "Plug a HID-Fi in, or pair one with this computer"
+
+  Scenario: A second HID-Fi is offered last, and not twice while it joins
+    When the app shows "minis-second-hidfi"
+    Then the Mini "Add another HID-Fi" shows "Setting up…"
+    And the button for the second HID-Fi cannot be clicked

@@ -34,6 +34,10 @@ mod ffi {
         pub fn hmc_adopt_state(a: *mut c_void, must_save: *mut bool, ask: *mut bool, node: *mut c_int, belongs: *mut bool, mine: *mut bool, place: *mut u16, mac: *mut u8, why: *mut c_char, room: usize) -> c_int;
         pub fn hmc_adopt_plain(a: *mut c_void, out: *mut u8, room: usize) -> usize;
         pub fn hmc_adopt_saved(a: *mut c_void);
+        pub fn hmc_tunnel_to(key: *const u8, chal: *const u8, line: *const u8, len: usize, own: *mut u8, out: *mut u8, room: usize) -> usize;
+        pub fn hmc_tunnel_from(key: *const u8, chal: *const u8, own: *const u8, input: *const u8, n: usize, line: *mut u8, room: usize) -> i32;
+        pub fn hmc_test_tunnel_board(key: *const u8, chal: *const u8, input: *const u8, n: usize, line: *mut u8, room: usize) -> i32;
+        pub fn hmc_test_tunnel_answer(key: *const u8, chal: *const u8, own: *const u8, line: *const u8, len: usize, out: *mut u8, room: usize) -> usize;
         pub fn hmc_lines() -> *mut c_void;
         pub fn hmc_lines_free(l: *mut c_void);
         pub fn hmc_lines_take(l: *mut c_void, c: u8, out: *mut u8) -> c_int;
@@ -472,4 +476,83 @@ impl TestMini {
         o.truncate(n);
         (n > 0).then_some(o)
     }
+}
+
+/// One message of the cable's talk, sent to a paired HID-Fi over WiFi (tunnel.h). Good for one challenge and one answer.
+pub struct Tunnel<'k> {
+    key: &'k [u8; 32],
+    chal: [u8; 16],
+    own: [u8; 16],
+}
+impl<'k> Tunnel<'k> {
+    /// `line`: what would have gone over the cable; empty: only ask for the answer. `None`: that is no such line.
+    pub fn to_board(
+        key: &'k [u8; 32],
+        chal: [u8; 16],
+        line: &[u8],
+    ) -> Option<(Tunnel<'k>, Vec<u8>)> {
+        let (mut own, mut out) = ([0u8; 16], vec![0u8; 256]);
+        let n = unsafe {
+            ffi::hmc_tunnel_to(
+                key.as_ptr(),
+                chal.as_ptr(),
+                line.as_ptr(),
+                line.len(),
+                own.as_mut_ptr(),
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        };
+        out.truncate(n);
+        (n > 0).then_some((Tunnel { key, chal, own }, out))
+    }
+    /// The board's answer as a line; empty: none yet. `None`: not from that board, or not for this question.
+    pub fn answer(self, sealed: &[u8]) -> Option<Vec<u8>> {
+        let mut line = vec![0u8; 512];
+        let n = unsafe {
+            ffi::hmc_tunnel_from(
+                self.key.as_ptr(),
+                self.chal.as_ptr(),
+                self.own.as_ptr(),
+                sealed.as_ptr(),
+                sealed.len(),
+                line.as_mut_ptr(),
+                line.len(),
+            )
+        };
+        line.truncate(usize::try_from(n).ok()?);
+        Some(line)
+    }
+}
+/// The board's half, for tests: what came out of the box, as a line; and an answer to that box.
+pub fn test_board_opens(key: &[u8; 32], chal: &[u8; 16], sealed: &[u8]) -> Option<Vec<u8>> {
+    let mut line = vec![0u8; 512];
+    let n = unsafe {
+        ffi::hmc_test_tunnel_board(
+            key.as_ptr(),
+            chal.as_ptr(),
+            sealed.as_ptr(),
+            sealed.len(),
+            line.as_mut_ptr(),
+            line.len(),
+        )
+    };
+    line.truncate(usize::try_from(n).ok()?);
+    Some(line)
+}
+pub fn test_board_answers(key: &[u8; 32], chal: &[u8; 16], sealed: &[u8], line: &[u8]) -> Vec<u8> {
+    let mut out = vec![0u8; 256];
+    let n = unsafe {
+        ffi::hmc_test_tunnel_answer(
+            key.as_ptr(),
+            chal.as_ptr(),
+            sealed.as_ptr(),
+            line.as_ptr(),
+            line.len(),
+            out.as_mut_ptr(),
+            out.len(),
+        )
+    };
+    out.truncate(n);
+    out
 }

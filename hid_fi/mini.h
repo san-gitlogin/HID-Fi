@@ -46,7 +46,8 @@ using Book = hm::Book<ENTRIES>;
 
 struct Air  { uint8_t mac[6]; uint16_t n; uint8_t b[hm::S_WIRE]; };    // a press and its answers, or 20 ms of sound
 struct Key  { uint32_t at; char s[48]; };                              // a shortcut on its way to loop()
-struct Line { uint8_t n; uint8_t b[hm::P_MAX]; };                     // n 0: a line that was damaged on its way
+struct Line { uint8_t n; uint8_t b[hm::P_MAX]; uint8_t from = 0; };  // from 0: the cable; else a paired computer over WiFi (tunnel.h).
+                     // n 0: a line that was damaged on its way
 
 // Counters for loop() to read; each is written by the task alone.
 struct Seen {
@@ -58,7 +59,7 @@ struct Seen {
     volatile int      lines = 0, ears = 0;                            // computers on the WiFi line; those that take sound
 };
 static Seen seen;
-static QueueHandle_t airQ = nullptr, inQ = nullptr, outQ = nullptr, keyQ = nullptr;
+static QueueHandle_t airQ = nullptr, inQ = nullptr, outQ = nullptr, keyQ = nullptr, webQ = nullptr;   // webQ: the one newest answer for a computer over WiFi
 static SemaphoreHandle_t sent = nullptr, lock = nullptr;             // lock: the book is read and changed by the task, and by a page that asks (Held)
 static bool (*isStill)() = nullptr, (*isThere)() = nullptr;
 static volatile bool stopNow = false, stopped = false;
@@ -513,6 +514,12 @@ struct Core {
         keys(); if (!seen.radio) radioUp(); seen.core = id; seen.home = on = true;
     }
     void line(const Line& l) {
+        if (l.from) {                                                  // the talk that makes this board part of a home, nothing else: a line has its own way (LINE)
+            if (!l.n || l.b[0] == hm::CARRY) return;
+            Line o; o.n = plug.take(l.b, l.n, o.b); o.from = l.from; if (o.n) xQueueOverwrite(webQ, &o);
+            if (plug.changed) wake();
+            return;
+        }
         if (l.n > 1 && l.b[0] == hm::CARRY) { cableToo = true; carried(l.b + 1, l.n - 1); return; }
         Line o; o.n = plug.take(l.b, l.n ? l.n : -1, o.b); xQueueSend(outQ, &o, pdMS_TO_TICKS(200));
         if (plug.changed) wake();
@@ -578,8 +585,8 @@ static bool start() {
     void* m = heap_caps_malloc(sizeof(Core), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!m) return false;                                             // no PSRAM: 60 KB of the inner memory are not ours to take
     core = new (m) Core();
-    airQ = xQueueCreateWithCaps(24, sizeof(Air), MALLOC_CAP_SPIRAM); inQ = xQueueCreate(12, sizeof(Line)); outQ = xQueueCreate(12, sizeof(Line)); keyQ = xQueueCreate(8, sizeof(Key)); sent = xSemaphoreCreateBinary(); lock = xSemaphoreCreateMutex();
-    if (!lock || !airQ || !inQ || !outQ || !keyQ || !sent) return false;
+    airQ = xQueueCreateWithCaps(24, sizeof(Air), MALLOC_CAP_SPIRAM); inQ = xQueueCreate(12, sizeof(Line)); webQ = xQueueCreate(1, sizeof(Line)); outQ = xQueueCreate(12, sizeof(Line)); keyQ = xQueueCreate(8, sizeof(Key)); sent = xSemaphoreCreateBinary(); lock = xSemaphoreCreateMutex();
+    if (!lock || !airQ || !inQ || !webQ || !outQ || !keyQ || !sent) return false;
     esp_read_mac(core->plug.mac, ESP_MAC_WIFI_STA);
     return seen.running = xTaskCreatePinnedToCore(task, "mini", 8192, nullptr, 3, nullptr, 0) == pdPASS;
 }
@@ -605,6 +612,19 @@ static bool cableIn(HardwareSerial& s) {
         if (c == '\n') { inside = false; break; }
     }
     return true;
+}
+// The same talk with a paired computer over WiFi (companion.h, "home"). n 0: it only asks whether there is an answer. -1: this board cannot;
+// else the length of the answer in out, 0 when there is none yet. Never waits: the computer asks again.
+static int web(int slot, const uint8_t* b, size_t n, uint8_t* out) {
+    if (!start()) return -1;
+    Line l; const uint8_t from = 1 + slot;
+    if (n) {
+        xQueueReceive(webQ, &l, 0);                                    // an answer to something older helps nobody
+        l.n = n; memcpy(l.b, b, n); l.from = from; if (xQueueSend(inQ, &l, 0) != pdTRUE) seen.cableLost++;
+        return 0;
+    }
+    if (xQueuePeek(webQ, &l, 0) != pdTRUE || l.from != from || xQueueReceive(webQ, &l, 0) != pdTRUE) return 0;
+    memcpy(out, l.b, l.n); return l.n;
 }
 static void cableOut(HardwareSerial& s) {
     Line l; char t[hm::P_LINE + 1];
@@ -703,7 +723,7 @@ static void forget() {                                                // factory
         stopNow = true; for (int i = 0; i < 500 && !stopped; i++) delay(10);
         if (!stopped) return;                                         // never free what a task still uses; the caller sees home still true
         heap_caps_free(core); core = nullptr;
-        vQueueDeleteWithCaps(airQ); vQueueDelete(inQ); vQueueDelete(outQ); vQueueDelete(keyQ); vSemaphoreDelete(sent); vSemaphoreDelete(lock); airQ = inQ = outQ = keyQ = nullptr; sent = lock = nullptr;
+        vQueueDeleteWithCaps(airQ); vQueueDelete(inQ); vQueueDelete(webQ); vQueueDelete(outQ); vQueueDelete(keyQ); vSemaphoreDelete(sent); vSemaphoreDelete(lock); airQ = inQ = outQ = keyQ = webQ = nullptr; sent = lock = nullptr;
         stopNow = stopped = false;
     }
     for (uint32_t a : HOME_AT) eraseSector(a);

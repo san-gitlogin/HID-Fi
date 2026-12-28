@@ -6,6 +6,7 @@
 #include "wire.h"
 #include "house.h"
 #include "sound.h"
+#include "tunnel.h"
 using namespace hm;
 
 extern "C" {
@@ -55,6 +56,19 @@ void hmc_adopt_in(void* a, const uint8_t* m, int n, uint32_t now) { ((Adopt*)a)-
 int hmc_adopt_state(void* a, bool* must_save, bool* ask, int* node, bool* belongs, bool* mine, uint16_t* place, uint8_t* mac, char* why, size_t room) { const Adopt& q = *(Adopt*)a; *must_save = q.mustSave; *ask = q.ask; *node = q.node; *belongs = q.belongs; *mine = q.mine; *place = q.place; memcpy(mac, q.mac, 6); const size_t n = q.why.size() < room - 1 ? q.why.size() : room - 1; memcpy(why, q.why.data(), n); why[n] = 0; return q.state; }
 size_t hmc_adopt_plain(void* a, uint8_t* out, size_t room) { return hmc_house_plain(&((Adopt*)a)->h, out, room); }
 void hmc_adopt_saved(void* a) { ((Adopt*)a)->saved(); }
+
+// The cable's lines through a paired HID-Fi's web address (tunnel.h). A line, or nothing, -> own | encrypted | tag; 0: that is no line.
+size_t hmc_tunnel_to(const uint8_t* key, const uint8_t* chal, const char* line, size_t len, uint8_t* own, uint8_t* out, size_t room) {
+    Lines l; int n = 0; for (size_t i = 0; i < len && !n; i++) n = l.take(line[i]); if (n < 0 || (len && !n) || room < T_MAX) return 0;
+    hm_random(own, T_OWN); memcpy(out, own, T_OWN); const size_t k = shut(key, T_BOARD, chal, own, l.b, n, out + T_OWN); return k ? T_OWN + k : 0; }
+// -> the length of the line, 0: no answer yet, -1: not from that board
+int hmc_tunnel_from(const uint8_t* key, const uint8_t* chal, const uint8_t* own, const uint8_t* in, size_t n, char* line, size_t room) {
+    uint8_t b[P_MAX]; const int k = unshut(key, T_COMPUTER, chal, own, in, n, b); if (k <= 0 || room < P_LINE + 1) return k < 0 ? -1 : 0; return (int)toLine(b, k, line); }
+// The board's half, for tests.
+int hmc_test_tunnel_board(const uint8_t* key, const uint8_t* chal, const uint8_t* in, size_t n, char* line, size_t room) {
+    uint8_t b[P_MAX]; if (n < T_OWN) return -1; const int k = unshut(key, T_BOARD, chal, in, in + T_OWN, n - T_OWN, b); if (k <= 0 || room < P_LINE + 1) return k < 0 ? -1 : 0; return (int)toLine(b, k, line); }
+size_t hmc_test_tunnel_answer(const uint8_t* key, const uint8_t* chal, const uint8_t* own, const char* line, size_t len, uint8_t* out, size_t room) {
+    Lines l; int n = 0; for (size_t i = 0; i < len && !n; i++) n = l.take(line[i]); if (n < 0 || room < T_MAX) return 0; return shut(key, T_COMPUTER, chal, own, l.b, n, out); }
 
 // Characters from a cable -> messages of ours. > 0: so many bytes in out; 0: nothing yet; -1: ours, and damaged
 void* hmc_lines() { return new (std::nothrow) Lines(); }

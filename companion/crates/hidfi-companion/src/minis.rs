@@ -6,17 +6,22 @@
 //! Several at once are done one after the other, each named by its own address, never by its place in a list.
 use crate::store::Store;
 use hidfi_flash::port::Port;
-use hidfi_mini::home::{Adopt, Become, House, State, Status};
+use hidfi_mini::home::{Adopt, Become, Home, House, State, Status};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+pub mod line;
+mod web;
+
 /// So long a board has to say who it is; a Mini needs a few milliseconds, one that has just been plugged in about a second.
 const LOOK: Duration = Duration::from_millis(3500);
 /// How often the cables are looked at.
 const TURN: Duration = Duration::from_millis(700);
+/// How often the lines to the HID-Fis are looked at, while there is one.
+const STEP: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OnCable {
@@ -52,6 +57,15 @@ pub struct Said {
     pub good: bool,
     pub text: String,
 }
+/// A HID-Fi that could join the home.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OnNet {
+    pub mac: String,
+    pub busy: bool,
+    pub note: Option<(bool, String)>,
+    /// It asks for a yes: it belongs to another home.
+    pub ask: bool,
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MinisView {
     /// There is a home on this computer.
@@ -61,6 +75,10 @@ pub struct MinisView {
     /// `hidfi_mini::home::House::list`: nodes and cores.
     pub list: Value,
     pub cables: Vec<Cable>,
+    /// HID-Fis this computer is paired with and reaches now, that are not in the home yet.
+    pub boards: Vec<OnNet>,
+    /// No HID-Fi has the latest changes yet, and it has had the time.
+    pub waiting: bool,
     pub said: Said,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +88,11 @@ pub enum Do {
         mac: String,
         name: String,
         room: String,
+        yes: bool,
+    },
+    /// Make the HID-Fi with this address, paired with this computer, part of the home; the first one begins the home.
+    Join {
+        mac: String,
         yes: bool,
     },
     Rename {
@@ -97,17 +120,22 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
             .map(str::to_string)
     };
     let node = || v["node"].as_i64().and_then(|n| i32::try_from(n).ok());
+    let mac = || {
+        text("mac")
+            .filter(|m| m.len() == 12 && m.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map(|m| m.to_ascii_uppercase())
+    };
     match v["op"].as_str()? {
-        "setup" => {
-            let mac = text("mac")
-                .filter(|m| m.len() == 12 && m.bytes().all(|b| b.is_ascii_hexdigit()))?;
-            Some(Do::SetUp {
-                mac: mac.to_ascii_uppercase(),
-                name: text("name")?,
-                room: text("room")?,
-                yes: v["yes"] == true,
-            })
-        }
+        "setup" => Some(Do::SetUp {
+            mac: mac()?,
+            name: text("name")?,
+            room: text("room")?,
+            yes: v["yes"] == true,
+        }),
+        "join" => Some(Do::Join {
+            mac: mac()?,
+            yes: v["yes"] == true,
+        }),
         "rename" => Some(Do::Rename {
             node: node()?,
             name: text("name")?,
@@ -145,6 +173,34 @@ pub struct Chip {
 pub trait Cables: Send {
     fn list(&self) -> Vec<Chip>;
     fn open(&self, path: &str) -> Result<Box<dyn Port + Send>, String>;
+}
+/// A HID-Fi that answers on the network: its address and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Board {
+    pub mac: String,
+    pub base: String,
+}
+pub trait Boards: Send {
+    /// Those this computer reaches now.
+    fn list(&self) -> Vec<Board>;
+    /// One request to /api/companion. `Err`: the board's word for what is wrong, or that it was not reached.
+    fn post(&self, base: &str, r: &hidfi_core::proto::Request) -> Result<Value, String>;
+    /// The line for the home's book (line.rs).
+    fn line(&self, base: &str) -> std::io::Result<Box<dyn line::Wire>> {
+        Ok(Box::new(line::Tcp::to(base)?))
+    }
+    fn wait(&self, d: Duration) {
+        std::thread::sleep(d);
+    }
+}
+pub struct NoBoards;
+impl Boards for NoBoards {
+    fn list(&self) -> Vec<Board> {
+        Vec::new()
+    }
+    fn post(&self, _: &str, _: &hidfi_core::proto::Request) -> Result<Value, String> {
+        Err("none".into())
+    }
 }
 pub struct RealCables;
 impl Cables for RealCables {
@@ -193,6 +249,7 @@ impl Worker {
     pub fn start(
         store: Store,
         cables: Box<dyn Cables>,
+        boards: Box<dyn Boards>,
         view: Arc<Mutex<MinisView>>,
         changed: impl Fn() + Send + 'static,
     ) -> Worker {
@@ -203,9 +260,14 @@ impl Worker {
                 Run {
                     store,
                     cables,
+                    boards,
+                    near: BTreeMap::new(),
                     view,
                     changed: Box::new(changed),
                     house: None,
+                    lines: Default::default(),
+                    looked: None,
+                    ours: vec![],
                     damaged: false,
                     seen: BTreeMap::new(),
                     said: Said::default(),
@@ -232,9 +294,15 @@ impl Worker {
 struct Run {
     store: Store,
     cables: Box<dyn Cables>,
+    boards: Box<dyn Boards>,
+    near: BTreeMap<String, OnNet>,
     view: Arc<Mutex<MinisView>>,
     changed: Box<dyn Fn() + Send>,
-    house: Option<House>,
+    house: Option<Home>,
+    lines: line::Lines,
+    looked: Option<Instant>,
+    /// The addresses of the home's HID-Fis, as of the last look: the lines ask twenty times a second.
+    ours: Vec<String>,
     damaged: bool,
     seen: BTreeMap<String, Cable>,
     said: Said,
@@ -243,16 +311,20 @@ struct Run {
 impl Run {
     fn run(mut self, rx: Receiver<Msg>) {
         match self.store.home(|b| House::read(b).is_some()) {
-            Ok(b) => self.house = b.and_then(|b| House::read(&b)),
+            Ok(b) => self.house = b.and_then(|b| line::home(&b)),
             Err(()) => self.damaged = true,
         }
         self.show();
         loop {
-            self.look();
-            match rx.recv_timeout(TURN) {
+            if self.looked.is_none_or(|t| t.elapsed() >= TURN) {
+                self.look();
+                self.looked = Some(Instant::now());
+            }
+            self.talk_lines();
+            match rx.recv_timeout(if self.lines.any() { STEP } else { TURN }) {
                 Ok(Msg::Do(d, done)) => {
                     let said = match &d {
-                        Do::SetUp { .. } => None, // told on its own card
+                        Do::SetUp { .. } | Do::Join { .. } => None, // told on its own card
                         Do::Rename { .. } => Some("Saved."),
                         Do::Shortcut { .. } => Some("Saved."),
                         Do::Remove { .. } => {
@@ -260,6 +332,10 @@ impl Run {
                         }
                     };
                     let r = self.act(d);
+                    let now = self.t0.elapsed().as_millis() as u32;
+                    if let Some(h) = self.house.as_mut() {
+                        self.lines.touched(h, now);
+                    }
                     if let Some(good) = said {
                         let text = r.as_ref().err().map_or(good.to_string(), |e| sentence(e));
                         self.said = Said {
@@ -280,13 +356,19 @@ impl Run {
         let v = MinisView {
             home: self.house.is_some(),
             damaged: self.damaged,
-            list: self.house.as_mut().map(|h| h.list()).unwrap_or_default(),
+            list: self
+                .house
+                .as_mut()
+                .map(|h| h.house().list())
+                .unwrap_or_default(),
             cables: self
                 .seen
                 .values()
                 .filter(|c| c.is != OnCable::Else)
                 .cloned()
                 .collect(),
+            boards: self.near.values().cloned().collect(),
+            waiting: self.house.is_some() && self.lines.waiting(),
             said: self.said.clone(),
         };
         let mut now = self.view.lock().unwrap_or_else(|e| e.into_inner());
@@ -300,7 +382,7 @@ impl Run {
         let Some(h) = self.house.as_mut() else {
             return Ok(());
         };
-        let p = h.plain();
+        let p = h.house().plain();
         if p.is_empty() {
             return Err("The home's book is full.".into());
         }
@@ -316,6 +398,26 @@ impl Run {
     }
     /// What came and what went. New ones are asked who they are.
     fn look(&mut self) {
+        let ours = self.cores();
+        self.ours = ours.iter().map(|c| c.1.clone()).collect();
+        let near: Vec<String> = self
+            .boards
+            .list()
+            .into_iter()
+            .filter(|b| {
+                hidfi_core::discovery::Mac::parse(&b.mac)
+                    .is_some_and(|m| self.store.key_for(&m).is_some())
+            })
+            .map(|b| b.mac)
+            .filter(|m| !ours.iter().any(|c| c.1 == *m))
+            .collect();
+        self.near.retain(|m, _| near.contains(m));
+        for mac in near {
+            self.near.entry(mac.clone()).or_insert(OnNet {
+                mac,
+                ..Default::default()
+            });
+        }
         let chips = self.cables.list();
         self.seen.retain(|m, _| chips.iter().any(|c| c.mac == *m));
         for c in chips {
@@ -347,12 +449,29 @@ impl Run {
     /// One talk over one cable, to its end.
     fn talk(&mut self, c: &Chip, to: Become, yes: bool, most: Duration) -> Result<Status, String> {
         let mut port = self.cables.open(&c.path)?;
+        let gone = |_| "The Mini was unplugged.".to_string();
+        Self::through(
+            &mut *port,
+            &mut self.house,
+            &self.store,
+            self.t0,
+            (to, yes, most),
+            gone,
+        )
+    }
+    fn through(
+        port: &mut dyn Port,
+        house: &mut Option<Home>,
+        store: &Store,
+        t0: Instant,
+        (to, yes, most): (Become, bool, Duration),
+        gone: impl Fn(std::io::Error) -> String,
+    ) -> Result<Status, String> {
         let start = Instant::now();
         // Looking needs a home for nothing but the comparison: without one, an empty one that is thrown away.
         let mut none = None;
-        let (t0, store) = (self.t0, &self.store);
-        let house = match self.house.as_mut() {
-            Some(h) => h,
+        let house = match house.as_mut() {
+            Some(h) => h.house(),
             None => none.insert(House::fresh()),
         };
         let mut a = Adopt::new(house, to, yes, t0.elapsed().as_millis() as u32);
@@ -379,14 +498,125 @@ impl Run {
                 });
             }
             let now = t0.elapsed().as_millis() as u32;
-            let gone = |_| "The Mini was unplugged.".to_string();
             if let Some(l) = a.out(now) {
-                port.write_all(b"\n").map_err(gone)?;
-                port.write_all(&l).map_err(gone)?;
+                port.write_all(b"\n").map_err(&gone)?;
+                port.write_all(&l).map_err(&gone)?;
             }
-            let n = port.read(&mut buf, 20).map_err(gone)?;
+            let n = port.read(&mut buf, 20).map_err(&gone)?;
             a.input(&buf[..n], now);
         }
+    }
+    /// The lines to the HID-Fis: each gets what changed here, and what was changed there is written down here.
+    fn talk_lines(&mut self) {
+        let Some(home) = self.house.as_mut().filter(|_| !self.ours.is_empty()) else {
+            return;
+        };
+        let near: Vec<(String, String)> = self
+            .boards
+            .list()
+            .into_iter()
+            .filter(|b| self.ours.contains(&b.mac))
+            .map(|b| (b.mac, b.base))
+            .collect();
+        let was = self.lines.waiting();
+        let now = self.t0.elapsed().as_millis() as u32;
+        let news = self.lines.tick(home, &near, now, |b| self.boards.line(b));
+        if news {
+            let _ = self.save(false); // it is in the log; the HID-Fi still has it, and gives it again after the next start
+        }
+        if news || was != self.lines.waiting() {
+            self.show();
+        }
+    }
+    /// The HID-Fis of the home: number and address.
+    fn cores(&mut self) -> Vec<(i32, String)> {
+        let l = self
+            .house
+            .as_mut()
+            .map(|h| h.house().list())
+            .unwrap_or_default();
+        l["cores"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|c| {
+                Some((
+                    c["core"].as_i64()? as i32,
+                    c["mac"].as_str()?.to_uppercase(),
+                ))
+            })
+            .collect()
+    }
+    fn join(&mut self, mac: &str, yes: bool) -> Result<(), String> {
+        let Some(n) = self.near.get_mut(mac) else {
+            return Err("This HID-Fi cannot be reached now.".into());
+        };
+        (n.busy, n.note, n.ask) = (true, None, false);
+        self.show();
+        let r = self.join_now(mac, yes);
+        let n = self.near.get_mut(mac).expect("only this thread takes out");
+        n.busy = false;
+        match r {
+            Ok(s) if s.state == State::Good => {
+                self.near.remove(mac);
+                Ok(())
+            }
+            r => {
+                let (why, ask) = match r {
+                    Ok(s) => (sentence(&s.why), s.ask),
+                    Err(e) => (e, false),
+                };
+                (n.note, n.ask) = (Some((false, why.clone())), ask);
+                Err(why)
+            }
+        }
+    }
+    fn join_now(&mut self, mac: &str, yes: bool) -> Result<Status, String> {
+        let gone = "This HID-Fi cannot be reached now.";
+        let board = self
+            .boards
+            .list()
+            .into_iter()
+            .find(|b| b.mac == mac)
+            .ok_or(gone)?;
+        let key = hidfi_core::discovery::Mac::parse(mac)
+            .and_then(|m| self.store.key_for(&m))
+            .ok_or("This HID-Fi is not paired with this computer.")?;
+        let used = self.cores();
+        let number = (0..8)
+            .find(|n| !used.iter().any(|c| c.0 == *n))
+            .ok_or("This home is full: 8 HID-Fis.")?;
+        if self.house.is_none() {
+            // The first one begins the home. It stands on the disk before the board gets its key: a home that only the board knows is lost.
+            self.house = Some(Home::new(House::fresh()));
+            if let Err(e) = self.save(false) {
+                self.house = None;
+                return Err(e);
+            }
+        }
+        let mut port = web::WebPort::new(&*self.boards, board, self.store.state().id, key);
+        let (t0, most) = (self.t0, Duration::from_secs(20));
+        // Has it a number of this home already (a book from before it joined)? It keeps that one.
+        let s = Self::through(
+            &mut port,
+            &mut self.house,
+            &self.store,
+            t0,
+            (Become::Look, false, most),
+            |e| e.to_string(),
+        )?;
+        let number = match s.place {
+            p @ 48..=55 if s.state == State::Good && s.mine => p as i32 - 48,
+            _ => number,
+        };
+        Self::through(
+            &mut port,
+            &mut self.house,
+            &self.store,
+            t0,
+            (Become::Core { number }, yes, most),
+            |e| e.to_string(),
+        )
     }
     fn act(&mut self, d: Do) -> Result<(), String> {
         if self.damaged {
@@ -401,6 +631,9 @@ impl Run {
         {
             return self.set_up(&mac, name.trim(), room.trim(), yes);
         }
+        if let Do::Join { mac, yes } = d {
+            return self.join(&mac, yes);
+        }
         let h = self
             .house
             .as_mut()
@@ -411,15 +644,15 @@ impl Run {
             None
         };
         match d {
-            Do::Rename { node, name, room } => h.rename(node, name.trim(), room.trim()),
+            Do::Rename { node, name, room } => h.house().rename(node, name.trim(), room.trim()),
             Do::Shortcut {
                 node,
                 button,
                 core,
                 keys,
-            } => h.shortcut(node, button, core, keys.trim()),
-            Do::Remove { node } => h.remove(node),
-            Do::SetUp { .. } => unreachable!(),
+            } => h.house().shortcut(node, button, core, keys.trim()),
+            Do::Remove { node } => h.house().remove(node),
+            Do::SetUp { .. } | Do::Join { .. } => unreachable!(),
         }?;
         for c in self.seen.values_mut() {
             if removed.is_some_and(|n| c.is == OnCable::Ours(n)) {

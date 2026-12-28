@@ -17,7 +17,7 @@ struct Desk {
     pull_after: Option<usize>,
 }
 #[derive(Clone, Default)]
-struct Fake(Arc<Mutex<Desk>>);
+struct Fake(Arc<Mutex<Desk>>, FakeNet);
 struct FakePort {
     desk: Fake,
     mac: String,
@@ -85,6 +85,134 @@ impl Port for FakePort {
     }
     fn sleep_ms(&mut self, _: u32) {}
 }
+/// HID-Fis on the network, each with companion.h's op "home" around the same rules as on the chip.
+#[derive(Default)]
+struct Net {
+    boards: Vec<(String, TestMini)>,
+    chal: u8,
+    live: Vec<[u8; 16]>,
+    answer: Vec<u8>,
+    /// What goes wrong: "old", "liar" (answers with another key), "busy" (twice too many questions), "slow" (one empty answer), "same" (one challenge for ever).
+    bad: &'static str,
+    count: usize,
+    takes_line: bool,
+    lines: usize,
+    pipe: Option<Pipe>,
+    /// Everything that was on the air, in both directions.
+    air: Vec<Vec<u8>>,
+    /// The same, opened: only the board can.
+    plain: Vec<Vec<u8>>,
+}
+#[derive(Clone, Default)]
+struct FakeNet(Arc<Mutex<Net>>);
+const PAIRED: [u8; 32] = [7; 32];
+/// The other end of a line: another holder of the same home, by the same rules.
+#[derive(Clone, Default)]
+struct Pipe(
+    Arc<
+        Mutex<(
+            std::collections::VecDeque<Vec<u8>>,
+            std::collections::VecDeque<Vec<u8>>,
+            bool,
+        )>,
+    >,
+);
+impl line::Wire for Pipe {
+    fn send(&mut self, m: &[u8]) -> io::Result<()> {
+        let mut p = self.0.lock().unwrap();
+        if p.2 {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        p.0.push_back(m.to_vec());
+        Ok(())
+    }
+    fn recv(&mut self) -> io::Result<Option<Vec<u8>>> {
+        let mut p = self.0.lock().unwrap();
+        if p.2 {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        Ok(p.1.pop_front())
+    }
+}
+impl Boards for FakeNet {
+    fn line(&self, _: &str) -> io::Result<Box<dyn line::Wire>> {
+        let mut n = self.0.lock().unwrap();
+        n.lines += 1;
+        n.pipe = n.takes_line.then(Pipe::default);
+        n.pipe
+            .clone()
+            .map(|p| Box::new(p) as Box<dyn line::Wire>)
+            .ok_or(io::ErrorKind::ConnectionRefused.into())
+    }
+    fn list(&self) -> Vec<super::Board> {
+        self.0
+            .lock()
+            .unwrap()
+            .boards
+            .iter()
+            .map(|b| super::Board {
+                mac: b.0.clone(),
+                base: b.0.clone(),
+            })
+            .collect()
+    }
+    fn wait(&self, d: Duration) {
+        std::thread::sleep(d.min(Duration::from_millis(2)));
+    }
+    fn post(&self, base: &str, r: &hidfi_core::proto::Request) -> Result<Value, String> {
+        use hidfi_core::proto::Request;
+        use hidfi_mini::home::{test_board_answers, test_board_opens};
+        let mut n = self.0.lock().unwrap();
+        n.count += 1;
+        if n.bad == "gone" {
+            return Err("connection refused".into());
+        }
+        if n.bad == "busy" && n.count % 3 == 2 {
+            return Err("rate_limited".into());
+        }
+        let mut fresh = |n: &mut Net| {
+            if n.bad != "same" {
+                n.chal += 1;
+            }
+            let c = [n.chal; 16];
+            n.live.push(c);
+            hex::encode(c)
+        };
+        match r {
+            Request::Chal { .. } => Ok(serde_json::json!({"status": "ok", "chal": fresh(&mut n)})),
+            Request::Home { .. } if n.bad == "old" => Err("bad_request".into()),
+            Request::Home { chal, sealed, .. } => {
+                let (mut c, b) = ([0u8; 16], hex::decode(sealed).unwrap());
+                hex::decode_to_slice(chal, &mut c).unwrap();
+                let i = n.live.iter().position(|x| *x == c).ok_or("stale_chal")?;
+                n.live.remove(i);
+                n.air.push(b.clone());
+                let line = test_board_opens(&PAIRED, &c, &b).ok_or("bad_mac")?;
+                let text = String::from_utf8_lossy(&line);
+                n.plain.extend(
+                    text.trim()
+                        .strip_prefix("HFM ")
+                        .and_then(|h| hex::decode(h).ok()),
+                );
+                let mut out = vec![];
+                if line.is_empty() {
+                    out = std::mem::take(&mut n.answer);
+                } else {
+                    let m = &mut n.boards.iter_mut().find(|m| m.0 == base).ok_or("gone")?.1;
+                    let a = m.line(&line).unwrap_or_default();
+                    n.answer = a;
+                }
+                let key = if n.bad == "liar" { [8; 32] } else { PAIRED };
+                let sealed = test_board_answers(&key, &c, &b, &out);
+                n.air.push(sealed.clone());
+                Ok(
+                    serde_json::json!({"status": "ok", "box": hex::encode(sealed), "chal": fresh(&mut n)}),
+                )
+            }
+            _ => Err("bad_request".into()),
+        }
+    }
+}
 impl Cables for Fake {
     fn list(&self) -> Vec<Chip> {
         self.0
@@ -123,6 +251,23 @@ fn mac(no: u8) -> String {
     (0..6).map(|i| format!("{:02X}", no + i)).collect()
 }
 impl Fake {
+    fn net(&self) -> FakeNet {
+        self.1.clone()
+    }
+    /// A HID-Fi on the network, paired with the computer whose folder this is.
+    fn hidfi(&self, d: &std::path::Path, no: u8) {
+        std::fs::write(
+            d.join(format!("pairing-{}.key", mac(no))),
+            hex::encode(PAIRED),
+        )
+        .unwrap();
+        self.1
+             .0
+            .lock()
+            .unwrap()
+            .boards
+            .push((mac(no), TestMini::new(no)));
+    }
     fn plug(&self, no: u8, b: &Board) {
         self.0.lock().unwrap().on.push((
             Chip {
@@ -147,9 +292,15 @@ impl App {
         let changes = Arc::new(AtomicUsize::new(0));
         let c = changes.clone();
         let store = Store::open(dir.to_path_buf()).unwrap();
-        let w = Worker::start(store, Box::new(f.clone()), v.clone(), move || {
-            c.fetch_add(1, Ordering::Relaxed);
-        });
+        let w = Worker::start(
+            store,
+            Box::new(f.clone()),
+            Box::new(f.net()),
+            v.clone(),
+            move || {
+                c.fetch_add(1, Ordering::Relaxed);
+            },
+        );
         App { w, v, changes }
     }
     fn view(&self) -> MinisView {
@@ -528,4 +679,272 @@ fn what_became_of_it_is_told_once_with_a_number() {
         })
         .is_err());
     assert_eq!(app.view().said.no, 2);
+}
+
+fn join(app: &App, no: u8, yes: bool) -> Result<(), String> {
+    app.until("the HID-Fi is offered", |v| {
+        v.boards.iter().any(|b| b.mac == mac(no))
+    });
+    app.act(Do::Join { mac: mac(no), yes })
+}
+fn cores(v: &MinisView) -> Vec<(i64, String)> {
+    v.list["cores"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| {
+            (
+                c["core"].as_i64().unwrap(),
+                c["mac"].as_str().unwrap().to_uppercase(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_hidfi_begins_the_home_and_then_a_mini_can_join() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    let app = App::on(d.path(), &f);
+    f.plug(1, &mini(1));
+    app.until("a new Mini", |v| is(v, 1) == Some(OnCable::New));
+    assert!(app
+        .set_up(1, "Hall", false)
+        .unwrap_err()
+        .contains("no HID-Fi yet"));
+    assert_eq!(join(&app, 100, false), Ok(()));
+    let v = app.view();
+    assert_eq!(
+        (cores(&v), v.boards.len()),
+        (vec![(0, mac(100))], 0),
+        "in the home, and not offered any more"
+    );
+    assert_eq!(app.set_up(1, "Hall", false), Ok(()));
+    // A second one gets the next number, and both are there after a new start
+    f.hidfi(d.path(), 120);
+    assert_eq!(join(&app, 120, false), Ok(()));
+    app.w.quit();
+    std::thread::sleep(Duration::from_millis(50));
+    let app = App::on(d.path(), &f);
+    app.until("the same home", |v| {
+        cores(v) == vec![(0, mac(100)), (1, mac(120))] && v.boards.is_empty()
+    });
+}
+
+#[test]
+fn a_hidfi_of_another_home_needs_a_yes_and_one_of_ours_keeps_its_number() {
+    let (a, b, f) = (dir(), dir(), Fake::default());
+    f.hidfi(a.path(), 100);
+    f.hidfi(b.path(), 100);
+    f.1 .0.lock().unwrap().boards.pop();
+    let first = App::on(a.path(), &f);
+    join(&first, 100, false).unwrap();
+    // Its book from before that: the HID-Fi says itself that it is ours, and which number
+    first.w.quit();
+    std::thread::sleep(Duration::from_millis(50));
+    std::fs::copy(a.path().join("home.before.key"), a.path().join("home.key")).unwrap();
+    let first = App::on(a.path(), &f);
+    assert_eq!(join(&first, 100, false), Ok(()));
+    assert_eq!(cores(&first.view()), vec![(0, mac(100))]);
+    first.w.quit();
+    std::thread::sleep(Duration::from_millis(50));
+    let app = App::on(b.path(), &f);
+    assert_eq!(
+        join(&app, 100, false),
+        Err("It belongs to another home.".into())
+    );
+    assert!(app.view().boards[0].ask && cores(&app.view()).is_empty());
+    assert_eq!(join(&app, 100, true), Ok(()));
+}
+
+#[test]
+fn what_goes_wrong_over_the_network_is_said_and_changes_nothing() {
+    for (bad, says) in [
+        ("old", "needs an update"),
+        ("liar", "did not come from your HID-Fi"),
+        ("gone", "does not answer"),
+    ] {
+        let (d, f) = (dir(), Fake::default());
+        f.hidfi(d.path(), 100);
+        let app = App::on(d.path(), &f);
+        app.until("offered", |v| v.boards.len() == 1);
+        f.1 .0.lock().unwrap().bad = bad;
+        let r = app.act(Do::Join {
+            mac: mac(100),
+            yes: false,
+        });
+        let e = r.unwrap_err();
+        assert!(e.contains(says), "{bad}: {e}");
+        assert!(cores(&app.view()).is_empty());
+        assert_eq!(app.view().boards[0].note, Some((false, e)));
+        // And the next time it works
+        f.1 .0.lock().unwrap().bad = "";
+        assert_eq!(
+            app.act(Do::Join {
+                mac: mac(100),
+                yes: false
+            }),
+            Ok(()),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn a_busy_board_is_asked_again() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    f.1 .0.lock().unwrap().bad = "busy";
+    let app = App::on(d.path(), &f);
+    assert_eq!(join(&app, 100, false), Ok(()));
+}
+
+#[test]
+fn the_homes_key_is_never_on_the_air() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    f.1 .0.lock().unwrap().bad = "same";
+    let app = App::on(d.path(), &f);
+    join(&app, 100, false).unwrap();
+    app.w.quit();
+    let file = std::fs::read(d.path().join("home.key")).unwrap();
+    let n = f.1 .0.lock().unwrap();
+    assert!(n.air.len() >= 6);
+    let sixteen: std::collections::HashSet<&[u8]> = file
+        .windows(8)
+        .filter(|w| w.iter().filter(|b| **b == 0).count() < 3)
+        .collect();
+    let shows = |m: &Vec<u8>| m.windows(8).any(|w| sixteen.contains(w));
+    assert!(
+        n.plain.iter().any(shows),
+        "opened by the board, the key is there: this test can see it"
+    );
+    assert!(
+        !n.air.iter().any(shows),
+        "a piece of the home's file was on the air"
+    );
+}
+
+/// What the HID-Fi at the other end knows, after both have talked until `f` or 8 s.
+fn other_end(
+    f: &Fake,
+    there: &mut Home,
+    change: impl FnOnce(&mut House),
+    what: impl Fn(&Value) -> bool,
+) -> Value {
+    let end = Instant::now() + Duration::from_secs(8);
+    let pipe = loop {
+        if let Some(p) = f.1 .0.lock().unwrap().pipe.clone() {
+            break p;
+        }
+        assert!(Instant::now() < end, "no line was opened");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let t = Instant::now();
+    let ms = |t: Instant| t.elapsed().as_millis() as u32;
+    let l = there.open(9, false, ms(t));
+    change(there.house());
+    there.touched(ms(t));
+    while Instant::now() < end {
+        while let Some(m) = pipe.0.lock().unwrap().0.pop_front() {
+            there.input(l, &m, ms(t));
+        }
+        while let Some(m) = there.out(l, ms(t)) {
+            pipe.0.lock().unwrap().1.push_back(m);
+        }
+        if what(&there.house().list()) && there.state(l, ms(t)).same {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    there.house().list()
+}
+
+#[test]
+fn the_hidfi_learns_each_change_and_a_name_given_there_comes_back() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    f.1 .0.lock().unwrap().takes_line = true;
+    let app = App::on(d.path(), &f);
+    join(&app, 100, false).unwrap();
+    let mut there =
+        Home::new(House::read(&std::fs::read(d.path().join("home.key")).unwrap()).unwrap());
+    f.plug(1, &mini(1));
+    app.until("new", |v| is(v, 1) == Some(OnCable::New));
+    app.set_up(1, "Hall", false).unwrap();
+    let l = other_end(&f, &mut there, |_| (), |l| l["nodes"][0]["name"] == "Hall");
+    assert_eq!(l["nodes"][0]["name"], "Hall");
+    // Renamed on the dashboard: here too, and on the disk
+    other_end(
+        &f,
+        &mut there,
+        |h| h.rename(1, "Entrance", "Below").unwrap(),
+        |_| true,
+    );
+    app.until("the name from the dashboard", |v| {
+        v.list["nodes"][0]["name"] == "Entrance"
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(
+        House::read(&std::fs::read(d.path().join("home.key")).unwrap())
+            .unwrap()
+            .list()["nodes"][0]["name"],
+        "Entrance"
+    );
+}
+
+#[test]
+fn a_broken_line_is_opened_again_and_not_at_once() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    let app = App::on(d.path(), &f);
+    join(&app, 100, false).unwrap();
+    std::thread::sleep(Duration::from_millis(2500));
+    let n = f.1 .0.lock().unwrap().lines;
+    assert!(
+        (1..=2).contains(&n),
+        "tried {n} times in 2.5 s: a HID-Fi that is off is not hammered"
+    );
+    f.1 .0.lock().unwrap().takes_line = true;
+    let end = Instant::now() + Duration::from_secs(8);
+    while f.1 .0.lock().unwrap().pipe.is_none() {
+        assert!(Instant::now() < end, "never opened again");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!app.view().damaged && app.view().home);
+}
+
+#[test]
+fn a_line_over_tcp_carries_whole_messages_and_refuses_nonsense() {
+    use line::Wire;
+    use std::io::{Read, Write};
+    let Ok(door) = std::net::TcpListener::bind("127.0.0.1:8786") else {
+        eprintln!("port 8786 is in use on this computer: not tested");
+        return;
+    };
+    let mut a = line::Tcp::to("http://127.0.0.1:8080/").unwrap();
+    let (mut b, _) = door.accept().unwrap();
+    a.send(&[1, 2, 3]).unwrap();
+    let mut got = [0u8; 5];
+    b.read_exact(&mut got).unwrap();
+    assert_eq!(got, [3, 0, 1, 2, 3]);
+    assert!(
+        a.recv().unwrap().is_none(),
+        "nothing there: it does not wait"
+    );
+    let next = |a: &mut line::Tcp| {
+        let end = Instant::now() + Duration::from_secs(3);
+        loop {
+            match a.recv() {
+                Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(2)),
+                r => return r,
+            }
+        }
+    };
+    b.write_all(&[2, 0, 7]).unwrap(); // in two pieces, the next one with it
+    b.write_all(&[8, 1, 0, 9]).unwrap();
+    assert_eq!(next(&mut a).unwrap(), Some(vec![7, 8]));
+    assert_eq!(next(&mut a).unwrap(), Some(vec![9]));
+    b.write_all(&[0xFF, 0xFF]).unwrap();
+    assert!(next(&mut a).is_err(), "no message is that long");
 }

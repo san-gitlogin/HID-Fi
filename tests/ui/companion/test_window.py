@@ -912,3 +912,9 @@ def _toast(win, text):
 @then("there is no short message")
 def _no_toast(win):
     assert "on" not in (win.page.locator("#toast").get_attribute("class") or "").split()
+
+
+@then("the button for the second HID-Fi cannot be clicked")
+def _mini_second(win):
+    assert mini(win, "Add another HID-Fi").get_by_role("button").is_disabled()
+    assert win.page.locator("#mgrid > .mini h3").all_inner_texts()[-1] == "Add another HID-Fi"

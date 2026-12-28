@@ -218,6 +218,7 @@ dd span{min-width:0}
 .mini .t{color:var(--fg2);font-size:.92em;overflow-wrap:anywhere}.mini .t:empty,.mini .chips:empty{display:none}
 .mini form{display:flex;flex-direction:column;gap:6px}.mini label{font-size:.82em;color:var(--fg3);font-weight:600}
 .mini input{min-height:var(--btn-h);padding:0 10px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--fg);font:inherit;min-width:0;user-select:text;-webkit-user-select:text}
+.mrows{display:flex;flex-direction:column;gap:8px}.mrow{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap}.mrow .t{flex:1 1 120px;min-width:0;color:var(--fg)}.mrow .n{flex:1 0 100%}
 .mini form .acts{margin-top:6px}.mini .n{font-size:.88em;color:#ff8a95;overflow-wrap:anywhere}.mini .n.good{color:#6ee7bd}
 
 /* ---- empty ---- */
@@ -658,12 +659,29 @@ function miniPatch(r,d){r.d=d;const ours=d.node!=null,form=ours?!!r.edit:d.state
   for(const x of [r.go,r.name,r.room,r.ren,r.del])x.disabled=!!d.busy;
   const nt=r.hint&&form?{text:r.hint}:d.note;set(r.n,nt?nt.text:"");r.n.className="n"+(nt&&nt.good?" good":"");
   r.n.hidden=!r.n.textContent;}
+// Which HID-Fi the Minis work with: one row each, patched like the cards.
+const MB={e:null,rows:new Map()};
+function miniBoards(m){
+  if(!MB.e){const e=MB.e=el("article","mini");e.dataset.state="new";MB.h=el("h3");MB.h.id="mb-h";e.setAttribute("aria-labelledby","mb-h");MB.t=el("div","t");MB.l=el("div","mrows");e.append(MB.h,MB.t,MB.l);}
+  set(MB.h,m.ready?"Add another HID-Fi":"Choose a HID-Fi for your Minis");
+  set(MB.t,!m.boards.length?"None can be reached now. Plug a HID-Fi in, or pair one with this computer.":m.ready?"With a second one, your Minis reach further.":"It listens to your Minis and does what they ask. It has to stay powered.");
+  const seen=new Set(),want=m.boards.map(b=>{seen.add(b.mac);let r=MB.rows.get(b.mac);
+    if(!r){r={e:el("div","mrow"),n:el("span","t"),b:el("button","btn"),s:el("div","n")};r.s.setAttribute("role","status");r.b.dataset.role="minijoin";r.e.append(r.n,r.b,r.s);MB.rows.set(b.mac,r);
+      r.b.addEventListener("click",()=>{const d=r.d,go=yes=>miniSend({op:"join",mac:d.mac,yes});
+        if(d.ask)ask("Move "+d.name+" to your home?","It belongs to another home now. That home's Minis will stop working with it.","Move it",()=>go(true),r.b);else go(false);});}
+    r.d=b;set(r.n,b.name);set(r.b,b.busy?"Setting up…":b.ask?"Move to my home":"Use this one");r.b.setAttribute("aria-label",r.b.textContent+": "+b.name);r.b.disabled=m.boards.some(x=>x.busy);
+    r.b.classList.toggle("primary",!m.ready);set(r.s,b.note?b.note.text:"");r.s.hidden=!b.note;return r.e;});
+  for(const [k,r] of MB.rows)if(!seen.has(k)){r.e.remove();MB.rows.delete(k);}
+  const now=[...MB.l.children];if(now.length!==want.length||now.some((x,i)=>x!==want[i]))MB.l.replaceChildren(...want);
+  return MB.e;}
 function renderMinis(m){
   const all=[...m.cables.map(d=>["c"+d.mac,d]),...m.nodes.map(d=>["n"+d.mac,d])];
   $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
   const seen=new Set(),want=all.map(([k,d])=>{seen.add(k);let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}miniPatch(r,d);return r.e;});
   for(const [k,r] of MI.cards)if(!seen.has(k)){r.e.remove();MI.cards.delete(k);}
+  // First of all when nothing works without it; last, and only if there is one, when it is an extra.
+  if(all.length&&!m.damaged){if(!m.ready)want.unshift(miniBoards(m));else if(m.boards.length)want.push(miniBoards(m));}
   const g=$("mgrid"),now=[...g.children];
   if(now.length!==want.length||now.some((x,i)=>x!==want[i])){const f=document.activeElement;g.replaceChildren(...want);if(f&&g.contains(f))f.focus();}
   if(MI.said!==null&&m.said.no!==MI.said&&m.said.no)toast(m.said.text);MI.said=m.said.no;}

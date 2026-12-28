@@ -439,6 +439,49 @@ pub fn all() -> Vec<(&'static str, View)> {
             ("0A0B0C000002", Others, false, Some((false, "It did not answer."))),
             ("0A0B0C000003", Unusable("Another program is using this Mini's cable. Close it, then plug the Mini in again.".into()), false, None),
             ("0A0B0C000011", Ours(1), false, Some((true, "Hall belongs to your home now. You can unplug it.")))]))));
+        let near = |mac: &str, busy, note: Option<&str>, ask| crate::minis::OnNet {
+            mac: mac.into(),
+            busy,
+            note: note.map(|t| (false, t.into())),
+            ask,
+        };
+        let two = |m| View {
+            minis: m,
+            ..view(vec![
+                b(a, found("192.168.0.104"), Status::Online, Some(12), 0),
+                b(bb, found("192.168.0.115"), Status::Online, Some(15), 0),
+            ])
+        };
+        let mut m = minis(
+            false,
+            serde_json::json!([]),
+            vec![("0A0B0C000001", New, false, None)],
+        );
+        m.boards = vec![near(a, false, None, false)];
+        states.push(("mini-choose-hidfi", one(m.clone())));
+        m.boards = vec![
+            near(a, false, Some("It belongs to another home."), true),
+            near(
+                bb,
+                false,
+                Some("This HID-Fi needs an update before it can work with Minis."),
+                false,
+            ),
+        ];
+        states.push(("mini-hidfi-elsewhere", two(m)));
+        let mut m = minis(
+            true,
+            serde_json::json!([node(
+                1,
+                "0a0b0c000011",
+                "Hall",
+                "Upstairs",
+                vec![thing("mic", "Microphone")]
+            )]),
+            vec![],
+        );
+        m.boards = vec![near(bb, true, None, false)];
+        states.push(("minis-second-hidfi", two(m)));
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

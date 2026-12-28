@@ -22,6 +22,9 @@
 
 #include "companion_crypto.h"
 #include "esp_random.h"
+#include "src/mini/tunnel.h"
+
+namespace mini { static int web(int slot, const uint8_t* b, size_t n, uint8_t* out); }   // mini.h
 
 bool kmFromCompanion(const char* hex, const String& name);  // kb_layout.h
 uint32_t kmAutoHash();
@@ -594,6 +597,39 @@ static void compKeys(const JsonDocument& in) {
     compReply(200, d);
 }
 
+// {op:"home", id, chal, box}: this board becomes the HID-Fi of a home of Minis, asked by a paired computer. The same talk as over the cable,
+// each message encrypted and signed for itself (src/mini/tunnel.h): the key of the whole home goes through here. box: own bytes, message, tag, as
+// hex; an empty message asks for the answer. The reply carries the next challenge, so that one talk is a handful of requests.
+static void compHome(const JsonDocument& in) {
+    uint8_t id[16], chal[16], b[hm::T_MAX], m[hm::P_MAX], a[hm::P_MAX];
+    const char* box = in["box"] | "";
+    const size_t bl = strlen(box);
+    if (!comp_hex_parse(in["id"] | "", id, 16) || !comp_hex_parse(in["chal"] | "", chal, 16) || bl % 2 ||
+        bl / 2 < hm::T_OWN + hm::TAG || bl / 2 > sizeof(b) || !comp_hex_parse(box, b, bl / 2)) {
+        compRefuse(400, "bad_box", "Malformed request"); return;
+    }
+    const int i = compFindPaired(id);
+    if (i < 0) { compRefuse(404, "unknown_pc", "This computer is not paired"); return; }
+    CompPaired& c = compPaired[i];
+    if (!compChalTake(c, chal)) { compRefuse(401, "stale_chal", "Ask for a new challenge"); return; }
+    const int n = hm::unshut(c.key, hm::T_BOARD, chal, b, b + hm::T_OWN, bl / 2 - hm::T_OWN, m);
+    if (n < 0) { compRefuse(401, "bad_mac", "The request's proof is wrong"); return; }
+    const int k = mini::web(i, m, n, a);
+    comp_wipe(m, sizeof(m));
+    if (k < 0) { compRefuse(409, "no_minis", "This board cannot work with Minis"); return; }
+    uint8_t o[hm::P_MAX + hm::TAG];
+    const size_t ol = hm::shut(c.key, hm::T_COMPUTER, chal, b, a, k, o);
+    comp_wipe(a, sizeof(a));
+    if (!ol) { compRefuse(500, "no_minis", "This board cannot work with Minis"); return; }
+    char hx[2 * sizeof(o) + 1], next[33];
+    comp_hex(o, ol, hx);
+    compChalIssue(c, chal);
+    comp_hex(chal, 16, next);
+    JsonDocument d;
+    d["status"] = "ok"; d["box"] = hx; d["chal"] = next;
+    compReply(200, d);
+}
+
 static void compOta(const JsonDocument& in, uint32_t ip);   // updates, in ota.h
 static void compReset(const JsonDocument& in, uint32_t ip);              // factory reset, in hid_fi.ino
 static void compResetRequest(const JsonDocument& in, uint32_t ip);
@@ -632,6 +668,7 @@ void handleCompanionHttp() {
     else if (!strcmp(op, "ota"))    compOta(in, ip);        // hid_fi/ota.h
     else if (!strcmp(op, "bring"))  compBring(in, ip);      // D-14: to the computer's network
     else if (!strcmp(op, "keys"))   compKeys(in);           // D-56: the computer's keyboard layout
+    else if (!strcmp(op, "home"))   compHome(in);           // Minis: this board becomes part of a home
     else if (!strcmp(op, "name"))   compName(in, ip);       // a name people recognise
     else if (!strcmp(op, "reset"))  compReset(in, ip);      // docs/FACTORY_RESET.md
     else if (!strcmp(op, "reset_request")) compResetRequest(in, ip);

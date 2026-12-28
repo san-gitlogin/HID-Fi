@@ -27,7 +27,13 @@ fn main() {
     }
     let view = Arc::new(Mutex::new(MinisView::default()));
     let store = Store::open(a[0].clone().into()).expect("the folder");
-    let w = Worker::start(store, Box::new(RealCables), view.clone(), || ());
+    let w = Worker::start(
+        store,
+        Box::new(RealCables),
+        Box::new(NoBoards),
+        view.clone(),
+        || (),
+    );
     std::thread::sleep(Duration::from_millis(5000));
     let act = |d: Do| {
         let (tx, rx) = mpsc::channel();

@@ -523,7 +523,11 @@ impl Default for RealNet {
 }
 
 impl RealNet {
-    fn post(&self, base: &str, body: &hidfi_core::proto::Request) -> Result<Value, String> {
+    pub(crate) fn post(
+        &self,
+        base: &str,
+        body: &hidfi_core::proto::Request,
+    ) -> Result<Value, String> {
         let mut r = self
             .agent
             .post(&format!("{base}/api/companion"))

@@ -76,7 +76,10 @@ fn main() {
         sound: None,
         probe: Some(hidfi_companion::health::tcp_probe(Duration::from_secs(2))),
         recovery: None,
-        minis: None,
+        // HIDFI_HW_MINIS=1: the Minis on this computer's real cables; stdin takes the window's own "mini:{...}".
+        minis: std::env::var_os("HIDFI_HW_MINIS").map(|_| {
+            Box::new(hidfi_companion::minis::RealCables) as Box<dyn hidfi_companion::minis::Cables>
+        }),
         // HIDFI_HW_FACTORY=1: the real factory reset (docs/FACTORY_RESET.md) - stdin
         // "factory-reset <MAC>" starts it, as the window's countdown does.
         factory: std::env::var_os("HIDFI_HW_FACTORY").map(|_| {
@@ -106,6 +109,9 @@ fn main() {
                 "remembered": v.remembered.iter().map(|r| serde_json::json!({
                     "mac": r.mac, "url": r.url, "usb": r.usb})).collect::<Vec<_>>(),
                 "com_only": v.com_only,
+                "minis": {"home": v.minis.home, "list": v.minis.list, "said": v.minis.said.text,
+                    "cables": v.minis.cables.iter().map(|c| serde_json::json!({"mac": c.mac, "is": format!("{:?}", c.is), "busy": c.busy, "note": c.note})).collect::<Vec<_>>(),
+                    "boards": v.minis.boards.iter().map(|b| serde_json::json!({"mac": b.mac, "busy": b.busy, "ask": b.ask, "note": b.note})).collect::<Vec<_>>()},
                 "factory": v.factory.iter().map(|r| serde_json::json!({
                     "mac": r.mac, "path": r.path.as_str(), "result": r.result, "note": r.note,
                     "steps": r.steps.iter().map(|(_, s)| s.as_str()).collect::<Vec<_>>()})).collect::<Vec<_>>(),
@@ -119,6 +125,16 @@ fn main() {
         }
     });
     for line in std::io::stdin().lock().lines() {
+        if let Some(d) = line
+            .as_deref()
+            .ok()
+            .and_then(|l| hidfi_companion::minis::parse_msg(l.trim()))
+        {
+            if let Some(w) = &h.minis {
+                w.act(d, |_| ());
+            }
+            continue;
+        }
         if let Ok(Some(mac)) = line
             .as_deref()
             .map(|l| l.trim().strip_prefix("factory-reset "))

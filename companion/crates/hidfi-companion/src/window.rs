@@ -725,7 +725,7 @@ pub fn model(v: &View) -> Window {
         "updates": {"latest": v.updates.latest, "problem": v.updates.problem, "checking": v.updates.checking,
             "answer": check_answer(v)},
         "summary": summary,
-        "minis": minis_json(&v.minis),
+        "minis": minis_json(v),
         "empty": empty,
         "boards": cards.into_iter().map(|c| c.2).collect::<Vec<_>>(),
     });
@@ -736,7 +736,8 @@ pub fn model(v: &View) -> Window {
 }
 
 /// The Minis: those on a cable that are not ours yet, then the home's own. Empty: the page shows no such part.
-fn minis_json(m: &crate::minis::MinisView) -> Value {
+fn minis_json(v: &View) -> Value {
+    let m = &v.minis;
     use crate::minis::OnCable;
     let ready = m.list["cores"].as_array().is_some_and(|c| !c.is_empty());
     let cables: Vec<Value> = m
@@ -752,7 +753,7 @@ fn minis_json(m: &crate::minis::MinisView) -> Value {
                 OnCable::New => (
                     "wait",
                     "New Mini",
-                    "A HID-Fi has to belong to your home first. Then this Mini can be added here."
+                    "Choose a HID-Fi for your Minis first. Then this Mini can be added here."
                         .into(),
                 ),
                 OnCable::Others if ready => (
@@ -763,7 +764,7 @@ fn minis_json(m: &crate::minis::MinisView) -> Value {
                 OnCable::Others => (
                     "wait",
                     "Mini of another home",
-                    "A HID-Fi has to belong to your home first. Then this Mini can be added here."
+                    "Choose a HID-Fi for your Minis first. Then this Mini can be added here."
                         .into(),
                 ),
                 OnCable::Unusable(why) => ("unusable", "Mini that cannot be reached", why.clone()),
@@ -785,7 +786,21 @@ fn minis_json(m: &crate::minis::MinisView) -> Value {
             "plugged": cable.is_some(), "busy": cable.is_some_and(|c| c.busy),
             "note": cable.and_then(|c| c.note.as_ref()).map(|(good, t)| json!({"good": good, "text": t}))})
     }).collect();
-    json!({"damaged": m.damaged, "cables": cables, "nodes": nodes,
+    // The HID-Fis that could join: offered where Minis are, and first of all when none has joined yet.
+    let boards: Vec<Value> = m
+        .boards
+        .iter()
+        .map(|b| {
+            let name = v
+                .boards
+                .iter()
+                .find(|x| x.mac == b.mac)
+                .map_or_else(|| b.mac.clone(), crate::service::board_label);
+            json!({"mac": b.mac, "name": name, "busy": b.busy, "ask": b.ask,
+                "note": b.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))})
+        })
+        .collect();
+    json!({"boards": boards, "ready": ready, "damaged": m.damaged, "cables": cables, "nodes": nodes,
         "said": {"no": m.said.no, "good": m.said.good, "text": m.said.text}})
 }
 
