@@ -63,6 +63,18 @@ Say **"Hi ESP"**, then what you want, in one go or after a pause: *"Hi ESP, turn
 
 One press does what you choose on the dashboard (Minis, the pencil): a shortcut on the computer your HID-Fi is plugged into.
 
+## A second computer, and a new one
+
+Your home lives on the computer where you set it up, and on your HID-Fi. For another computer, or as a backup:
+
+1. In the window: **Use your home on another computer**. A file goes to your Downloads folder, and a code is shown **once**.
+2. Write the code down, away from the file. The two together are the key to all your Minis; the file alone opens nothing.
+3. On the other computer, pair the Companion with your HID-Fi. The window says that this HID-Fi has Minis: choose the file and type the code.
+
+Both computers then work with the same home at the same time, and a name changed on one is changed on the other. A request for the
+computer goes to one where **Minis may ask this computer** is on and whose USB the HID-Fi is plugged into. Keep a backup: without the
+file, the code and the first computer, every Mini has to be set up again by cable.
+
 ## A new version
 
 When HID-Fi Companion brings a newer program, its window says **"3 Minis have an older program"**. Click **Update them**: it goes over the

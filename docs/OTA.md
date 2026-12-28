@@ -487,6 +487,14 @@ hash, then hands over to the installer (`handover.rs` already lets a new
 version replace a running one without the person quitting). Silent replacement
 comes after the installers are code-signed (ROADMAP, ten-year upkeep).
 
+### The Minis
+
+The Companion carries the Mini's program and its sheet: version, length, SHA-256, signed with the release keys (`src/mini/maker.h` holds
+the same ones as `ota.h`; `tests/static/test_mini_rules.py`). It brings both to a HID-Fi of the home, which keeps them in memory only and
+hands them on by radio. A Mini checks the signature before it takes a piece and the whole program before it starts it. One Mini tries it
+first; a program that crashes, or never speaks to a HID-Fi again, goes back by itself and is not offered to that Mini again. The rules
+and why: D-62.
+
 ## Tests - every state
 
 | State / story | Model + BDD (`board_sim.py`, `settings.feature`) | Unit (host-compiled firmware code) | Real board (`tests/board/test_ota.py`) |

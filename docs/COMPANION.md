@@ -144,6 +144,16 @@ its viewers at once; the other carries on.
   and a phone or two). A seventh waits and joins
   by itself when one closes.
 
+## Your Minis
+
+> Not released yet: branch `mini`.
+
+HID-Fi Minis are small boards that listen and press for you, one in each room. The window sets them up, names them, mutes them, looks for
+one among many, brings them a new program, and says which are out of reach. The whole way, from the wires to the first sentence, is in
+[MINI.md](MINI.md). Without a Mini, nothing of it is in the window.
+
+What a Mini hears is written down on this computer and forgotten at once. Nothing of it is in the log.
+
 ## Forgot the WiFi password or the access PIN
 
 A board without a COM port (the HID-Fi Dongle) is recovered here. Leave it plugged

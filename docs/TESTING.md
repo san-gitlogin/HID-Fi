@@ -957,3 +957,16 @@ The Rust app has its own tests, listed in `companion/README.md`:
 | Mac + board | `HIDFI_PIN=... python3 companion/tests/multi_monitor_mac.py <vdisplay>` | real monitors on a one-screen Mac (virtual displays): each, two at once, the wall, pop-outs, unplugging |
 
 The dashboard side (Screen tab, wall, watch mode) is in `tests/ui/bdd/features/screen.feature`, run by the ui tier.
+
+## HID-Fi Mini
+
+| What | Command |
+|---|---|
+| The rules the Mini, the board and the Companion share | `cargo test -p hidfi-mini` in `companion/` |
+| Setting up, names, a second computer, requests, updates | `cargo test -p hidfi-companion --lib minis` in `companion/` |
+| The window with none, one and 47 of them | `python3 -m pytest tests/ui/companion/test_window.py` |
+| The page on the dashboard | `python3 -m pytest tests/ui/bdd/test_minis.py`, and `tests/ui/responsive/test_minis_perf.py` for a slow phone |
+| Keys, the bench's key, the ear's library | `python3 -m pytest tests/static/test_mini_rules.py` |
+
+The simulated homes with their planted faults and the tests on real boards are in the Mini's own project. Their results are written down
+for a release with `tools/release_ready.py --record mini "..."` and `--record mini-update "..."`; without both there is no release.
