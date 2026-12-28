@@ -116,17 +116,15 @@ struct Net {
 #[derive(Clone, Default)]
 struct FakeNet(Arc<Mutex<Net>>);
 const PAIRED: [u8; 32] = [7; 32];
+/// What goes there, what comes back, and whether the line is cut.
+type Both = (
+    std::collections::VecDeque<Vec<u8>>,
+    std::collections::VecDeque<Vec<u8>>,
+    bool,
+);
 /// The other end of a line: another holder of the same home, by the same rules.
 #[derive(Clone, Default)]
-struct Pipe(
-    Arc<
-        Mutex<(
-            std::collections::VecDeque<Vec<u8>>,
-            std::collections::VecDeque<Vec<u8>>,
-            bool,
-        )>,
-    >,
-);
+struct Pipe(Arc<Mutex<Both>>);
 impl line::Wire for Pipe {
     fn send(&mut self, m: &[u8]) -> io::Result<()> {
         let mut p = self.0.lock().unwrap();

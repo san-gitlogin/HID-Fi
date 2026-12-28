@@ -45,6 +45,9 @@ RECORDED = {
     "lint-all-systems": "tools/lint_all_systems.sh /Volumes/HIDFi-Build",
     "linux": "tests/docker/run.sh, or GitHub's tests workflow (pinned)",
     "windows-vm": "companion/tests/windows/README.md with the .exe that ships",
+    "mini": "the Mini project's bench/s3/app.py voice ask tasks mute mini, with Desk and a Mini: ALL GOOD (2026-12-29: a HID-Fi that left its home "
+            "crashed; a Mini deaf on its cable)",
+    "mini-update": "the same with ota=<version> on two Minis, and with a version that crashes and one that never speaks (bad): ALL GOOD, three times",
 }
 BAD = ("failed", "error", "fixed?")
 

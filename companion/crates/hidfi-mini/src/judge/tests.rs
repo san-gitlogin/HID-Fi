@@ -9,7 +9,13 @@ impl Script {
         self.0
             .iter()
             .position(|w| t >= w.0 && t < w.1)
-            .map_or(0, |i| if k / (i + 4) % 2 == 0 { 3000 } else { -3000 })
+            .map_or(0, |i| {
+                if (k / (i + 4)).is_multiple_of(2) {
+                    3000
+                } else {
+                    -3000
+                }
+            })
     }
 }
 #[derive(Default)]

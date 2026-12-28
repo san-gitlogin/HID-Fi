@@ -50,7 +50,7 @@ fn main() {
             .expect("@seconds.wav");
         x.resize(x.len() + 16_000 * 8, 0.0);
         let mut j = Judge::new((at / 0.02) as u16);
-        for (i, c) in x.chunks_exact(320).enumerate() {
+        for (i, c) in x.chunks(320).filter(|c| c.len() == 320).enumerate() {
             let pcm: Vec<i16> = c.iter().map(|v| (v * 32767.0) as i16).collect();
             j.sound(i as u16, Some(&pcm));
             let t = i as f32 * 0.02 - at;
