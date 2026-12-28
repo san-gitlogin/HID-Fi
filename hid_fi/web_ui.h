@@ -912,7 +912,7 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 
 /* ---------------- lists / logs ---------------- */
 .list{display:flex;flex-direction:column;gap:7px}
-.item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line)}
+.item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line)}.item[hidden]{display:none}
 .kbrow{width:100%;min-height:48px;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .kbrow[aria-checked=true]{border-color:var(--acc)}
 .kbline{margin:10px 0;padding:12px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line);font:15px/1.7 ui-monospace,Menlo,Consolas,monospace;word-spacing:.3em;overflow-wrap:anywhere;user-select:text}
@@ -2704,6 +2704,15 @@ L.ms=Date.now()-t0;
           <div class="log" id="log"></div>
         </div>
 
+        <div class="card span" id="miniCard" hidden>
+          <div class="ch"><svg class="ic"><use href="#i-home"/></svg><h2>Minis</h2></div>
+          <div class="item warnbox" id="miniBlind" hidden><span class="dot bad"></span>
+            <div class="tx"><b>This board hears none of them</b><span style="white-space:normal">All went silent at once, so it is most likely this board's radio or place, not your Minis. Restart the board, or move it a little.</span></div>
+          </div>
+          <div class="list" id="miniList"></div>
+          <p class="hint" id="miniUnsaved" style="margin-top:10px" hidden>Your last change works already. The board writes it down once nobody has used it for three seconds, so leave it plugged in until this line is gone.</p>
+        </div>
+
         <div class="card span" id="otaCard">
           <div class="ch"><svg class="ic"><use href="#i-refresh"/></svg><h2>Updates</h2></div>
           <div class="item"><svg class="ic"><use href="#i-cpu"/></svg>
@@ -3606,7 +3615,7 @@ function go(id){
   if(!WATCH.on&&!WALL.on){try{location.hash=id;}catch(e){}}
   scrView(id);
   // Who is connected changes while the page is open; show it as it is now.
-  if(id==='setup'&&wsUp)loadClients();
+  if(id==='setup'&&wsUp){loadClients();miniLoad();}
   if(id==='ai'&&wsUp){termModeCheck();talkResume();mineLoad();}      // signed out, this asks for the PIN
   talkBar();
   if(id==='power'&&wsUp)wolList();
@@ -7389,6 +7398,7 @@ function boardNameSave(){
 function modeWord(m){m=String(m||'');return m.charAt(0).toUpperCase()+m.slice(1);}
 function applyStatus(d){
   if('name' in d)applyBoardName(d.name);
+  if('lan_exposed' in d)miniSeen(d);          // a whole status, not a part of one
   if(d.ap_ssid&&$('boardNameWifi'))$('boardNameWifi').textContent=d.ap_ssid;
   if('type_cps' in d){applyTypePace(d.type_cps,d.type_rhythm);if(TYPE_CPS||!d.typing)showTyping(d.typing?d.type_left:0,d.type_paused);}
   if(d.ap_share!==undefined)paintShare(d.ap_share,d.ap_share_active,d.wifi_connected?'the access point':'the home network');
@@ -8116,6 +8126,90 @@ function showDashboards(){
     const l=$('dashList');if(!l)return;
     l.innerHTML=(r&&r.status==='ok')?dashListHtml(r):'<p class="hint">Could not read the list.</p>';
   });
+}
+// ---- Minis: the small boards of this home, on the board that is their Core ----
+// Six come in one answer. Names, rooms and shortcuts are in the home's book on the board; a page only asks and tells.
+let MINIS=[],MINI_CORE=0,miniBusy=false;
+function miniSeen(st){                    // from every status: "minis" is there only on the Core of a home
+  const c=$('miniCard'),home=st.minis!==undefined;
+  c.hidden=!home;
+  if(home&&curView==='setup')miniLoad();
+}
+// "busy" is a matter of milliseconds: the board was just talking to a Mini.
+function miniAsk(o,cb,n){
+  send(o,r=>{if(r&&r.busy&&(n||0)<8)setTimeout(()=>miniAsk(o,cb,(n||0)+1),120);else cb(r);});
+}
+function miniLoad(from,got){
+  if($('miniCard').hidden||(miniBusy&&!from))return;
+  miniBusy=true;got=got||[];
+  miniAsk({cmd:'mini_list',from:from||1},r=>{
+    if(!r||r.status!=='ok'||!r.home){miniBusy=false;return;}
+    got=got.concat(r.nodes||[]);
+    if(r.next){miniLoad(r.next,got);return;}
+    miniBusy=false;MINIS=got;MINI_CORE=r.core;
+    $('miniBlind').hidden=!r.blind;$('miniUnsaved').hidden=!r.unsaved;
+    miniPaint();
+  });
+}
+function miniAgo(s){return s<60?s+' s':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':(s<172800?'1 day':Math.floor(s/86400)+' days');}
+function miniState(m){
+  return m.is==='there'?['ok','In reach']:m.is==='silent'?['warn','Silent for '+miniAgo(m.ago||0)]:
+    m.is==='away'?['bad',m.ago===undefined?'Not heard since this board started':'Out of reach for '+miniAgo(m.ago)]:
+    ['','Not heard yet'];
+}
+function miniThing(t){
+  if(t.kind==='button')return t.name+(t.keys?' presses '+t.keys+(t.core===MINI_CORE?'':' on another computer'):' presses nothing yet');
+  if(t.value===undefined||t.kind==='mic')return '';       // a microphone's number says nothing to a person
+  if(t.kind==='light'||t.kind==='switch')return t.name+(t.value?t.to===100&&t.value<100?' at '+t.value+' %':' on':' off');
+  return t.name+' '+(t.scale?+(t.value*Math.pow(10,t.scale)).toFixed(Math.max(0,-t.scale)):t.value);
+}
+function miniPaint(){
+  const l=$('miniList');
+  if(!MINIS.length){l.innerHTML='<p class="hint">No Mini belongs to this home yet. Plug one into your computer to add it.</p>';return;}
+  const k=m=>(m.room||'\uffff')+' '+m.name;
+  MINIS.sort((a,b)=>k(a).localeCompare(k(b)));
+  l.innerHTML=MINIS.map(m=>{
+    const s=miniState(m),th=(m.things||[]).map(miniThing).filter(Boolean);
+    return '<div class="item"><span class="dot '+s[0]+'"></span><div class="tx"><b>'+esc(m.name)+'</b><span>'+
+      esc((m.room?m.room+' \u00b7 ':'')+s[1])+'</span>'+th.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>'+
+      '<button class="iconbtn" data-mini="'+m.node+'" aria-label="Change '+esc(m.name)+'">'+ico('edit','ic-sm')+'</button></div>';
+  }).join('');
+  l.querySelectorAll('[data-mini]').forEach(b=>b.onclick=()=>miniEdit(+b.dataset.mini));
+}
+function miniEdit(node){
+  const m=MINIS.find(x=>x.node===node);if(!m)return;
+  const bs=(m.things||[]).filter(t=>t.kind==='button');
+  sheet('Edit Mini',
+    '<div class="fld"><label for="mi_n">Name</label><input id="mi_n" maxlength="23" autocomplete="off" data-nofill value="'+esc(m.name)+'"></div>'+
+    '<div class="fld"><label for="mi_r">Room</label><input id="mi_r" maxlength="23" autocomplete="off" data-nofill placeholder="e.g. Kitchen" value="'+esc(m.room)+'"></div>'+
+    bs.map(t=>'<div class="fld"><label for="mi_k'+t.no+'">'+esc(t.name)+' presses</label>'+
+      '<input id="mi_k'+t.no+'" maxlength="46" autocomplete="off" autocapitalize="characters" spellcheck="false" data-nofill placeholder="e.g. '+(OS==='mac'?'CMD+SHIFT+M':'CTRL+SHIFT+M')+'" value="'+esc(t.keys||'')+'">'+
+      (t.keys&&t.core!==MINI_CORE?'<p class="hint" style="margin-top:6px">It presses this on another computer now. Change it here, and it is this computer\u2019s.</p>':'')+'</div>').join('')+
+    (bs.length?'<p class="hint">The shortcut goes to the computer this board is plugged into. Empty: the button does nothing. F13 to F24 are on no ordinary keyboard, so no program uses them yet.</p>':'')+
+    '<div class="row" style="margin-top:14px"><button class="btn sm bad" id="mi_del">'+ico('trash','ic-sm')+'Remove</button>'+
+    '<button class="btn ok" id="mi_ok">'+ico('check','ic-sm')+'Save</button></div>',
+    ()=>{
+      $('mi_ok').onclick=()=>{
+        const n=$('mi_n').value.trim(),r=$('mi_r').value.trim(),todo=[];
+        if(n!==m.name||r!==(m.room||''))todo.push({cmd:'mini_name',node:node,name:n,room:r});
+        bs.forEach(t=>{const v=$('mi_k'+t.no).value.trim();if(v!==(t.keys||''))todo.push({cmd:'mini_key',node:node,button:t.no,keys:v});});
+        const next=()=>{
+          if(!todo.length){closeSheet();miniLoad();return;}
+          miniAsk(todo.shift(),a=>{
+            if(a&&a.status==='ok')next();
+            else{toast((a&&a.message)||'The board did not answer','bad');miniLoad();}     // the sheet stays: nothing typed is lost
+          });
+        };
+        next();
+      };
+      $('mi_del').onclick=()=>{
+        if(!confirm('Remove "'+m.name+'" from this home?\n\nIts buttons do nothing here from now on. To use it again, set it up at your computer, over its cable.'))return;
+        miniAsk({cmd:'mini_remove',node:node},a=>{
+          if(a&&a.status==='ok'){toast('Removed '+m.name,'ok');closeSheet();miniLoad();}
+          else toast((a&&a.message)||'The board did not answer','bad');
+        });
+      };
+    });
 }
 function loadClients(){
   const l=$('clientList');

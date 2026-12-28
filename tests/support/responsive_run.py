@@ -45,8 +45,16 @@ def crowded_board():
 
 
 # (state, how to enter it, how to leave it). Run in the page.
+# A home of Minis with everything that makes a row long: names and rooms of 23 letters, every state, a shortcut elsewhere.
+MINIS = ("MINI_CORE=2;MINIS=[{node:1,name:'Wohnzimmerfernbedienung',room:'Schlafzimmer im Dachbod',is:'there',ago:3,things:["
+         "{no:1,kind:'light',name:'Leselampe neben dem Bett',value:60,to:100},{no:2,kind:'button',name:'Knopf',keys:'CTRL+ALT+SHIFT+BACKSPACE',core:2}]},"
+         "{node:2,name:'Pooja room lamp',room:'Pooja room',is:'silent',ago:41,things:[{no:2,kind:'button',name:'Button',keys:'F18',core:3}]},"
+         "{node:3,name:'Motor',room:'',is:'away',ago:90000,things:[{no:2,kind:'button',name:'Button'},{no:4,kind:'number',name:'Temperature',value:213,scale:-1,to:500}]},"
+         "{node:4,name:'New one',room:'Hall',is:'unknown',things:[]}];")
 PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
     ("top bar voice mic", "$('btnVoiceTop').hidden=false", "$('btnVoiceTop').hidden=true;taskBanner(null)"),
+    ("tab setup minis", "go('setup');" + MINIS + "['miniCard','miniBlind','miniUnsaved'].forEach(i=>$(i).hidden=false);miniPaint()",
+     "['miniCard','miniBlind','miniUnsaved'].forEach(i=>$(i).hidden=true)"),
     ("tab short searched", "go('short');$('scq').value='a';renderSC()", "$('scq').value='';renderSC()"),
     # D-32: the terminal with a long command and a long line, and in full screen.
     ("terminal output", "go('ai');termLogStart('ls','ls -la ~/'+'Projects/'.repeat(12));termLogOut(['drwxr-xr-x '+'name'.repeat(40),'\\x1b[32mok\\x1b[0m']);"
@@ -86,6 +94,7 @@ PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
      "params:[{name:'A',ask:'Which YouTube channel?',default:'THE NBX'}],steps:[{why:'Find it',run:'curl'}]}});talkPaint()", "talkClose()"),
 ]
 SHEET_STATES = [
+    ("sheet mini", MINIS + "miniEdit(1)"),
     ("sheet access pin", "askPin()"),
     ("sheet lan locked", "lanToldOnce=false;lanLocked()"),
     ("sheet knob", "knobEditor(0)"),

@@ -373,7 +373,7 @@ inline bool otaQueryOnly(const char* cmd) {
     static const char* const q[] = {
         "status", "ping", "echo", "wifi_status", "wifi_networks", "storage_info", "clients", "macro_list",
         "pc_list", "vault_list", "ui_get", "companion_list", "actions", "ota_status", "ota_check",
-        "ota_install", "ota_cancel", "ota_apply", "ota_settings", "ota_source", "led_status", "auth", "mini_status"};
+        "ota_install", "ota_cancel", "ota_apply", "ota_settings", "ota_source", "led_status", "auth", "mini_status", "mini_list"};
     if (!cmd) return false;
     for (const char* x : q) if (!strcmp(cmd, x)) return true;
     return false;

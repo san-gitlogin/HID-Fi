@@ -728,6 +728,14 @@ in the book), `there` (heard lately), `entries`, `unsaved` (the book is not in f
 because no such key exists) and some measurements. Counts only: never a key or a name. `{"cmd":"mini_leave"}` (USB only) makes the board belong to no
 home; a factory reset does the same. Shortcuts also know `F13` to `F24` now: no ordinary keyboard has them, so they are free.
 
+For the dashboard (Settings, *Minis*; behind the PIN like everything else): `{"cmd":"mini_list","from":1}` returns `home` and, on the
+Core of a home, `core`, `total`, `unsaved`, `blind` (all went silent at once: this board's own radio), `next` when there are more than six,
+and `nodes`: `node`, `name`, `room`, `is` (`there`, `silent` after 35 s, `away` after 65 s, `unknown`), `ago` in seconds, `things` (`no`,
+`kind`, `name`, `value`, `to`, `scale`; a button: `keys` and the `core` that presses them). `{"cmd":"mini_name","node":1,"name":"...","room":"..."}`,
+`{"cmd":"mini_key","node":1,"button":2,"keys":"CTRL+M"}` (empty: nothing any more; always this board's computer) and
+`{"cmd":"mini_remove","node":1}` change the home's book. Any of them may answer `busy` for a few milliseconds: ask again. `status` has
+`minis` (how many) only on the Core of a home.
+
 **Rehearsing other networks.** `net_sim` (USB only, `usb_only` over WiFi) puts
 made-up networks into the board's scans, so the choices of DECISIONS.md D-02
 and D-10 run on the real board with no second router and nobody walking about.

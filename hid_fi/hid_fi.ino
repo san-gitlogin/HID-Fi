@@ -973,6 +973,7 @@ void handleNetHere();
 void handleMiniStatus();
 void handleMiniLeave();
 void miniKeys();
+void handleMini(const char* cmd, const JsonDocument& in);
 bool netHostIsName(const char* host);
 void handleNetFault(const JsonDocument& inDoc);
 void handleInternetShare(const JsonDocument& inDoc);
@@ -3195,15 +3196,38 @@ void handleMiniStatus() {
 }
 
 extern combo::Q pressQueue;
+static bool miniKnows(const char* s) {
+    String t[8]; const int n = comboTokens(s, t);
+    for (int i = 0; i < n; i++) if (!mapKeyName(t[i]) && !(t[i].length() == 1 && (uint8_t)t[i].charAt(0) < 0x80)) return false;
+    return n > 0;
+}
 // A Mini's button: the same shortcuts as `press`, the same queue. Only with room in it, so loop() never waits.
 // A name nobody knows presses nothing at all: half a shortcut is another one.
 void miniKeys() {
     const char* s = mini::nextKey(!typer::busy(typerQ) && pressQueue.count < combo::QLEN);
     if (!s) return;
     lastHidAt = millis(); noteActivity();
-    String t[8]; bool known = true; const int n = comboTokens(s, t);
-    for (int i = 0; i < n; i++) known &= mapKeyName(t[i]) != 0 || (t[i].length() == 1 && (uint8_t)t[i].charAt(0) < 0x80);
-    if (n && known && pressQueued(s)) mini::seen.keys++; else mini::seen.keysUnknown++;
+    if (miniKnows(s) && pressQueued(s)) mini::seen.keys++; else mini::seen.keysUnknown++;
+}
+
+// The Minis of this home, for the dashboard: mini_list (six at a time: "from"), mini_name, mini_key, mini_remove. No key is in any answer.
+void handleMini(const char* cmd, const JsonDocument& in) {
+    JsonDocument d; d["status"] = "ok"; d["reply"] = cmd;
+    const int node = in["node"] | 0; const char* why = nullptr;
+    if (!strcmp(cmd, "mini_key")) {
+        const char* s = in["keys"] | "";
+        if (*s && !miniKnows(s)) why = "This board does not know one of these keys";
+    }
+    mini::Held h;
+    if (!mini::seen.home) { d["home"] = false; if (strcmp(cmd, "mini_list")) why = "This board is not the Core of a home"; }
+    else if (!h.ok) { why = "Busy for a moment"; d["busy"] = true; }
+    else if (why) {}
+    else if (!strcmp(cmd, "mini_list")) { d["home"] = true; mini::list(d, in["from"] | 1); }
+    else if (!strcmp(cmd, "mini_name")) why = mini::rename(node, in["name"] | "", in["room"] | "");
+    else if (!strcmp(cmd, "mini_key")) why = mini::bind(node, in["button"] | -1, in["keys"] | "");
+    else why = mini::removeNode(node);
+    if (why) { d["status"] = "error"; d["message"] = why; }
+    sendJson(d);
 }
 
 // {"cmd":"mini_leave"}: this board belongs to no home any more. Over the cable only, like the way in.
@@ -3581,7 +3605,7 @@ void processCommand(const String& line, CmdSource src) {
     // commands, and press itself, do not wait for it.
     static const char* const NO_TYPING[] = {"press", "status", "ping", "temp_log", "wifi_status", "wifi_networks",
         "storage_info", "clients", "ui_get", "echo", "actions", "macro_list", "vault_list", "pc_list", "ota_status",
-        "type_settings", "type_pause", "type_stop", "mini_status"};
+        "type_settings", "type_pause", "type_stop", "mini_status", "mini_list"};
     bool typing = true;
     for (const char* c : NO_TYPING) if (!strcmp(cmd, c)) { typing = false; break; }
     if (typing) pressDrain();
@@ -3765,6 +3789,10 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "link_check") == 0) handleLinkCheck(inDoc);
     else if (strcmp(cmd, "mini_status") == 0) handleMiniStatus();
     else if (strcmp(cmd, "mini_leave") == 0) handleMiniLeave();
+    else if (strcmp(cmd, "mini_list") == 0) handleMini(cmd, inDoc);
+    else if (strcmp(cmd, "mini_name") == 0) handleMini(cmd, inDoc);
+    else if (strcmp(cmd, "mini_key") == 0) handleMini(cmd, inDoc);
+    else if (strcmp(cmd, "mini_remove") == 0) handleMini(cmd, inDoc);
     else if (strcmp(cmd, "wifi_networks") == 0) handleWifiNetworks();
     else if (strcmp(cmd, "wifi_forget") == 0) handleWifiForget(inDoc);
     else if (strcmp(cmd, "wifi_prefer") == 0) handleWifiPrefer(inDoc);
@@ -5037,6 +5065,7 @@ void buildStatusDoc(JsonDocument& doc) {
     // Exposure. lan_open true means the board is on a home network with no PIN,
     // which the dashboard turns into a warning rather than leaving it implicit.
     doc["lan_exposed"] = (wifiConnected && authToken.length() == 0);
+    if (mini::seen.home) doc["minis"] = mini::seen.nodes;      // only on the Core of a home: the dashboard then shows its Minis
     // Everything the dashboard needs to narrate a join as it happens.
     doc["sta_phase"] = staPhaseStr();
     doc["sta_error"] = staError;

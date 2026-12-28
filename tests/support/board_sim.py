@@ -148,7 +148,7 @@ def _key_names():
         t = firmware.ino_text()
         body = t[t.index("uint8_t mapKeyName(const String& name) {"):]
         body = body[:body.index("\n}\n")]
-        _KEY_NAMES = set(re.findall(r'name == "([^"]+)"', body))
+        _KEY_NAMES = set(re.findall(r'name == "([^"]+)"', body)) | {f"F{n}" for n in range(13, 25)}   # F13-F24: a rule there, not a list
     return _KEY_NAMES
 
 
@@ -176,6 +176,7 @@ class BoardSim:
         self.vlock = _Lock(self)
         self.vault = {}            # slot -> {label, type, secret}
         self.pcs = {}              # slot -> {name, os, password}
+        self.minis = None          # the home of Minis this board is the Core of (mini_list), None: none
         self.macros = {}           # slot -> {name, steps:[...]}
         self.macro_ran = []        # the last macro_run, as (verb, argument) per line
         self.nvs_free_entries = 373  # what storage_info reports free; a test lowers it to fill the store
@@ -339,6 +340,7 @@ class BoardSim:
             "link_armed": self.__dict__.get("link", {}).get("armed", False),
             "link_heals": self.__dict__.get("link", {}).get("heals", 0),
             "radio_joins": self.net.get("radio_joins", 0), "radio_drops": 0,
+            **({"minis": len(self.minis["nodes"])} if self.minis is not None else {}),
             "sta_known": len(self.nets), "sta_away": self.away and not online, "sta_scans": self.scans,
             **({"sta_prev_ip": self.net["prev_ip"]} if self.net["prev_ip"] else {}),
             **({"sta_down_s": int(self.now() - self.net["down_since"])} if self.net["down_since"] is not None else {}),
@@ -1111,6 +1113,11 @@ class BoardSim:
         return o if o in ACTION_COL else self.host_os()
 
     @staticmethod
+    def knows_key(name):
+        """miniKnows() in the firmware: a name of its list, or one plain character."""
+        return name in _key_names() or (len(name) == 1 and ord(name) < 128)
+
+    @staticmethod
     def _keys(name, os_):
         row = ACTIONS.get(name)
         return None if row is None else row[ACTION_COL.get(os_, 2)]   # unknown host: Windows keys
@@ -1360,6 +1367,51 @@ class BoardSim:
             return OK("mini_status", possible=True, running=False, home=False, core=-1, radio=False, channel=6, nodes=0,
                       there=0, entries=0, unsaved=False, saves=0, acts=0, refused=0, radio_peers=0, cable_lost=0,
                       erase_ms_max=0, write_us_max=0, answer_us_max=0, stack_free=0, heap=160000)
+        if c in ("mini_list", "mini_name", "mini_key", "mini_remove"):
+            # The Minis of this home (hid_fi/mini.h). self.minis: None on a board without a home, else
+            # {"core", "unsaved", "blind", "busy": answers still to refuse, "nodes": as mini_list gives them}.
+            home = self.minis
+            if home is None:
+                if c == "mini_list":
+                    return OK(c, home=False)
+                return E("This board is not the Core of a home", reply=c, home=False)
+            if home.get("busy", 0) > 0:
+                home["busy"] -= 1
+                return E("Busy for a moment", reply=c, busy=True)
+            nodes = sorted(home["nodes"], key=lambda n: n["node"])
+            if c == "mini_list":
+                rest = [n for n in nodes if n["node"] >= int(b.get("from", 1))]
+                r = OK(c, home=True, core=home["core"], unsaved=home["unsaved"], total=len(nodes), blind=home["blind"],
+                       nodes=json.loads(json.dumps(rest[:6])))
+                if len(rest) > 6:
+                    r["next"] = rest[6]["node"]
+                return r
+            m = next((n for n in nodes if n["node"] == b.get("node", 0)), None)
+            if c == "mini_name":
+                name, room = b.get("name", ""), b.get("room", "")
+                if m is None:
+                    return E("This Mini is not in the home any more", reply=c)
+                if not name:
+                    return E("It needs a name", reply=c)
+                if len(name.encode()) > 23 or len(room.encode()) > 23:
+                    return E("Too long: 23 letters at most, fewer in some scripts", reply=c)
+                m["name"], m["room"] = name, room
+            elif c == "mini_key":
+                keys = b.get("keys", "")
+                if keys and not all(self.knows_key(t.strip()) for t in keys.upper().split("+") if t.strip()):
+                    return E("This board does not know one of these keys", reply=c)
+                t = next((t for t in (m or {}).get("things", []) if t["no"] == b.get("button") and t["kind"] == "button"), None)
+                if t is None:
+                    return E("This Mini has no such button", reply=c)
+                t.pop("keys", None), t.pop("core", None)
+                if keys:
+                    t.update(keys=keys, core=home["core"])
+            else:
+                if m is None:
+                    return E("This Mini is not in the home any more", reply=c)
+                home["nodes"].remove(m)
+            home["unsaved"] = True
+            return OK(c)
         if c == "mini_leave":
             if transport != "serial":
                 return E("Only over the USB cable", reply="mini_leave")

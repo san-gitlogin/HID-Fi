@@ -47,7 +47,7 @@ struct Seen {
 };
 static Seen seen;
 static QueueHandle_t airQ = nullptr, inQ = nullptr, outQ = nullptr, keyQ = nullptr;
-static SemaphoreHandle_t sent = nullptr;
+static SemaphoreHandle_t sent = nullptr, lock = nullptr;             // lock: the book is read and changed by the task, and by a page that asks (Held)
 static bool (*isStill)() = nullptr, (*isThere)() = nullptr;
 static volatile bool stopNow = false, stopped = false;
 
@@ -259,7 +259,13 @@ struct Core {
     }
     void tick(bool still) {
         Air a; Line l;
-        if (xQueueReceive(airQ, &a, pdMS_TO_TICKS(2)) == pdTRUE) do heard(a); while (xQueueReceive(airQ, &a, 0) == pdTRUE);
+        const bool some = xQueueReceive(airQ, &a, pdMS_TO_TICKS(2)) == pdTRUE;
+        xSemaphoreTake(lock, portMAX_DELAY);
+        if (some) do heard(a); while (xQueueReceive(airQ, &a, 0) == pdTRUE);
+        rest(still, l);
+        xSemaphoreGive(lock);
+    }
+    void rest(bool still, Line& l) {
         if (xQueueReceive(inQ, &l, 0) == pdTRUE) line(l);
         give();
         if (on && sumAt && (int32_t)(millis() - sumAt) >= 0) { sumAt = 0; tell('S', book.sum()); }
@@ -275,7 +281,7 @@ struct Core {
 static Core* core = nullptr;
 
 static void task(void*) {
-    core->plug.load(); core->wake();
+    xSemaphoreTake(lock, portMAX_DELAY); core->plug.load(); core->wake(); xSemaphoreGive(lock);
     while (!stopNow) core->tick(isStill());
     if (seen.radio) esp_now_deinit();
     stopped = true; vTaskDelete(nullptr);
@@ -286,8 +292,8 @@ static bool start() {
     void* m = heap_caps_malloc(sizeof(Core), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!m) return false;                                             // no PSRAM: 60 KB of the inner memory are not ours to take
     core = new (m) Core();
-    airQ = xQueueCreate(24, sizeof(Air)); inQ = xQueueCreate(12, sizeof(Line)); outQ = xQueueCreate(12, sizeof(Line)); keyQ = xQueueCreate(8, sizeof(Key)); sent = xSemaphoreCreateBinary();
-    if (!airQ || !inQ || !outQ || !keyQ || !sent) return false;
+    airQ = xQueueCreate(24, sizeof(Air)); inQ = xQueueCreate(12, sizeof(Line)); outQ = xQueueCreate(12, sizeof(Line)); keyQ = xQueueCreate(8, sizeof(Key)); sent = xSemaphoreCreateBinary(); lock = xSemaphoreCreateMutex();
+    if (!lock || !airQ || !inQ || !outQ || !keyQ || !sent) return false;
     esp_read_mac(core->plug.mac, ESP_MAC_WIFI_STA);
     return seen.running = xTaskCreatePinnedToCore(task, "mini", 8192, nullptr, 3, nullptr, 0) == pdPASS;
 }
@@ -332,6 +338,64 @@ static const char* nextKey(bool free) {
     }
     return nullptr;
 }
+// ---- for the dashboard: all from loop(), which waits a few milliseconds at most; busy: ask again
+struct Held {
+    const bool ok;
+    Held() : ok(seen.home && core && xSemaphoreTake(lock, pdMS_TO_TICKS(8)) == pdTRUE) {}
+    ~Held() { if (ok) xSemaphoreGive(lock); }
+};
+static const char* kindOf(uint8_t w) {
+    static const char* const K[] = {"?", "mic", "button", "switch", "light", "number", "text", "speaker"};
+    return w < hm::WHAT_END ? K[w] : K[0];
+}
+constexpr int PER_PAGE = 6;                                           // a home of 47 does not go through one answer: it would hold loop()
+static void list(JsonDocument& d, int from) {
+    Book& b = core->book; const uint32_t now = millis(); int next = 0, n = 0;
+    d["core"] = core->target.id; d["unsaved"] = (bool)seen.unsaved; d["total"] = (int)seen.nodes;
+    d["blind"] = core->roll.blind(now);                               // all silent at once: that is this board's radio, not theirs
+    JsonArray a = d["nodes"].to<JsonArray>();
+    for (int i = max(1, from); i < 48; i++) {
+        const hm::Entry* e = b.find(hm::P_NODE, i);
+        if (!e || e->gone) continue;
+        if (n++ == PER_PAGE) { next = i; break; }
+        static const char* const S[] = {"unknown", "there", "silent", "away"};
+        JsonObject o = a.add<JsonObject>(); const auto& r = core->roll.n[i];
+        o["node"] = i; o["name"] = (const char*)e->d + 32; o["room"] = (const char*)e->d + 56; o["is"] = S[core->roll.seen(i, now)];
+        if (r.ever) o["ago"] = (now - r.seen) / 1000;
+        JsonArray ts = o["things"].to<JsonArray>();
+        for (int t = 0; t < hm::MAX_THINGS; t++) {
+            const hm::Entry* x = b.find(hm::P_THING, i << 4 | t); hm::Thing g;
+            if (!x || !hm::sound(*x) || !hm::thingOf(*x, g)) continue;
+            JsonObject q = ts.add<JsonObject>(); q["no"] = t; q["kind"] = kindOf(g.what); q["name"] = (const char*)g.name;
+            int32_t v; if (g.what != hm::BUTTON && core->roll.value(i, t, v)) { q["value"] = v; q["to"] = g.to; if (g.scale) q["scale"] = g.scale; }
+            const int c = g.what == hm::BUTTON ? b.keyCore(i, t, 1) : -1;
+            if (c >= 0) { q["keys"] = b.shortcut(i, t, 1, c); q["core"] = c; }
+        }
+    }
+    if (next) d["next"] = next;
+}
+static void changed() { core->keys(); core->sumAt = millis(); core->saveAt = millis() + 400; seen.unsaved = true; }
+// nullptr: done. Otherwise what is wrong, for a person.
+static const char* rename(int node, const char* name, const char* room) {
+    const hm::Entry* e = core->book.find(hm::P_NODE, node); uint8_t d[80] = {};
+    if (!e || e->gone) return "This Mini is not in the home any more";
+    if (!*name) return "It needs a name";
+    if (strlen(name) > hm::NAME || strlen(room) > hm::NAME) return "Too long: 23 letters at most, fewer in some scripts";
+    memcpy(d, e->d, 32); strcpy((char*)d + 32, name); strcpy((char*)d + 56, room);
+    if (!core->book.write(hm::P_NODE, node, d, 80)) return "This name cannot be used";
+    changed(); return nullptr;
+}
+static const char* bind(int node, int no, const char* s) {            // s empty: the button presses nothing any more
+    const hm::Entry* x = no >= 0 && no < hm::MAX_THINGS ? core->book.find(hm::P_THING, node << 4 | no) : nullptr; hm::Thing g;
+    if (!x || !hm::thingOf(*x, g) || g.what != hm::BUTTON) return "This Mini has no such button";
+    if (!*s) core->book.remove(hm::P_KEY, node << 4 | no);
+    else if (!core->book.bindKey(node, no, core->target.id, s)) return "This shortcut cannot be used";
+    changed(); return nullptr;
+}
+static const char* removeNode(int node) {
+    if (!core->book.remove(hm::P_NODE, node)) return "This Mini is not in the home any more";
+    changed(); return nullptr;
+}
 static bool needsRadio() { return seen.home && seen.nodes > 0; }      // a sleeping radio does not hear a Mini
 static void forget() {                                                // factory reset: the home, its keys, the names of its rooms
     if (!part()) return;
@@ -339,7 +403,7 @@ static void forget() {                                                // factory
         stopNow = true; for (int i = 0; i < 300 && !stopped; i++) delay(10);
         if (!stopped) return;                                         // never free what a task still uses; the caller sees home still true
         heap_caps_free(core); core = nullptr;
-        vQueueDelete(airQ); vQueueDelete(inQ); vQueueDelete(outQ); vQueueDelete(keyQ); vSemaphoreDelete(sent); airQ = inQ = outQ = keyQ = nullptr; sent = nullptr;
+        vQueueDelete(airQ); vQueueDelete(inQ); vQueueDelete(outQ); vQueueDelete(keyQ); vSemaphoreDelete(sent); vSemaphoreDelete(lock); airQ = inQ = outQ = keyQ = nullptr; sent = lock = nullptr;
         stopNow = stopped = false;
     }
     for (uint32_t a : HOME_AT) eraseSector(a);
