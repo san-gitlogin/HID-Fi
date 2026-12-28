@@ -33,7 +33,7 @@ inline bool allowed(const Thing& t, int32_t v) { if (!(t.does & SET)) return fal
 // FLIP: the other way round, only by hand: whoever presses a button sees the lamp. The link does it once (link.h); it is never said once more after a restart.
 enum Sure : uint8_t { BACK = 1, HAND = 2, FLIP = 4 };
 inline bool order(uint8_t no, int32_t v, uint8_t sure, uint32_t& body) { if (no >= MAX_THINGS || sure > 7 || ((v < -8388608 || v > 8388607) && HM_FAULT != 49)) return false; body = (uint32_t)no << 28 | (uint32_t)sure << 24 | ((uint32_t)v & 0xFFFFFF); return true; }
-enum Told : uint8_t { DID = 0, NO_THING = 1, NOT_ALLOWED = 2, ASK_BACK = 3, BY_HAND = 4 };
+enum Told : uint8_t { DID = 0, NO_THING = 1, NOT_ALLOWED = 2, ASK_BACK = 3, BY_HAND = 4, NOT_THERE = 5 };        // NOT_THERE: a shortcut, and no computer hangs on that Core
 // The thing decides itself, whoever orders and however well it was sealed: a mistake in a Core must not open a door.
 inline Told may(const Thing* t, int n, uint32_t body, int& at, int32_t& v) {
     at = -1; v = (int32_t)(body << 8) >> 8; for (int i = 0; i < n; i++) if (t[i].no == body >> 28) at = i; if (at < 0) return NO_THING; const uint8_t sure = body >> 24 & 15;

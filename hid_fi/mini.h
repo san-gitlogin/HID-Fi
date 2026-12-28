@@ -36,17 +36,19 @@ constexpr size_t   SECTORS = (PAGE_ROOM + SECTOR - 1) / SECTOR;
 using Book = hm::Book<ENTRIES>;
 
 struct Air  { uint8_t mac[6]; uint8_t b[hm::WIRE]; };
+struct Key  { uint32_t at; char s[48]; };                              // a shortcut on its way to loop()
 struct Line { uint8_t n; uint8_t b[hm::P_MAX]; };                     // n 0: a line that was damaged on its way
 
 // Counters for loop() to read; each is written by the task alone.
 struct Seen {
     volatile bool     running = false, home = false, unsaved = false, radio = false;
     volatile int      core = -1, entries = 0, nodes = 0, there = 0, peers = 0;
-    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0;
+    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0;
 };
 static Seen seen;
-static QueueHandle_t airQ = nullptr, inQ = nullptr, outQ = nullptr;
+static QueueHandle_t airQ = nullptr, inQ = nullptr, outQ = nullptr, keyQ = nullptr;
 static SemaphoreHandle_t sent = nullptr;
+static bool (*isStill)() = nullptr, (*isThere)() = nullptr;
 static volatile bool stopNow = false, stopped = false;
 
 static const esp_partition_t* part() {
@@ -103,6 +105,7 @@ struct Core {
     uint32_t saves = 0, said = 0, sumAt = 0, saveAt = 0, gaveAt = 0, stepAt = 0, checkAt = 0;
     int giving = -1, saveStep = -1, savePlace = 0; size_t saveSize = 0; uint64_t savingSum = 0;
     bool on = false;
+    struct Last { uint32_t start = 0, num = 0; uint8_t told = 0; } last[hm::NODES];   // what was said about a press, for when the Mini asks again
 
     // ---- the radio
     bool radioUp() {
@@ -130,9 +133,25 @@ struct Core {
         f.tag = hm::sign(target.key[f.node], f);
         if (f.type == hm::HELLO && f.core == target.id) { answer = target.here(f, millis()); back = true; }
         else back = target.take(f, millis(), act, answer);
-        if (act) { seen.acts++; roll.heard({f.node, f.start, f.num, f.body, 0}, millis(), true); }
+        if (act) {
+            seen.acts++; roll.heard({f.node, f.start, f.num, f.body, 0}, millis(), true);
+            last[f.node] = {f.start, f.num, press(f)};
+        }
+        const Last& w = last[f.node];                                 // the answer got lost and the Mini asked again: the same words, not a new press
+        if (back && answer.type == hm::DONE && w.start == f.start && w.num == f.num) { answer.body = w.told; answer.tag = hm::sign(target.key[f.node], answer); }
         if (back) { uint8_t w[hm::WIRE]; if (hm::toWire(e->d, answer, ++said, w)) put(a.mac, w); }
         if (micros() - t > seen.answerMaxUs) seen.answerMaxUs = micros() - t;
+    }
+
+    // What the button does here. The keys themselves are pressed by loop(), which owns the keyboard.
+    uint8_t press(const hm::Frame& f) {
+        const char* s = book.shortcut(f.node, f.body >> 28, (int32_t)(f.body << 8) >> 8, target.id);
+        if (!s) return hm::DID;
+        if (!isThere()) return hm::NOT_THERE;
+        // Its age counts from the press, not from its arrival: both waits together are never more than FRESH_MS.
+        const uint32_t now = millis(); const int32_t age = (int32_t)((uint32_t)(target.awake(now) >> 4) - f.when) * 16;
+        Key k; k.at = now - (age > 0 ? age : 0); strlcpy(k.s, s, sizeof k.s);
+        return xQueueSend(keyQ, &k, 0) == pdTRUE ? hm::DID : hm::NOT_THERE;
     }
 
     // ---- the cable: messages between the computer and this Core, sealed as between Cores
@@ -254,7 +273,6 @@ struct Core {
     }
 };
 static Core* core = nullptr;
-static bool (*isStill)() = nullptr;
 
 static void task(void*) {
     core->plug.load(); core->wake();
@@ -268,15 +286,15 @@ static bool start() {
     void* m = heap_caps_malloc(sizeof(Core), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!m) return false;                                             // no PSRAM: 60 KB of the inner memory are not ours to take
     core = new (m) Core();
-    airQ = xQueueCreate(24, sizeof(Air)); inQ = xQueueCreate(12, sizeof(Line)); outQ = xQueueCreate(12, sizeof(Line)); sent = xSemaphoreCreateBinary();
-    if (!airQ || !inQ || !outQ || !sent) return false;
+    airQ = xQueueCreate(24, sizeof(Air)); inQ = xQueueCreate(12, sizeof(Line)); outQ = xQueueCreate(12, sizeof(Line)); keyQ = xQueueCreate(8, sizeof(Key)); sent = xSemaphoreCreateBinary();
+    if (!airQ || !inQ || !outQ || !keyQ || !sent) return false;
     esp_read_mac(core->plug.mac, ESP_MAC_WIFI_STA);
     return seen.running = xTaskCreatePinnedToCore(task, "mini", 8192, nullptr, 3, nullptr, 0) == pdPASS;
 }
 
 // ---- what hid_fi.ino calls, all from loop()'s task
-static void begin(bool (*still)()) {
-    isStill = still; if (!part()) return;
+static void begin(bool (*still)(), bool (*there)()) {
+    isStill = still; isThere = there; if (!part()) return;
     HomeStore s; uint8_t b[hm::Paired::MAX + 4];
     if (s.get(0, b, sizeof b) || s.get(1, b, sizeof b)) start();
 }
@@ -301,6 +319,19 @@ static void cableOut(HardwareSerial& s) {
     if (!outQ || xQueuePeek(outQ, &l, 0) != pdTRUE || s.availableForWrite() < 2 * (l.n + 4) + 6) return;
     xQueueReceive(outQ, &l, 0); t[0] = '\n'; s.write((const uint8_t*)t, 1 + hm::toLine(l.b, l.n, t + 1));
 }
+// The next shortcut to press, if the keyboard is free. One that had to wait too long (a text was typing) is never pressed:
+// nobody expects a key seconds after the button.
+static const char* nextKey(bool free) {
+    static Key k;
+    while (keyQ && xQueuePeek(keyQ, &k, 0) == pdTRUE) {
+        const bool late = millis() - k.at > hm::FRESH_MS;
+        if (!late && !free) return nullptr;
+        xQueueReceive(keyQ, &k, 0);
+        if (!late) return k.s;
+        seen.keysLate++;
+    }
+    return nullptr;
+}
 static bool needsRadio() { return seen.home && seen.nodes > 0; }      // a sleeping radio does not hear a Mini
 static void forget() {                                                // factory reset: the home, its keys, the names of its rooms
     if (!part()) return;
@@ -308,7 +339,7 @@ static void forget() {                                                // factory
         stopNow = true; for (int i = 0; i < 300 && !stopped; i++) delay(10);
         if (!stopped) return;                                         // never free what a task still uses; the caller sees home still true
         heap_caps_free(core); core = nullptr;
-        vQueueDelete(airQ); vQueueDelete(inQ); vQueueDelete(outQ); vSemaphoreDelete(sent); airQ = inQ = outQ = nullptr; sent = nullptr;
+        vQueueDelete(airQ); vQueueDelete(inQ); vQueueDelete(outQ); vQueueDelete(keyQ); vSemaphoreDelete(sent); airQ = inQ = outQ = keyQ = nullptr; sent = nullptr;
         stopNow = stopped = false;
     }
     for (uint32_t a : HOME_AT) eraseSector(a);

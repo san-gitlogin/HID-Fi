@@ -972,6 +972,7 @@ void handleWol(const JsonDocument& in);                      // D-35, companion.
 void handleNetHere();
 void handleMiniStatus();
 void handleMiniLeave();
+void miniKeys();
 bool netHostIsName(const char* host);
 void handleNetFault(const JsonDocument& inDoc);
 void handleInternetShare(const JsonDocument& inDoc);
@@ -1561,7 +1562,7 @@ void setup() {
     thermalBegin();
     setupWifi();
     otaStartWorker();   // update checks and installs run on core 0, never in loop()
-    mini::begin([] { return millis() - lastHidAt >= mini::STILL_MS && !typer::busy(typerQ); });
+    mini::begin([] { return millis() - lastHidAt >= mini::STILL_MS && !typer::busy(typerQ); }, [] { return hidReady && tud_mounted(); });
     
     COM_SERIAL.println("========================================");
     COM_SERIAL.println("Inputs: UART0 + HTTP :80 + WebSocket :81");
@@ -1736,6 +1737,7 @@ void loop() {
     // A shortcut asked for while text is typing goes after the text, in order (never
     // between its letters). Only here: pressDrain() itself never waits for typing.
     if (!typer::busy(typerQ)) pressTick();
+    miniKeys();
     typerTick();
     updateWiggle();
     updateLedBlink();
@@ -3187,8 +3189,21 @@ void handleMiniStatus() {
     d["nodes"] = m.nodes; d["there"] = m.there; d["entries"] = m.entries; d["unsaved"] = m.unsaved; d["saves"] = m.saves;
     d["acts"] = m.acts; d["refused"] = m.refused; d["radio_peers"] = m.peers; d["cable_lost"] = m.cableLost;
     d["erase_ms_max"] = m.eraseMaxMs; d["write_us_max"] = m.writeMaxUs; d["answer_us_max"] = m.answerMaxUs;
+    d["keys"] = m.keys; d["keys_late"] = m.keysLate; d["keys_unknown"] = m.keysUnknown;
     d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
     sendJson(d);
+}
+
+extern combo::Q pressQueue;
+// A Mini's button: the same shortcuts as `press`, the same queue. Only with room in it, so loop() never waits.
+// A name nobody knows presses nothing at all: half a shortcut is another one.
+void miniKeys() {
+    const char* s = mini::nextKey(!typer::busy(typerQ) && pressQueue.count < combo::QLEN);
+    if (!s) return;
+    lastHidAt = millis(); noteActivity();
+    String t[8]; bool known = true; const int n = comboTokens(s, t);
+    for (int i = 0; i < n; i++) known &= mapKeyName(t[i]) != 0 || (t[i].length() == 1 && (uint8_t)t[i].charAt(0) < 0x80);
+    if (n && known && pressQueued(s)) mini::seen.keys++; else mini::seen.keysUnknown++;
 }
 
 // {"cmd":"mini_leave"}: this board belongs to no home any more. Over the cable only, like the way in.
@@ -4487,6 +4502,11 @@ uint8_t mapKeyName(const String& name) {
     if (name == "F7")  return KEY_F7;   if (name == "F8")  return KEY_F8;
     if (name == "F9")  return KEY_F9;   if (name == "F10") return KEY_F10;
     if (name == "F11") return KEY_F11;  if (name == "F12") return KEY_F12;
+    // F13-F24: on no ordinary keyboard, so free on every computer for a Mini's button or a shortcut of one's own.
+    if (name.length() == 3 && name[0] == 'F' && isdigit(name[1]) && isdigit(name[2])) {
+        const int f = name.substring(1).toInt();
+        if (f >= 13 && f <= 24) return KEY_F13 + (f - 13);
+    }
     // System keys used by real shortcuts: PrtSc is how both Windows and Linux
     // take a screenshot, Menu is the context-menu key, Pause is Win+Pause.
     if (name == "PRINTSCREEN" || name == "PRTSC" || name == "PRTSCN" || name == "SYSRQ")

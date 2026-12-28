@@ -109,3 +109,14 @@ def test_the_recording_notices(name):
     import json
     want = json.loads((paths.GOLDEN / "keys_v5.json").read_text(encoding="utf-8"))
     assert _record(keys.build([FAULTS[name]], tag="keys_mutant")) != want, f"not noticed: {name}"
+
+
+def test_f13_to_f24_are_the_keys_no_keyboard_has(exe):
+    """Added after v5.1 for a Mini's button: free on every computer. HID usages 0x68-0x73, one press and one release each."""
+    names = [f"F{n}" for n in range(12, 25)]
+    out = [r["keys"] for r in keys.run(exe, [{"cmd": "press", "keys": k} for k in names])]
+    assert len(set(out)) == len(names), "two of them press the same key"
+    for k, line in zip(names, out):
+        assert f"{0x45 + int(k[1:]) - 12 if k == 'F12' else 0x68 + int(k[1:]) - 13:02x}" in line.lower(), (k, line)
+    unknown = [r["keys"] for r in keys.run(exe, [{"cmd": "press", "keys": k} for k in ("F25", "F99", "F1X")])]
+    assert all(u == "120 00:" for u in unknown), unknown     # nothing down, only the usual "all up"

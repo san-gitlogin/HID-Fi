@@ -42,6 +42,7 @@ function, command or dashboard sender that is not here.
 |---|---|---|
 | `handleType` | Keys: Type box, text shortcuts; the phone-keyboard box under the trackpad and beside the screen; voice text; the AI's text; `hidfi.py`, MCP | TEXT |
 | `handlePress` | Keys: custom combo; the shortcut list; Media: knobs and quick actions; the AI's keys; Settings: Mac setup | SHORTCUT, but Mac setup is POSITION |
+| `miniKeys` | A Mini's button (the home's book says which shortcut): same queue and rules as `handlePress`, unknown names press nothing | SHORTCUT |
 | `handleKeyDown` | On-screen keyboards and app switcher when the fast channel is down | see "On-screen keys" |
 | `handleKeyUp` | Letting go of one: the position that was pressed, not the letter's new one | see "On-screen keys" |
 | `onWsEvent` | On-screen keyboards (Keys tab, trackpad deck) and app switcher, the fast channel | see "On-screen keys" |

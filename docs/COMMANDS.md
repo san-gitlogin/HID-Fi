@@ -724,8 +724,9 @@ starts nothing of it.
 
 `{"cmd":"mini_status"}` returns `possible` (the flash has room for it), `running`, `home`, `core`, `radio`, `channel`, `nodes` (Minis
 in the book), `there` (heard lately), `entries`, `unsaved` (the book is not in flash yet: it waits until nobody types), `saves`, `acts`,
-`refused` and some measurements. Counts only: never a key or a name. `{"cmd":"mini_leave"}` (USB only) makes the board belong to no
-home; a factory reset does the same.
+`refused`, `keys` / `keys_late` / `keys_unknown` (shortcuts a Mini's button pressed, dropped after 3 s because a text was typing, refused
+because no such key exists) and some measurements. Counts only: never a key or a name. `{"cmd":"mini_leave"}` (USB only) makes the board belong to no
+home; a factory reset does the same. Shortcuts also know `F13` to `F24` now: no ordinary keyboard has them, so they are free.
 
 **Rehearsing other networks.** `net_sim` (USB only, `usb_only` over WiFi) puts
 made-up networks into the board's scans, so the choices of DECISIONS.md D-02
