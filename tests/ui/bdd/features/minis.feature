@@ -253,7 +253,7 @@ Feature: The Minis of this home
     Given this board is the Core of a home with four Minis
     And the dashboard is open
     When I tap the "#btnMinis" control
-    Then "#miniProg" is not on the screen
+    Then nothing is said about a new program
     When a new program 0.10.0 is coming from the computer
     Then "#miniProg" contains "is coming from your computer"
     When it goes out and 1 Mini has it
@@ -261,4 +261,4 @@ Feature: The Minis of this home
     When one tried it three times and went back
     Then "#miniProg" contains "did not work there: the old one is back"
     When it is over
-    Then "#miniProg" is not on the screen
+    Then nothing is said about a new program

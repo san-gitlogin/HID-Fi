@@ -294,3 +294,8 @@ def program_over(ctx):
     h["program"] = None
     h["nodes"][1].pop("back")
     wait(ctx, lambda: not ctx["ui"].page.locator("#miniProg").is_visible(), "still said")
+
+
+@then("nothing is said about a new program")
+def no_program_line(ctx):
+    wait(ctx, lambda: not ctx["ui"].page.locator("#miniProg").is_visible(), "a line about a program")
