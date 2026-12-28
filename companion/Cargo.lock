@@ -1937,6 +1937,7 @@ dependencies = [
  "hidfi-core",
  "hidfi-flash",
  "hidfi-keys",
+ "hidfi-mini",
  "hidfi-stream",
  "hidfi-stt",
  "ksni",

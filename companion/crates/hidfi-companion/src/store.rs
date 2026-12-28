@@ -134,6 +134,34 @@ impl Store {
         write_atomic(&self.dir.join("state.json"), &body, false)
     }
 
+    /// The home of Minis (hidfi-mini): its book with every key, owner-only like the pairing keys. The one from before the
+    /// last change stays beside it, for a file that got damaged. `Err`: there is a home, and neither can be read - never
+    /// begin a new one over it.
+    pub fn home(&self, readable: impl Fn(&[u8]) -> bool) -> Result<Option<Vec<u8>>, ()> {
+        let files = ["home.key", "home.before.key"].map(|f| fs::read(self.dir.join(f)).ok());
+        if files.iter().all(|f| f.is_none()) {
+            return Ok(None);
+        }
+        files
+            .into_iter()
+            .flatten()
+            .find(|b| readable(b))
+            .map(Some)
+            .ok_or(())
+    }
+    pub fn save_home(&self, plain: &[u8]) -> std::io::Result<()> {
+        let (now, before) = (self.dir.join("home.key"), self.dir.join("home.before.key"));
+        if let Ok(old) = fs::read(&now) {
+            write_atomic(&before, &old, true)?;
+        }
+        write_atomic(&now, plain, true)
+    }
+    /// After a Mini was removed: the copy from before must not hold its key any more.
+    pub fn save_home_twice(&self, plain: &[u8]) -> std::io::Result<()> {
+        write_atomic(&self.dir.join("home.key"), plain, true)?;
+        write_atomic(&self.dir.join("home.before.key"), plain, true)
+    }
+
     fn key_path(&self, mac: &Mac) -> PathBuf {
         self.dir.join(format!("pairing-{}.key", mac.hex()))
     }

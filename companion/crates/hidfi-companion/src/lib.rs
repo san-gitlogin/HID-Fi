@@ -6,6 +6,7 @@ pub mod factory;
 pub mod handover;
 pub mod health;
 pub mod menu;
+pub mod minis;
 pub mod opener;
 #[cfg(any(target_os = "macos", windows))]
 pub mod panel;

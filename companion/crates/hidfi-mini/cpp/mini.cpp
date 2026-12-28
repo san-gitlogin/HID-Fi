@@ -53,6 +53,7 @@ void hmc_adopt_free(void* a) { delete (Adopt*)a; }
 size_t hmc_adopt_out(void* a, uint32_t now, char* line, size_t room) { uint8_t o[P_MAX]; const size_t n = ((Adopt*)a)->out(now, o); if (!n || room < P_LINE) return 0; return toLine(o, n, line); }
 void hmc_adopt_in(void* a, const uint8_t* m, int n, uint32_t now) { ((Adopt*)a)->in(m, n, now); }
 int hmc_adopt_state(void* a, bool* must_save, bool* ask, int* node, bool* belongs, bool* mine, uint16_t* place, uint8_t* mac, char* why, size_t room) { const Adopt& q = *(Adopt*)a; *must_save = q.mustSave; *ask = q.ask; *node = q.node; *belongs = q.belongs; *mine = q.mine; *place = q.place; memcpy(mac, q.mac, 6); const size_t n = q.why.size() < room - 1 ? q.why.size() : room - 1; memcpy(why, q.why.data(), n); why[n] = 0; return q.state; }
+size_t hmc_adopt_plain(void* a, uint8_t* out, size_t room) { return hmc_house_plain(&((Adopt*)a)->h, out, room); }
 void hmc_adopt_saved(void* a) { ((Adopt*)a)->saved(); }
 
 // Characters from a cable -> messages of ours. > 0: so many bytes in out; 0: nothing yet; -1: ours, and damaged

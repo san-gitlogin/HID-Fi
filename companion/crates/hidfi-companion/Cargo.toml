@@ -18,6 +18,7 @@ test-ota-key = []
 [dependencies]
 hidfi-core = { path = "../hidfi-core" }
 hidfi-agent = { path = "../hidfi-agent" }
+hidfi-mini = { path = "../hidfi-mini" }      # the Minis of this home: the boards' own rules
 hidfi-keys = { path = "../hidfi-keys" }      # D-56: the computer's keyboard layout
 hidfi-stream = { path = "../hidfi-stream" }
 hidfi-stt = { path = "../hidfi-stt" }      # D-36: speech to text on this computer

@@ -32,6 +32,7 @@ mod ffi {
         pub fn hmc_adopt_out(a: *mut c_void, now: u32, line: *mut u8, room: usize) -> usize;
         pub fn hmc_adopt_in(a: *mut c_void, m: *const u8, n: c_int, now: u32);
         pub fn hmc_adopt_state(a: *mut c_void, must_save: *mut bool, ask: *mut bool, node: *mut c_int, belongs: *mut bool, mine: *mut bool, place: *mut u16, mac: *mut u8, why: *mut c_char, room: usize) -> c_int;
+        pub fn hmc_adopt_plain(a: *mut c_void, out: *mut u8, room: usize) -> usize;
         pub fn hmc_adopt_saved(a: *mut c_void);
         pub fn hmc_lines() -> *mut c_void;
         pub fn hmc_lines_free(l: *mut c_void);
@@ -262,6 +263,13 @@ impl<'h> Adopt<'h> {
             why,
         }
     }
+    /// The house as it is now, to be saved when [`Status::must_save`] says so. As [`House::plain`].
+    pub fn plain(&mut self) -> Zeroizing<Vec<u8>> {
+        let mut v = Zeroizing::new(vec![0u8; 80 * 1024]);
+        let n = unsafe { ffi::hmc_adopt_plain(self.a.as_ptr(), v.as_mut_ptr(), v.len()) };
+        v.truncate(n);
+        v
+    }
     pub fn saved(&mut self) {
         unsafe { ffi::hmc_adopt_saved(self.a.as_ptr()) }
     }
@@ -439,6 +447,7 @@ impl Home {
 /// A Mini as it is on a chip, for tests.
 #[doc(hidden)]
 pub struct TestMini(NonNull<c_void>);
+unsafe impl Send for TestMini {}
 impl Drop for TestMini {
     fn drop(&mut self) {
         unsafe { ffi::hmc_test_mini_free(self.0.as_ptr()) }

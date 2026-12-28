@@ -5,6 +5,7 @@
 //  - 233 what already belongs to another home is only taken when a person said yes;        234 what a Mini says it has is written down whole or not at all;
 //  - 235 no number is given to two Minis, also not one whose setting up was cut off;        236 names that a person gave stay when the same Mini is set up again;
 //  - 237 "kept" is only what the Core said after writing it down;                           238 a Core is given the book one entry at a time, or a slow cable makes the last ones too late;
+//  - 240 a key that a Mini has is not forgotten before it stands in the book: pulled out between the two, it would be a stranger in its own home;
 //  - 239 a board that answers nonsense, or nothing, ends in words and in time, never in waiting.
 #pragma once
 #include <cstdio>
@@ -124,14 +125,15 @@ private:
             if (w[0] && !homes && !yes && HM_FAULT != 233) { ask = true; fail("it belongs to another home"); return; } give(now); return; }
         const Step st = hold(decide(e, question, w, yes || HM_FAULT == 233, [&](uint8_t* z) { rnd(z, 32); })); (void)st; if (state != WORKING) return;
         House::Mac* k = h.of(mac); if (!k) { const int f = h.freeNode(); if (!f) { fail("this home is full: 47 Minis"); return; } House::Mac m; memcpy(m.mac, mac, 6); m.node = (uint16_t)f; h.known.push_back(m); k = &h.known.back(); }
-        node = e.node = k->node; k->hasFresh = e.hasFresh; if (e.hasFresh) memcpy(k->fresh, e.fresh, 32); else memset(k->fresh, 0, 32);
+        node = e.node = k->node; const Entry* in = h.node(k->node); const bool noted = in && !memcmp(in->d, e.key, 32);
+        k->hasFresh = e.hasFresh || (!noted && HM_FAULT != 240); if (e.hasFresh) memcpy(k->fresh, e.fresh, 32); else if (k->hasFresh) memcpy(k->fresh, e.key, 32); else memset(k->fresh, 0, 32);
         if (last == GIVE_IT) { give(now); mustSave = HM_FAULT != 231; } else { step = READING; at = 0; all = 1; tries = 0; next = now; got.clear(); } }
     hm::Step last = READY; Step hold(hm::Step s) { last = s; if (s == ASK_PERSON) { ask = true; fail("it belongs to another home"); } else if (s == WRONG_ONE) fail("another board is on the cable now"); return ASKING; }
     void give(uint32_t now) { step = GIVING; tries = 0; next = now; }
     void had(const uint8_t* a, int n, uint32_t now) {
         const uint8_t* z = a + 3 + WHO_LEN; Thing t; if (a[2] || n < (int)(3 + WHO_LEN + 1) || !(all = z[0]) || all > MAX_THINGS || !unpack(z + 1, n - 4 - WHO_LEN, t)) { fail("what it says of itself makes no sense: nothing was written down"); return; }
         got.push_back(t); if (HM_FAULT == 234 && !write()) return; if (++at < all) { tries = 0; next = now; return; } if (wrong(got.data(), (int)got.size())) { fail("what it says of itself makes no sense: nothing was written down"); return; }
-        if (!write()) return; state = GOOD; why = "it belongs to this home"; mustSave = true; }
+        if (!write()) return; if (House::Mac* k = h.of(mac)) { k->hasFresh = false; memset(k->fresh, 0, 32); } state = GOOD; why = "it belongs to this home"; mustSave = true; }
     bool write() {
         const Entry* b = h.node(e.node); (void)b; if (!h.writeNode(e.node, e.key, name, room)) { fail("the home's book is full"); return false; }
         for (auto& t : got) { const uint16_t id = e.node << 4 | t.no; const Entry* o = h.book.find(P_THING, id); const bool had = o && !o->gone && HM_FAULT != 236; const std::string nm = had ? (const char*)o->d : t.name, rm = had ? (const char*)o->d + 24 : ""; uint8_t d[72]; if (!thingIn(t, nm.c_str(), rm.c_str(), d) || !h.book.write(P_THING, id, d, 72)) { fail("the home's book is full"); return false; } } return true; }
