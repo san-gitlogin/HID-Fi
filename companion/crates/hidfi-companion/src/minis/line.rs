@@ -1,7 +1,7 @@
 //! The line to each HID-Fi of the home (peers.h LINE, TCP 8786): the book goes there after every change, and names given on
 //! a dashboard come back. The messages are sealed by the rules themselves; here they only travel, each with its length first.
 use super::ear::{At, Ear, Heard, In};
-use hidfi_mini::home::{Home, House};
+use hidfi_mini::home::{Home, House, Seen};
 use hidfi_stream::task::How;
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -120,6 +120,14 @@ pub struct Lines {
     pub stops: Option<Arc<dyn Tasks>>,
     /// The tasks asked for at a Mini: its light says how they stand (sign.h).
     asked: Vec<Asked>,
+}
+/// One Mini, as the window shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Known {
+    pub seen: Seen,
+    pub mic: Option<bool>,
+    /// How long it has been quiet.
+    pub minutes: u16,
 }
 struct Asked {
     line: usize,
@@ -351,6 +359,48 @@ impl Lines {
                 home.alive(at.0, at.1, now);
             }
         }
+    }
+    /// What is known of the Minis: the best that any HID-Fi of the home hears. Minutes, not seconds: the window is drawn on a change.
+    pub fn there(&self, home: &mut Home, nodes: &[i32], now: u32) -> BTreeMap<i32, Known> {
+        let rank = |s: Seen| match s {
+            Seen::There => 3,
+            Seen::Silent => 2,
+            Seen::Away => 1,
+            Seen::Unknown => 0,
+        };
+        let mut out = BTreeMap::new();
+        for n in nodes {
+            let all = self.on.values().map(|o| home.there(o.line, *n, now));
+            if let Some(t) = all
+                .max_by_key(|t| (rank(t.seen), t.mic.is_some()))
+                .filter(|t| t.seen != Seen::Unknown)
+            {
+                let quiet = if t.seen == Seen::There {
+                    0
+                } else {
+                    t.ago.map_or(0, |a| a / 60)
+                };
+                out.insert(
+                    *n,
+                    Known {
+                        seen: t.seen,
+                        mic: t.mic,
+                        minutes: quiet,
+                    },
+                );
+            }
+        }
+        out
+    }
+    /// By hand, from the window. False: no line to any HID-Fi, or there is no such thing.
+    pub fn hand(&mut self, home: &mut Home, node: i32, thing: i32, value: i32, now: u32) -> bool {
+        const HAND: u8 = 2;
+        let best = self
+            .on
+            .values()
+            .map(|o| o.line)
+            .max_by_key(|l| home.there(*l, node, now).seen == Seen::There);
+        best.is_some_and(|l| home.order(l, node, thing, value, HAND, None, now).is_some())
     }
     /// No HID-Fi has the latest changes on its flash, for longer than that takes.
     pub fn waiting(&self) -> bool {

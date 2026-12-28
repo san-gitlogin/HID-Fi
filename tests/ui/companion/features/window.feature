@@ -57,6 +57,8 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-there-or-not | 380 |
+      | minis-there-or-not | 880 |
       | minis-not-told-yet | 380 |
       | mini-choose-hidfi | 380 |
       | mini-hidfi-elsewhere | 380 |
@@ -933,3 +935,25 @@ Feature: The Companion's window - a card per board
     And the window reads "Before anything is changed, the dashboard asks you."
     When the app shows "minis-many"
     Then the window does not read "Minis may ask this computer"
+
+  Scenario: Is each Mini there, and whose microphone is on; what may need me comes first
+    When the app shows "minis-there-or-not"
+    Then the Minis stand in the order "Garden, Attic, Hall, Kitchen, Buttons"
+    And the Mini "Garden" shows "Out of reach for 3 hours"
+    And the Mini "Garden" shows "Does it have power"
+    And the Mini "Attic" shows "Quiet for less than a minute"
+    And the Mini "Attic" has no button "Mute"
+    And the Mini "Hall" shows "In reach"
+    And the Mini "Hall" shows "Microphone on"
+    And the Mini "Kitchen" shows "Microphone muted"
+    And the Mini "Buttons" has no button "Mute"
+
+  Scenario: A microphone is muted and lets itself be heard again only by a click
+    When the app shows "minis-there-or-not"
+    And I click "Mute" on the Mini "Hall"
+    Then the app is asked about a Mini {"op": "mic", "node": 1, "on": false}
+
+  Scenario: A muted Mini listens again
+    When the app shows "minis-there-or-not"
+    And I click "Let it listen" on the Mini "Kitchen"
+    Then the app is asked about a Mini {"op": "mic", "node": 2, "on": true}

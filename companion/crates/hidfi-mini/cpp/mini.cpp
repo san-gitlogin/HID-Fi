@@ -82,6 +82,8 @@ size_t hmc_line_out(void* l, uint32_t now, uint8_t* out, size_t room) { auto& b 
 size_t hmc_line_event(void* l, char* out, size_t room) { auto& e = ((LineBox*)l)->l.events; if (e.empty()) return 0; const size_t n = text(e.front(), out, room); e.erase(e.begin()); return n <= room ? n : 0; }
 bool hmc_line_sound(void* l, int* node, uint32_t* call, uint16_t* place, bool* missing, int16_t* pcm) { auto& s = ((LineBox*)l)->snd; if (s.empty()) return false; const auto& x = s.front(); *node = x.node; *call = x.call; *place = x.place; *missing = x.missing; memcpy(pcm, x.pcm, sizeof x.pcm); s.erase(s.begin()); return true; }
 void hmc_line_state(void* l, uint32_t now, bool* friends, bool* same, bool* kept, bool* changed, bool* dead) { auto& q = ((LineBox*)l)->l; *friends = q.friends; *same = q.same; *kept = q.kept; *changed = q.changed; q.changed = false; *dead = q.dead(now); }
+// What the Core hears from that Mini: 0 not known, 1 there, 2 silent, 3 away; its microphone 0 not known, 1 muted, 2 on; seconds since, 65535: never.
+void hmc_line_there(void* l, int node, uint32_t now, uint8_t* is, uint8_t* mic, uint16_t* ago) { const auto s = ((LineBox*)l)->l.state(node, now); *is = s.is; *mic = s.mic; *ago = s.ago; }
 void hmc_line_touched(void* l, uint32_t now) { ((LineBox*)l)->l.touched(now); }
 int hmc_line_order(void* l, int to, int no, int32_t v, uint8_t sure, int node, int k, int n, uint32_t now) { return ((LineBox*)l)->l.order(to, no, v, sure, node, k, n, now); }
 void hmc_line_say(void* l, int what, int node, uint8_t x, uint32_t now) { auto& q = ((LineBox*)l)->l; if (what == 0) q.alive(node, now); else if (what == 1) q.enough(node, now); else q.finish(node, x, now); }

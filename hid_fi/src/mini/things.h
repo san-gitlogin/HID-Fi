@@ -22,7 +22,7 @@ inline const char* wrong(const Thing& t) {
     if (t.no >= MAX_THINGS) return "number above 15"; if (!t.what || t.what >= WHAT_END) return "unknown kind"; if (!t.does || t.does > 7) return "does nothing";
     if (!n || n > NAME || !utf8(t.name, n)) return "name"; if (t.scale < -9 || t.scale > 9) return "scale"; if (t.danger > 3) return "danger"; if (t.after > ON) return "after a restart";
     if ((t.does & SET) && (t.from > t.to || t.step < 1)) return "range";
-    if ((t.what == MIC || t.what == BUTTON) && (t.does & SET)) return "cannot be set"; if ((t.what == SWITCH || t.what == LIGHT) && t.danger < 1) return "a thing that acts is not harmless to look at";
+    if (t.what == BUTTON && (t.does & SET)) return "cannot be set"; if (t.what == MIC && (t.does & SET) && (t.from != 0 || t.to != 1 || t.step != 1)) return "a microphone is on or off"; if ((t.what == SWITCH || t.what == LIGHT) && t.danger < 1) return "a thing that acts is not harmless to look at";
     if (t.what == SIGN && (t.danger || (t.does & ~SET))) return "a sign only shows";
     if (t.danger == 3 && t.after != OFF && HM_FAULT != 41) return "dangerous, and on after a restart"; if (t.danger == 3 && (t.does & SET) && !t.most_s && HM_FAULT != 42) return "dangerous, without an end";
     return nullptr;
@@ -38,7 +38,9 @@ enum Told : uint8_t { DID = 0, NO_THING = 1, NOT_ALLOWED = 2, ASK_BACK = 3, BY_H
 // The thing decides itself, whoever orders and however well it was sealed: a mistake in a Core must not open a door.
 inline Told may(const Thing* t, int n, uint32_t body, int& at, int32_t& v) {
     at = -1; v = (int32_t)(body << 8) >> 8; for (int i = 0; i < n; i++) if (t[i].no == body >> 28) at = i; if (at < 0) return NO_THING; const uint8_t sure = body >> 24 & 15;
-    if (sure > 7 || (sure & FLIP && !(sure & HAND) && HM_FAULT != 65) || !allowed(t[at], v)) return NOT_ALLOWED; if (t[at].danger >= 3 && !(sure & HAND) && HM_FAULT != 50) return BY_HAND; if (t[at].danger == 2 && !sure) return ASK_BACK; return DID; }
+    if (sure > 7 || (sure & FLIP && !(sure & HAND) && HM_FAULT != 65) || !allowed(t[at], v)) return NOT_ALLOWED; if (t[at].danger >= 3 && !(sure & HAND) && HM_FAULT != 50) return BY_HAND;
+    if (t[at].what == MIC && v && !(sure & HAND) && HM_FAULT != 256) return BY_HAND;                 // anybody may mute it; that it listens again, only a person with a hand on a button or a page (fault 256)
+    if (t[at].danger == 2 && !sure) return ASK_BACK; return DID; }
 // What becomes of it: v is what "on" means here; flipped, a thing that is not at rest goes to rest.
 inline int32_t flipped(const Thing& t, uint32_t body, int32_t is, int32_t v) { return (body >> 24 & FLIP) && is != t.from && HM_FAULT != 66 ? t.from : v; }
 // May an order be said once more when the thing restarted in the middle of it? Only where twice is the same as once: never a text (typed twice), nothing that asks back or is done by hand.

@@ -739,6 +739,7 @@ pub fn model(v: &View) -> Window {
 fn minis_json(v: &View) -> Value {
     let m = &v.minis;
     use crate::minis::OnCable;
+    use hidfi_mini::home::Seen;
     let ready = m.list["cores"].as_array().is_some_and(|c| !c.is_empty());
     let cables: Vec<Value> = m
         .cables
@@ -780,12 +781,25 @@ fn minis_json(v: &View) -> Value {
     let nodes: Vec<Value> = m.list["nodes"].as_array().unwrap_or(&none).iter().map(|n| {
         let cable = m.cables.iter().find(|c| matches!(c.is, OnCable::Ours(k) if n["node"] == k));
         let things = n["things"].as_array().unwrap_or(&none);
+            let known = n["node"].as_i64().and_then(|k| m.there.get(&(k as i32)));
         json!({"node": n["node"], "mac": n["mac"].as_str().unwrap_or("").to_uppercase(), "name": n["name"], "room": n["room"],
             "mic": things.iter().any(|t| t["kind"] == "mic"),
+                // What a HID-Fi hears from it now: "there", "silent", "away", or nothing known
+                "is": known.map(|k| match k.seen { Seen::There => "there", Seen::Silent => "silent", Seen::Away => "away", Seen::Unknown => "" }),
+                "minutes": known.map(|k| k.minutes),
+                "listens": known.and_then(|k| k.mic),
+                "mutes": things.iter().any(|t| t["kind"] == "mic" && t["set"] == true),
             "things": things.iter().filter(|t| t["kind"] != "mic" && t["kind"] != "sign").map(|t| t["name"].clone()).collect::<Vec<_>>(),
             "plugged": cable.is_some(), "busy": cable.is_some_and(|c| c.busy),
             "note": cable.and_then(|c| c.note.as_ref()).map(|(good, t)| json!({"good": good, "text": t}))})
     }).collect();
+    // What may need somebody comes first; within that, the home's own order.
+    let mut nodes = nodes;
+    nodes.sort_by_key(|n| match n["is"].as_str() {
+        Some("away") => 0,
+        Some("silent") => 1,
+        _ => 2,
+    });
     // The HID-Fis that could join: offered where Minis are, and first of all when none has joined yet.
     let boards: Vec<Value> = m
         .boards

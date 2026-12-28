@@ -18,6 +18,7 @@
 #include "meaning.h"
 #include "pair.h"
 #include "peers.h"
+#include "roll.h"
 namespace hm {
 using Random = std::function<void(uint8_t*, size_t)>;
 inline std::string js(const std::string& s) {
@@ -143,6 +144,9 @@ private:
 struct CoreLine {
     House& h; Random rnd; Peers p; int me; bool listens; std::vector<std::string> events; std::function<void(int node, uint32_t call, uint16_t place, const int16_t* pcm)> hear;                                  // pcm nullptr: 20 ms that are missing
     bool friends = false, same = false, kept = false, changed = false; int gave = 0; struct Call { uint32_t call = 0, again = 0; uint16_t next = 0; bool any = false; } calls[NODES]; struct Want { uint32_t at; bool told = false; }; std::vector<Want> wants; uint32_t firstId = 0;
+    struct There { uint8_t is = NOT_YET, mic = 0; uint16_t ago = 65535; uint32_t at = 0; bool told = false; } there[NODES];       // what the Core hears from the Minis; old news is no news (246 a node that is not in the book; 247 the Core has not said it for STATES_OLD)
+    static constexpr uint32_t STATES_OLD = 15000;
+    There state(int n, uint32_t now) const { return n > 0 && n < NODES && there[n].told && (now - there[n].at < STATES_OLD || HM_FAULT == 247) ? there[n] : There(); }
     CoreLine(House& h_, Random r, int me_, bool l) : h(h_), rnd(std::move(r)), me(me_), listens(l) {}
     void start(uint32_t now) { uint64_t s; rnd((uint8_t*)&s, 8); rnd((uint8_t*)&firstId, 4); p.start((uint8_t)me, h.key, s, now); began = heardAt = now; sumAt = now; }
     bool out(uint32_t now, std::vector<uint8_t>& w) {
@@ -157,6 +161,7 @@ struct CoreLine {
         size_t bn, xn; uint64_t r; rnd((uint8_t*)&r, 8); const auto g = p.take(b, n, now, r, back, bn, x, xn); if (bn) q.emplace_back(back, back + bn);
         if (g == Peers::FRIEND) { friends = true; heardAt = now; sumAt = now; voiceAt = 0; events.push_back("{\"friend\":true}"); } if (g == Peers::DOUBLE) events.push_back("{\"double\":true}"); if (g != Peers::NEWS) return; heardAt = now;
         const uint8_t t = x[0]; if ((t == 'P' && xn == 13 + 640) || (t == 'E' && xn == 9)) { voice(t); return; }
+        if (t == 'R' && xn % 4 == 1) { for (size_t i = 1; i < xn; i += 4) { const int k = x[i]; if (k < 1 || k >= NODES || (x[i + 1] & 15) > AWAY || (x[i + 1] >> 4) > 2) continue; if (HM_FAULT != 246 && !h.node(k)) continue; there[k] = {(uint8_t)(x[i + 1] & 15), (uint8_t)(x[i + 1] >> 4), Open::r16(x + i + 2), now, true}; } return; }
         if (t == 'Z' && xn == 8) { const int node = Open::r16(x + 1); if (node < NODES) events.push_back("{\"over\":" + std::to_string(x[7]) + ",\"node\":" + std::to_string(node) + ",\"call\":" + std::to_string(Open::r32(x + 3)) + "}"); return; }
         if (t == 'D' && xn == 9) { const uint32_t k = Open::r32(x + 1) - firstId; if (k < wants.size() && !wants[k].told) { wants[k].told = true; events.push_back("{\"did\":" + std::to_string(k) + ",\"result\":" + std::to_string(x[7]) + ",\"told\":" + std::to_string(x[8]) + ",\"node\":" + std::to_string(Open::r16(x + 5)) + ",\"ms\":" + std::to_string(now - wants[k].at) + "}"); } return; }
         if (t == 'B' && xn == 1 + ENTRY) { if (h.book.merge(House::Bk::get(x + 1))) { changed = true; events.push_back("{\"book\":true}"); } return; }

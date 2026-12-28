@@ -109,7 +109,7 @@ fn main() {
                 "remembered": v.remembered.iter().map(|r| serde_json::json!({
                     "mac": r.mac, "url": r.url, "usb": r.usb})).collect::<Vec<_>>(),
                 "com_only": v.com_only,
-                "minis": {"home": v.minis.home, "list": v.minis.list, "said": v.minis.said.text,
+                "minis": {"home": v.minis.home, "list": v.minis.list, "there": v.minis.there.iter().map(|(n, k)| serde_json::json!({"node": n, "seen": format!("{:?}", k.seen), "mic": k.mic})).collect::<Vec<_>>(), "said": v.minis.said.text,
                     "cables": v.minis.cables.iter().map(|c| serde_json::json!({"mac": c.mac, "is": format!("{:?}", c.is), "busy": c.busy, "note": c.note})).collect::<Vec<_>>(),
                     "boards": v.minis.boards.iter().map(|b| serde_json::json!({"mac": b.mac, "busy": b.busy, "ask": b.ask, "note": b.note})).collect::<Vec<_>>()},
                 "factory": v.factory.iter().map(|r| serde_json::json!({

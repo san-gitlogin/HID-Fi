@@ -918,3 +918,8 @@ def _no_toast(win):
 def _mini_second(win):
     assert mini(win, "Add another HID-Fi").get_by_role("button").is_disabled()
     assert win.page.locator("#mgrid > .mini h3").all_inner_texts()[-1] == "Add another HID-Fi"
+
+
+@then(parsers.parse('the Minis stand in the order "{names}"'))
+def _mini_order(win, names):
+    assert win.page.locator("#mgrid > .mini h3").all_inner_texts() == names.split(", ")

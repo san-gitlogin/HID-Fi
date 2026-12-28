@@ -532,6 +532,11 @@ struct Core {
         rest(still, l);
         xSemaphoreGive(lock);
     }
+    uint32_t statesAt = 0;
+    int micOf(int node) {                                        // which of its things is the microphone
+        for (int t = 0; t < hm::MAX_THINGS; t++) { const hm::Entry* x = book.find(hm::P_THING, node << 4 | t); hm::Thing g; if (x && !x->gone && hm::sound(*x) && hm::thingOf(*x, g) && g.what == hm::MIC) return t; }
+        return -1;
+    }
     void rest(bool still, Line& l) {
         if (xQueueReceive(inQ, &l, 0) == pdTRUE) line(l);
         if (on) { net.tick(millis(), [&](Net::One& o, const uint8_t* b, size_t n) { via = &o; carried(b, n); via = nullptr; }); broken(); errands(); sendOrders(); }
@@ -539,6 +544,7 @@ struct Core {
         if (on && sumAt && (int32_t)(millis() - sumAt) >= 0) { sumAt = 0; tell('S', book.sum()); }
         if (on) saveTick(still);
         seen.unsaved = book.changed || saveStep >= 0;
+        if (on && seen.lines && millis() - statesAt > 3000) { statesAt = millis(); static uint8_t m[hm::PEER_MOST]; all(m, roll.states(statesAt, [this](int n) { return micOf(n); }, m)); }
         if (millis() - checkAt < 1000) return;
         checkAt = millis(); int there = 0;
         for (int i = 1; i < 48; i++) there += roll.n[i].paired && roll.seen(i, millis()) == hm::THERE;

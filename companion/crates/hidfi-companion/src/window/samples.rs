@@ -497,6 +497,37 @@ pub fn all() -> Vec<(&'static str, View)> {
         m.tasks = Some(false);
         m.waiting = true;
         states.push(("minis-not-told-yet", one(m)));
+        {
+            use hidfi_mini::home::Seen;
+            let mic =
+                || serde_json::json!({"kind": "mic", "name": "Microphone", "set": true, "no": 9});
+            let known = |seen, mic, minutes| crate::minis::line::Known { seen, mic, minutes };
+            let mut m = minis(
+                true,
+                serde_json::json!([
+                    node(1, "0a0b0c000011", "Hall", "Upstairs", vec![mic()]),
+                    node(
+                        2,
+                        "0a0b0c000012",
+                        "Kitchen",
+                        "Kitchen",
+                        vec![mic(), thing("light", "Lamp")]
+                    ),
+                    node(3, "0a0b0c000013", "Garden", "Garden", vec![mic()]),
+                    node(4, "0a0b0c000014", "Attic", "", vec![mic()]),
+                    node(5, "0a0b0c000015", "Buttons", "Hall", vec![])
+                ]),
+                vec![],
+            );
+            m.there = [
+                (1, known(Seen::There, Some(true), 0)),
+                (2, known(Seen::There, Some(false), 0)),
+                (3, known(Seen::Away, Some(true), 200)),
+                (4, known(Seen::Silent, None, 0)),
+            ]
+            .into();
+            states.push(("minis-there-or-not", one(m)));
+        }
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

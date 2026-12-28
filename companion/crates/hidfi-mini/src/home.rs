@@ -49,6 +49,7 @@ mod ffi {
         pub fn hmc_line_sound(l: *mut c_void, node: *mut c_int, call: *mut u32, place: *mut u16, missing: *mut bool, pcm: *mut i16) -> bool;
         pub fn hmc_line_state(l: *mut c_void, now: u32, friends: *mut bool, same: *mut bool, kept: *mut bool, changed: *mut bool, dead: *mut bool);
         pub fn hmc_line_touched(l: *mut c_void, now: u32);
+        pub fn hmc_line_there(l: *mut c_void, node: c_int, now: u32, is: *mut u8, mic: *mut u8, ago: *mut u16);
         pub fn hmc_line_order(l: *mut c_void, to: c_int, no: c_int, v: i32, sure: u8, node: c_int, k: c_int, n: c_int, now: u32) -> c_int;
         pub fn hmc_line_say(l: *mut c_void, what: c_int, node: c_int, x: u8, now: u32);
         pub fn hmc_test_mini(no: u8) -> *mut c_void;
@@ -311,6 +312,22 @@ pub struct Sound {
     pub missing: bool,
     pub pcm: [i16; SAMPLES],
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Seen {
+    #[default]
+    Unknown,
+    There,
+    Silent,
+    Away,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct There {
+    pub seen: Seen,
+    /// Its microphone is on; muted; `None`: not known.
+    pub mic: Option<bool>,
+    /// Seconds since it was heard.
+    pub ago: Option<u16>,
+}
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LineState {
     pub friends: bool,
@@ -417,6 +434,22 @@ impl Home {
             }
         }
         s
+    }
+    /// What that HID-Fi hears from a Mini. Old news is `Unknown`.
+    pub fn there(&mut self, line: usize, node: i32, now: u32) -> There {
+        let (mut is, mut mic, mut ago) = (0u8, 0u8, u16::MAX);
+        if let Some(l) = self.l(line) {
+            unsafe { ffi::hmc_line_there(l, node, now, &mut is, &mut mic, &mut ago) }
+        }
+        There {
+            seen: [Seen::Unknown, Seen::There, Seen::Silent, Seen::Away][is.min(3) as usize],
+            mic: match mic {
+                1 => Some(false),
+                2 => Some(true),
+                _ => None,
+            },
+            ago: (ago != u16::MAX).then_some(ago),
+        }
     }
     /// The book was changed here: every HID-Fi is told at once.
     pub fn touched(&mut self, now: u32) {

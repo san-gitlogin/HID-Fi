@@ -1173,3 +1173,33 @@ fn stop_is_quick_and_half_an_order_has_time() {
         assert_eq!(ear::patience(t, std::slice::from_ref(a)), want, "{t}");
     }
 }
+
+#[test]
+fn a_microphone_is_switched_only_where_there_is_one_and_somebody_to_tell_it() {
+    assert_eq!(
+        parse_msg(r#"mini:{"op":"mic","node":2,"on":false}"#),
+        Some(Do::Mic { node: 2, on: false })
+    );
+    assert_eq!(parse_msg(r#"mini:{"op":"mic","node":2}"#), None);
+    let (d, f) = (dir(), Fake::default());
+    let app = App::on(d.path(), &f);
+    assert!(app
+        .act(Do::Mic { node: 1, on: true })
+        .unwrap_err()
+        .contains("no home"));
+    app.w.quit();
+    with_home(d.path());
+    let app = App::on(d.path(), &f);
+    f.plug(1, &mini(1));
+    app.until("new", |v| is(v, 1) == Some(OnCable::New));
+    app.set_up(1, "Hall", false).unwrap();
+    assert!(app
+        .act(Do::Mic { node: 9, on: false })
+        .unwrap_err()
+        .contains("no microphone"));
+    let e = app.act(Do::Mic { node: 1, on: false }).unwrap_err();
+    assert!(
+        e.contains("no microphone that can be switched") || e.contains("No HID-Fi"),
+        "{e}"
+    );
+}

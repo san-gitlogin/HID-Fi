@@ -216,6 +216,7 @@ dd span{min-width:0}
 .mini{display:flex;flex-direction:column;gap:10px;padding:var(--pad);border-radius:var(--r);border:1px solid var(--line);background:var(--surface);min-width:0}
 .mini[data-state=new]{border-color:rgba(0,210,255,.30)}.mini[data-state=unusable]{border-color:rgba(255,176,46,.32)}
 .mini h3{font-size:1.04em;font-weight:640;overflow-wrap:anywhere}.mini .where{color:var(--fg3);font-size:.88em;overflow-wrap:anywhere}
+.mini .where[data-at=ok]{color:var(--ok)}.mini .where[data-at=warn]{color:var(--warn)}.mini .where[data-at=bad]{color:#ff8a95}
 .mini .t{color:var(--fg2);font-size:.92em;overflow-wrap:anywhere}.mini .t:empty,.mini .chips:empty{display:none}
 .mini form{display:flex;flex-direction:column;gap:6px}.mini label{font-size:.82em;color:var(--fg3);font-weight:600}
 .mini input{min-height:var(--btn-h);padding:0 10px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--fg);font:inherit;min-width:0;user-select:text;-webkit-user-select:text}
@@ -641,7 +642,7 @@ function miniCard(key){
   r.h.id=id+"-h";e.setAttribute("aria-labelledby",r.h.id);r.n.setAttribute("role","status");
   for(const [k,lab,most] of [["name","Name",31],["room","Room",23]]){const l=el("label",null,lab),x=el("input");x.id=l.htmlFor=id+"-"+k;x.maxLength=most;x.autocomplete="off";r[k]=x;r.f.append(l,x);}
   r.go=el("button","btn primary");r.go.type="submit";r.no=el("button","btn","Cancel");r.no.type="button";const fa=el("div","acts");fa.append(r.go,r.no);r.f.append(fa);
-  r.ren=el("button","btn","Rename");r.del=el("button","btn danger","Remove");r.acts.append(r.ren,r.del);
+  r.ren=el("button","btn","Rename");r.del=el("button","btn danger","Remove");r.mu=el("button","btn");r.mu.dataset.role="minimute";r.acts.append(r.mu,r.ren,r.del);
   r.go.dataset.role="miniadd";r.no.dataset.role="minicancel";r.ren.dataset.role="minirename";r.del.dataset.role="miniremove";
   e.append(r.h,r.w,r.chips,r.t,r.f,r.acts,r.n);
   r.f.addEventListener("submit",ev=>{ev.preventDefault();const d=r.d,name=r.name.value.trim(),room=r.room.value.trim();
@@ -652,16 +653,20 @@ function miniCard(key){
   // Escape takes back what is being typed; it must not close the window (the page's own answer to Escape).
   r.f.addEventListener("keydown",ev=>{if(ev.key!=="Escape")return;ev.stopPropagation();ev.preventDefault();if(r.edit)r.no.click();else ev.target.blur();});
   r.ren.addEventListener("click",()=>{r.edit=true;r.name.value=r.d.name;r.room.value=r.d.room;miniPatch(r,r.d);r.name.focus();});
+  r.mu.addEventListener("click",()=>miniSend({op:"mic",node:r.d.node,on:!r.d.listens}));
   r.no.addEventListener("click",()=>{r.edit=false;r.hint="";miniPatch(r,r.d);r.ren.focus();});
   r.del.addEventListener("click",()=>{const d=r.d;ask("Remove "+d.name+"?","It stops working with your home. To use it again, plug it into this computer and add it again.","Remove",()=>miniSend({op:"remove",node:d.node}),r.del);});
   return r;}
+// Is it there, in words; and how much that matters.
+function miniAt(d){const t=d.minutes<1?"less than a minute":d.minutes===1?"1 minute":d.minutes<120?d.minutes+" minutes":d.minutes<2880?Math.round(d.minutes/60)+" hours":Math.round(d.minutes/1440)+" days";
+  return d.is==="there"?["In reach","ok"]:d.is==="silent"?["Quiet for "+t,"warn"]:d.is==="away"?["Out of reach for "+t,"bad"]:["",""];}
 function miniPatch(r,d){r.d=d;const ours=d.node!=null,form=ours?!!r.edit:d.state==="new"||d.state==="other";
-  r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);set(r.w,ours?d.room:"");r.w.hidden=!(ours&&d.room);
-  const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&["Microphone","info"],...d.things.slice(0,6).map(x=>[x,""]),d.things.length>6&&["and "+(d.things.length-6)+" more",""]].filter(Boolean):[];
+  r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);const at=ours?miniAt(d):["",""];set(r.w,[ours&&d.room,at[0]].filter(Boolean).join(" · "));r.w.hidden=!r.w.textContent;r.w.dataset.at=at[1];
+  const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&(d.listens===true?["Microphone on","info"]:d.listens===false?["Microphone muted","warn"]:["Microphone",""]),...d.things.slice(0,6).map(x=>[x,""]),d.things.length>6&&["and "+(d.things.length-6)+" more",""]].filter(Boolean):[];
   const k=sig(ch);if(r.ck!==k){r.ck=k;r.chips.replaceChildren(...ch.map(([x,c])=>{const p=el("span","chip "+c);p.append(el("span","t",x));p.title=x;return p;}));}
-  set(r.t,ours?"":d.text);r.f.hidden=!form;r.acts.hidden=!ours||form;r.no.hidden=!ours;
+  set(r.t,ours?(d.is==="away"?"Does it have power, and is a HID-Fi of your home on? Everything about it is kept.":""):d.text);r.mu.hidden=!(ours&&d.mutes&&d.listens!=null);set(r.mu,d.listens?"Mute":"Let it listen");r.f.hidden=!form;r.acts.hidden=!ours||form;r.no.hidden=!ours;
   set(r.go,ours?"Save":d.busy?"Setting up…":d.state==="other"?"Move to my home":"Add to my home");
-  for(const x of [r.go,r.name,r.room,r.ren,r.del])x.disabled=!!d.busy;
+  for(const x of [r.go,r.name,r.room,r.ren,r.del,r.mu])x.disabled=!!d.busy;
   const nt=r.hint&&form?{text:r.hint}:d.note;set(r.n,nt?nt.text:"");r.n.className="n"+(nt&&nt.good?" good":"");
   r.n.hidden=!r.n.textContent;}
 // Which HID-Fi the Minis work with: one row each, patched like the cards.

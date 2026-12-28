@@ -37,7 +37,8 @@ struct Meaning {
     static bool same(const char* x, const char* y) { const size_t a = strlen(x), b = strlen(y); if (a == b) return !strcmp(x, y); return a > 2 && b > 2 && ((a == b + 1 && x[b] == 's') || (b == a + 1 && y[a] == 's')) && !strncmp(x, y, a < b ? a : b); }
     static const char* plain(const char* x) { return in(x, "lamp lamps bulb bulbs lights") ? "light" : in(x, "curtains blinds blind") ? "curtain" : x; }
     static bool named(const Thing& t, const char* x) {                         // is x a word of its name, or of its kind?
-        if (t.what == SIGN && HM_FAULT != 254) return false; x = plain(x); if (t.what == LIGHT && !strcmp(x, "light")) return true; return (*t.room && of_(t.room, x)) || of_(t.name, x); }
+        if (t.what == SIGN && HM_FAULT != 254) return false; x = plain(x); if (t.what == MIC) return of_(t.name, x);        // only by its own name: "turn off the kitchen" is not about its microphone
+        if (t.what == LIGHT && !strcmp(x, "light")) return true; return (*t.room && of_(t.room, x)) || of_(t.name, x); }
     static bool of_(const char* name, const char* x) { char o[NAME + 1]; int k = 0;
         for (const char* p = name;; p++) { const char c = *p; if (c && c != ' ' && c != '-') { if (c != '\'') o[k++] = c >= 'A' && c <= 'Z' ? c + 32 : c; continue; } o[k] = 0; if (k && same(plain(o), x)) return true; k = 0; if (!c) return false; } }
     // was every word of its own name said? "The reading lamp", when there is a lamp and a reading lamp in the room

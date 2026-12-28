@@ -82,6 +82,8 @@ pub struct MinisView {
     pub waiting: bool,
     /// Tasks for this computer may be said at a Mini. `None`: it does not listen (no speech model yet, or no home).
     pub tasks: Option<bool>,
+    /// What a HID-Fi of the home hears from them now, by number; a Mini that is missing here is not known.
+    pub there: BTreeMap<i32, line::Known>,
     pub said: Said,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,6 +113,11 @@ pub enum Do {
     },
     Remove {
         node: i32,
+    },
+    /// Its microphone: off, or on again.
+    Mic {
+        node: i32,
+        on: bool,
     },
     /// May tasks for this computer be said at a Mini?
     Tasks {
@@ -149,6 +156,10 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
             room: text("room")?,
         }),
         "remove" => Some(Do::Remove { node: node()? }),
+        "mic" => Some(Do::Mic {
+            node: node()?,
+            on: v["on"].as_bool()?,
+        }),
         "tasks" => Some(Do::Tasks {
             on: v["on"].as_bool()?,
         }),
@@ -286,6 +297,8 @@ impl Worker {
                     lines: Default::default(),
                     looked: None,
                     ours: vec![],
+                    nodes: vec![],
+                    there: BTreeMap::new(),
                     damaged: false,
                     seen: BTreeMap::new(),
                     said: Said::default(),
@@ -323,6 +336,8 @@ struct Run {
     looked: Option<Instant>,
     /// The addresses of the home's HID-Fis, as of the last look: the lines ask twenty times a second.
     ours: Vec<String>,
+    nodes: Vec<i32>,
+    there: BTreeMap<i32, line::Known>,
     damaged: bool,
     seen: BTreeMap<String, Cable>,
     said: Said,
@@ -350,6 +365,7 @@ impl Run {
                         } else {
                             "Your Minis only work with the home now."
                         }),
+                        Do::Mic { .. } => Some("Asked. The Mini shows here what it did."),
                         Do::Rename { .. } => Some("Saved."),
                         Do::Shortcut { .. } => Some("Saved."),
                         Do::Remove { .. } => {
@@ -393,6 +409,7 @@ impl Run {
                 .cloned()
                 .collect(),
             boards: self.near.values().cloned().collect(),
+            there: self.there.clone(),
             tasks: self
                 .lines
                 .stops
@@ -430,6 +447,17 @@ impl Run {
     fn look(&mut self) {
         let ours = self.cores();
         self.ours = ours.iter().map(|c| c.1.clone()).collect();
+        let l = self
+            .house
+            .as_mut()
+            .map(|h| h.house().list())
+            .unwrap_or_default();
+        self.nodes = l["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|n| Some(n["node"].as_i64()? as i32))
+            .collect();
         let near: Vec<String> = self
             .boards
             .list()
@@ -558,10 +586,13 @@ impl Run {
         let was = self.lines.waiting();
         let now = self.t0.elapsed().as_millis() as u32;
         let news = self.lines.tick(home, &near, now, |b| self.boards.line(b));
+        let there = self.lines.there(home, &self.nodes, now);
+        let moved = there != self.there;
+        self.there = there;
         if news {
             let _ = self.save(false); // it is in the log; the HID-Fi still has it, and gives it again after the next start
         }
-        if news || was != self.lines.waiting() {
+        if news || moved || was != self.lines.waiting() {
             self.show();
         }
     }
@@ -671,6 +702,32 @@ impl Run {
         if let Do::Join { mac, yes } = d {
             return self.join(&mac, yes);
         }
+        if let Do::Mic { node, on } = d {
+            let now = self.t0.elapsed().as_millis() as u32;
+            let h = self
+                .house
+                .as_mut()
+                .ok_or("There is no home on this computer yet.")?;
+            let l = h.house().list();
+            let nodes = l["nodes"].as_array().into_iter().flatten();
+            let mic = nodes
+                .filter(|n| n["node"] == node)
+                .filter_map(|n| {
+                    n["things"]
+                        .as_array()?
+                        .iter()
+                        .find(|t| t["kind"] == "mic" && t["set"] == true)?["no"]
+                        .as_i64()
+                })
+                .next();
+            let mic = mic.ok_or("This Mini has no microphone that can be switched from here.")?;
+            let ok = self.lines.hand(h, node, mic as i32, i32::from(on), now);
+            return if ok {
+                Ok(())
+            } else {
+                Err("No HID-Fi of your home can be reached now. Nothing was changed.".into())
+            };
+        }
         if let Do::Tasks { on } = d {
             let t = self
                 .lines
@@ -701,7 +758,9 @@ impl Run {
                 keys,
             } => h.house().shortcut(node, button, core, keys.trim()),
             Do::Remove { node } => h.house().remove(node),
-            Do::SetUp { .. } | Do::Join { .. } | Do::Tasks { .. } => unreachable!(),
+            Do::SetUp { .. } | Do::Join { .. } | Do::Tasks { .. } | Do::Mic { .. } => {
+                unreachable!()
+            }
         }?;
         for c in self.seen.values_mut() {
             if removed.is_some_and(|n| c.is == OnCable::Ours(n)) {
