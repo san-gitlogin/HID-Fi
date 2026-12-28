@@ -105,6 +105,7 @@
 #include "keymap.h"          // which key makes which character on this computer (D-56; tests/unit/test_keymap.py)
 #include "web_ui.h"
 #include "mini.h"            // this board as a Core for HID-Fi Minis; starts nothing on a board without them
+static_assert(std::is_same<decltype(INADDR_NONE), const IPAddress>::value, "a header has redefined INADDR_NONE: DHCP would become 255.255.255.255 (see mini_net.h)");
 
 // Declared here, above everything, because arduino-cli hoists generated function
 // prototypes to the top of the file and several of them name this enum in their
@@ -3191,6 +3192,7 @@ void handleMiniStatus() {
     d["acts"] = m.acts; d["refused"] = m.refused; d["radio_peers"] = m.peers; d["cable_lost"] = m.cableLost;
     d["erase_ms_max"] = m.eraseMaxMs; d["write_us_max"] = m.writeMaxUs; d["answer_us_max"] = m.answerMaxUs;
     d["keys"] = m.keys; d["keys_late"] = m.keysLate; d["keys_unknown"] = m.keysUnknown;
+    d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["air_full"] = m.airFull;
     d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
     sendJson(d);
 }

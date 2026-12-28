@@ -6,11 +6,14 @@
 //  - 183 an answer is good for this question only, and only for a second;       184 what was held back for more than LATE_MS is thrown away: "hush" or a call of just now is worth nothing later;
 //  - 185 somebody else speaks with my number (a copied Core, two pairings): that is told, not swallowed;                       186 a new start begins to count anew, or nobody would hear a restarted Core;   189 and what was said before the proof counts as heard;
 //  - 187 clocks run apart: the question is asked again every AGAIN_MS;          188 questions do not make a storm: whoever hears nonsense asks seldom.
+// On a line of WiFi between a computer and a Core (TCP, port LINE): one message after the other, each with its length before it (2 bytes), and nothing else. There is no pairing on it and no way to ask for it.
+// Its words: 'S' sum of the book, 'B' an entry, 'K' kept in flash (book.h); from the computer 'V' (1: give me the sound; said again every few seconds), 'H' node 2, call 4, again 4 (enough of this call); from the Core 'P' node 2, call 4, place 2, pre 2, again 2, 640 bytes of sound; 'E' node 2, call 4, next 2 (it broke off).
 #pragma once
 #include "link.h"
 #include "seal.h"
 namespace hm {
-constexpr uint32_t LATE_MS = 2000, ANSWER_MS = 1000, ASK_AGAIN_MS = 600000, ASK_REST_MS = 250; constexpr size_t PEER_MOST = 512, PEER_HEAD = 24, PEER_WIRE = HEAD + PEER_HEAD + PEER_MOST + TAG;
+constexpr uint16_t LINE = 8786; constexpr uint32_t VOICE_MS = 12000;      // VOICE_MS: for so long a 'V' is good
+constexpr uint32_t LATE_MS = 2000, ANSWER_MS = 1000, ASK_AGAIN_MS = 600000, ASK_REST_MS = 250; constexpr size_t PEER_MOST = 704, PEER_HEAD = 24, PEER_WIRE = HEAD + PEER_HEAD + PEER_MOST + TAG;
 struct Peers {
     enum What : uint8_t { SAY = 1, WHO_ARE_YOU = 2, ME = 3 }; enum Got : uint8_t { NO, NEWS, FRIEND, DOUBLE, ASKED };                 // NEWS: a message for me; FRIEND: somebody has proven himself just now, tell him everything. ASKED: somebody has asked who I am, and believes me in a moment: tell everything a little later, at most every 2 s (before that he threw it away)
     struct P { uint64_t is = 0, maybe = 0, question = 0, seen = 0; uint32_t top = 0, base = 0, asked = 0, heard = 0; bool ever = false; } p[CORES]; uint8_t home[32] = {}, me = 0; uint64_t my = 0; uint32_t count = 0; uint32_t up = 0;
