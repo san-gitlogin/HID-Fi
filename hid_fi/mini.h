@@ -18,6 +18,7 @@
 #include <freertos/semphr.h>
 #include <freertos/idf_additions.h>
 #include "mini_net.h"
+#include "mini_speech.h"
 #include "src/mini/link.h"
 #include "src/mini/seal.h"
 #include "src/mini/wire.h"
@@ -29,12 +30,14 @@
 #include "src/mini/sound.h"
 #include "src/mini/many.h"
 #include "src/mini/ladder.h"
+#include "src/mini/phrases.h"
 
 namespace mini {
 constexpr int      ENTRIES   = 160;                                   // Minis, their things, buttons
 constexpr size_t   PAGE_ROOM = 8 + 8 + ENTRIES * hm::ENTRY + 32;      // home, count and size, entries, hash
 constexpr size_t   SECTOR    = 4096;
-constexpr uint32_t BOOK_AT[2] = {0x00000, 0x10000}, HOME_AT[2] = {0x20000, 0x21000};   // in the "spare" partition
+// In the "spare" partition: the speech model first (its library opens a partition by name and wants to find it at the beginning), the home behind it.
+constexpr uint32_t BOOK_AT[2] = {0x2C0000, 0x2D0000}, HOME_AT[2] = {0x2E0000, 0x2E1000};   // in the "spare" partition
 constexpr uint32_t HOME_MARK = 0x484D4648;                            // "HFMH"
 constexpr uint32_t STILL_MS  = 3000;                                  // input this recent means someone is using it (as OTA_IN_USE_MS)
 constexpr int      RADIO_PEERS = 16;                                  // ESP-NOW has room for 20; the oldest makes way
@@ -50,6 +53,7 @@ struct Seen {
     volatile bool     running = false, home = false, unsaved = false, radio = false;
     volatile int      core = -1, entries = 0, nodes = 0, there = 0, peers = 0;
     volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
+    volatile int      earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0, hearChunks = 0, surePct = 0;   // this board's own ear
     volatile int      lastEnd = 0;                                    // how the last errand ended (ladder.h Ended)
     volatile int      lines = 0, ears = 0;                            // computers on the WiFi line; those that take sound
 };
@@ -61,7 +65,7 @@ static volatile bool stopNow = false, stopped = false;
 
 static const esp_partition_t* part() {
     static const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "spare");
-    return p && p->size >= 0x22000 ? p : nullptr;                     // a board with the old table has none: no Minis there
+    return p && p->size >= 0x2E2000 ? p : nullptr;                     // a board with the old table has none: no Minis there
 }
 static bool blank(uint32_t at, size_t n) {
     uint8_t b[256];
@@ -158,7 +162,17 @@ struct Net {
     }
 };
 
+// This board's own ear: whole sentences made from the home's names (phrases.h), for when no computer is there. A task of its
+// own, the least important one on core 0: radio, WiFi and the pages come first.
+static volatile int earFrom = -2;                                     // where its ear begins, in pieces of 20 ms from the moment the Mini noticed the call
+struct Own {
+    enum { NOTHING, HEARING, DONE_ };
+    hm::PhraseList list; hm::Meaning meaning, mine; hm::Thing th[200], now[200]; uint16_t ids[200], nowIds[200]; int things = 0, nowThings = 0;
+    volatile bool ready = false, dirty = true, works = false;
+    volatile int state = NOTHING; int node = 0; uint32_t call = 0; int at = 0; volatile uint32_t alive = 0; volatile int found = -2; char said[hm::PHRASE] = "";
+};
 struct Core {
+    Own own;
     Net net; Net::One* via = nullptr;                                 // via: where the message just being read came from; none: the cable
     bool cableToo = false;                                            // a computer has spoken over the cable since the start
     struct Voice { hm::Ear ear; uint8_t key[hm::KEY]; bool have = false;
@@ -230,12 +244,12 @@ struct Core {
     }
     static constexpr uint8_t NOT_YOURS = 5;                           // a result only computers see: this sentence is somebody else's by now
     // spoken: behind the order stand the Mini that was spoken to 2, its call 4, which order of how many 1, 1. Without: from a page or a program, not from a voice
-    void order(const uint8_t* x, bool spoken) {
+    void order(const uint8_t* x, bool spoken, int by) {
         const uint32_t id = hm::Open::r32(x + 1), body = hm::Open::r32(x + 7); const int node = hm::Open::r16(x + 5);
         const hm::Entry* e = node >= 1 && node <= 47 ? book.find(hm::P_NODE, node) : nullptr; Asked* at = nullptr; uint32_t replaced = 0;
         for (auto& k : asked) if (!k.mine) at = &k;
         const int who = spoken ? hm::Open::r16(x + 12) : 0; const uint32_t call = spoken ? hm::Open::r32(x + 14) : 0;
-        if (spoken && (who < 1 || who > 47 || !voice[who].er.order(helper(), call, x[18], x[19], millis()))) { seen.notYours++; answer(id, node, NOT_YOURS, 0); return; }
+        if (spoken && (who < 1 || who > 47 || !voice[who].er.order(by, call, x[18], x[19], millis()))) { seen.notYours++; answer(id, node, NOT_YOURS, 0); return; }
         Asked now; now.theirs = id; now.speaker = who; now.call = call;
         if (!e || e->gone || !at) { over(now, node, hm::NOT_SENT, 0); return; }
         many.late = 0; for (int i = 1; i < 48; i++) if (roll.n[i].paired && roll.seen(i, millis()) >= hm::SILENT) many.late |= 1ull << i;
@@ -253,7 +267,7 @@ struct Core {
 
     // ---- who understands what is being said (ladder.h): the best helper that is there; if he goes silent, the next one gets the sentence from its beginning
     int helper() const { return via ? 1 + (int)(via - net.c) : -1; }  // whoever is speaking on the line now
-    void helpers(hm::Helper* h) const { for (int i = 0; i < hm::HELPERS; i++) h[i] = hm::Helper(); h[0].there = true; for (int i = 0; i < Net::MOST; i++) { h[1 + i].can = hm::ALL_SPEECH; h[1 + i].there = net.c[i].fd >= 0 && net.c[i].ears; } }      // 0, this board itself: fixed phrases are not built yet
+    void helpers(hm::Helper* h) const { for (int i = 0; i < hm::HELPERS; i++) h[i] = hm::Helper(); h[0].there = true; h[0].can = own.ready && !own.dirty ? hm::PHRASES : hm::CANNOT; for (int i = 0; i < Net::MOST; i++) { h[1 + i].can = hm::ALL_SPEECH; h[1 + i].there = net.c[i].fd >= 0 && net.c[i].ears; } }
     void forget(Voice& v) { if (v.tape) { heap_caps_free(v.tape); v.tape = nullptr; tapes--; } v.n = v.sent = 0; }
     void ended(int node) {
         Voice& v = voice[node]; const auto e = v.er.end; seen.lastEnd = e; seen.errands++; forget(v);
@@ -261,12 +275,59 @@ struct Core {
         const bool sorry = e == hm::NOBODY_THERE || e == hm::NEEDS_COMPUTER || e == hm::NOT_KNOWN;
         if (v.ear.open || sorry) { const uint32_t c = v.ear.call, a = v.ear.again; v.ear.close(); hush(node, v.ear.start, c, a, sorry); }
     }
+    // The errand is this board's own: the sound goes to its ear from the moment of the call on, and what it understands goes the way of every other order.
+    void self(int node, Voice& v) {
+        const uint32_t now = millis();
+        if (own.state != Own::NOTHING && (own.node != node || own.call != v.er.call)) return;          // one after the other
+        if (own.state == Own::NOTHING) {
+            own.node = node; own.call = v.er.call; own.at = max(0, (int)v.pre - (int)v.from + earFrom) * hm::SAMPLES; own.found = -2; own.alive = now; own.state = Own::HEARING; return;
+        }
+        if (own.state == Own::HEARING) { if (now - own.alive < 1000) v.er.alive(0, v.er.call, now); return; }
+        own.state = Own::NOTHING; v.er.quiet(now); hm::Helper h[hm::HELPERS]; helpers(h);
+        hm::Meaning& m = own.mine; const hm::Entry* e = book.find(hm::P_NODE, node); m.acts = 0;
+        own.nowThings = book.all(own.now, own.nowIds, 200);
+        if (own.found >= 0) m.of(own.said, own.now, own.nowThings, e && !e->gone ? (const char*)e->d + 56 : "", 1, 2);
+        int n = 0; for (int k = 0; k < m.acts; k++) n += m.a[k].is == hm::Act::SET;
+        if (n && n == m.acts) for (int k = 0; k < n; k++) {
+            uint32_t body; uint8_t x[20] = {'O'}; const hm::Act& a = m.a[k]; hm::order(own.nowIds[a.thing] & 15, a.value, 0, body);
+            hm::Open::w16(x + 5, own.nowIds[a.thing] >> 4); hm::Open::w32(x + 7, body); x[11] = hm::again(own.now[a.thing]); hm::Open::w16(x + 12, node); hm::Open::w32(x + 14, v.er.call); x[18] = k; x[19] = n;
+            order(x, true, 0);
+        }
+        v.er.finish(0, v.er.call, n && n == m.acts ? 0 : 1, now, h);
+        if (!v.er.on) ended(node);
+    }
+    // In the ear's own task. The sound is copied out under the lock, 32 ms at a time: the sentence may be thrown away at any moment.
+    void ear() {
+        static int16_t pcm[1024]; const int n = speech_chunk();
+        if (own.dirty && own.state == Own::NOTHING) {
+            own.dirty = false; own.ready = false;
+            xSemaphoreTake(lock, portMAX_DELAY); own.things = book.all(own.th, own.ids, 200); xSemaphoreGive(lock);
+            own.list.make(own.th, own.things, own.meaning, 1, 2); static const char* s[hm::PHRASES_MOST]; for (int i = 0; i < own.list.n; i++) s[i] = own.list.t[i];
+            seen.phrasesMade = own.list.n; seen.earThings = own.things; seen.phrases = own.list.n ? speech_list(s, own.list.n) : 0; seen.phrasesLeft = own.list.left; own.ready = seen.phrases > 0; return;
+        }
+        if (own.state != Own::HEARING) { vTaskDelay(pdMS_TO_TICKS(20)); return; }
+        static uint32_t cleanFor = 0; if (cleanFor != own.call + own.node * 0x1000000u) { speech_clean(); cleanFor = own.call + own.node * 0x1000000u; }
+        bool have = false, over = false;
+        xSemaphoreTake(lock, portMAX_DELAY);
+        Voice& v = voice[own.node];
+        if (!v.er.on || v.er.call != own.call || v.er.with != 0 || !v.tape) over = true;
+        else if (own.at + n <= v.n * hm::SAMPLES) { memcpy(pcm, v.tape + own.at, n * 2); own.at += n; have = true; }
+        else if (!v.ear.open) { memset(pcm, 0, n * 2); own.at += n; have = own.at < v.n * hm::SAMPLES + 16000; over = !have; own.found = over ? -2 : own.found; }      // the sentence is all there: half a second of silence behind it, then it must have understood
+        own.alive = millis(); if (over) own.state = v.er.on && v.er.call == own.call && v.er.with == 0 ? Own::DONE_ : Own::NOTHING;
+        xSemaphoreGive(lock);
+        if (!have) { vTaskDelay(pdMS_TO_TICKS(8)); return; }
+        const uint32_t t = millis(); float sure = 0; const int r = speech_hear(pcm, &sure); const int ms = millis() - t;
+        seen.hearChunks++; seen.hearMsAll += ms; if (ms > seen.hearMsMax) seen.hearMsMax = ms;
+        if (r != -1) { own.found = r; if (r >= 0 && r < own.list.n) { strlcpy(own.said, own.list.t[r], sizeof own.said); seen.surePct = sure * 100; } own.state = Own::DONE_; }
+        vTaskDelay(1);
+    }
     void errands() {
         const uint32_t now = millis(); hm::Helper h[hm::HELPERS]; helpers(h);
         for (int i = 1; i < 48; i++) {
             Voice& v = voice[i]; if (!v.er.on) continue;
             v.er.tick(now, h); if (!v.er.on) { ended(i); continue; }
             if (v.er.replay() && v.sent) { v.sent = 0; seen.passedOn++; }
+            if (v.er.with == 0) { self(i, v); continue; }
             Net::One* c = v.er.with > 0 ? &net.c[v.er.with - 1] : nullptr; static uint8_t m[13 + hm::SAMPLES * 2], w[hm::PEER_WIRE];
             for (int k = 0; c && v.tape && v.sent < v.n && k < 6 && c->held < Net::OUT / 2; k++, v.sent++) {       // a replay goes six times as fast as it was said
                 m[0] = 'P'; hm::Open::w16(m + 1, i); hm::Open::w32(m + 3, v.er.call); hm::Open::w16(m + 7, v.from + v.sent); hm::Open::w16(m + 9, v.pre); hm::Open::w16(m + 11, v.ear.again);
@@ -362,7 +423,7 @@ struct Core {
             else if (!book.changed && saveStep < 0) tell('K', mine);
             sumAt = millis() + 30;
         } else if (x[0] == 'V' && xn == 2 && via) { via->ears = x[1] == 1; via->voice = millis(); }
-        else if (x[0] == 'O' && (xn == 12 || xn == 20)) order(x, xn == 20);
+        else if (x[0] == 'O' && (xn == 12 || xn == 20)) order(x, xn == 20, helper());
         else if (x[0] == 'W' && xn == 7) { const int node = hm::Open::r16(x + 1); if (node > 0 && node < 48) voice[node].er.alive(helper(), hm::Open::r32(x + 3), millis()); }
         else if (x[0] == 'F' && xn == 8) { const int node = hm::Open::r16(x + 1); hm::Helper h[hm::HELPERS]; helpers(h); if (node > 0 && node < 48) voice[node].er.finish(helper(), hm::Open::r32(x + 3), x[7], millis(), h); if (node > 0 && node < 48 && !voice[node].er.on && voice[node].tape) ended(node); }
         else if (x[0] == 'H' && xn == 11) {
@@ -388,7 +449,7 @@ struct Core {
             target.pair(i, h ? shortOf(e->d) : 0);
             if (roll.n[i].paired != h) roll.pair(i, h);
         }
-        seen.nodes = live; seen.entries = book.n;
+        seen.nodes = live; seen.entries = book.n; own.dirty = true;
     }
     bool readPlace(int k, uint32_t& count) {
         return esp_partition_read(part(), BOOK_AT[k], page, PAGE_ROOM) == ESP_OK && !memcmp(page, plug.p.home, 8) &&
@@ -477,10 +538,34 @@ struct Core {
     }
 };
 static Core* core = nullptr;
+static volatile bool earGone = true;
+// Loading takes a second or two and, for a moment, a lot of memory: in the ear's own task, and only when there is room. A board that looks
+// for an update or a page with many phones on it comes first; then the ear waits. (2026-12-28: loaded beside an update check it crashed.)
+constexpr uint32_t EAR_ROOM = 90 * 1024;
+static void earLoad() {
+    uint8_t b[36];
+    if (esp_partition_read(part(), 0, b, sizeof b) != ESP_OK || hm::Open::r32(b) != 2 || memcmp(b + 4, "mn7_en", 7)) { seen.earIs = 1; return; }      // no model (two parts: mn7_en and fst; without the second one the library crashes)
+    if (speech_crashed()) { seen.earIs = 2; return; }                 // it has just taken the whole board down: not again before the power has been off. Everything else goes on
+    if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) < EAR_ROOM) { seen.earIs = 7; return; }      // asked again
+    if (!speech_begin("spare")) { seen.earIs = 3; return; }
+    seen.earIs = speech_chunk() < 1 || speech_chunk() > 1024 ? 4 : 5;  // 5: it listens
+}
+static void earTask(void*) {
+    while (!stopNow) {
+        if (!seen.home) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
+        if (seen.earIs == 5) { core->ear(); continue; }
+        if (seen.earIs == 0 || seen.earIs == 7) earLoad();
+        if (seen.earIs != 5) vTaskDelay(pdMS_TO_TICKS(seen.earIs == 7 ? 3000 : 200));
+    }
+    earGone = true; vTaskDelete(nullptr);
+}
+static void earBegin() { earGone = xTaskCreatePinnedToCore(earTask, "miniear", 8192, nullptr, 1, nullptr, 0) != pdPASS; }
 
 static void task(void*) {
     xSemaphoreTake(lock, portMAX_DELAY); core->plug.load(); core->wake(); xSemaphoreGive(lock);
+    earBegin();
     while (!stopNow) core->tick(isStill());
+    for (int i = 0; i < 100 && !earGone; i++) vTaskDelay(pdMS_TO_TICKS(20));
     core->net.shut(); for (auto& v : core->voice) core->forget(v);
     if (seen.radio) esp_now_deinit();
     stopped = true; vTaskDelete(nullptr);
@@ -599,7 +684,7 @@ static bool needsRadio() { return seen.home && seen.nodes > 0; }      // a sleep
 static void forget() {                                                // factory reset: the home, its keys, the names of its rooms
     if (!part()) return;
     if (seen.running) {
-        stopNow = true; for (int i = 0; i < 300 && !stopped; i++) delay(10);
+        stopNow = true; for (int i = 0; i < 500 && !stopped; i++) delay(10);
         if (!stopped) return;                                         // never free what a task still uses; the caller sees home still true
         heap_caps_free(core); core = nullptr;
         vQueueDeleteWithCaps(airQ); vQueueDelete(inQ); vQueueDelete(outQ); vQueueDelete(keyQ); vSemaphoreDelete(sent); vSemaphoreDelete(lock); airQ = inQ = outQ = keyQ = nullptr; sent = lock = nullptr;

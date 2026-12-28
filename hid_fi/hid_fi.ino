@@ -3192,7 +3192,8 @@ void handleMiniStatus() {
     d["acts"] = m.acts; d["refused"] = m.refused; d["radio_peers"] = m.peers; d["cable_lost"] = m.cableLost;
     d["erase_ms_max"] = m.eraseMaxMs; d["write_us_max"] = m.writeMaxUs; d["answer_us_max"] = m.answerMaxUs;
     d["keys"] = m.keys; d["keys_late"] = m.keysLate; d["keys_unknown"] = m.keysUnknown;
-    d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["orders"] = m.orders; d["orders_done"] = m.ordersDone; d["passed_on"] = m.passedOn; d["not_yours"] = m.notYours; d["last_end"] = m.lastEnd; d["errands"] = m.errands; d["air_full"] = m.airFull;
+    d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["orders"] = m.orders; d["orders_done"] = m.ordersDone; d["passed_on"] = m.passedOn; d["not_yours"] = m.notYours; d["last_end"] = m.lastEnd; d["errands"] = m.errands; d["phrases"] = m.phrases; d["phrases_left"] = m.phrasesLeft; d["phrases_made"] = m.phrasesMade; d["ear"] = m.earIs; d["ear_things"] = m.earThings; d["ear_step"] = speech_step;
+    { JsonArray a = d["phrases_trouble"].to<JsonArray>(); for (int i = 0; i < 4; i++) a.add((int)speech_trouble[i]); } d["hear_ms_max"] = m.hearMsMax; d["hear_ms"] = m.hearChunks ? m.hearMsAll / m.hearChunks : 0; d["sure"] = m.surePct; d["psram"] = ESP.getFreePsram(); d["air_full"] = m.airFull;
     d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
     sendJson(d);
 }
@@ -3789,7 +3790,11 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "net_fault") == 0) handleNetFault(inDoc);
     else if (strcmp(cmd, "net_sim") == 0) handleNetSim(inDoc);
     else if (strcmp(cmd, "link_check") == 0) handleLinkCheck(inDoc);
-    else if (strcmp(cmd, "mini_status") == 0) handleMiniStatus();
+    else if (strcmp(cmd, "mini_status") == 0) {
+        if (cmdSource == SRC_SERIAL && !inDoc["ear_from"].isNull()) mini::earFrom = inDoc["ear_from"] | -2;      // for tests, over the cable, until the next start
+        if (cmdSource == SRC_SERIAL && !inDoc["ear_sure"].isNull()) speech_threshold = inDoc["ear_sure"] | 0.0f;
+        handleMiniStatus();
+    }
     else if (strcmp(cmd, "mini_leave") == 0) handleMiniLeave();
     else if (strcmp(cmd, "mini_list") == 0) handleMini(cmd, inDoc);
     else if (strcmp(cmd, "mini_name") == 0) handleMini(cmd, inDoc);
