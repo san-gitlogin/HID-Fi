@@ -52,6 +52,9 @@ bool speech_begin(const char* partition) {
 int speech_list(const char* const* s, int n) {
     if (!net) return 0;
     Inside in; Outside out;
+#ifdef HM_BENCH_KEY
+    if (speech_threshold == -7) *(volatile int*)4 = 1;    // the test build only: as if the library had crashed
+#endif
     if (!listed) { esp_mn_commands_alloc(mn, net); listed = true; } else esp_mn_commands_clear();
     int good = 0, mute = 0, no = 0; const uint32_t t = millis();
     for (int i = 0; i < n; i++) {
