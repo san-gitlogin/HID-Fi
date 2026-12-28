@@ -271,8 +271,18 @@ impl Lines {
     /// What the ear has made of it: orders out, and the Mini is told that it is over.
     fn answers(&mut self, home: &mut Home, now: u32) {
         while let Some(h) = self.ear.as_ref().and_then(|e| e.rx.try_recv().ok()) {
-            let (Heard::Nothing(at) | Heard::Orders(at, _) | Heard::Task(at, _) | Heard::Stop(at)) =
-                h;
+            let (Heard::Nothing(at)
+            | Heard::Orders(at, _)
+            | Heard::Task(at, _)
+            | Heard::Stop(at)
+            | Heard::Asks(at)
+            | Heard::Refused(at)) = h;
+            if let Heard::Asks(_) = h {
+                if self.busy.contains_key(&at) {
+                    sign(home, at.0, at.1, How::Asks, now);
+                }
+                continue; // the call goes on
+            }
             if self.busy.remove(&at).is_none() {
                 continue; // its line has ended: somebody else has it now
             }
@@ -286,6 +296,13 @@ impl Lines {
                 .unwrap_or("");
             let orders = match h {
                 Heard::Orders(_, o) => o,
+                Heard::Asks(_) => continue,
+                Heard::Refused(_) => {
+                    log::info!("Mini {node}: no yes, nothing done");
+                    home.finish(line, node, 1, now);
+                    sign(home, line, node, How::Failed, now);
+                    continue;
+                }
                 Heard::Nothing(_) => {
                     home.finish(line, node, 2, now);
                     continue;
@@ -330,7 +347,7 @@ impl Lines {
             for (k, o) in orders.iter().enumerate() {
                 let spoken = Some((node, k as i32, orders.len() as i32));
                 all &= home
-                    .order(line, o.node, o.thing, o.value, 0, spoken, now)
+                    .order(line, o.node, o.thing, o.value, u8::from(o.yes), spoken, now)
                     .is_some();
             }
             log::info!(
@@ -338,6 +355,15 @@ impl Lines {
                 orders.len(),
                 if all { "given" } else { "not possible" }
             );
+            if orders.iter().any(|o| o.yes) {
+                sign(
+                    home,
+                    line,
+                    node,
+                    if all { How::Done } else { How::Failed },
+                    now,
+                ); // the light stops asking
+            }
             home.finish(line, node, u8::from(!all), now);
         }
         let Some(t) = self.stops.clone() else { return };

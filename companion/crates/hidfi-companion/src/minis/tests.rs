@@ -1068,25 +1068,32 @@ fn half_a_sentence_is_never_done() {
         node: 1,
         thing: 2,
         value: 3,
+        yes: false,
     };
-    assert_eq!(ear::orders(&[set.clone(), set.clone()]), vec![one, one]);
+    assert_eq!(
+        ear::orders(&[set.clone(), set.clone()], false),
+        vec![one, one]
+    );
     for other in [
         "confirm", "never", "unknown", "which", "later", "range", "read",
     ] {
         assert!(
-            ear::orders(&[
-                set.clone(),
-                serde_json::json!({"is": other, "node": 1, "thing": 2, "value": 3})
-            ])
+            ear::orders(
+                &[
+                    set.clone(),
+                    serde_json::json!({"is": other, "node": 1, "thing": 2, "value": 3})
+                ],
+                false
+            )
             .is_empty(),
             "{other}"
         );
     }
     assert!(
-        ear::orders(&[serde_json::json!({"is": "set", "node": 1})]).is_empty(),
+        ear::orders(&[serde_json::json!({"is": "set", "node": 1})], false).is_empty(),
         "incomplete"
     );
-    assert!(ear::orders(&[]).is_empty());
+    assert!(ear::orders(&[], false).is_empty());
 }
 
 #[test]
@@ -1107,11 +1114,11 @@ fn without_a_speech_model_a_call_is_let_go_at_once() {
 fn what_is_the_homes_and_what_is_the_computers() {
     let at = (0, 1, 7);
     let is = |k: &str| serde_json::json!({"is": k, "node": 1, "thing": 2, "value": 3});
-    let task = |t: &str, a: &[Value]| matches!(ear::meant(at, t, a), ear::Heard::Task(..));
+    let task = |t: &str, a: &[Value]| matches!(ear::meant(at, t, a, None), ear::Heard::Task(..));
     assert!(task("open the calculator", &[is("unknown")]) && task("how much space is left", &[]));
     for k in ["confirm", "never", "which", "later", "range", "read"] {
         assert_eq!(
-            ear::meant(at, "open the front door", &[is(k)]),
+            ear::meant(at, "open the front door", &[is(k)], None),
             ear::Heard::Orders(at, vec![]),
             "{k}: the home's, and not done"
         );
@@ -1129,7 +1136,7 @@ fn what_is_the_homes_and_what_is_the_computers() {
     );
     for t in ["Stop.", "stop it!", "Cancel that", "Never mind."] {
         assert_eq!(
-            ear::meant(at, t, &[is("unknown")]),
+            ear::meant(at, t, &[is("unknown")], None),
             ear::Heard::Stop(at),
             "{t}"
         );
@@ -1435,4 +1442,40 @@ fn versions_are_compared_as_numbers() {
     ] {
         assert_eq!(newer(new, has), want, "{new} {has}");
     }
+}
+
+#[test]
+fn what_wants_a_yes_is_done_only_with_one() {
+    let at = (0, 1, 7);
+    let act = |k: &str| serde_json::json!({"is": k, "node": 1, "thing": 6, "value": 1});
+    let pump = ear::Order {
+        node: 1,
+        thing: 6,
+        value: 1,
+        yes: true,
+    };
+    let meant = |a: &[Value], y| ear::meant(at, "turn on the water pump", a, y);
+    assert_eq!(
+        meant(&[act("confirm")], Some(true)),
+        ear::Heard::Orders(at, vec![pump])
+    );
+    assert_eq!(
+        meant(&[act("confirm")], Some(false)),
+        ear::Heard::Refused(at)
+    );
+    assert_eq!(
+        meant(&[act("confirm")], None),
+        ear::Heard::Orders(at, vec![]),
+        "nobody asked: nothing is done"
+    );
+    assert_eq!(
+        meant(&[act("set"), act("confirm")], Some(true)),
+        ear::Heard::Orders(at, vec![ear::Order { yes: false, ..pump }, pump]),
+        "only what was asked about counts as asked"
+    );
+    assert_eq!(
+        meant(&[act("never")], Some(true)),
+        ear::Heard::Orders(at, vec![]),
+        "a yes opens no door"
+    );
 }

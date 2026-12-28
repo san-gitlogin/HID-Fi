@@ -37,6 +37,8 @@ pub struct Order {
     pub node: i32,
     pub thing: i32,
     pub value: i32,
+    /// The person was asked back, and said yes.
+    pub yes: bool,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Heard {
@@ -48,6 +50,10 @@ pub enum Heard {
     Task(At, String),
     /// "Stop", and nothing else.
     Stop(At),
+    /// It listens for a yes now: the Mini's light asks. The call goes on.
+    Asks(At),
+    /// That was no yes.
+    Refused(At),
 }
 pub struct Ear {
     pub tx: Sender<In>,
@@ -93,22 +99,26 @@ impl Sense for Names<'_> {
         let a = self.acts(t);
         patience(t, &a)
     }
-    /// A Mini has no voice yet to ask with: what needs a yes is not done.
-    fn asks(&mut self, _: &str) -> Option<String> {
-        None
+    /// Something that wants a yes first (things.h danger 2), and nothing else in the sentence that cannot be done anyway.
+    fn asks(&mut self, t: &str) -> Option<String> {
+        let a = self.acts(t);
+        let may = a.iter().all(|x| x["is"] == "set" || x["is"] == "confirm");
+        (may && a.iter().any(|x| x["is"] == "confirm")).then(|| "?".to_string())
     }
 }
 /// The orders of a sentence. One part that is not a plain order, and none of it is done: half a request is another one.
-pub fn orders(acts: &[serde_json::Value]) -> Vec<Order> {
+pub fn orders(acts: &[serde_json::Value], yes: bool) -> Vec<Order> {
     let all: Option<Vec<Order>> = acts
         .iter()
         .map(|x| {
             let n = |k: &str| x[k].as_i64().and_then(|v| i32::try_from(v).ok());
-            (x["is"] == "set").then_some(())?;
+            let asked = x["is"] == "confirm" && yes;
+            (x["is"] == "set" || asked).then_some(())?;
             Some(Order {
                 node: n("node")?,
                 thing: n("thing")?,
                 value: n("value")?,
+                yes: asked,
             })
         })
         .collect();
@@ -140,14 +150,17 @@ fn is_stop(text: &str) -> bool {
 }
 /// What a whole sentence is for. Only what the home understands nothing of is for the computer: a lamp that is asked about, a
 /// door that may not be opened by voice or an order with an "if" is the home's, and stays undone.
-pub fn meant(at: At, text: &str, acts: &[serde_json::Value]) -> Heard {
+pub fn meant(at: At, text: &str, acts: &[serde_json::Value], yes: Option<bool>) -> Heard {
+    if yes == Some(false) {
+        return Heard::Refused(at);
+    }
     if is_stop(text) {
         return Heard::Stop(at);
     }
     if plain(text).len() >= 2 && acts.iter().all(|a| a["is"] == "unknown") {
         return Heard::Task(at, text.to_string());
     }
-    Heard::Orders(at, orders(acts))
+    Heard::Orders(at, orders(acts, yes == Some(true)))
 }
 
 fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
@@ -232,10 +245,15 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
                 continue;
             };
             let heard = match out {
-                Out::NoCall { .. } | Out::Ask(_) => Heard::Nothing(at),
-                Out::Done { text, .. } => {
+                Out::NoCall { .. } => Heard::Nothing(at),
+                Out::Ask(_) => {
+                    c.judge.asked(c.since.elapsed().as_secs_f32());
+                    let _ = tx.send(Heard::Asks(at));
+                    continue;
+                }
+                Out::Done { text, yes, .. } => {
                     let acts = names.acts(&text);
-                    meant(at, &text, &acts)
+                    meant(at, &text, &acts, yes)
                 }
             };
             calls.remove(&at);
