@@ -941,6 +941,7 @@ Feature: The Companion's window - a card per board
     Then the Minis stand in the order "Garden, Attic, Hall, Kitchen, Buttons"
     And the Mini "Garden" shows "Out of reach for 3 hours"
     And the Mini "Garden" shows "Does it have power"
+    And the Mini "Garden" has no button "Mute"
     And the Mini "Attic" shows "Quiet for less than a minute"
     And the Mini "Attic" has no button "Mute"
     And the Mini "Hall" shows "In reach"

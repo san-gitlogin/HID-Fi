@@ -24,7 +24,7 @@ def home(nodes):
 def four():
     return home([
         {"node": 1, "name": "Hall Mini", "room": "Hall", "is": "there", "ago": 4,
-         "things": [mic(value=1), {"no": 1, "kind": "light", "name": "Lamp", "value": 60, "from": 0, "to": 100, "unit": 1, "set": True},
+         "things": [mic(value=1, set=True), {"no": 1, "kind": "light", "name": "Lamp", "value": 60, "from": 0, "to": 100, "unit": 1, "set": True},
                     button(keys="F18", core=2)]},
         {"node": 4, "name": "Kitchen Mini", "room": "Kitchen", "is": "silent", "ago": 41,
          "things": [mic(value=0), {"no": 1, "kind": "switch", "name": "Fan", "value": 1, "from": 0, "to": 1, "set": True}, button(keys="CTRL+M", core=3)]},
@@ -250,3 +250,19 @@ def stands_at(ctx, label, v):
 @then("no lamp was set from this page")
 def none_set(ctx):
     assert not ctx["sim"].received("mini_set")
+
+
+@then(parsers.parse('the Mini "{name}" has nothing to mute'))
+def no_mute(ctx, name):
+    assert boxes(ctx).filter(has_text=name).count() == 1
+    assert boxes(ctx).filter(has_text=name).locator("[data-mic]").count() == 0
+
+
+@when(parsers.parse('I mute the Mini "{name}"'))
+def mute_it(ctx, name):
+    ctx["ui"].page.get_by_role("button", name=f"Mute {name}", exact=True).tap()
+
+
+@when(parsers.parse('I let the Mini "{name}" listen again'))
+def unmute_it(ctx, name):
+    ctx["ui"].page.get_by_role("button", name=f"Let listen: {name}", exact=True).tap()

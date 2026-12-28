@@ -234,3 +234,17 @@ Feature: The Minis of this home
     And somebody else turns the lamp off
     Then after a moment the slider "Lamp, brightness" stands at 0
     And no lamp was set from this page
+
+  Scenario: Muting a microphone from here, and letting it listen again
+    Given this board is the Core of a home with four Minis
+    And I am on the Minis page
+    When I mute the Mini "Hall Mini"
+    Then after a moment the Mini "Hall Mini" says "Muted: it hears nobody"
+    When I let the Mini "Hall Mini" listen again
+    Then after a moment the Mini "Hall Mini" says "Waits for "Hi ESP""
+
+  Scenario: A microphone out of reach, or one that cannot be switched, has no button
+    Given this board is the Core of a home with four Minis
+    And I am on the Minis page
+    Then the Mini "Motor" has nothing to mute
+    And the Mini "Kitchen Mini" has nothing to mute

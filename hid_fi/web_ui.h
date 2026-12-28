@@ -167,7 +167,7 @@ body.rail-slim .railtoggle .ic{transform:rotate(180deg)}
 .mini{display:flex;flex-direction:column;gap:10px;padding:13px;border-radius:var(--r2);background:var(--surface2);border:1px solid var(--line);min-width:0}
 .mini.gone{opacity:.62}
 .minih{display:flex;align-items:center;gap:10px}.minih .tx{flex:1;min-width:0}.minih b{display:block;font-size:14.5px;font-weight:600;overflow-wrap:anywhere}.minih .tx span{display:block;font-size:12px;color:var(--fg3)}
-.mmic{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fg2)}.mmic .ic{width:16px;height:16px;flex:0 0 16px;color:var(--fg3)}
+.mmic{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fg2)}.mmic span{flex:1;min-width:0}.mmic .btn{min-height:44px}.mmic .ic{width:16px;height:16px;flex:0 0 16px;color:var(--fg3)}
 .mmic.hears{color:var(--acc)}.mmic.hears .ic{color:var(--acc);animation:mhear 1s ease-in-out infinite}.mmic.works .ic{color:var(--warn)}
 @keyframes mhear{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.mmic.hears .ic{animation:none}}
 .mini .chip.wait{opacity:.6;pointer-events:none}.mini .slider{margin:0}.mini .slider label{min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
@@ -7593,7 +7593,8 @@ const bytes=b=>b>1048576?(b/1048576).toFixed(1)+' MB':b>1024?(b/1024).toFixed(0)
 // =====================================================================
 const HELP={
  minis:['Minis',[
-  ['mic','Say "Hi ESP"','Then what you want: "turn on the kitchen light". The blue light on the Mini flickers as long as sound leaves it, and never otherwise.'],
+  ['mic','Say "Hi ESP"','Then what you want: "turn on the kitchen light". As long as sound leaves the Mini its blue light is on, with a short wink every second. Muted, it hears nobody, and only a hand switches it on again: here or in HID-Fi Companion, never a voice.'],
+  ['eye','What its light says','Slowly on and off: the computer works on it. Two short flashes again and again: it needs an answer, here or on another dashboard. One long one: done.'],
   ['bolt','Three slow blinks','The Mini heard you, but nobody can help right now: no computer listens, and this board does not know that sentence by itself.'],
   ['power','Lamps and switches','Tap one. It changes here when the thing itself has said that it did it.'],
   ['edit','The pencil','Name, room, and which shortcut its button presses on this computer.'],
@@ -8238,7 +8239,8 @@ function miniMic(m){
   const t=(m.things||[]).find(x=>x.kind==='mic');if(!t)return '';
   const off=m.is==='away'||m.is==='unknown',s=off?['','micoff','Nothing is known about its microphone']:t.value===0?['muted','micoff','Muted: it hears nobody']:
     m.hears?['hears','mic','Somebody is speaking to it']:m.works?['works','mic','Working on what was said']:['','mic','Waits for "Hi ESP"'];
-  return '<div class="mmic '+s[0]+'">'+ico(s[1])+'<span>'+esc(s[2])+'</span></div>';
+  const w=MINI_WAIT[m.node+'/'+t.no],b=!t.set||m.is!=='there'||t.value===undefined?'':'<button class="btn sm" data-mic="'+t.no+'" data-n="'+m.node+'" data-v="'+(t.value?0:1)+'"'+(w?' disabled':'')+' aria-label="'+(t.value?'Mute ':'Let listen: ')+esc(m.name)+'">'+(t.value?'Mute':'Let it listen')+'</button>';
+  return '<div class="mmic '+s[0]+'">'+ico(s[1])+'<span>'+esc(s[2])+'</span>'+b+'</div>';
 }
 function miniThings(m){
   const chips=[],rows=[],vals=[],gone=m.is==='away';
@@ -8275,6 +8277,8 @@ function miniPaint(){
     }).join('')+'</div></div>').join('');
   const box=$('miniRooms');
   box.querySelectorAll('[data-mini]').forEach(b=>b.onclick=()=>miniEdit(+b.dataset.mini));
+  box.querySelectorAll('[data-mic]').forEach(b=>b.onclick=()=>{
+    const t=MINIS.find(x=>x.node===+b.dataset.n).things.find(x=>x.no===+b.dataset.mic);t.want=+b.dataset.v;miniSet(+b.dataset.n,+b.dataset.mic,t.want);});
   box.querySelectorAll('.chip[data-t]').forEach(b=>b.onclick=()=>{
     const t=MINIS.find(x=>x.node===+b.dataset.n).things.find(x=>x.no===+b.dataset.t);t.want=t.value?t.from:t.to;miniSet(+b.dataset.n,+b.dataset.t,t.want);});
   box.querySelectorAll('input[type=range]').forEach(b=>{
