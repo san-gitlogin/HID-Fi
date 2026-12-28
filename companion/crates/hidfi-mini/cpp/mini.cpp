@@ -39,6 +39,7 @@ extern "C" {
 void* hmc_house() { return new (std::nothrow) House(); }
 void hmc_house_free(void* h) { delete (House*)h; }
 void hmc_house_fresh(void* h) { ((House*)h)->fresh(rnd); }
+void hmc_house_renew(void* h) { ((House*)h)->renew(rnd); }
 size_t hmc_house_plain(void* h, uint8_t* out, size_t room) { const auto v = ((House*)h)->plain(); if (v.size() > room) return 0; memcpy(out, v.data(), v.size()); return v.size(); }
 bool hmc_house_read(void* h, const uint8_t* in, size_t n) { return ((House*)h)->read(in, n); }
 size_t hmc_house_list(void* h, char* o, size_t r) { return text(((House*)h)->list(), o, r); }

@@ -331,7 +331,7 @@ dd span{min-width:0}
       <div class="acts"><button class="btn primary" type="submit" data-role="miniopen">Open it here</button></div></form><div class="n" id="mopenn" role="status"></div></article>
     <article class="mini" id="msaved" aria-labelledby="msavedh" hidden><h3 id="msavedh">Your home is saved</h3><div class="t" id="msavedt"></div><div class="code"><div class="digits" id="mcodeshow"></div></div><div class="t">Write this code down, or keep it somewhere else than the file. The two together are the key to all your Minis; the file alone opens nothing.</div>
       <div class="acts"><button class="btn" id="mcodecopy" data-role="minicodecopy">Copy the code</button><button class="btn" id="mcodehide" data-role="minicodehide">I have it</button></div></article>
-    <div class="clinks" id="mlinks" hidden><button class="link" id="msave" data-role="minisave">Use your home on another computer</button><button class="link" id="mother" data-role="miniother">Open another home here</button></div>
+    <div class="clinks" id="mlinks" hidden><button class="link" id="msave" data-role="minisave">Use your home on another computer</button><button class="link" id="mother" data-role="miniother">Open another home here</button><button class="link" id="mlost" data-role="minilost">A HID-Fi was lost or stolen</button></div>
   </section>
 </div>
 <div id="bulk" role="toolbar" aria-label="Selected boards"><span class="count" id="bcount"></span><span class="acts" id="bacts"></span>
@@ -663,6 +663,7 @@ $("mopenf").addEventListener("submit",e=>{e.preventDefault();const f=$("mfile").
   const r=new FileReader();r.onload=()=>{const o=yes=>send("mini:"+JSON.stringify({op:"open_home",file:String(r.result).split(",")[1]||"",code:$("mcode").value,replace:yes})),go=yes=>{o(yes);$("mcode").value="";MI.other=false;};
     if(S.m.minis.home)ask("Open another home here?",S.m.minis.replaces+" Save your own first if you still need it.","Open it",()=>go(true),$("mopenf"));else go(S.m.minis.damaged);};r.onerror=()=>n("The file cannot be read.");r.readAsDataURL(f);});
 document.addEventListener("click",e=>{const t=e.target;if(t.closest("#msave"))send('mini:{"op":"save_home"}');else if(t.closest("#mcodehide"))send('mini:{"op":"hide_code"}');else if(t.closest("#mcodecopy"))copy($("mcodeshow").textContent,"Copied. Keep it somewhere else than the file");
+  else if(t.closest("#mlost"))ask("Give your home new keys?","Then the lost HID-Fi, and whoever has it, knows nothing of your home any more. Afterwards you choose your HID-Fi again, and plug each Mini into this computer once. Names, rooms and shortcuts stay. Another computer has to open your home again.","New keys",()=>miniSend({op:"renew_home",yes:true}),$("mlost"));
   else if(t.closest("#mother")){MI.other=true;renderMinis(S.m.minis);$("mfile").focus();}});
 // The new program for all Minis: offered, on its way, done.
 function miniUpdate(m){
@@ -690,7 +691,7 @@ function miniCard(key){
     r.hint=name?"":"Give it a name first.";miniPatch(r,d);if(!name){r.name.focus();return;}
     if(d.node!=null){miniSend({op:"rename",node:d.node,name,room});r.edit=false;miniPatch(r,d);r.ren.focus();return;}
     const go=yes=>miniSend({op:"setup",mac:d.mac,name,room,yes});
-    if(d.state==="other")ask("Move this Mini to your home?","It works with another home now and will stop working there.","Move it",()=>go(true),r.go);else go(false);});
+    if(d.state==="again")go(true);else if(d.state==="other")ask("Move this Mini to your home?","It works with another home now and will stop working there.","Move it",()=>go(true),r.go);else go(false);});
   // Escape takes back what is being typed; it must not close the window (the page's own answer to Escape).
   r.f.addEventListener("keydown",ev=>{if(ev.key!=="Escape")return;ev.stopPropagation();ev.preventDefault();if(r.edit)r.no.click();else ev.target.blur();});
   r.ren.addEventListener("click",()=>{r.edit=true;r.name.value=r.d.name;r.room.value=r.d.room;miniPatch(r,r.d);r.name.focus();});
@@ -704,12 +705,12 @@ function miniCard(key){
 // Is it there, in words; and how much that matters.
 function miniAt(d){const t=d.minutes<1?"less than a minute":d.minutes===1?"1 minute":d.minutes<120?d.minutes+" minutes":d.minutes<2880?Math.round(d.minutes/60)+" hours":Math.round(d.minutes/1440)+" days";
   return d.is==="there"?["In reach","ok"]:d.is==="silent"?["Quiet for "+t,"warn"]:d.is==="away"?["Out of reach for "+t,"bad"]:["",""];}
-function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bare",mk=d.making!=null,form=d.making==null&&(ours?!!r.edit:d.state==="new"||d.state==="other");
-  r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);const at=ours?miniAt(d):["",""];set(r.w,[ours&&d.room,at[0]].filter(Boolean).join(" · "));r.w.hidden=!r.w.textContent;r.w.dataset.at=at[1];
+function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bare",mk=d.making!=null,form=d.making==null&&(ours?!!r.edit:d.state==="new"||d.state==="other"||d.state==="again");if(d.was&&!r.was){r.was=true;r.name.value=d.was.name;r.room.value=d.was.room;}
+  r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);const at=!ours?["",""]:d.old?["Plug it in once","warn"]:miniAt(d);set(r.w,[ours&&d.room,at[0]].filter(Boolean).join(" · "));r.w.hidden=!r.w.textContent;r.w.dataset.at=at[1];
   const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&(d.listens===true?["Microphone on","info"]:d.listens===false?["Microphone muted","warn"]:["Microphone",""]),...d.things.slice(0,6).map(x=>[x,""]),d.things.length>6&&["and "+(d.things.length-6)+" more",""]].filter(Boolean):[];
   const k=sig(ch);if(r.ck!==k){r.ck=k;r.chips.replaceChildren(...ch.map(([x,c])=>{const p=el("span","chip "+c);p.append(el("span","t",x));p.title=x;return p;}));}
-  set(r.t,mk?(d.making<100?"Writing its program, "+d.making+" %. Leave it plugged in.":"Starting…"):ours?(d.is==="away"?"Does it have power, and is a HID-Fi of your home on? Everything about it is kept.":""):d.text);r.mu.hidden=!(ours&&d.mutes&&d.listens!=null&&d.is!=="away");set(r.mu,d.listens?"Mute":"Let it listen");r.f.hidden=!form;r.ren.hidden=r.del.hidden=!ours;r.mk.hidden=r.nt.hidden=!bare||mk;r.up.hidden=!d.newer||mk;set(r.up,"Update to "+d.newer);r.acts.hidden=form&&ours||mk||!(ours||bare||d.newer);r.pb.hidden=!mk;if(mk){r.pb.firstChild.style.width=d.making+"%";r.pb.setAttribute("aria-valuenow",d.making);r.pb.setAttribute("aria-label","Writing the program");}r.no.hidden=!ours;
-  set(r.go,ours?"Save":d.busy?"Setting up…":d.state==="other"?"Move to my home":"Add to my home");
+  set(r.t,mk?(d.making<100?"Writing its program, "+d.making+" %. Leave it plugged in.":"Starting…"):ours?(d.old?"Your home has new keys, and this Mini still has the one from before. Plug it into this computer once.":d.is==="away"?"Does it have power, and is a HID-Fi of your home on? Everything about it is kept.":""):d.text);r.mu.hidden=!(ours&&d.mutes&&d.listens!=null&&d.is!=="away");set(r.mu,d.listens?"Mute":"Let it listen");r.f.hidden=!form;r.ren.hidden=r.del.hidden=!ours;r.mk.hidden=r.nt.hidden=!bare||mk;r.up.hidden=!d.newer||mk;set(r.up,"Update to "+d.newer);r.acts.hidden=form&&ours||mk||!(ours||bare||d.newer);r.pb.hidden=!mk;if(mk){r.pb.firstChild.style.width=d.making+"%";r.pb.setAttribute("aria-valuenow",d.making);r.pb.setAttribute("aria-label","Writing the program");}r.no.hidden=!ours;
+  set(r.go,ours?"Save":d.busy?"Setting up…":d.state==="again"?"Give it its new key":d.state==="other"?"Move to my home":"Add to my home");
   for(const x of [r.go,r.name,r.room,r.ren,r.del,r.mu,r.mk,r.nt,r.up])x.disabled=!!d.busy;
   const nt=r.hint&&form?{text:r.hint}:d.note;set(r.n,nt?nt.text:"");r.n.className="n"+(nt&&nt.good?" good":"");
   r.n.hidden=!r.n.textContent;}

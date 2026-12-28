@@ -1627,3 +1627,42 @@ fn a_request_for_another_computer_is_passed_on_and_a_busy_one_keeps_it() {
         [0, 1, 3]
     );
 }
+
+#[test]
+fn a_lost_hidfi_new_keys_and_the_same_names() {
+    assert_eq!(
+        parse_msg(r#"mini:{"op":"renew_home"}"#),
+        None,
+        "only after a yes"
+    );
+    let go = parse_msg(r#"mini:{"op":"renew_home","yes":true}"#).unwrap();
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    let app = App::on(d.path(), &f);
+    assert!(app.act(Do::RenewHome).is_err(), "there is none yet");
+    join(&app, 100, false).unwrap();
+    f.plug(1, &mini(1));
+    app.until("new", |v| is(v, 1) == Some(OnCable::New));
+    app.set_up(1, "Hall", false).unwrap();
+    let key = |f: &str| std::fs::read(d.path().join(f)).unwrap()[..40].to_vec();
+    let before = key("home.key");
+    app.act(go).unwrap();
+    assert_ne!(key("home.key"), before);
+    assert_eq!(
+        key("home.before.key"),
+        key("home.key"),
+        "the lost key is in no copy"
+    );
+    let v = app.until("this Mini has an old key", |v| {
+        is(v, 1) == Some(OnCable::Others)
+    });
+    let n = &v.list["nodes"][0];
+    assert_eq!((&n["name"], &n["old"]), (&"Hall".into(), &true.into()));
+    assert!(cores(&v).is_empty(), "no HID-Fi is trusted any more");
+    // The one that is still here joins again, and the Mini gets its new key
+    assert!(join(&app, 100, false).is_err(), "it asks first");
+    join(&app, 100, true).unwrap();
+    app.set_up(1, "Hall", true).unwrap();
+    let v = app.until("ours again", |v| is(v, 1) == Some(OnCable::Ours(1)));
+    assert!(v.list["nodes"][0].get("old").is_none());
+}

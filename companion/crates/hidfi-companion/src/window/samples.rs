@@ -636,6 +636,30 @@ pub fn all() -> Vec<(&'static str, View)> {
                 .collect();
             states.push(("minis-47", one(m)));
         }
+        {
+            let mut late = node(
+                1,
+                "0a0b0c000011",
+                "Hall Mini",
+                "Upstairs",
+                vec![thing("mic", "Microphone")],
+            );
+            let mut now = node(
+                2,
+                "0a0b0c000012",
+                "Kitchen Mini",
+                "Kitchen",
+                vec![thing("light", "Lamp")],
+            );
+            late["old"] = true.into();
+            now["old"] = true.into();
+            let m = minis(
+                true,
+                serde_json::json!([late, now]),
+                vec![("0A0B0C000012", crate::minis::OnCable::Others, false, None)],
+            );
+            states.push(("minis-new-keys", one(m)));
+        }
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

@@ -18,6 +18,7 @@ mod ffi {
         pub fn hmc_house() -> *mut c_void;
         pub fn hmc_house_free(h: *mut c_void);
         pub fn hmc_house_fresh(h: *mut c_void);
+        pub fn hmc_house_renew(h: *mut c_void);
         pub fn hmc_house_plain(h: *mut c_void, out: *mut u8, room: usize) -> usize;
         pub fn hmc_house_read(h: *mut c_void, input: *const u8, n: usize) -> bool;
         pub fn hmc_house_list(h: *mut c_void, o: *mut u8, room: usize) -> usize;
@@ -102,6 +103,10 @@ impl House {
         let h = House(NonNull::new(unsafe { ffi::hmc_house() }).expect("memory"));
         unsafe { ffi::hmc_house_fresh(h.0.as_ptr()) };
         h
+    }
+    /// A HID-Fi was lost: new keys, the same names. The HID-Fis join again, and each Mini over its cable.
+    pub fn renew(&mut self) {
+        unsafe { ffi::hmc_house_renew(self.0.as_ptr()) };
     }
     /// From what [`House::plain`] gave. `None`: that is no home, or it is damaged.
     pub fn read(plain: &[u8]) -> Option<House> {

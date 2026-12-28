@@ -749,6 +749,17 @@ fn minis_json(v: &View) -> Value {
                 .is_some_and(|v| crate::minis::newer(p, v))
         })
     };
+    // Ours, but still with a key from before a HID-Fi was lost (house.h, renew)
+    let old = |mac: &str| {
+        let l = m.list["nodes"].as_array();
+        let of = |n: &&Value| {
+            n["old"] == true
+                && n["mac"]
+                    .as_str()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(mac))
+        };
+        l.and_then(|l| l.iter().find(of))
+    };
     let cables: Vec<Value> = m
         .cables
         .iter()
@@ -764,6 +775,11 @@ fn minis_json(v: &View) -> Value {
                     "New Mini",
                     "Choose a HID-Fi for your Minis first. Then this Mini can be added here."
                         .into(),
+                ),
+                OnCable::Others if ready && old(&c.mac).is_some() => (
+                    "again",
+                    "Its new key",
+                    "Your home has new keys. This Mini gets its own now, and works as before.".into(),
                 ),
                 OnCable::Others if ready => (
                     "other",
@@ -782,6 +798,7 @@ fn minis_json(v: &View) -> Value {
             };
             Some(
                 json!({"mac": c.mac, "state": state, "title": title, "text": text, "busy": c.busy, "making": c.making, "newer": newer(c),
+                "was": old(&c.mac).map(|n| json!({"name": n["name"], "room": n["room"]})),
             "note": c.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))}),
             )
         })
@@ -794,6 +811,7 @@ fn minis_json(v: &View) -> Value {
         json!({"node": n["node"], "mac": n["mac"].as_str().unwrap_or("").to_uppercase(), "name": n["name"], "room": n["room"],
             "mic": things.iter().any(|t| t["kind"] == "mic"),
                 // What a HID-Fi hears from it now: "there", "silent", "away", or nothing known
+                "old": n["old"] == true,
                 "is": known.map(|k| match k.seen { Seen::There => "there", Seen::Silent => "silent", Seen::Away => "away", Seen::Unknown => "" }),
                 "minutes": known.map(|k| k.minutes),
                 "listens": known.and_then(|k| k.mic),
@@ -806,6 +824,7 @@ fn minis_json(v: &View) -> Value {
     // What may need somebody comes first; within that, the home's own order.
     let mut nodes = nodes;
     nodes.sort_by_key(|n| match n["is"].as_str() {
+        _ if n["old"] == true => 0,
         Some("away") => 0,
         Some("silent") => 1,
         _ => 2,

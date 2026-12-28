@@ -6,6 +6,8 @@
 //  - 235 no number is given to two Minis, also not one whose setting up was cut off;        236 names that a person gave stay when the same Mini is set up again;
 //  - 237 "kept" is only what the Core said after writing it down;                           238 a Core is given the book one entry at a time, or a slow cable makes the last ones too late;
 //  - 240 a key that a Mini has is not forgotten before it stands in the book: pulled out between the two, it would be a stranger in its own home;
+//  - 271 a HID-Fi that was lost holds every key of the home: after renew() none of them is good any more;      272 nor is one of the Minis' keys;
+//      273 names, rooms and shortcuts stay;      274 which Minis have to be plugged in once more is said;
 //  - 239 a board that answers nonsense, or nothing, ends in words and in time, never in waiting.
 #pragma once
 #include <cstdio>
@@ -37,6 +39,17 @@ struct House {
     Thing things[200]; uint16_t ids[200]; int nThings = 0;
 
     void fresh(const Random& rnd) { rnd(home, 8); rnd(key, 32); memset(cores, 0, sizeof cores); known.clear(); book.begin(100); count = 0; open = true; }
+    static constexpr uint8_t OLD = 0x4F;                              // in Mac::fresh while there is no fresh key: this Mini still has a key of the home before
+    // A HID-Fi was lost or stolen. A new home with the same names; the HID-Fis join it again, and each Mini gets its new key over its cable.
+    void renew(const Random& rnd) {
+        const std::vector<Mac> was = known; std::vector<Entry> nodes, more; uint8_t before[40]; memcpy(before, home, 8); memcpy(before + 8, key, 32);
+        for (int i = 0; i < book.n; i++) { const Entry& q = book.e[i]; if (q.gone) continue; if (q.page == P_NODE) nodes.push_back(q); else if ((q.page == P_THING || q.page == P_KEY) && node(q.id >> 4)) more.push_back(q); }
+        fresh(rnd); if (HM_FAULT == 271) { memcpy(home, before, 8); memcpy(key, before + 8, 32); }
+        for (auto& q : nodes) { uint8_t k[32]; rnd(k, 32); if (HM_FAULT == 272) memcpy(k, q.d, 32); writeNode(q.id, k, (const char*)q.d + 32, HM_FAULT == 273 ? "" : (const char*)q.d + 56); }
+        for (auto& q : more) { if (q.page == P_THING) book.write(P_THING, q.id, q.d, 72); else book.bindKey(q.id >> 4, q.id & 15, q.d[0], (const char*)q.d + 1); }
+        for (auto& k : was) if (node(k.node)) { Mac m; memcpy(m.mac, k.mac, 6); m.node = k.node; m.fresh[0] = HM_FAULT == 274 ? 0 : OLD; known.push_back(m); }
+    }
+    bool old(int n) const { for (auto& k : known) if (k.node == n) return !k.hasFresh && k.fresh[0] == OLD; return false; }
     // Everything, in the clear: only ever sealed on a disk. Empty: it does not fit.
     std::vector<uint8_t> plain() {
         std::vector<uint8_t> v; auto add = [&](const void* p, size_t n) { v.insert(v.end(), (const uint8_t*)p, (const uint8_t*)p + n); }; auto w32 = [&](uint32_t x) { uint8_t b[4]; Open::w32(b, x); add(b, 4); };
@@ -80,7 +93,7 @@ struct House {
         return "{\"no\":" + std::to_string(e.id & 15) + ",\"kind\":\"" + kind(t.what) + "\",\"name\":" + js(t.name) + ",\"room\":" + js(book.room(e)) + "," + b + k + "}"; }
     std::string list() {
         std::string l, c; for (int i = 0; i < book.n; i++) { const Entry& e = book.e[i]; if (e.page != P_NODE || e.gone) continue; std::string t; for (int k = 0; k < book.n; k++) if (book.e[k].page == P_THING && !book.e[k].gone && book.e[k].id >> 4 == e.id && sound(book.e[k])) t += (t.empty() ? "" : ",") + thingJson(book.e[k]); std::string m; for (auto& k : known) if (k.node == e.id) m = macText(k.mac);
-            l += (l.empty() ? "" : ",") + std::string("{\"node\":") + std::to_string(e.id) + ",\"name\":" + js((const char*)e.d + 32) + ",\"room\":" + js((const char*)e.d + 56) + ",\"mac\":" + js(m) + ",\"things\":[" + t + "]}"; }
+            l += (l.empty() ? "" : ",") + std::string("{\"node\":") + std::to_string(e.id) + ",\"name\":" + js((const char*)e.d + 32) + ",\"room\":" + js((const char*)e.d + 56) + ",\"mac\":" + js(m) + (old(e.id) ? ",\"old\":true" : "") + ",\"things\":[" + t + "]}"; }
         for (int i = 0; i < cores[0]; i++) { const uint8_t* q = cores + 1 + 7 * i; c += (c.empty() ? "" : ",") + std::string("{\"core\":") + std::to_string(q[0]) + ",\"mac\":" + js(macText(q + 1)) + "}"; }
         return "{\"nodes\":[" + l + "],\"cores\":[" + c + "]}"; }
     std::string names() {

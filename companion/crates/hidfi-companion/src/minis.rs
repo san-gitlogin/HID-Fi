@@ -145,6 +145,8 @@ pub enum Do {
     },
     /// The home into a file for another computer, or for the day this one is gone; its code is shown until [`Do::HideCode`].
     SaveHome,
+    /// A HID-Fi was lost or stolen: new keys for the home, the same names.
+    RenewHome,
     HideCode,
     /// The home of another computer, from its file and code. `replace`: this computer has one already, and a person said yes.
     OpenHome {
@@ -214,6 +216,8 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
         }),
         "save_home" => Some(Do::SaveHome),
         "hide_code" => Some(Do::HideCode),
+        // Only after the window has asked
+        "renew_home" if v["yes"] == true => Some(Do::RenewHome),
         "open_home" => Some(Do::OpenHome {
             file: base64::engine::general_purpose::STANDARD
                 .decode(v["file"].as_str()?)
@@ -522,6 +526,7 @@ impl Run {
                         | Do::UpdateAll { .. }
                         | Do::SaveHome
                         | Do::HideCode => None, // told on its own card
+                        Do::RenewHome => Some("Your home has new keys. Choose your HID-Fi again, then plug in each Mini once."),
                         Do::Tasks { on } => Some(if *on {
                             "Your Minis can ask this computer now."
                         } else {
@@ -1036,6 +1041,25 @@ impl Run {
         self.saved = Some((p.display().to_string(), code));
         Ok(())
     }
+    fn renew_home(&mut self) -> Result<(), String> {
+        let h = self
+            .house
+            .as_mut()
+            .ok_or("There is no home on this computer yet.")?;
+        // On a copy: what cannot be saved has not happened
+        let mut new = House::read(&h.house().plain()).ok_or("The home cannot be read.")?;
+        new.renew();
+        self.store
+            .save_home_twice(&new.plain())
+            .map_err(|_| "The home could not be saved on this computer.")?;
+        if let Some(h) = self.house.as_mut() {
+            self.lines.forget(h);
+        }
+        self.house = Some(Home::new(new));
+        self.looked = None;
+        self.seen.clear();
+        Ok(())
+    }
     fn open_home_file(&mut self, file: &[u8], code: &str, replace: bool) -> Result<(), String> {
         use hidfi_mini::carry::Wrong;
         let plain = hidfi_mini::carry::open(file, code).map_err(|e| match e {
@@ -1064,6 +1088,7 @@ impl Run {
     fn act(&mut self, d: Do) -> Result<(), String> {
         match d {
             Do::SaveHome => return self.save_home_file(),
+            Do::RenewHome => return self.renew_home(),
             Do::HideCode => {
                 (self.saved, self.not_opened) = (None, None);
                 return Ok(());
@@ -1189,6 +1214,7 @@ impl Run {
             | Do::NotThis { .. }
             | Do::UpdateAll { .. }
             | Do::SaveHome
+            | Do::RenewHome
             | Do::HideCode
             | Do::OpenHome { .. } => {
                 unreachable!()

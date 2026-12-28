@@ -57,6 +57,8 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-new-keys | 380 |
+      | minis-new-keys | 1280 |
       | minis-47 | 380 |
       | minis-47 | 1280 |
       | minis-home-elsewhere | 380 |
@@ -1063,3 +1065,18 @@ Feature: The Companion's window - a card per board
   Scenario: A few Minis need no search
     When the app shows "minis-many"
     Then there is no search for Minis
+
+  Scenario: A HID-Fi was stolen: new keys only after a yes, and what follows is said
+    When the app shows "minis-home-here"
+    And I click "A HID-Fi was lost or stolen"
+    Then a dialog asks "Give your home new keys?" naming "plug each Mini into this computer once"
+    And the app is asked nothing about a Mini
+    When I answer "New keys"
+    Then the app is sent "mini:{"op":"renew_home","yes":true}"
+
+  Scenario: A Mini with the key from before is plugged in: one click, and its name is there already
+    When the app shows "minis-new-keys"
+    Then the first Mini is "Its new key"
+    And the window reads "still has the one from before. Plug it into this computer once."
+    When I click "Give it its new key"
+    Then the app is sent "mini:{"op":"setup","mac":"0A0B0C000012","name":"Kitchen Mini","room":"Kitchen","yes":true}"
