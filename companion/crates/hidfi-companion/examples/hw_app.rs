@@ -86,6 +86,11 @@ impl log::Log for Say {
 }
 
 fn main() {
+    // The AI starts this program again as its hands, as it does with the app itself.
+    if std::env::args().nth(1).as_deref() == Some("--hands") {
+        hidfi_stream::task::hands();
+        return;
+    }
     let _ = log::set_logger(&Say).map(|()| log::set_max_level(log::LevelFilter::Debug));
     let a: Vec<String> = std::env::args().collect();
     let store = Store::open(a[1].clone().into()).unwrap();
