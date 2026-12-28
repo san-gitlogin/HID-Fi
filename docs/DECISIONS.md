@@ -1783,3 +1783,31 @@ afterwards would be worse than none.
 - `companion/crates/hidfi-flash/src/mini.rs::an_update_leaves_its_home`
 - `companion/crates/hidfi-flash/src/mini.rs::another_chip_or_another_board_is_not_touched_and_goes_on`
 - `tests/ui/companion/features/window.feature: All Minis get the new program over the air, and the window says how far it is`
+
+## D-63 · 2026-12-29 · A home of Minis: several computers, a backup, and new keys after a loss
+
+**Asked:** the owner wants many Minis on many HID-Fis with any computer missing, and full ownership of what follows from it.
+
+**Decision:** the home is carried to another computer as a file sealed with a code of 100 random bits, shown once; the file alone opens
+nothing. Computers in one home are equal. A request for the computer is taken only where a person has allowed it and the HID-Fi is on that
+computer's USB; any other computer passes it on. After a HID-Fi was lost, the home gets a new key and every Mini a new one, over its
+cable, after a person's click; names, rooms and shortcuts stay. No key is ever changed over the air: whoever has the old keys could
+listen to that.
+
+**Why:** a HID-Fi holds the keys of the whole home, so taking only the lost one out of a list would not lock out whoever has it.
+
+**Guarded by:**
+- `tests/ui/companion/features/window.feature: A HID-Fi was stolen: new keys only after a yes, and what follows is said`
+- `tests/ui/companion/features/window.feature: Another home here takes the place of this one only after a yes`
+
+## D-64 · 2026-12-29 · Events go only to pages that have signed in
+
+**Found:** a bench test that listened without the PIN was told every event of the board, on the released v5.1 too: also what terminal tasks
+print.
+
+**Decision:** every event goes through `wsTell()`, which knows only sockets that have signed in. Without a PIN every page counts as signed in,
+as before.
+
+**Guarded by:**
+- `tests/static/test_events_only_when_signed_in.py::test_nothing_is_sent_to_every_open_socket`
+- `tests/static/test_events_only_when_signed_in.py::test_an_event_goes_only_to_sockets_that_have_signed_in`

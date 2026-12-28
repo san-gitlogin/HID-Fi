@@ -75,6 +75,13 @@ Both computers then work with the same home at the same time, and a name changed
 computer goes to one where **Minis may ask this computer** is on and whose USB the HID-Fi is plugged into. Keep a backup: without the
 file, the code and the first computer, every Mini has to be set up again by cable.
 
+## A HID-Fi was lost or stolen
+
+It holds the keys of your home. In the window: **A HID-Fi was lost or stolen**, then **New keys**. From then on the lost one knows nothing
+of your home any more. Choose your HID-Fi again, and plug each Mini into this computer once: its name is there already, one click.
+Names, rooms and shortcuts stay. Until it was plugged in, a Mini does nothing for the new home. Another computer opens your home again
+with a new file and code; old files hold the old keys, so delete them.
+
 ## A new version
 
 When HID-Fi Companion brings a newer program, its window says **"3 Minis have an older program"**. Click **Update them**: it goes over the
