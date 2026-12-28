@@ -5020,7 +5020,6 @@ static uint8_t wsDevices() {
 }
 
 void buildStatusDoc(JsonDocument& doc) {
-    if (mini::seen.home) doc["minis"] = mini::seen.nodes;   // how many Minis its home has: a computer that does not know them yet offers to open that home
     termStatus(doc);                         // D-24: a terminal task running for a phone
     doc["status"] = "ok";
     const bool recOpen = recoveryBoot && !recoveryClosing;

@@ -33,6 +33,7 @@
 #include "src/mini/phrases.h"
 #include "src/mini/courier.h"
 #include "src/mini/maker.h"
+#include "src/mini/sign.h"
 
 namespace mini {
 constexpr int      ENTRIES   = 160;                                   // Minis, their things, buttons
