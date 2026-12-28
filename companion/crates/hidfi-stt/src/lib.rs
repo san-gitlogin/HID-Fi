@@ -64,6 +64,13 @@ fn end_before_ggml_does() {
 #[cfg(not(target_os = "macos"))]
 fn end_before_ggml_does() {}
 
+/// The engine prints what it does, and a debug build of it prints every word that it hears (found by bench/s3/app.py of the Mini
+/// project, 2026-12-29). What a person said is in no log and on no screen: nothing it prints goes anywhere.
+fn silent() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(whisper_rs::install_logging_hooks);
+}
+
 pub struct Stt {
     ctx: WhisperContext,
 }
@@ -71,6 +78,7 @@ pub struct Stt {
 impl Stt {
     /// Loads a ggml model file (ggml-base.en.bin ...). Seconds, once; then every recognition is quick.
     pub fn load(model: &Path) -> Result<Stt, SttError> {
+        silent();
         let p = model
             .to_str()
             .ok_or_else(|| SttError::Model("path is not text".into()))?;
@@ -154,6 +162,7 @@ const VAD_MODEL: &[u8] = include_bytes!("../models/ggml-silero-v5.1.2.bin");
 impl Vad {
     /// `dir`: where the model is put for the engine, which only reads files.
     pub fn new(dir: &Path) -> Result<Vad, SttError> {
+        silent();
         let p = dir.join("speech-finder-5.1.2.bin");
         let bad = |e: &dyn std::fmt::Display| SttError::Model(e.to_string());
         if std::fs::read(&p).ok().as_deref() != Some(VAD_MODEL) {
