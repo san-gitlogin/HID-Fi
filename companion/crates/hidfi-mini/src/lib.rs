@@ -3,6 +3,7 @@
 
 mod crypto;
 pub mod home;
+pub mod judge;
 
 pub const KEY: usize = 48;
 pub const HEAD: usize = 20;

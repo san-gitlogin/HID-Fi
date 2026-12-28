@@ -226,3 +226,11 @@ Feature: The Minis of this home
     When I tap the "#btnInfo" control
     Then I see "Three slow blinks"
     And I see "not an alarm system"
+
+  Scenario: A finger on a lamp's slider that goes on to scroll the page sets nothing, and the lamp is shown as it is again
+    Given this board is the Core of a home with four Minis
+    And I am on the Minis page
+    When my finger pulls "Lamp, brightness" to 20 and then scrolls the page
+    And somebody else turns the lamp off
+    Then after a moment the slider "Lamp, brightness" stands at 0
+    And no lamp was set from this page

@@ -229,3 +229,24 @@ def still(ctx, text):
 @then(parsers.parse("the list shows {n:d} Minis"))
 def shows(ctx, n):
     wait(ctx, lambda: boxes(ctx).count() == n, f"not {n}")
+
+
+def slider(ctx, label):
+    return ctx["ui"].page.get_by_label(label, exact=True)
+
+
+@when(parsers.parse('my finger pulls "{label}" to {v:d} and then scrolls the page'))
+def pulled(ctx, label, v):
+    # What a browser does when the touch becomes a scroll: input events, then pointercancel, and never a change.
+    slider(ctx, label).evaluate("(b, v) => { b.value = v; b.dispatchEvent(new Event('input', {bubbles: true}));"
+                                " b.dispatchEvent(new PointerEvent('pointercancel', {bubbles: true})); }", v)
+
+
+@then(parsers.parse('after a moment the slider "{label}" stands at {v:d}'))
+def stands_at(ctx, label, v):
+    wait(ctx, lambda: slider(ctx, label).input_value() == str(v), f"the slider {label} never showed {v}")
+
+
+@then("no lamp was set from this page")
+def none_set(ctx):
+    assert not ctx["sim"].received("mini_set")
