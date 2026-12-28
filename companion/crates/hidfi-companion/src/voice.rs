@@ -75,24 +75,77 @@ pub fn tls_config(dir: &Path) -> Result<Arc<rustls::ServerConfig>, String> {
     Ok(Arc::new(cfg))
 }
 
-/// Speech to text, the model loaded on first use and kept (loading takes a few seconds once).
+type Kept = Arc<Mutex<Option<hidfi_stt::Stt>>>;
+/// One speech model for the whole app, 150 MB: a phone and a Mini take turns.
+fn kept(path: &Path) -> Kept {
+    static ALL: Mutex<Vec<(PathBuf, Kept)>> = Mutex::new(Vec::new());
+    let mut a = ALL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(k) = a.iter().find(|k| k.0 == path) {
+        return k.1.clone();
+    }
+    let k = Kept::default();
+    a.push((path.into(), k.clone()));
+    k
+}
+/// `f` with the model, loaded on first use and kept (loading takes a few seconds once).
+fn with<T>(
+    path: &Path,
+    engine: &Kept,
+    f: impl FnOnce(&hidfi_stt::Stt) -> Result<T, hidfi_stt::SttError>,
+) -> Result<T, String> {
+    let mut e = engine.lock().unwrap_or_else(|e| e.into_inner());
+    if e.is_none() {
+        if !path.exists() {
+            return Err("voice is getting ready: the speech model (148 MB) is downloading once - try again in a minute".into());
+        }
+        *e = Some(hidfi_stt::Stt::load(path).map_err(|e| e.to_string())?);
+    }
+    f(e.as_ref().expect("just loaded")).map_err(|e| e.to_string())
+}
+
+/// Speech to text for the dashboard's recordings.
 pub fn recogniser(dir: &Path) -> Recognise {
     let path = model_path(dir);
-    let engine: Arc<Mutex<Option<hidfi_stt::Stt>>> = Arc::default();
+    let engine = kept(&path);
     Arc::new(move |wav: &[u8]| {
         let pcm = hidfi_stt::wav_to_pcm(wav).map_err(|e| e.to_string())?;
-        let mut e = engine.lock().unwrap_or_else(|e| e.into_inner());
-        if e.is_none() {
-            if !path.exists() {
-                return Err("voice is getting ready: the speech model (148 MB) is downloading once - try again in a minute".into());
-            }
-            *e = Some(hidfi_stt::Stt::load(&path).map_err(|e| e.to_string())?);
-        }
-        e.as_ref()
-            .unwrap()
-            .transcribe(&pcm)
-            .map_err(|e| e.to_string())
+        with(&path, &engine, |s| s.transcribe(&pcm))
     })
+}
+
+/// The same model for what is said at a Mini.
+pub fn for_minis(dir: &Path) -> crate::minis::Engines {
+    struct Real(PathBuf, Kept, hidfi_stt::Vad);
+    impl hidfi_mini::judge::Engine for Real {
+        fn spoken(&mut self, pcm: &[f32]) -> Vec<(f32, f32)> {
+            self.2.spoken(pcm).unwrap_or_else(|e| {
+                log::warn!("Minis: {e}");
+                vec![]
+            })
+        }
+        fn write(&mut self, pcm: &[f32], hint: &str) -> String {
+            with(&self.0, &self.1, |s| s.hear(pcm, hint)).unwrap_or_else(|e| {
+                log::warn!("Minis: {e}");
+                String::new()
+            })
+        }
+    }
+    let (dir, path) = (dir.to_path_buf(), model_path(dir));
+    let p = path.clone();
+    crate::minis::Engines {
+        ready: Box::new(move || path.exists()),
+        make: Box::new(move || {
+            let k = kept(&p);
+            let v = hidfi_stt::Vad::new(&dir)
+                .map_err(|e| log::warn!("Minis: {e}"))
+                .ok()?;
+            // Load it now: the first sentence should not wait for it
+            with(&p, &k, |_| Ok(()))
+                .map_err(|e| log::warn!("Minis: {e}"))
+                .ok()?;
+            Some(Box::new(Real(p.clone(), k, v)) as Box<dyn hidfi_mini::judge::Engine>)
+        }),
+    }
 }
 
 /// Everything the screen server needs to answer voice, or why not.

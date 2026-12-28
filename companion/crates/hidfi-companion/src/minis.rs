@@ -13,6 +13,7 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+pub mod ear;
 pub mod line;
 mod web;
 
@@ -21,7 +22,7 @@ const LOOK: Duration = Duration::from_millis(3500);
 /// How often the cables are looked at.
 const TURN: Duration = Duration::from_millis(700);
 /// How often the lines to the HID-Fis are looked at, while there is one.
-const STEP: Duration = Duration::from_millis(50);
+const STEP: Duration = Duration::from_millis(20);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OnCable {
@@ -174,6 +175,11 @@ pub trait Cables: Send {
     fn list(&self) -> Vec<Chip>;
     fn open(&self, path: &str) -> Result<Box<dyn Port + Send>, String>;
 }
+/// How this computer writes down what is said.
+pub struct Engines {
+    pub ready: Box<dyn Fn() -> bool + Send>,
+    pub make: ear::Engines,
+}
 /// A HID-Fi that answers on the network: its address and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Board {
@@ -250,6 +256,7 @@ impl Worker {
         store: Store,
         cables: Box<dyn Cables>,
         boards: Box<dyn Boards>,
+        engines: Option<Engines>,
         view: Arc<Mutex<MinisView>>,
         changed: impl Fn() + Send + 'static,
     ) -> Worker {
@@ -261,6 +268,7 @@ impl Worker {
                     store,
                     cables,
                     boards,
+                    engines,
                     near: BTreeMap::new(),
                     view,
                     changed: Box::new(changed),
@@ -295,6 +303,8 @@ struct Run {
     store: Store,
     cables: Box<dyn Cables>,
     boards: Box<dyn Boards>,
+    /// For what is said at a Mini; `ready` once the speech model is there. Taken when the listening begins.
+    engines: Option<Engines>,
     near: BTreeMap<String, OnNet>,
     view: Arc<Mutex<MinisView>>,
     changed: Box<dyn Fn() + Send>,
@@ -511,6 +521,10 @@ impl Run {
         let Some(home) = self.house.as_mut().filter(|_| !self.ours.is_empty()) else {
             return;
         };
+        if self.engines.as_ref().is_some_and(|e| (e.ready)()) {
+            let e = self.engines.take().expect("just seen");
+            self.lines.listen(home, ear::Ear::start(e.make));
+        }
         let near: Vec<(String, String)> = self
             .boards
             .list()

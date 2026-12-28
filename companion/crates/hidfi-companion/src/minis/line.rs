@@ -1,5 +1,6 @@
 //! The line to each HID-Fi of the home (peers.h LINE, TCP 8786): the book goes there after every change, and names given on
 //! a dashboard come back. The messages are sealed by the rules themselves; here they only travel, each with its length first.
+use super::ear::{At, Ear, Heard, In};
 use hidfi_mini::home::{Home, House};
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
@@ -108,13 +109,34 @@ pub struct Lines {
     on: BTreeMap<String, One>,
     tried: BTreeMap<String, Instant>,
     behind: Option<Instant>,
+    ear: Option<Ear>,
+    /// The calls being worked on, and when the Mini was last told so.
+    busy: BTreeMap<At, Instant>,
+    open: BTreeMap<(usize, i32), u32>,
 }
+/// How often a Mini hears that somebody is still at it: after 1.5 s without a word its HID-Fi asks another computer (ladder.h).
+const ALIVE: Duration = Duration::from_millis(400);
 impl Lines {
     pub fn any(&self) -> bool {
         !self.on.is_empty()
     }
+    /// From now on this computer listens too; the lines are opened anew, saying so.
+    pub fn listen(&mut self, home: &mut Home, ear: Ear) {
+        self.ear = Some(ear);
+        self.forget(home);
+        self.told(home);
+    }
+    pub fn listens(&self) -> bool {
+        self.ear.is_some()
+    }
+    fn told(&mut self, home: &mut Home) {
+        if let Some(e) = &self.ear {
+            let _ = e.tx.send(In::Home(home.house().plain()));
+        }
+    }
     /// The book was changed here.
     pub fn touched(&mut self, home: &mut Home, now: u32) {
+        self.told(home);
         home.touched(now);
     }
     /// The home is another one, or gone.
@@ -123,6 +145,8 @@ impl Lines {
             home.close(o.line);
         }
         self.tried.clear();
+        self.busy.clear();
+        self.open.clear();
     }
     /// `cores`: address and web address of the home's HID-Fis that can be reached now. -> something new came: save the house.
     pub fn tick(
@@ -149,7 +173,7 @@ impl Lines {
             self.tried.insert(mac.clone(), Instant::now());
             match connect(base) {
                 Ok(wire) => {
-                    let line = home.open(ME, false, now);
+                    let line = home.open(ME, self.ear.is_some(), now);
                     self.on.insert(mac.clone(), One { line, wire });
                 }
                 Err(e) => log::debug!("no line to the HID-Fi {mac}: {e}"),
@@ -163,7 +187,22 @@ impl Lines {
             }
             while let Some(e) = home.event(o.line) {
                 news |= e["book"] == true;
+                hear(&self.ear, &mut self.open, &mut self.busy, o.line, &e);
             }
+            while let Some(p) = home.sound(o.line) {
+                if let Some(ear) = &self.ear {
+                    let pcm = (!p.missing).then(|| p.pcm.to_vec());
+                    let _ = ear.tx.send(In::Sound {
+                        at: (o.line, p.node, p.call),
+                        place: p.place,
+                        pcm,
+                    });
+                }
+            }
+        }
+        self.answers(home, now);
+        if news {
+            self.told(home);
         }
         for m in bad {
             self.end(home, &m);
@@ -179,12 +218,89 @@ impl Lines {
     fn end(&mut self, home: &mut Home, mac: &str) {
         if let Some(o) = self.on.remove(mac) {
             home.close(o.line);
+            self.busy.retain(|at, _| at.0 != o.line);
+            self.open.retain(|k, _| k.0 != o.line);
         }
         self.tried.insert(mac.into(), Instant::now());
+    }
+    /// What the ear has made of it: orders out, and the Mini is told that it is over.
+    fn answers(&mut self, home: &mut Home, now: u32) {
+        while let Some(h) = self.ear.as_ref().and_then(|e| e.rx.try_recv().ok()) {
+            let (at, orders) = match h {
+                Heard::Nothing(at) => (at, None),
+                Heard::Orders(at, o) => (at, Some(o)),
+            };
+            if self.busy.remove(&at).is_none() {
+                continue; // its line has ended: somebody else has it now
+            }
+            let (line, node, _) = at;
+            home.enough(line, node, now);
+            let Some(orders) = orders else {
+                home.finish(line, node, 2, now);
+                continue;
+            };
+            let mut all = !orders.is_empty();
+            for (k, o) in orders.iter().enumerate() {
+                let spoken = Some((node, k as i32, orders.len() as i32));
+                all &= home
+                    .order(line, o.node, o.thing, o.value, 0, spoken, now)
+                    .is_some();
+            }
+            log::info!(
+                "Mini {node}: {} orders, {}",
+                orders.len(),
+                if all { "given" } else { "not possible" }
+            );
+            home.finish(line, node, u8::from(!all), now);
+        }
+        for (at, told) in &mut self.busy {
+            if told.elapsed() >= ALIVE {
+                *told = Instant::now();
+                home.alive(at.0, at.1, now);
+            }
+        }
     }
     /// No HID-Fi has the latest changes on its flash, for longer than that takes.
     pub fn waiting(&self) -> bool {
         self.behind.is_some_and(|t| t.elapsed() > PATIENCE)
+    }
+}
+/// What the line says of somebody speaking.
+fn hear(
+    ear: &Option<Ear>,
+    open: &mut BTreeMap<(usize, i32), u32>,
+    busy: &mut BTreeMap<At, Instant>,
+    line: usize,
+    e: &serde_json::Value,
+) {
+    let Some(ear) = ear else { return };
+    let n = |k: &str| e[k].as_u64();
+    let Some(node) = e["node"].as_i64().map(|v| v as i32) else {
+        return;
+    };
+    if let (Some(call), Some(pre)) = (n("opened"), n("pre")) {
+        let at = (line, node, call as u32);
+        busy.retain(|k, _| (k.0, k.1) != (line, node));
+        busy.insert(at, Instant::now());
+        // The same call goes on after a gap: it is not begun again
+        if open.insert((line, node), call as u32) != Some(call as u32) {
+            let _ = ear.tx.send(In::Open {
+                at,
+                word: pre as u16,
+            });
+        }
+    } else if let (Some(place), Some(call)) = (n("again"), n("call")) {
+        let _ = ear.tx.send(In::Again {
+            at: (line, node, call as u32),
+            place: place as u16,
+        });
+    } else if let Some(call) = n("cut") {
+        let _ = ear.tx.send(In::Cut {
+            at: (line, node, call as u32),
+        });
+    } else if n("over").is_some() {
+        // Somebody else has done it, or the HID-Fi has given it up
+        busy.retain(|k, _| (k.0, k.1) != (line, node));
     }
 }
 fn turn(o: &mut One, home: &mut Home, now: u32) -> io::Result<()> {

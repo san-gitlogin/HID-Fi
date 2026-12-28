@@ -710,6 +710,7 @@ pub fn start(store: Store, env: Env) -> Handle {
             own,
             cables,
             boards,
+            Some(crate::voice::for_minis(store.dir())),
             state,
             move || {
                 let now = s2.lock().unwrap_or_else(|e| e.into_inner()).clone();

@@ -31,6 +31,7 @@ fn main() {
         store,
         Box::new(RealCables),
         Box::new(NoBoards),
+        None,
         view.clone(),
         || (),
     );

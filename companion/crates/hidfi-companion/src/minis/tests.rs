@@ -170,7 +170,7 @@ impl Boards for FakeNet {
         if n.bad == "busy" && n.count % 3 == 2 {
             return Err("rate_limited".into());
         }
-        let mut fresh = |n: &mut Net| {
+        let fresh = |n: &mut Net| {
             if n.bad != "same" {
                 n.chal += 1;
             }
@@ -296,6 +296,7 @@ impl App {
             store,
             Box::new(f.clone()),
             Box::new(f.net()),
+            None,
             v.clone(),
             move || {
                 c.fetch_add(1, Ordering::Relaxed);
@@ -947,4 +948,109 @@ fn a_line_over_tcp_carries_whole_messages_and_refuses_nonsense() {
     assert_eq!(next(&mut a).unwrap(), Some(vec![9]));
     b.write_all(&[0xFF, 0xFF]).unwrap();
     assert!(next(&mut a).is_err(), "no message is that long");
+}
+
+// ---- what is said at a Mini (ear.rs) ----
+struct Says(&'static str);
+impl hidfi_mini::judge::Engine for Says {
+    fn spoken(&mut self, x: &[f32]) -> Vec<(f32, f32)> {
+        vec![(0.0, (x.len() as f32 / 16_000.0 - 3.5).max(0.1))]
+    }
+    fn write(&mut self, _: &[f32], _: &str) -> String {
+        self.0.into()
+    }
+}
+fn light(orders: &[ear::Order]) -> Vec<(i32, i32)> {
+    orders.iter().map(|o| (o.node, o.value)).collect()
+}
+/// A home with the Mini "Hall Mini" in the Hall, and one call of 6 s of sound.
+fn said(words: &'static str) -> ear::Heard {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    let app = App::on(d.path(), &f);
+    f.plug(1, &mini(1));
+    app.until("new", |v| is(v, 1) == Some(OnCable::New));
+    app.set_up(1, "Hall Mini", false).unwrap();
+    app.w.quit();
+    let e = ear::Ear::start(Box::new(move || Some(Box::new(Says(words)))));
+    let at = (0, 1, 77);
+    e.tx.send(ear::In::Home(zeroize::Zeroizing::new(
+        std::fs::read(d.path().join("home.key")).unwrap(),
+    )))
+    .unwrap();
+    e.tx.send(ear::In::Open { at, word: 50 }).unwrap();
+    for place in 0..300 {
+        e.tx.send(ear::In::Sound {
+            at,
+            place,
+            pcm: (place % 9 != 0).then(|| vec![100; 320]),
+        })
+        .unwrap();
+    }
+    // A piece of a call nobody opened changes nothing
+    e.tx.send(ear::In::Sound {
+        at: (0, 1, 78),
+        place: 9,
+        pcm: None,
+    })
+    .unwrap();
+    e.rx.recv_timeout(Duration::from_secs(12)).expect("it ends")
+}
+
+#[test]
+fn a_sentence_at_a_mini_becomes_its_orders() {
+    match said("Hi ESP, turn on the light.") {
+        ear::Heard::Orders((0, 1, 77), o) => assert_eq!(light(&o), vec![(1, 100)]),
+        o => panic!("{o:?}"),
+    }
+    match said("Hi ESP, turn on the light if it rains.") {
+        ear::Heard::Orders(_, o) => assert!(o.is_empty(), "not a plain order: nothing is done"),
+        o => panic!("{o:?}"),
+    }
+    assert_eq!(
+        said("High season is over."),
+        ear::Heard::Nothing((0, 1, 77))
+    );
+}
+
+#[test]
+fn half_a_sentence_is_never_done() {
+    let set = serde_json::json!({"is": "set", "node": 1, "thing": 2, "value": 3});
+    let one = ear::Order {
+        node: 1,
+        thing: 2,
+        value: 3,
+    };
+    assert_eq!(ear::orders(&[set.clone(), set.clone()]), vec![one, one]);
+    for other in [
+        "confirm", "never", "unknown", "which", "later", "range", "read",
+    ] {
+        assert!(
+            ear::orders(&[
+                set.clone(),
+                serde_json::json!({"is": other, "node": 1, "thing": 2, "value": 3})
+            ])
+            .is_empty(),
+            "{other}"
+        );
+    }
+    assert!(
+        ear::orders(&[serde_json::json!({"is": "set", "node": 1})]).is_empty(),
+        "incomplete"
+    );
+    assert!(ear::orders(&[]).is_empty());
+}
+
+#[test]
+fn without_a_speech_model_a_call_is_let_go_at_once() {
+    let e = ear::Ear::start(Box::new(|| None));
+    e.tx.send(ear::In::Open {
+        at: (0, 1, 7),
+        word: 50,
+    })
+    .unwrap();
+    assert_eq!(
+        e.rx.recv_timeout(Duration::from_secs(2)),
+        Ok(ear::Heard::Nothing((0, 1, 7)))
+    );
 }
