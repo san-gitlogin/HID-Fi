@@ -50,7 +50,15 @@ fn mini_program() {
             code +=
                 &format!("{n}: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/mini-{n}.bin\")), ");
         }
-        code += "} });\n";
+        let sheet = d.join("sheet.bin");
+        println!("cargo:rerun-if-changed={}", sheet.display());
+        code += "}, sheet: ";
+        code += if fs::copy(&sheet, out.join("mini-sheet.bin")).is_ok() {
+            "Some(include_bytes!(concat!(env!(\"OUT_DIR\"), \"/mini-sheet.bin\")))"
+        } else {
+            "None"
+        };
+        code += " });\n";
     }
     fs::write(out.join("mini_program.rs"), code).unwrap();
 }

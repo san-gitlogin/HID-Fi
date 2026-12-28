@@ -92,6 +92,9 @@ pub struct MinisView {
     pub tasks: Option<bool>,
     /// The Mini's program that comes with this app.
     pub program: Option<&'static str>,
+    /// Minis that are there and have an older one, and it can go over the air.
+    pub old: usize,
+    pub update: Option<Update>,
     /// What a HID-Fi of the home hears from them now, by number; a Mini that is missing here is not known.
     pub there: BTreeMap<i32, line::Known>,
     pub said: Said,
@@ -128,6 +131,10 @@ pub enum Do {
     Make {
         mac: String,
         keep: bool,
+    },
+    /// The new program to every Mini, over the air: one tries it, the others follow. Again: enough of it.
+    UpdateAll {
+        on: bool,
     },
     /// This board is something else: do not offer it again.
     NotThis {
@@ -179,6 +186,9 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
             mac: mac()?,
             keep: v["keep"].as_bool()?,
         }),
+        "update_all" => Some(Do::UpdateAll {
+            on: v["on"].as_bool()?,
+        }),
         "not_this" => Some(Do::NotThis { mac: mac()? }),
         "mic" => Some(Do::Mic {
             node: node()?,
@@ -214,6 +224,30 @@ enum Msg {
 pub struct Program {
     pub version: &'static str,
     pub parts: hidfi_flash::mini::Parts<'static>,
+    /// What it is, signed by the maker (link/update.h): without it, it only goes over the cable.
+    pub sheet: Option<&'static [u8]>,
+}
+impl Program {
+    /// 8 bits each, as the Minis say theirs: 0x000102 is 0.1.2.
+    pub fn number(&self) -> u32 {
+        let mut p = self
+            .version
+            .split('.')
+            .map(|p| p.parse::<u8>().unwrap_or(0) as u32);
+        let mut n = || p.next().unwrap_or(0);
+        n() << 16 | n() << 8 | n()
+    }
+}
+/// The new program on its way to all Minis.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Update {
+    /// To the HID-Fi, in percent; after 100 the Minis get it from there.
+    pub percent: u8,
+    /// So many have it, of those that are there.
+    pub done: usize,
+    pub of: usize,
+    /// The names' numbers of those that tried it and went back.
+    pub gave_up: Vec<i32>,
 }
 enum Making {
     At(u8),
@@ -443,7 +477,8 @@ impl Run {
                         Do::SetUp { .. }
                         | Do::Join { .. }
                         | Do::Make { .. }
-                        | Do::NotThis { .. } => None, // told on its own card
+                        | Do::NotThis { .. }
+                        | Do::UpdateAll { .. } => None, // told on its own card
                         Do::Tasks { on } => Some(if *on {
                             "Your Minis can ask this computer now."
                         } else {
@@ -499,6 +534,8 @@ impl Run {
                 .collect(),
             boards: self.near.values().cloned().collect(),
             program: self.cables.program().map(|p| p.version),
+            old: self.old(),
+            update: self.lines.update(&self.there),
             there: self.there.clone(),
             tasks: self
                 .lines
@@ -601,6 +638,18 @@ impl Run {
             self.show();
         }
         self.show();
+    }
+    /// How many Minis could get a newer program over the air.
+    fn old(&self) -> usize {
+        let Some(p) = self.cables.program().filter(|p| p.sheet.is_some()) else {
+            return 0;
+        };
+        self.there
+            .values()
+            .filter(|k| {
+                k.seen == hidfi_mini::home::Seen::There && k.version.is_some_and(|v| v < p.number())
+            })
+            .count()
     }
     /// A chip without a Mini's program, that could get one: this app has it, and nobody has said "not this one".
     fn bare(&self, mac: &str) -> bool {
@@ -791,7 +840,7 @@ impl Run {
         let now = self.t0.elapsed().as_millis() as u32;
         let news = self.lines.tick(home, &near, now, |b| self.boards.line(b));
         let there = self.lines.there(home, &self.nodes, now);
-        let moved = there != self.there;
+        let moved = self.lines.giving_moved(home) | (there != self.there);
         self.there = there;
         if news {
             let _ = self.save(false); // it is in the log; the HID-Fi still has it, and gives it again after the next start
@@ -913,6 +962,21 @@ impl Run {
             }
             return r;
         }
+        if let Do::UpdateAll { on } = d {
+            let p = self.cables.program().filter(|p| p.sheet.is_some());
+            let p = p.ok_or("This app has no program for the Minis that can go over the air.")?;
+            let h = self
+                .house
+                .as_mut()
+                .ok_or("There is no home on this computer yet.")?;
+            if on && !self.lines.any() {
+                return Err(
+                    "No HID-Fi of your home can be reached now. Nothing was changed.".into(),
+                );
+            }
+            self.lines.give(h, on.then_some(p));
+            return Ok(());
+        }
         if let Do::NotThis { mac } = &d {
             if let Some(c) = self.seen.get_mut(mac) {
                 c.note = None;
@@ -983,7 +1047,8 @@ impl Run {
             | Do::Tasks { .. }
             | Do::Mic { .. }
             | Do::Make { .. }
-            | Do::NotThis { .. } => {
+            | Do::NotThis { .. }
+            | Do::UpdateAll { .. } => {
                 unreachable!()
             }
         }?;

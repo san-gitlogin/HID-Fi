@@ -825,6 +825,9 @@ fn minis_json(v: &View) -> Value {
         })
         .collect();
     json!({"boards": boards, "ready": ready,
+        "old": m.old, "program": m.program,
+        "update": m.update.as_ref().map(|u| json!({"percent": u.percent, "done": u.done, "of": u.of,
+            "gave_up": u.gave_up.iter().filter_map(|n| m.list["nodes"].as_array()?.iter().find(|x| x["node"] == *n)?["name"].as_str().map(str::to_string)).collect::<Vec<_>>()})),
         "tasks": if nodes.is_empty() { None } else { m.tasks }, "waiting": m.waiting && !nodes.is_empty(), "damaged": m.damaged, "cables": cables, "nodes": nodes,
         "said": {"no": m.said.no, "good": m.said.good, "text": m.said.text}})
 }

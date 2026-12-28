@@ -83,7 +83,14 @@ size_t hmc_line_event(void* l, char* out, size_t room) { auto& e = ((LineBox*)l)
 bool hmc_line_sound(void* l, int* node, uint32_t* call, uint16_t* place, bool* missing, int16_t* pcm) { auto& s = ((LineBox*)l)->snd; if (s.empty()) return false; const auto& x = s.front(); *node = x.node; *call = x.call; *place = x.place; *missing = x.missing; memcpy(pcm, x.pcm, sizeof x.pcm); s.erase(s.begin()); return true; }
 void hmc_line_state(void* l, uint32_t now, bool* friends, bool* same, bool* kept, bool* changed, bool* dead) { auto& q = ((LineBox*)l)->l; *friends = q.friends; *same = q.same; *kept = q.kept; *changed = q.changed; q.changed = false; *dead = q.dead(now); }
 // What the Core hears from that Mini: 0 not known, 1 there, 2 silent, 3 away; its microphone 0 not known, 1 muted, 2 on; seconds since, 65535: never.
-void hmc_line_there(void* l, int node, uint32_t now, uint8_t* is, uint8_t* mic, uint16_t* ago) { const auto s = ((LineBox*)l)->l.state(node, now); *is = s.is; *mic = s.mic; *ago = s.ago; }
+void hmc_line_there(void* l, int node, uint32_t now, uint8_t* is, uint8_t* mic, uint16_t* ago, uint32_t* version) { const auto s = ((LineBox*)l)->l.state(node, now); *is = s.is; *mic = s.mic; *ago = s.ago; *version = s.version; }
+// A new program for the Minis, over this line. sheet: 112 bytes, app: as long as the sheet says; both stay where they are as long as the line lives. false: that is no sheet for that program
+bool hmc_line_give(void* l, const uint8_t* sheet, size_t ns, const uint8_t* app, size_t na) { Sheet s; if (ns != SHEET + SIG || !s.get(sheet) || s.size != na) return false; return ((LineBox*)l)->l.giver.begin(sheet, app); }
+void hmc_line_give_end(void* l) { ((LineBox*)l)->l.giver.end(); }
+// state: 0 nothing, 1 on its way to the HID-Fi, 2 there, 3 it arrived damaged. got of all: bytes at the HID-Fi
+int hmc_line_giving(void* l, uint32_t* got, uint32_t* all) { const Giver& g = ((LineBox*)l)->l.giver; *got = g.there; *all = g.s.size; return g.sheet && g.mine ? g.state : 0; }
+// What a Mini said about it: phase (update.h) 0 to 3, or -1: nothing. gave_up: it tried three times and went back
+int hmc_line_giving_node(void* l, int node, uint32_t* version, bool* gave_up) { const Giver& g = ((LineBox*)l)->l.giver; if (node < 1 || node >= NODES || !g.node[node].known) return -1; *version = g.node[node].version; *gave_up = g.node[node].gaveUp; return g.node[node].phase; }
 void hmc_line_touched(void* l, uint32_t now) { ((LineBox*)l)->l.touched(now); }
 int hmc_line_order(void* l, int to, int no, int32_t v, uint8_t sure, int node, int k, int n, uint32_t now) { return ((LineBox*)l)->l.order(to, no, v, sure, node, k, n, now); }
 void hmc_line_say(void* l, int what, int node, uint8_t x, uint32_t now) { auto& q = ((LineBox*)l)->l; if (what == 0) q.alive(node, now); else if (what == 1) q.enough(node, now); else q.finish(node, x, now); }

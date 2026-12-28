@@ -503,7 +503,12 @@ pub fn all() -> Vec<(&'static str, View)> {
             use hidfi_mini::home::Seen;
             let mic =
                 || serde_json::json!({"kind": "mic", "name": "Microphone", "set": true, "no": 9});
-            let known = |seen, mic, minutes| crate::minis::line::Known { seen, mic, minutes };
+            let known = |seen, mic, minutes| crate::minis::line::Known {
+                seen,
+                mic,
+                minutes,
+                version: Some(0x000100),
+            };
             let mut m = minis(
                 true,
                 serde_json::json!([
@@ -536,6 +541,41 @@ pub fn all() -> Vec<(&'static str, View)> {
         m.cables[1].making = Some(42);
         m.cables[3].version = Some("0.1".into());
         states.push(("minis-new-chips", one(m)));
+        let mut m = minis(
+            true,
+            serde_json::json!([
+                node(1, "0a0b0c000011", "Hall", "Upstairs", vec![]),
+                node(2, "0a0b0c000012", "Kitchen", "Kitchen", vec![]),
+                node(3, "0a0b0c000013", "Attic", "", vec![])
+            ]),
+            vec![],
+        );
+        (m.program, m.old) = (Some("0.2"), 3);
+        states.push(("minis-old", one(m.clone())));
+        m.update = Some(crate::minis::Update {
+            percent: 40,
+            done: 0,
+            of: 3,
+            gave_up: vec![],
+        });
+        states.push(("minis-update-coming", one(m.clone())));
+        m.update = Some(crate::minis::Update {
+            percent: 100,
+            done: 1,
+            of: 3,
+            gave_up: vec![2],
+        });
+        states.push(("minis-update-one-back", one(m.clone())));
+        (m.old, m.update) = (
+            0,
+            Some(crate::minis::Update {
+                percent: 100,
+                done: 3,
+                of: 3,
+                gave_up: vec![],
+            }),
+        );
+        states.push(("minis-update-done", one(m)));
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

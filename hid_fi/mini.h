@@ -31,6 +31,8 @@
 #include "src/mini/many.h"
 #include "src/mini/ladder.h"
 #include "src/mini/phrases.h"
+#include "src/mini/courier.h"
+#include "src/mini/maker.h"
 
 namespace mini {
 constexpr int      ENTRIES   = 160;                                   // Minis, their things, buttons
@@ -56,6 +58,7 @@ struct Seen {
     volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
     volatile int      earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0, hearChunks = 0, surePct = 0;   // this board's own ear
     volatile int      lastEnd = 0;                                    // how the last errand ended (ladder.h Ended)
+    volatile int      program = 0;                                    // a new one for the Minis: 0 none, 1 coming, 2 here and nobody needs it, 3 going out
     volatile int      lines = 0, ears = 0;                            // computers on the WiFi line; those that take sound
 };
 static Seen seen;
@@ -190,6 +193,54 @@ struct Core {
     int giving = -1, saveStep = -1, savePlace = 0; size_t saveSize = 0; uint64_t savingSum = 0;
     bool on = false;
 
+    // ---- a new program for the Minis (link/courier.h, link/update.h): a computer brings it, it lies in PSRAM, one Mini tries it, the others follow
+    struct Program {
+        hm::Taker* taker = nullptr; hm::Spreader* w = nullptr; uint8_t* b = nullptr; uint32_t saidAt = 0, needAt = 0; bool need = false;
+        uint8_t aim[48][6] = {}; uint8_t frame[hm::PIECE_WIRE];
+        static void* psram(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+        void drop() { if (taker) { taker->~Taker(); heap_caps_free(taker); } if (w) { w->~Spreader(); heap_caps_free(w); } heap_caps_free(b); taker = nullptr; w = nullptr; b = nullptr; need = false; seen.program = 0; }
+        void offered(const uint8_t* x) {
+            if (!taker) { void* m = psram(sizeof(hm::Taker)); if (!m) return; taker = new (m) hm::Taker(); }
+            hm::Sheet s; if (!s.get(x) || s.chip != hm::MINI_CHIP || s.line != hm::MINI_LINE) return;
+            if (taker->offer(x, hm::fromMaker, [this](uint32_t n) { heap_caps_free(b); return b = (uint8_t*)psram(n); }) && w) { w->~Spreader(); heap_caps_free(w); w = nullptr; }
+        }
+        void part(const uint8_t* x, size_t n) {
+            if (!taker || !taker->part(hm::Open::r32(x), x + 4, n - 4)) return;
+            void* m = psram(sizeof(hm::Spreader)); if (!m) return;
+            w = new (m) hm::Spreader(); w->begin(taker->s, millis()); needAt = 0;
+        }
+        void asked(Core& c, const Air& a) {                                // how a Mini stands, and what it lacks
+            hm::Open o; uint8_t v[hm::ASKLEN], k[hm::KEY]; const hm::Entry* e;
+            if (!o.get(a.b, a.n) || o.node < 1 || o.node > 47 || o.len != hm::ASKLEN || !(e = c.book.find(hm::P_NODE, o.node)) || e->gone || !hm::keyFor(e->d, hm::K_ASK, 0, 0, k) || !hm::unseal(k, a.b, a.n, o, v)) { seen.refused++; return; }
+            c.here(o.node, a.mac); memcpy(aim[o.node], a.mac, 6);
+            if (!w) return;
+            w->hear(o.node, hm::askIn(v), millis()); taker->say = true;
+            if (!w->mayGo(o.node, millis())) return;
+            hm::Open g; uint8_t n[4], f[hm::GO_WIRE], gk[hm::KEY]; g.kind = hm::K_GO; g.core = c.target.id; g.node = o.node; g.len = 4; g.start = c.target.session; g.num = ++c.said; hm::Open::w32(n, w->s.version);
+            if (hm::keyFor(e->d, hm::K_GO, c.target.id, c.target.session, gk) && hm::seal(gk, g, n, f)) c.put(a.mac, f, sizeof f);
+        }
+        // Somebody is there and older. Nothing is sent when nobody needs it.
+        bool needed(Core& c) {
+            for (int i = 1; i < 48; i++) { int32_t v = 0; if (c.roll.n[i].paired && c.roll.seen(i, millis()) == hm::THERE && c.roll.value(i, hm::ALIVE, v) && (uint32_t)v < w->s.version && !(w->node[i].known && w->node[i].r.tried == w->s.version && w->node[i].r.tries >= hm::TRIES)) return true; }
+            return false;
+        }
+        void tick(Core& c) {
+            const uint32_t now = millis(); if (!taker) return;
+            if (w && now - needAt > 1000) { needAt = now; need = needed(c) && !w->stopped(); }
+            seen.program = taker->state == hm::C_WHOLE ? need ? 3 : 2 : taker->state == hm::C_TAKING ? 1 : 0;
+            if (seen.lines && (taker->say || now - saidAt > 1000)) { taker->say = false; saidAt = now; static uint8_t m[hm::PEER_MOST]; c.all(m, taker->tell(w, m)); }
+            if (!w || !need) return;
+            for (auto& v : c.voice) if (v.ear.open || v.er.on) return;     // somebody speaks: that goes first
+            static const uint8_t ALL[6] = {255, 255, 255, 255, 255, 255};
+            if (w->news(now)) { hm::clearHead(frame, hm::K_NEWS, 0, 0, hm::SHEET + hm::SIG, 0); memcpy(frame + hm::PHEAD, taker->sheet, hm::SHEET + hm::SIG); c.put(ALL, frame, hm::NEWS_WIRE); }
+            uint16_t to, what; uint8_t p; if (!w->next(now, to, what, p)) return;
+            size_t n; const uint8_t* from;
+            if (what & hm::T_TABLE) { const uint32_t at = (what & 0xFF) * hm::PIECE; n = min<size_t>(hm::PIECE, w->s.tableLen() - at); from = taker->table + at; }
+            else { const uint32_t len = w->s.len(what), at = p * hm::PIECE; n = min<size_t>(hm::PIECE, len - at); from = b + what * hm::SECTOR + at; }
+            hm::clearHead(frame, hm::K_PIECE, p, what, n, w->s.version); memcpy(frame + hm::PHEAD, from, n); c.put(aim[to], frame, hm::PHEAD + n);
+        }
+    } program;
+
     // ---- the radio
     bool radioUp() {
         if (esp_now_init() != ESP_OK) return seen.radio = false;
@@ -197,7 +248,7 @@ struct Core {
         nMacs = oldest = 0;
         return seen.radio = true;
     }
-    void put(const uint8_t* mac, const uint8_t* b) {                  // always hm::WIRE long: a press, its answer, a hush
+    void put(const uint8_t* mac, const uint8_t* b, size_t size = hm::WIRE) {                  // hm::WIRE long: a press, its answer, a hush. Longer: pieces of a program
         if (!esp_now_is_peer_exist(mac)) {
             uint8_t* place = nMacs < RADIO_PEERS ? macs[nMacs++] : macs[oldest];
             if (seen.peers == RADIO_PEERS) { esp_now_del_peer(place); oldest = (oldest + 1) % RADIO_PEERS; }
@@ -206,12 +257,13 @@ struct Core {
             esp_now_rate_config_t r = {}; r.rate = WIFI_PHY_RATE_6M; r.phymode = WIFI_PHY_MODE_11G; esp_now_set_peer_rate_config(mac, &r);
         }
         xSemaphoreTake(sent, 0);
-        if (esp_now_send(mac, b, hm::WIRE) == ESP_OK) xSemaphoreTake(sent, pdMS_TO_TICKS(60));
+        if (esp_now_send(mac, b, size) == ESP_OK) xSemaphoreTake(sent, pdMS_TO_TICKS(60));
     }
     void heard(const Air& a) {
         const uint32_t t = micros(); hm::Open o; hm::Frame f, answer; bool act = false, back; const hm::Entry* e;
         if (!on) return;
         if (a.n == hm::S_WIRE) { sound(a); return; }
+        if (a.n == hm::ASK_WIRE && a.b[1] == hm::K_ASK) { program.asked(*this, a); return; }
         if (o.get(a.b, hm::WIRE) && o.node == hm::asCore(target.id) && o.core >= hm::CORES) {        // a thing answers an order of mine
             const int n = o.core - hm::CORES; const hm::Entry* e = n >= 1 && n <= 47 ? book.find(hm::P_NODE, n) : nullptr; hm::Frame f;
             if (!e || e->gone || !hm::fromWire(e->d, a.b, hm::WIRE, f) || hm::up(f.type)) { seen.refused++; return; }
@@ -425,7 +477,9 @@ struct Core {
             if (hm::r64(x + 1) != mine) { if (giving < 0 && millis() - gaveAt > 1000) giving = 0; }
             else if (!book.changed && saveStep < 0) tell('K', mine);
             sumAt = millis() + 30;
-        } else if (x[0] == 'V' && xn == 2 && via) { via->ears = x[1] == 1; via->voice = millis(); }
+        } else if (x[0] == 'U' && xn == 1 + hm::SHEET + hm::SIG) program.offered(x + 1);
+        else if (x[0] == 'u' && xn > 5) program.part(x + 1, xn - 1);
+        else if (x[0] == 'V' && xn == 2 && via) { via->ears = x[1] == 1; via->voice = millis(); }
         else if (x[0] == 'O' && (xn == 12 || xn == 20)) order(x, xn == 20, helper());
         else if (x[0] == 'W' && xn == 7) { const int node = hm::Open::r16(x + 1); if (node > 0 && node < 48) voice[node].er.alive(helper(), hm::Open::r32(x + 3), millis()); }
         else if (x[0] == 'F' && xn == 8) { const int node = hm::Open::r16(x + 1); hm::Helper h[hm::HELPERS]; helpers(h); if (node > 0 && node < 48) voice[node].er.finish(helper(), hm::Open::r32(x + 3), x[7], millis(), h); if (node > 0 && node < 48 && !voice[node].er.on && voice[node].tape) ended(node); }
@@ -544,6 +598,7 @@ struct Core {
         if (on && sumAt && (int32_t)(millis() - sumAt) >= 0) { sumAt = 0; tell('S', book.sum()); }
         if (on) saveTick(still);
         seen.unsaved = book.changed || saveStep >= 0;
+        if (on) program.tick(*this);
         if (on && seen.lines && millis() - statesAt > 3000) { statesAt = millis(); static uint8_t m[hm::PEER_MOST]; all(m, roll.states(statesAt, [this](int n) { return micOf(n); }, m)); }
         if (millis() - checkAt < 1000) return;
         checkAt = millis(); int there = 0;
@@ -582,6 +637,7 @@ static void task(void*) {
     earBegin();
     while (!stopNow) core->tick(isStill());
     for (int i = 0; i < 100 && !earGone; i++) vTaskDelay(pdMS_TO_TICKS(20));
+    core->program.drop();
     core->net.shut(); for (auto& v : core->voice) core->forget(v);
     if (seen.radio) esp_now_deinit();
     stopped = true; vTaskDelete(nullptr);

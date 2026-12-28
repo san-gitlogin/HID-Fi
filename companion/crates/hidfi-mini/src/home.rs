@@ -49,7 +49,11 @@ mod ffi {
         pub fn hmc_line_sound(l: *mut c_void, node: *mut c_int, call: *mut u32, place: *mut u16, missing: *mut bool, pcm: *mut i16) -> bool;
         pub fn hmc_line_state(l: *mut c_void, now: u32, friends: *mut bool, same: *mut bool, kept: *mut bool, changed: *mut bool, dead: *mut bool);
         pub fn hmc_line_touched(l: *mut c_void, now: u32);
-        pub fn hmc_line_there(l: *mut c_void, node: c_int, now: u32, is: *mut u8, mic: *mut u8, ago: *mut u16);
+        pub fn hmc_line_there(l: *mut c_void, node: c_int, now: u32, is: *mut u8, mic: *mut u8, ago: *mut u16, version: *mut u32);
+        pub fn hmc_line_give(l: *mut c_void, sheet: *const u8, ns: usize, app: *const u8, na: usize) -> bool;
+        pub fn hmc_line_give_end(l: *mut c_void);
+        pub fn hmc_line_giving(l: *mut c_void, got: *mut u32, all: *mut u32) -> c_int;
+        pub fn hmc_line_giving_node(l: *mut c_void, node: c_int, version: *mut u32, gave_up: *mut bool) -> c_int;
         pub fn hmc_line_order(l: *mut c_void, to: c_int, no: c_int, v: i32, sure: u8, node: c_int, k: c_int, n: c_int, now: u32) -> c_int;
         pub fn hmc_line_say(l: *mut c_void, what: c_int, node: c_int, x: u8, now: u32);
         pub fn hmc_test_mini(no: u8) -> *mut c_void;
@@ -327,6 +331,26 @@ pub struct There {
     pub mic: Option<bool>,
     /// Seconds since it was heard.
     pub ago: Option<u16>,
+    /// Its program's, 8 bits each: 0x000102 is 0.1.2.
+    pub version: Option<u32>,
+}
+/// How far a new program has come (courier.h, update.h).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Giving {
+    /// Bytes at the HID-Fi, of all.
+    pub got: u32,
+    pub all: u32,
+    /// All of it is there and right: it goes out to the Minis now.
+    pub there: bool,
+    pub damaged: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GivenTo {
+    pub version: u32,
+    /// It tried the new one three times and went back to its old one.
+    pub gave_up: bool,
+    /// 0 nothing to do, 1 loading, 2 loaded, 3 trying it.
+    pub phase: u8,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LineState {
@@ -435,11 +459,44 @@ impl Home {
         }
         s
     }
+    /// Brings a new program for the Minis to that HID-Fi. `sheet`: signed by the maker. False: the two do not belong together.
+    pub fn give(&mut self, line: usize, sheet: &'static [u8], app: &'static [u8]) -> bool {
+        self.l(line).is_some_and(|l| unsafe {
+            ffi::hmc_line_give(l, sheet.as_ptr(), sheet.len(), app.as_ptr(), app.len())
+        })
+    }
+    pub fn give_no_more(&mut self, line: usize) {
+        if let Some(l) = self.l(line) {
+            unsafe { ffi::hmc_line_give_end(l) }
+        }
+    }
+    pub fn giving(&mut self, line: usize) -> Giving {
+        let (mut got, mut all) = (0, 0);
+        let state = self.l(line).map_or(0, |l| unsafe {
+            ffi::hmc_line_giving(l, &mut got, &mut all)
+        });
+        Giving {
+            got,
+            all,
+            there: state == 2,
+            damaged: state == 3,
+        }
+    }
+    pub fn given_to(&mut self, line: usize, node: i32) -> Option<GivenTo> {
+        let (mut version, mut gave_up) = (0, false);
+        let phase =
+            unsafe { ffi::hmc_line_giving_node(self.l(line)?, node, &mut version, &mut gave_up) };
+        Some(GivenTo {
+            version,
+            gave_up,
+            phase: u8::try_from(phase).ok()?,
+        })
+    }
     /// What that HID-Fi hears from a Mini. Old news is `Unknown`.
     pub fn there(&mut self, line: usize, node: i32, now: u32) -> There {
-        let (mut is, mut mic, mut ago) = (0u8, 0u8, u16::MAX);
+        let (mut is, mut mic, mut ago, mut version) = (0u8, 0u8, u16::MAX, 0u32);
         if let Some(l) = self.l(line) {
-            unsafe { ffi::hmc_line_there(l, node, now, &mut is, &mut mic, &mut ago) }
+            unsafe { ffi::hmc_line_there(l, node, now, &mut is, &mut mic, &mut ago, &mut version) }
         }
         There {
             seen: [Seen::Unknown, Seen::There, Seen::Silent, Seen::Away][is.min(3) as usize],
@@ -449,6 +506,7 @@ impl Home {
                 _ => None,
             },
             ago: (ago != u16::MAX).then_some(ago),
+            version: (version != 0).then_some(version),
         }
     }
     /// The book was changed here: every HID-Fi is told at once.

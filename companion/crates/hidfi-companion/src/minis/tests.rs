@@ -1294,6 +1294,7 @@ fn program() -> Program {
     let keep = |v: Vec<u8>| -> &'static [u8] { Box::leak(v.into_boxed_slice()) };
     Program {
         version: "1.0",
+        sheet: None,
         parts: hidfi_flash::mini::Parts {
             boot: keep(image(3000)),
             table: keep(table),
@@ -1478,4 +1479,50 @@ fn what_wants_a_yes_is_done_only_with_one() {
         ear::Heard::Orders(at, vec![]),
         "a yes opens no door"
     );
+}
+
+#[test]
+fn a_version_is_the_number_the_minis_say() {
+    let p = |version| Program {
+        version,
+        ..program()
+    };
+    assert_eq!(
+        (
+            p("0.1.0").number(),
+            p("0.1").number(),
+            p("1.2.3").number(),
+            p("x").number()
+        ),
+        (0x100, 0x100, 0x1_0203, 0)
+    );
+}
+
+#[test]
+fn an_update_for_all_needs_a_signed_program_and_a_hidfi_in_reach() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    let app = App::on(d.path(), &f);
+    assert!(
+        app.act(Do::UpdateAll { on: true })
+            .unwrap_err()
+            .contains("no program"),
+        "this app has none"
+    );
+    *f.2.lock().unwrap() = Some(program());
+    assert!(
+        app.act(Do::UpdateAll { on: true })
+            .unwrap_err()
+            .contains("no program"),
+        "not signed: only over the cable"
+    );
+    *f.2.lock().unwrap() = Some(Program {
+        sheet: Some(&[0; 112]),
+        ..program()
+    });
+    assert!(app
+        .act(Do::UpdateAll { on: true })
+        .unwrap_err()
+        .contains("No HID-Fi"));
+    assert_eq!(app.view().update, None);
 }

@@ -318,6 +318,7 @@ dd span{min-width:0}
   <section id="minis" aria-labelledby="minis-h" hidden>
     <div class="toolbar"><h2 id="minis-h">Minis</h2></div>
     <div class="banner warn" id="mdam" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b>The list of your Minis cannot be read</b><p>Its file on this computer is damaged. Nothing was changed, and your Minis keep working.</p></div></div>
+    <div class="banner info" id="mupd" role="status" hidden><svg class="ic"><use href="#i-down"/></svg><div class="body"><b id="mupt"></b><p id="mupx"></p><div class="progress" id="mupb" role="progressbar" aria-labelledby="mupt"><i></i></div><div class="acts"><button class="btn primary" id="mupgo" data-role="miniupdall">Update</button><button class="btn" id="mupno" data-role="miniupdstop">Stop</button></div></div></div>
     <div id="mtask" hidden><button class="switch" role="switch" id="mtasks" data-role="minitasks" aria-describedby="mtaskt"><span class="track"></span><span>Minis may ask this computer</span></button>
       <p id="mtaskt"></p></div>
     <div class="vnote" id="mwait" role="status" hidden><svg class="ic"><use href="#i-info"/></svg><span>Your HID-Fi does not have the latest changes yet. It gets them by itself as soon as it is on and in reach.</span></div>
@@ -633,6 +634,15 @@ function select(mac,how){
 }
 function clearSel(){S.sel.clear();S.anchor=null;paintSel();}
 
+// The new program for all Minis: offered, on its way, done.
+function miniUpdate(m){
+  const u=m.update,one=m.old===1,over=u&&u.done>=u.of&&u.of>0&&u.percent>0||u&&u.of>0&&u.done===u.of;
+  $("mupd").hidden=!(u||m.old>0);if(!u&&!m.old)return;
+  set($("mupt"),!u?(one?"A Mini has":m.old+" Minis have")+" an older program":over?"All your Minis have version "+m.program:u.percent<100?"Bringing version "+m.program+" to your HID-Fi, "+u.percent+" %":"Updating your Minis: "+u.done+" of "+u.of);
+  set($("mupx"),!u?"The new one goes over the air, no cable. One Mini tries it first, the others follow. Everything goes on working meanwhile.":over?"Nothing more to do.":u.gave_up.length?u.gave_up.join(", ")+(u.gave_up.length>1?" have":" has")+" tried it and gone back to the old program, which works as before. Try it once more over the cable.":u.percent<100?"This computer has to stay on until it is there.":"One tries it first. You can go on using them.");
+  $("mupb").hidden=!u||over;if(u)$("mupb").firstChild.style.width=(u.percent<100?u.percent/2:50+50*u.done/Math.max(1,u.of))+"%";
+  $("mupgo").hidden=!!u&&!over;set($("mupgo"),over?"OK":one?"Update it to "+m.program:"Update them to "+m.program);$("mupno").hidden=!u||over;}
+document.addEventListener("click",e=>{const go=e.target.closest("#mupgo");if(go||e.target.closest("#mupno"))send("mini:"+JSON.stringify({op:"update_all",on:!!go&&go.textContent!=="OK"}));});
 document.addEventListener("click",e=>{if(e.target.closest("#mtasks"))send("mini:"+JSON.stringify({op:"tasks",on:$("mtasks").getAttribute("aria-checked")!=="true"}));});
 // ---- Minis: one card each, patched and never rebuilt, so what a person is typing stays ----
 const MI={cards:new Map(),said:null};
@@ -690,7 +700,7 @@ function miniBoards(m){
   return MB.e;}
 function renderMinis(m){
   const all=[...m.cables.map(d=>["c"+d.mac,d]),...m.nodes.map(d=>["n"+d.mac,d])];
-  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");
+  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");
   set($("mtaskt"),m.tasks?"Say \u201cHi ESP\u201d, then what you want, like \u201copen the calculator\u201d. Anyone near a Mini can ask. Before anything is changed, the dashboard asks you.":"Off: what you say to a Mini only works your home.");
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
   const seen=new Set(),want=all.map(([k,d])=>{seen.add(k);let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}miniPatch(r,d);return r.e;});

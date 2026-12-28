@@ -1,6 +1,7 @@
 //! The line to each HID-Fi of the home (peers.h LINE, TCP 8786): the book goes there after every change, and names given on
 //! a dashboard come back. The messages are sealed by the rules themselves; here they only travel, each with its length first.
 use super::ear::{At, Ear, Heard, In};
+use super::{Program, Update};
 use hidfi_mini::home::{Home, House, Seen};
 use hidfi_stream::task::How;
 use std::collections::BTreeMap;
@@ -120,6 +121,11 @@ pub struct Lines {
     pub stops: Option<Arc<dyn Tasks>>,
     /// The tasks asked for at a Mini: its light says how they stand (sign.h).
     asked: Vec<Asked>,
+    /// The new program that is being brought to the Minis, and what is known of it: to the HID-Fi in percent, who has it, who gave up.
+    program: Option<Program>,
+    given: Vec<usize>,
+    percent: u8,
+    gave_up: Vec<i32>,
 }
 /// One Mini, as the window shows it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +134,7 @@ pub struct Known {
     pub mic: Option<bool>,
     /// How long it has been quiet.
     pub minutes: u16,
+    pub version: Option<u32>,
 }
 struct Asked {
     line: usize,
@@ -190,6 +197,7 @@ impl Lines {
         self.busy.clear();
         self.open.clear();
         self.asked.clear();
+        self.given.clear();
     }
     /// `cores`: address and web address of the home's HID-Fis that can be reached now. -> something new came: save the house.
     pub fn tick(
@@ -265,6 +273,7 @@ impl Lines {
             self.busy.retain(|at, _| at.0 != o.line);
             self.open.retain(|k, _| k.0 != o.line);
             self.asked.retain(|a| a.line != o.line);
+            self.given.retain(|l| *l != o.line);
         }
         self.tried.insert(mac.into(), Instant::now());
     }
@@ -412,11 +421,61 @@ impl Lines {
                         seen: t.seen,
                         mic: t.mic,
                         minutes: quiet,
+                        version: t.version,
                     },
                 );
             }
         }
         out
+    }
+    /// Brings this program to the home's HID-Fis; `None`: enough of it.
+    pub fn give(&mut self, home: &mut Home, p: Option<Program>) {
+        for l in std::mem::take(&mut self.given) {
+            home.give_no_more(l);
+        }
+        (self.program, self.percent, self.gave_up) = (p, 0, vec![]);
+    }
+    /// Also to one whose line was opened only now. True: something new is known.
+    pub fn giving_moved(&mut self, home: &mut Home) -> bool {
+        let Some((p, sheet)) = self.program.and_then(|p| Some((p, p.sheet?))) else {
+            return false;
+        };
+        let (mut percent, mut gave_up) = (0, vec![]);
+        for o in self.on.values() {
+            if !self.given.contains(&o.line) {
+                if home.give(o.line, sheet, p.parts.app) {
+                    self.given.push(o.line);
+                }
+                continue;
+            }
+            let g = home.giving(o.line);
+            let here = if g.there {
+                100
+            } else {
+                (g.got as u64 * 99 / g.all.max(1) as u64) as u8
+            };
+            percent = percent.max(here);
+            gave_up
+                .extend((1..48).filter(|n| home.given_to(o.line, *n).is_some_and(|t| t.gave_up)));
+        }
+        gave_up.sort_unstable();
+        gave_up.dedup();
+        let moved = (percent, &gave_up) != (self.percent, &self.gave_up);
+        (self.percent, self.gave_up) = (percent, gave_up);
+        moved
+    }
+    pub fn update(&self, there: &BTreeMap<i32, Known>) -> Option<Update> {
+        let new = self.program?.number();
+        let all = || there.values().filter(|k| k.seen == Seen::There);
+        let done = all()
+            .filter(|k| k.version.is_some_and(|v| v >= new))
+            .count();
+        Some(Update {
+            percent: self.percent,
+            done,
+            of: all().count(),
+            gave_up: self.gave_up.clone(),
+        })
     }
     /// By hand, from the window. False: no line to any HID-Fi, or there is no such thing.
     pub fn hand(&mut self, home: &mut Home, node: i32, thing: i32, value: i32, now: u32) -> bool {

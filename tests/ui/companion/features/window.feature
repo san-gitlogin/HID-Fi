@@ -57,6 +57,10 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-old | 380 |
+      | minis-update-coming | 380 |
+      | minis-update-one-back | 380 |
+      | minis-update-done | 880 |
       | minis-new-chips | 380 |
       | minis-new-chips | 1280 |
       | minis-there-or-not | 380 |
@@ -980,3 +984,22 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-new-chips"
     And I click "Update to 0.2" on the Mini "Hall"
     Then the app is asked about a Mini {"op": "make", "mac": "0A0B0C000011", "keep": true}
+
+  Scenario: All Minis get the new program over the air, and the window says how far it is
+    When the app shows "minis-old"
+    Then the window reads "3 Minis have an older program"
+    When I click "Update them to 0.2"
+    Then the app is asked about a Mini {"op": "update_all", "on": true}
+    When the app shows "minis-update-coming"
+    Then the window reads "Bringing version 0.2 to your HID-Fi, 40 %"
+    And the window reads "This computer has to stay on until it is there."
+    When the app shows "minis-update-one-back"
+    Then the window reads "Updating your Minis: 1 of 3"
+    And the window reads "Kitchen has tried it and gone back to the old program, which works as before."
+    When the app shows "minis-update-done"
+    Then the window reads "All your Minis have version 0.2"
+
+  Scenario: An update of the Minis can be stopped
+    When the app shows "minis-update-coming"
+    And I click "Stop"
+    Then the app is asked about a Mini {"op": "update_all", "on": false}
