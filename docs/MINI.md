@@ -63,6 +63,13 @@ Say **"Hi ESP"**, then what you want, in one go or after a pause: *"Hi ESP, turn
 
 One press does what you choose on the dashboard (Minis, the pencil): a shortcut on the computer your HID-Fi is plugged into.
 
+## A new version
+
+When HID-Fi Companion brings a newer program, its window says **"3 Minis have an older program"**. Click **Update them**: it goes over the
+air, about a minute for the first one, no cable. One Mini tries it first and the others follow; you can go on talking to them. A program
+that does not work is thrown out by the Mini itself, and it goes on with the old one. The computer has to stay on until the first
+part ("Bringing it to your HID-Fi") is over.
+
 ## What it cannot do
 
 - **It is no alarm system.** Never rely on it for smoke, gas, water, health, or a door lock. Radio fails, power fails, and nobody tells you in time.

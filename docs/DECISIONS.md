@@ -1763,3 +1763,23 @@ in a room can speak to a Mini. A new task also ended the one going on.
 - `companion/crates/hidfi-companion/src/minis/tests.rs::what_is_the_homes_and_what_is_the_computers`
 - `companion/crates/hidfi-stream/src/task.rs::a_voice_in_the_room_never_ends_what_a_person_has_going`
 - `tests/ui/companion/features/window.feature: Whether the Minis may ask this computer is a switch, and says what that means`
+
+## D-62 · 2026-12-29 · The Minis get their new program over the air: signed, one first, and back by itself
+
+**What happened:** a Mini hangs in a room on a charger. Nobody carries it to a computer for an update, and one that no longer starts
+afterwards would be worse than none.
+
+**Decided:**
+- HID-Fi Companion carries the Mini's program with it and brings it to the HID-Fi; the HID-Fi keeps it in spare memory (PSRAM), never in its flash.
+- What a Mini runs has to be signed with HID-Fi's release keys; the HID-Fi checks it, and every Mini checks it again.
+- One Mini tries it first. It stays only when it has spoken with a HID-Fi; otherwise the Mini goes back to its old program by itself. After three
+  tries it is given up, and nobody else tries it.
+- Whoever speaks to a Mini goes first: no piece is sent meanwhile.
+- A person starts it, in the Companion's window. Nothing updates by itself.
+- The same program over the cable leaves the Mini in its home. Only "Make it a Mini" erases.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::an_update_for_all_needs_a_signed_program_and_a_hidfi_in_reach`
+- `companion/crates/hidfi-flash/src/mini.rs::an_update_leaves_its_home`
+- `companion/crates/hidfi-flash/src/mini.rs::another_chip_or_another_board_is_not_touched_and_goes_on`
+- `tests/ui/companion/features/window.feature: All Minis get the new program over the air, and the window says how far it is`
