@@ -105,7 +105,6 @@ struct Core {
     uint32_t saves = 0, said = 0, sumAt = 0, saveAt = 0, gaveAt = 0, stepAt = 0, checkAt = 0;
     int giving = -1, saveStep = -1, savePlace = 0; size_t saveSize = 0; uint64_t savingSum = 0;
     bool on = false;
-    struct Last { uint32_t start = 0, num = 0; uint8_t told = 0; } last[hm::NODES];   // what was said about a press, for when the Mini asks again
 
     // ---- the radio
     bool radioUp() {
@@ -135,10 +134,8 @@ struct Core {
         else back = target.take(f, millis(), act, answer);
         if (act) {
             seen.acts++; roll.heard({f.node, f.start, f.num, f.body, 0}, millis(), true);
-            last[f.node] = {f.start, f.num, press(f)};
+            target.tell(press(f), answer);
         }
-        const Last& w = last[f.node];                                 // the answer got lost and the Mini asked again: the same words, not a new press
-        if (back && answer.type == hm::DONE && w.start == f.start && w.num == f.num) { answer.body = w.told; answer.tag = hm::sign(target.key[f.node], answer); }
         if (back) { uint8_t w[hm::WIRE]; if (hm::toWire(e->d, answer, ++said, w)) put(a.mac, w); }
         if (micros() - t > seen.answerMaxUs) seen.answerMaxUs = micros() - t;
     }
@@ -146,12 +143,15 @@ struct Core {
     // What the button does here. The keys themselves are pressed by loop(), which owns the keyboard.
     uint8_t press(const hm::Frame& f) {
         const char* s = book.shortcut(f.node, f.body >> 28, (int32_t)(f.body << 8) >> 8, target.id);
-        if (!s) return hm::DID;
+        if (!s) {                                                     // nothing to press, or another Core's: then the Mini asks that one itself
+            const int c = book.keyCore(f.node, f.body >> 28, (int32_t)(f.body << 8) >> 8);
+            return c < 0 ? hm::DID : hm::ASK_CORE + c;
+        }
         if (!isThere()) return hm::NOT_THERE;
         // Its age counts from the press, not from its arrival: both waits together are never more than FRESH_MS.
         const uint32_t now = millis(); const int32_t age = (int32_t)((uint32_t)(target.awake(now) >> 4) - f.when) * 16;
         Key k; k.at = now - (age > 0 ? age : 0); strlcpy(k.s, s, sizeof k.s);
-        return xQueueSend(keyQ, &k, 0) == pdTRUE ? hm::DID : hm::NOT_THERE;
+        return xQueueSend(keyQ, &k, 0) == pdTRUE ? hm::DID : hm::TOO_MANY;
     }
 
     // ---- the cable: messages between the computer and this Core, sealed as between Cores

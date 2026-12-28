@@ -47,7 +47,7 @@ constexpr uint8_t atNode(int n) { return CORES + n; } constexpr uint16_t asCore(
 constexpr uint32_t RETRY_MS = 40, GIVE_UP_MS = 2500, SURE_MS = 100, FRESH_MS = GIVE_UP_MS + 500, AHEAD_MS = 500, CLOCK_MS = 3600000;    // SURE_MS: clocks that differ, answers on their way. FRESH: a node repeats the same bytes until it gives up. CLOCK: after an hour without an answer two cheap clocks are up to 0.4 s apart: the node asks for the time before it says anything
 
 struct Target {                     // on the Core that acts
-    uint8_t id = 0; uint64_t session = 0, key[NODES] = {}; uint32_t top[NODES] = {}, from[NODES] = {}, last = 0; uint64_t seen[NODES] = {}, up = 0;      // up: awake for so long, ms; never wraps
+    uint8_t id = 0; uint64_t session = 0, key[NODES] = {}; uint32_t top[NODES] = {}, from[NODES] = {}, last = 0; uint64_t seen[NODES] = {}, up = 0; uint8_t word[NODES] = {};      // up: awake for so long, ms; never wraps
     void start(uint8_t me, uint64_t fresh, uint32_t now) { id = me; last = now; up = 0; session = fault(2) ? 7 : fresh; memset(top, 0, sizeof top); memset(from, 0, sizeof from); memset(seen, 0, sizeof seen); }
     // A key arrives (pair.h 76, 77). A new one: the node begins anew. The same again: nothing changes, or what was heard before would count as new.
     void pair(uint16_t node, uint64_t k) { if (node >= NODES || (key[node] == k && !fault(77))) return; key[node] = k; if (!fault(76)) { from[node] = top[node] = 0; seen[node] = 0; } }
@@ -72,30 +72,55 @@ struct Target {                     // on the Core that acts
         const uint32_t back = t - f.num;
         if (back > 63) return false;                       // older than it can remember: no act, no "done"
         act = !(s >> back & 1) || fault(5);
+        if (act) word[f.node] = 0; else if (!back && !fault(67)) answer.body = word[f.node];         // the answer got lost and the node asks again: the same words
         s |= 1ull << back;
         answer.tag = sign(key[f.node], answer);
         return true;
     }
+    // After take() said act: what became of it (things.h Told), also for every repeat of the same question.
+    void tell(uint8_t w, Frame& answer) { const uint16_t n = answer.node; word[n] = w; answer.body = w; answer.tag = sign(key[n], answer); }
     Frame here(const Frame& q, uint32_t now) { Frame f{HERE, id, q.node, q.start, session, q.num, awake32(now), 0, (uint32_t)(awake(now) >> 4)}; const uint16_t node = q.node; f.tag = sign(key[node], f); return f; }
 };
 
 enum Result : uint8_t { NONE, WAITING, OK, UNKNOWN, NOT_SENT };
 struct Sender {                     // on the node: one command at a time
     uint16_t id = 0; uint64_t key = 0, session[TARGETS] = {}; uint32_t start = 0, num = 0, asked = 0, time[TARGETS] = {}, timeAt[TARGETS] = {};
-    Frame out{}; Result r = NONE; uint32_t since = 0, next = 0, told = 0; bool bound = false, again = false;   // told: what the other end says about it (things.h Told); r alone only means: it arrived and was dealt with
+    Frame out{}; Result r = NONE; uint32_t since = 0, next = 0, told = 0; bool bound = false, again = false, passed = false; uint16_t silent = 0, mayHave = 0; Frame left[CORES]{};   // told: what the other end says about it (things.h Told); r alone only means: it arrived and was dealt with
     uint32_t when(uint8_t core, uint32_t now) const { return time[core] + ((now - timeAt[core]) >> 4); }
     uint64_t sure(uint8_t core, uint32_t now) const { return now - timeAt[core] < CLOCK_MS || fault(17) ? session[core] : 0; }      // 0: ask first
     // What is about to be said is new: another session, or another time.
     // The time in it is always that of the press, never of the repeat: a recording of the last repeat would otherwise be good for seconds longer.
     void renew(uint32_t now) { if (!fault(15)) out.num = ++num; out.session = session[out.core]; out.when = when(out.core, now) - (fault(64) ? 0 : (now - since) >> 4); next = now; }
     void press(uint8_t core, uint32_t body, uint32_t now, bool harmless = false) {
-        again = harmless;
+        again = harmless; passed = false; silent = mayHave = 0;      // silent: a bit for every Core that was left because it said nothing; mayHave: ... and that has this press
         out = {CMD, core, id, start, session[core], ++num, body, 0, when(core, now)}; r = WAITING; since = next = now; bound = sure(core, now) != 0;
         if (!fault(10)) asked = 0;                          // an answer to an older question is no answer to this one
     }
+    // A shortcut belongs to one Core alone, and whoever hears the button knows which (things.h ASK_CORE). Nothing of this is for orders that every Core would carry out.
+    // pass: "that is Core c's": the same press goes there, with the time of the press: it does not get younger on the way, and nobody waits longer. A new order once only: two Cores with different books must not send it to and fro.
+    bool pass(uint8_t core, uint32_t now) {
+        if (r != OK) return false;
+        // It was asked before and silent: back to it, with the very same order under the same number. If it did hear it, it knows it again. It may only have been looking for its WiFi for a moment.
+        if (core < CORES && silent >> core & 1 && !fault(85)) { back(core, now); return true; }
+        if (core < CORES && core != out.core && (!passed || fault(69))) { same(core, now); passed = true; return true; }
+        if (mayHave) r = UNKNOWN;                           // the way ends here, and one that said nothing may have done it: nobody knows
+        return false;
+    }
+    // away: nobody answers there, not even the radio (off, too far, or busy with its WiFi): ask another Core whose it is. While two books differ in that, both may do it, once each.
+    bool away(uint8_t core, uint32_t now) {
+        if (r != WAITING || core >= CORES || core == out.core || (silent >> core & 1 && fault(86))) return false;
+        left[out.core] = out; silent |= 1u << out.core; if (bound) mayHave |= 1u << out.core;
+        if (silent >> core & 1) back(core, now); else same(core, now);                              // round and round, as long as there is time: any of them may be back by now
+        return true;
+    }
+    void back(uint8_t core, uint32_t now) { out = left[core]; bound = mayHave >> core & 1; r = WAITING; next = now; if (!bound) asked = 0; else if (fault(70)) out.num = ++num; }
+    void same(uint8_t core, uint32_t now) {                 // the same press, for another Core
+        const uint32_t t = since; const uint16_t a = silent, b = mayHave; const bool p = passed; press(core, out.body, now, again); silent = a; mayHave = b; passed = p;
+        if (!fault(68)) { since = t; out.when -= (now - t) >> 4; }
+    }
     bool send(uint32_t now, Frame& f) {                    // called often; true: put f on the air
         if (r != WAITING) return false;
-        if (now - since >= GIVE_UP_MS) { r = fault(6) ? OK : bound ? UNKNOWN : NOT_SENT; return false; }
+        if (now - since >= GIVE_UP_MS) { r = fault(6) ? OK : bound || (mayHave && !fault(84)) ? UNKNOWN : NOT_SENT; return false; }
         if ((int32_t)(now - next) < 0) return false;
         next = now + RETRY_MS;
         f = out;

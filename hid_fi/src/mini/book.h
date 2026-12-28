@@ -28,6 +28,12 @@ inline bool sound(const Entry& e) {
     if (HM_FAULT == 196) return e.page && e.page < PAGE_END; if (!e.ver || !e.page || e.page >= PAGE_END || e.n > DATA) return false; const int node = e.page == P_THING || e.page == P_KEY ? e.id >> 4 : e.id; if (e.page == P_DEAD) { for (size_t i = 8; i < DATA; i++) if (e.d[i]) return false; return !e.gone && e.n == 8 && e.ver == 1 && !e.by && e.id == Open::r16(e.d); } if (e.page == P_BOND ? e.id > 63 : node < 1 || node > 47) return false; for (size_t i = e.n; i < DATA; i++) if (e.d[i]) return false; if (e.gone) return !e.n;
     if (e.page == P_NODE) { bool same = true; for (int i = 1; i < 32; i++) same &= e.d[i] == e.d[0]; return e.n == 80 && !same && text(e.d + 32, false) && text(e.d + 56, true); } if (e.page == P_THING) { Thing t; return e.n == 72 && e.d[48] == THING && !e.d[71] && text(e.d, false) && text(e.d + 24, true) && thingOf(e, t); } if (e.page == P_KEY) return e.n == 56 && e.d[0] < 15 && combo(e.d + 1);
     return e.n == 9 && e.d[0] >= 1 && e.d[0] <= 47 && e.d[1] < MAX_THINGS && e.d[2] >= 1 && e.d[2] <= 47 && e.d[3] < MAX_THINGS && e.d[4] <= 1 && e.d[0] != e.d[2]; }
+// Homes are never of one version. What a later version writes (a kind of entry this one does not know, or a known kind in a way it does not understand) is kept and passed on like everything else, or two books would never be the same again and tell each other everything for ever; it is only not used. A key or a removal is always understood.
+// So that an old version can also tidy up: kinds from OF_A_NODE on belong to the node id >> 4 and go with it.
+constexpr uint8_t OF_A_NODE = 64;
+inline bool fits(const Entry& e) {
+    if (sound(e)) return true; if (HM_FAULT == 205 || !e.ver || !e.page || e.page == P_NODE || e.page == P_DEAD || e.n > DATA || (e.gone && e.n)) return false; for (size_t i = e.n; i < DATA; i++) if (e.d[i]) return false;
+    const int node = e.id >> 4; return e.page == P_BOND ? e.id <= 63 : e.page == P_THING || e.page == P_KEY || e.page >= OF_A_NODE ? node >= 1 && node <= 47 : true; }
 template <int N> struct Book {
     Entry e[N]; int n = 0; uint32_t top = 0; uint8_t me = 0; bool changed = false;
     void begin(uint8_t editor) { n = 0; top = 0; me = editor; changed = false; }
@@ -40,17 +46,19 @@ template <int N> struct Book {
     static void bury(Entry& x) { x.gone = true; x.n = 0; memset(x.d, 0, DATA); }
     // from anybody (sealed on its way: peers.h). true: new to me, pass it on
     bool merge(Entry x) {
-        if (!sound(x) || (x.ver > top + JUMP && HM_FAULT != 197)) return false; if (dead(x)) bury(x); if (x.page == P_DEAD && buried(x.d)) return false; Entry* o = x.page == P_DEAD ? nullptr : find(x.page, x.id);            // two removed keys may share an id: both stay
+        if (!fits(x) || (x.ver > top + JUMP && HM_FAULT != 197)) return false; if (dead(x)) bury(x); if (x.page == P_DEAD && buried(x.d)) return false; Entry* o = x.page == P_DEAD ? nullptr : find(x.page, x.id);            // two removed keys may share an id: both stay
         if (o && !newer(x, *o) && HM_FAULT != 191) return false; if (o && HM_FAULT == 191 && x.ver == o->ver && x.by == o->by) return false;
         if (!o) { if (n == N) return false; o = &e[n++]; } *o = x; if (x.page == P_DEAD) for (int i = 0; i < n; i++) if (dead(e[i])) bury(e[i]); if (x.ver > top && HM_FAULT != 194) top = x.ver; return changed = true; }
     // a person changes something here. false: senseless, or no room
-    bool write(uint8_t page, uint16_t id, const uint8_t* d, uint8_t len) { Entry x; x.page = page; x.id = id; x.by = me; const Entry* o = find(page, id); if (len > DATA || (!o && n >= N - KEPT)) return false; x.ver = HM_FAULT == 195 && o && o->gone ? 1 : top + 1; x.n = len; memcpy(x.d, d, len); return merge(x); }
+    bool write(uint8_t page, uint16_t id, const uint8_t* d, uint8_t len) { Entry x; x.page = page; x.id = id; x.by = me; const Entry* o = find(page, id); if (len > DATA || (!o && n >= N - KEPT)) return false; x.ver = HM_FAULT == 195 && o && o->gone ? 1 : top + 1; x.n = len; memcpy(x.d, d, len); return sound(x) && merge(x); }
     bool remove(uint8_t page, uint16_t id) { Entry* o = find(page, id); if (!o || o->gone) return false; if (page == P_NODE && HM_FAULT != 193) { Entry k; k.page = P_DEAD; k.by = 0; k.ver = 1; k.n = 8; nameOf(o->d, k.d); k.id = Open::r16(k.d); merge(k); o = find(page, id); } Entry x; x.page = page; x.id = id; x.by = me; x.ver = top + 1; x.gone = true; if (HM_FAULT == 193) { o->gone = true; o->ver = x.ver; o->by = me; top++; return changed = true; } const bool r = merge(x);
-        if (page == P_NODE) for (int i = 0; i < n; i++) { if (e[i].gone) continue; if (((e[i].page == P_THING || (e[i].page == P_KEY && HM_FAULT != 201)) && e[i].id >> 4 == id) || (e[i].page == P_BOND && (e[i].d[0] == id || e[i].d[2] == id))) { remove(e[i].page, e[i].id); } } return r; }
+        if (page == P_NODE) for (int i = 0; i < n; i++) { if (e[i].gone) continue; if (((e[i].page == P_THING || (e[i].page == P_KEY && HM_FAULT != 201) || (e[i].page >= OF_A_NODE && HM_FAULT != 206)) && e[i].id >> 4 == id) || (e[i].page == P_BOND && (e[i].d[0] == id || e[i].d[2] == id))) { remove(e[i].page, e[i].id); } } return r; }
     // A person says what a button does. false: no such Mini, or no shortcut
     bool bindKey(uint16_t node, uint8_t no, uint8_t core, const char* s) { const Entry* o = find(P_NODE, node); if (!o || o->gone || no >= MAX_THINGS || strlen(s) > 46) return false; uint8_t d[56] = {}; d[0] = core; strcpy((char*)d + 1, s); nameOf(o->d, d + 48); return write(P_KEY, node << 4 | no, d, 56); }
     // What this Core has to press when that button says v; nullptr: nothing. Only the press counts, not the letting go.
-    const char* shortcut(uint16_t node, uint8_t no, int32_t v, uint8_t core) { if (v != 1 || no >= MAX_THINGS) return nullptr; const Entry *k = find(P_KEY, node << 4 | no), *o = find(P_NODE, node); if (!k || k->gone || !o || o->gone || (k->d[0] != core && HM_FAULT != 202)) return nullptr; uint8_t h[8]; nameOf(o->d, h); return memcmp(h, k->d + 48, 8) && HM_FAULT != 204 ? nullptr : (const char*)k->d + 1; }
+    const char* shortcut(uint16_t node, uint8_t no, int32_t v, uint8_t core) { if (v != 1 || no >= MAX_THINGS) return nullptr; const Entry *k = find(P_KEY, node << 4 | no), *o = find(P_NODE, node); if (!k || k->gone || !o || o->gone || (!sound(*k) && HM_FAULT != 207) || (k->d[0] != core && HM_FAULT != 202)) return nullptr; uint8_t h[8]; nameOf(o->d, h); return memcmp(h, k->d + 48, 8) && HM_FAULT != 204 ? nullptr : (const char*)k->d + 1; }
+    // The Core whose computer that button's shortcut is for, or -1: the Mini has to ask that one.
+    int keyCore(uint16_t node, uint8_t no, int32_t v) { const Entry* k = find(P_KEY, node << 4 | no); return k && !k->gone && shortcut(node, no, v, k->d[0]) ? k->d[0] : -1; }
     // The same for the same book, whatever the order: Cores say it now and then, and only who differs sends his book.
     uint64_t sum() const { uint64_t s = 0; for (int i = 0; i < n; i++) { uint8_t h[32], b[ENTRY]; put(e[i], b);
 #ifdef ESP_PLATFORM
@@ -64,7 +72,7 @@ template <int N> struct Book {
     // To flash, in two places in turn; the count and the hash come last. Nobody is told "removed" before that is done. save(place, bytes, size) may be cut off anywhere. room: 8 + n * ENTRY + 32
     size_t pack(uint32_t count, uint8_t* b, size_t room) const { const size_t z = 8 + (size_t)n * ENTRY; if (room < z + 32) return 0; Open::w32(b, count); Open::w32(b + 4, n); for (int i = 0; i < n; i++) put(e[i], b + 8 + i * ENTRY); hash(b, z, b + z); return z + 32; }
     static bool good(const uint8_t* b, size_t room, uint32_t& count) { if (room < 40) return false; const uint32_t k = Open::r32(b + 4); if (k > (uint32_t)N || 8 + k * ENTRY + 32 > room) return false; uint8_t h[32]; hash(b, 8 + k * ENTRY, h); count = Open::r32(b); return !memcmp(h, b + 8 + k * ENTRY, 32) || HM_FAULT == 198; }
-    bool load(const uint8_t* b) { const uint32_t k = Open::r32(b + 4); n = 0; top = 0; for (uint32_t i = 0; i < k; i++) { const Entry x = get(b + 8 + i * ENTRY); if (!sound(x)) continue; e[n++] = x; if (x.ver > top) top = x.ver; } return true; }
+    bool load(const uint8_t* b) { const uint32_t k = Open::r32(b + 4); n = 0; top = 0; for (uint32_t i = 0; i < k; i++) { const Entry x = get(b + 8 + i * ENTRY); if (!fits(x)) continue; e[n++] = x; if (x.ver > top) top = x.ver; } return true; }
     static void hash(const uint8_t* b, size_t z, uint8_t* h) {
 #ifdef ESP_PLATFORM
         mbedtls_sha256(b, z, h, 0);
@@ -74,8 +82,8 @@ template <int N> struct Book {
     }
     const char* room(const Entry& t) { if (t.d[24]) return (const char*)t.d + 24; Entry* o = find(P_NODE, t.id >> 4); return o && !o->gone ? (const char*)o->d + 56 : ""; }
     // All things of the home as the voice needs them (meaning.h): ids[i] is node << 4 | thing. Things of a node that is gone are left out.
-    int all(Thing* t, uint16_t* ids, int most) { int k = 0; for (int i = 0; i < n && k < most; i++) { if (e[i].page != P_THING || e[i].gone) continue; const Entry* o = find(P_NODE, e[i].id >> 4); if (!o || o->gone || !thingOf(e[i], t[k])) continue; strcpy(t[k].room, room(e[i])); ids[k++] = e[i].id; } return k; }
+    int all(Thing* t, uint16_t* ids, int most) { int k = 0; for (int i = 0; i < n && k < most; i++) { if (e[i].page != P_THING || e[i].gone || !sound(e[i])) continue; const Entry* o = find(P_NODE, e[i].id >> 4); if (!o || o->gone || !thingOf(e[i], t[k])) continue; strcpy(t[k].room, room(e[i])); ids[k++] = e[i].id; } return k; }
     // Two things with one name in one room: "turn on the lamp" would always have to ask which. -> the first pair, or false
-    bool alike(uint16_t& a, uint16_t& b) { auto low = [](const char* x, const char* y) { for (;; x++, y++) { const char p = *x >= 'A' && *x <= 'Z' ? *x + 32 : *x, q = *y >= 'A' && *y <= 'Z' ? *y + 32 : *y; if (p != q) return false; if (!p) return true; } }; if (HM_FAULT != 199) for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++) if (e[i].page == P_THING && e[k].page == P_THING && !e[i].gone && !e[k].gone && low((char*)e[i].d, (char*)e[k].d) && low(room(e[i]), room(e[k]))) { a = e[i].id; b = e[k].id; return true; } return false; }
+    bool alike(uint16_t& a, uint16_t& b) { auto low = [](const char* x, const char* y) { for (;; x++, y++) { const char p = *x >= 'A' && *x <= 'Z' ? *x + 32 : *x, q = *y >= 'A' && *y <= 'Z' ? *y + 32 : *y; if (p != q) return false; if (!p) return true; } }; if (HM_FAULT != 199) for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++) if (e[i].page == P_THING && e[k].page == P_THING && !e[i].gone && !e[k].gone && sound(e[i]) && sound(e[k]) && low((char*)e[i].d, (char*)e[k].d) && low(room(e[i]), room(e[k]))) { a = e[i].id; b = e[k].id; return true; } return false; }
 };
 }  // namespace hm
