@@ -429,6 +429,9 @@ Deliberate exceptions, so the user is not locked out of fixing it:
 
 Access-point clients are unaffected. USB serial is never gated.
 
+**Events go only to pages that have signed in** (D-64). Until v5.1 the board told every open socket what happened, so a device on the network that did
+not know the PIN could read along, also what terminal tasks print.
+
 **Binary frames are refused too** (since v3.9). Keys, pointer, buttons and media
 travel as binary WebSocket frames, which never passed through the command gate:
 until v3.9 a device on the network could not send `{"cmd":"type"}` but could still
@@ -448,6 +451,29 @@ link is still plain HTTP.
   firewall it if you want to.
 - Remember that anyone on that network can also read your unlock password off the
   wire as you type it, because there is no TLS.
+
+---
+
+## HID-Fi Mini
+
+> Not released yet: branch `mini`.
+
+A home of Minis has a key of its own. It has nothing to do with the WiFi password or the access PIN.
+
+- **How a Mini joins:** over its USB cable, at a computer that is paired with the board. Nothing on the radio can add one, and a Mini of another
+  home is only taken over after a person said yes. A key never comes out of a Mini again: it only proves that it has it.
+- **On the air** every message is encrypted and signed (AES-CTR, HMAC-SHA256), counts once, and is worth nothing a few seconds later. Whoever
+  listens sees that a Mini speaks and how much, not what. Somebody with a jammer can keep it from working; nothing here helps against that.
+- **The microphone:** no sound leaves a Mini before its wake word, and a light is on as long as sound does. Afterwards it goes to the board and to your own computer, which
+  writes it down with a model of its own and keeps neither sound nor words. A voice or a program can mute a Mini; only a hand lets it listen again.
+- **A voice is not a person.** Anybody near a Mini can speak to it, and so can a television. What could do harm asks first, doors and heating are
+  never worked by voice, and requests for your computer are off until you allow them. What changes something on it waits for your yes on a dashboard.
+- **A lost or stolen HID-Fi holds the keys of the home.** "New keys" in the Companion locks it out; every Mini is then plugged in once.
+- **A lost Mini** holds only its own key. Remove it in the Companion, and no HID-Fi of the home listens to it any more.
+- **Its program** is only believed when it is signed with the release keys, and goes back by itself when it does not work.
+- **The home's file** on the computer can be read by your user account only, but it is not encrypted there: whoever has your account has the
+  home. The file you save for another computer is encrypted, with a code that is shown once.
+- **The port 8786** is open on a board that belongs to a home. Whoever does not prove the home's key within five seconds is sent away.
 
 ---
 
