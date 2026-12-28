@@ -181,6 +181,10 @@ pub trait Tasks: Send + Sync {
 /// How often a Mini hears that somebody is still at it: after 1.5 s without a word its HID-Fi asks another computer (ladder.h).
 const ALIVE: Duration = Duration::from_millis(400);
 impl Lines {
+    /// Somebody speaks, or a program goes out.
+    pub fn busy(&self) -> bool {
+        !self.busy.is_empty() || self.program.is_some_and(|_| self.percent < 100)
+    }
     pub fn any(&self) -> bool {
         !self.on.is_empty()
     }

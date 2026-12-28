@@ -28,6 +28,8 @@ const LOOK: Duration = Duration::from_millis(3500);
 const TURN: Duration = Duration::from_millis(700);
 /// How often the lines to the HID-Fis are looked at, while there is one.
 const STEP: Duration = Duration::from_millis(20);
+/// The same while nobody speaks: the first words wait in the HID-Fi so long, and nobody notices.
+const QUIET: Duration = Duration::from_millis(80);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OnCable {
@@ -508,11 +510,7 @@ impl Run {
                 self.looked = Some(Instant::now());
             }
             self.talk_lines();
-            match rx.recv_timeout(if self.lines.any() || !self.making.is_empty() {
-                STEP.max(if self.lines.any() { STEP } else { TURN / 3 })
-            } else {
-                TURN
-            }) {
+            match rx.recv_timeout(self.rest()) {
                 Ok(Msg::Do(d, done)) => {
                     let said = match &d {
                         Do::SetUp { .. }
@@ -554,6 +552,18 @@ impl Run {
                 Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {}
             }
+        }
+    }
+    /// Until the next look: quick while somebody speaks or a program goes out, seldom while nothing happens.
+    fn rest(&self) -> Duration {
+        if self.lines.busy() {
+            STEP
+        } else if self.lines.any() {
+            QUIET
+        } else if self.making.is_empty() {
+            TURN
+        } else {
+            TURN / 3
         }
     }
     fn show(&mut self) {

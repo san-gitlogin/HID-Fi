@@ -57,6 +57,8 @@ Feature: The Companion's window - a card per board
       | minis-many       | 880  |
       | minis-many       | 1280 |
       | minis-damaged    | 380  |
+      | minis-47 | 380 |
+      | minis-47 | 1280 |
       | minis-home-elsewhere | 380 |
       | minis-home-saved | 380 |
       | minis-home-saved | 1280 |
@@ -1038,3 +1040,26 @@ Feature: The Companion's window - a card per board
     And the app is asked nothing about a Mini
     When I answer "Open it"
     Then the app is given the saved home with the code "7K2M", and it replaces the one here
+
+  Scenario: Forty-seven Minis: what needs me is first, and the rest is found by typing
+    When the app shows "minis-47"
+    Then the first Mini is "Mini 30"
+    When I look for the Mini "kitchen 8"
+    Then the Minis shown are "Mini 8"
+    When I look for the Mini "reading"
+    Then the Minis shown are "Mini 20"
+    When I look for the Mini "muted"
+    Then the Minis shown are "Mini 8"
+    When I look for the Mini "castle"
+    Then the window reads "No Mini matches"
+    When I press "Escape"
+    Then 47 Minis are shown
+    And the window is not closed
+
+  Scenario: Forty-seven Minis draw and update quickly
+    When the app shows "minis-47"
+    Then drawing took under 200 ms
+
+  Scenario: A few Minis need no search
+    When the app shows "minis-many"
+    Then there is no search for Minis

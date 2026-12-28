@@ -614,6 +614,28 @@ pub fn all() -> Vec<(&'static str, View)> {
             "7K2M-X4QR-0ABC-DEFG-HJKM".into(),
         ));
         states.push(("minis-home-saved", one(m)));
+        {
+            use hidfi_mini::home::Seen;
+            let rooms = [
+                "Hall", "Kitchen", "Bedroom", "Garden", "Attic", "Office", "Bath",
+            ];
+            let all: Vec<serde_json::Value> = (1..=47).map(|i| node(i, &format!("0a0b0c0001{i:02x}"), &format!("Mini {i}"), rooms[i as usize % 7], vec![serde_json::json!({"kind": "mic", "name": "Microphone", "set": true, "no": 9}), thing("light", if i == 20 { "Reading lamp" } else { "Light" })])).collect();
+            let mut m = minis(true, serde_json::Value::Array(all), vec![]);
+            m.there = (1..=47)
+                .map(|i| {
+                    (
+                        i,
+                        crate::minis::line::Known {
+                            seen: if i == 30 { Seen::Away } else { Seen::There },
+                            mic: Some(i != 8),
+                            minutes: 7,
+                            version: Some(0x000100),
+                        },
+                    )
+                })
+                .collect();
+            states.push(("minis-47", one(m)));
+        }
         states.push((
             "minis-damaged",
             one(crate::minis::MinisView {

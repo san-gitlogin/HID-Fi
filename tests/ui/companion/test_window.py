@@ -950,3 +950,28 @@ def _given_home(win, code, what):
 @when("the file has been read")
 def _file_read(win):
     win.page.locator("#scrim.on").wait_for()
+
+
+@then(parsers.parse('the first Mini is "{name}"'))
+def _first_mini(win, name):
+    assert win.page.locator("#mgrid > .mini h3").first.inner_text() == name
+
+
+@when(parsers.parse('I look for the Mini "{words}"'))
+def _find_mini(win, words):
+    win.page.get_by_role("searchbox").fill(words)
+
+
+@then(parsers.parse('the Minis shown are "{names}"'))
+def _shown_minis(win, names):
+    assert win.page.locator("#mgrid > .mini:visible h3").all_inner_texts() == names.split(", ")
+
+
+@then(parsers.parse("{n:d} Minis are shown"))
+def _count_minis(win, n):
+    assert win.page.locator("#mgrid > .mini:visible").count() == n
+
+
+@then("there is no search for Minis")
+def _no_search(win):
+    assert not win.page.locator("#mfind").is_visible()
