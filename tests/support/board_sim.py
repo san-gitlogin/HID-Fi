@@ -1355,6 +1355,15 @@ class BoardSim:
             if "deaf_s" in b:
                 lc["deaf"] = int(b.get("deaf_s") or 0) > 0
             return OK("link_check", **lc)
+        if c == "mini_status":
+            # The Core of a home of Minis (hid_fi/mini.h). The model has no radio: a board without a home.
+            return OK("mini_status", possible=True, running=False, home=False, core=-1, radio=False, channel=6, nodes=0,
+                      there=0, entries=0, unsaved=False, saves=0, acts=0, refused=0, radio_peers=0, cable_lost=0,
+                      erase_ms_max=0, write_us_max=0, answer_us_max=0, stack_free=0, heap=160000)
+        if c == "mini_leave":
+            if transport != "serial":
+                return E("Only over the USB cable", reply="mini_leave")
+            return OK("mini_leave", home=False)
         if c == "net_sim":
             # Made-up networks for the board's scans (the firmware's decisions are proven on
             # the real board, tests/board/test_networks_rehearsed.py); the model keeps the

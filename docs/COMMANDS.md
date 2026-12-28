@@ -718,6 +718,15 @@ connected. A router that never answers ping never causes either. `{"cmd":"link_c
 `"fast":true` asks every 3 s (retries 1 s, back within 20 s), `"deaf_s":30` counts every answer as lost
 for 30 s.
 
+**HID-Fi Mini (branch `mini`, not released).** A board can be the Core of a home of small battery boards (Minis) that speak to it
+over ESP-NOW. The home's key and its book come over the USB cable, as `HFM ...` lines, never over WiFi. A board without a home
+starts nothing of it.
+
+`{"cmd":"mini_status"}` returns `possible` (the flash has room for it), `running`, `home`, `core`, `radio`, `channel`, `nodes` (Minis
+in the book), `there` (heard lately), `entries`, `unsaved` (the book is not in flash yet: it waits until nobody types), `saves`, `acts`,
+`refused` and some measurements. Counts only: never a key or a name. `{"cmd":"mini_leave"}` (USB only) makes the board belong to no
+home; a factory reset does the same.
+
 **Rehearsing other networks.** `net_sim` (USB only, `usb_only` over WiFi) puts
 made-up networks into the board's scans, so the choices of DECISIONS.md D-02
 and D-10 run on the real board with no second router and nobody walking about.

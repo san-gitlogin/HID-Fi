@@ -104,6 +104,7 @@
 #include "thermal.h"         // the chip's temperature and its four-hour log (host-tested: tests/unit/test_thermal.py)
 #include "keymap.h"          // which key makes which character on this computer (D-56; tests/unit/test_keymap.py)
 #include "web_ui.h"
+#include "mini.h"            // this board as a Core for HID-Fi Minis; starts nothing on a board without them
 
 // Declared here, above everything, because arduino-cli hoists generated function
 // prototypes to the top of the file and several of them name this enum in their
@@ -969,6 +970,8 @@ int netOfComputer(uint32_t ip, uint32_t rt, bool onLink);   // D-33
 bool netArpMac(uint32_t ip, uint8_t mac[6]);                 // D-35
 void handleWol(const JsonDocument& in);                      // D-35, companion.h
 void handleNetHere();
+void handleMiniStatus();
+void handleMiniLeave();
 bool netHostIsName(const char* host);
 void handleNetFault(const JsonDocument& inDoc);
 void handleInternetShare(const JsonDocument& inDoc);
@@ -1283,12 +1286,13 @@ void handleRecoveryExit() {
 
 // Nothing set up: no PIN, no home network, no paired computer, nothing stored.
 bool boardIsFresh() {
-    return authToken.length() == 0 && netCount == 0 && compPairedCount() == 0 && vaultCount() == 0;
+    return authToken.length() == 0 && netCount == 0 && compPairedCount() == 0 && vaultCount() == 0 && !mini::seen.home;
 }
 
 void factoryWipe() {
     static const char* const gone[] = {"vault", "macros", "pcprof", "compan", "hid_cfg"};
     for (const char* ns : gone) { preferences.begin(ns, false); preferences.clear(); preferences.end(); }
+    mini::forget();
     preferences.begin("wifi_cfg", false);
     String gen = preferences.getString("ap_genpw", "");
     preferences.clear();
@@ -1452,6 +1456,8 @@ void setup() {
         if (!tq) tq = malloc(sizeof(typer::T));
         typerQp = new (tq) typer::T();
     }
+    COM_SERIAL.setRxBufferSize(2048);   // several Mini lines may wait while loop() sends a page
+    COM_SERIAL.setTxBufferSize(2048);   // ... and nobody waits for the slow cable
     COM_SERIAL.begin(115200);
     
     unsigned long start = millis();
@@ -1555,6 +1561,7 @@ void setup() {
     thermalBegin();
     setupWifi();
     otaStartWorker();   // update checks and installs run on core 0, never in loop()
+    mini::begin([] { return millis() - lastHidAt >= mini::STILL_MS && !typer::busy(typerQ); });
     
     COM_SERIAL.println("========================================");
     COM_SERIAL.println("Inputs: UART0 + HTTP :80 + WebSocket :81");
@@ -1631,7 +1638,9 @@ void loop() {
 #endif
     SEC_T0
     // Handle serial commands (primary)
-    if (COM_SERIAL.available()) {
+    mini::cableOut(COM_SERIAL);
+    if (mini::cableIn(COM_SERIAL)) {}
+    else if (COM_SERIAL.available()) {
         String line = COM_SERIAL.readStringUntil('\n');
         line.trim();
         // A line this long is line noise or a stuck sender, not a command.
@@ -1984,6 +1993,7 @@ const char* powerModeStr() {
 // Only touch the driver on a real change. Calling into the WiFi stack is not
 // free, and this is reachable from the pointer path.
 void setRadioAwake(bool awake) {
+    awake = awake || mini::needsRadio();
     if (awake == radioAwake) return;
     radioAwake = awake;
     WiFi.setSleep(!awake);
@@ -2005,7 +2015,7 @@ void applyPowerMode() {
     // setRadioAwake(). At boot the core has already defaulted the S3 to
     // WIFI_PS_MIN_MODEM, so our idea of the state and the driver's disagree, and
     // a change-detecting call would skip the one write that actually matters.
-    bool want = (powerMode != PWR_SAVER);
+    bool want = (powerMode != PWR_SAVER) || mini::needsRadio();
     radioAwake = want;
     WiFi.setSleep(!want);
     lastInputAt = millis();
@@ -2014,6 +2024,7 @@ void applyPowerMode() {
 
 // Ticked from loop(). Never blocks.
 void updatePower() {
+    if (!radioAwake && mini::needsRadio()) setRadioAwake(true);     // also in the saver mode: Minis speak when they like
     if (powerMode == PWR_BALANCED) {
         // A connected dashboard is a dashboard someone may touch in the next
         // second, so being connected is enough to hold the radio awake. Driving
@@ -3168,6 +3179,26 @@ void linkCheckTick() {
     }
 }
 
+// {"cmd":"mini_status"} -> what there is to know about this board as a Core. Counts only: no key, no name.
+void handleMiniStatus() {
+    const auto& m = mini::seen; StaticJsonDocument<512> d;
+    d["status"] = "ok"; d["reply"] = "mini_status"; d["possible"] = mini::part() != nullptr; d["running"] = m.running;
+    d["home"] = m.home; d["core"] = m.core; d["radio"] = m.radio; d["channel"] = WiFi.channel();
+    d["nodes"] = m.nodes; d["there"] = m.there; d["entries"] = m.entries; d["unsaved"] = m.unsaved; d["saves"] = m.saves;
+    d["acts"] = m.acts; d["refused"] = m.refused; d["radio_peers"] = m.peers; d["cable_lost"] = m.cableLost;
+    d["erase_ms_max"] = m.eraseMaxMs; d["write_us_max"] = m.writeMaxUs; d["answer_us_max"] = m.answerMaxUs;
+    d["stack_free"] = m.stackFree; d["heap"] = ESP.getFreeHeap();
+    sendJson(d);
+}
+
+// {"cmd":"mini_leave"}: this board belongs to no home any more. Over the cable only, like the way in.
+void handleMiniLeave() {
+    StaticJsonDocument<192> d;
+    if (cmdSource != SRC_SERIAL) { d["status"] = "error"; d["reply"] = "mini_leave"; d["message"] = "Only over the USB cable"; sendJson(d); return; }
+    mini::forget();
+    d["status"] = mini::seen.home ? "error" : "ok"; d["reply"] = "mini_leave"; d["home"] = mini::seen.home; sendJson(d);
+}
+
 // {"cmd":"link_check"} -> its state. Tests only, USB only: "fast":true|false, "deaf_s":<n>.
 void handleLinkCheck(JsonDocument& doc) {
     if ((!doc["fast"].isNull() || !doc["deaf_s"].isNull()) && cmdSource != SRC_SERIAL) {
@@ -3535,7 +3566,7 @@ void processCommand(const String& line, CmdSource src) {
     // commands, and press itself, do not wait for it.
     static const char* const NO_TYPING[] = {"press", "status", "ping", "temp_log", "wifi_status", "wifi_networks",
         "storage_info", "clients", "ui_get", "echo", "actions", "macro_list", "vault_list", "pc_list", "ota_status",
-        "type_settings", "type_pause", "type_stop"};
+        "type_settings", "type_pause", "type_stop", "mini_status"};
     bool typing = true;
     for (const char* c : NO_TYPING) if (!strcmp(cmd, c)) { typing = false; break; }
     if (typing) pressDrain();
@@ -3717,6 +3748,8 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "net_fault") == 0) handleNetFault(inDoc);
     else if (strcmp(cmd, "net_sim") == 0) handleNetSim(inDoc);
     else if (strcmp(cmd, "link_check") == 0) handleLinkCheck(inDoc);
+    else if (strcmp(cmd, "mini_status") == 0) handleMiniStatus();
+    else if (strcmp(cmd, "mini_leave") == 0) handleMiniLeave();
     else if (strcmp(cmd, "wifi_networks") == 0) handleWifiNetworks();
     else if (strcmp(cmd, "wifi_forget") == 0) handleWifiForget(inDoc);
     else if (strcmp(cmd, "wifi_prefer") == 0) handleWifiPrefer(inDoc);
