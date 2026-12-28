@@ -94,7 +94,7 @@ static void agentLine(const String& line) {
             agentToldAt = millis();
             StaticJsonDocument<160> e; e["event"] = "agent_use"; e["who"] = agentWho; e["cmd"] = name;
             String out; serializeJson(e, out);
-            if (wifiEnabled) webSocket.broadcastTXT(out);
+            wsTell(out);
         }
     }
     // The proof stands in for the access PIN on this physical link, for these commands only.
@@ -171,6 +171,6 @@ void handleAgentHold(const JsonDocument& inDoc) {
     sendJson(d);
     StaticJsonDocument<160> e; e["event"] = "agent_hold"; e["on"] = on; e["who"] = agentWho;
     String out; serializeJson(e, out);
-    if (wifiEnabled) webSocket.broadcastTXT(out);
+    wsTell(out);
 }
 

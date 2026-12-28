@@ -772,7 +772,7 @@ void announceHostOs() {
     String out;
     serializeJson(doc, out);
     // Push it so an open dashboard reskins immediately rather than on its next poll.
-    if (wifiEnabled) webSocket.broadcastTXT(out);
+    wsTell(out);
     serialLine(COM_SERIAL, out);
 }
 
@@ -1095,6 +1095,7 @@ uint8_t hidKeyFor(const char* name);
 
 // Updates: which slot runs, the self-test after an update, rollback (docs/OTA.md).
 static void broadcastJson(const JsonDocument& doc);
+void wsTell(String& out);
 #include "ota.h"
 #define PC_SLOTS 8                  // saved computers (SAVED PC PASSWORDS)
 static String pcKey(char kind, int slot);
@@ -2360,10 +2361,16 @@ void staScheduleRetry() {
     if (!staRetryAt) staRetryAt = 1;
 }
 
+// To every open page that has signed in, and to nobody else. Until 2026-12-29 events went to every open socket: with a PIN set,
+// a device on the same network that had not signed in still read the output of terminal tasks (found by the Mini project's bench).
+void wsTell(String& out) {
+    if (!wifiEnabled) return;
+    for (int i = 0; i < WS_MAX_CLIENTS; i++) if (wsAuthed[i] && webSocket.clientIsConnected(i)) webSocket.sendTXT(i, out);
+}
 static void broadcastJson(const JsonDocument& doc) {
     String out;
     serializeJson(doc, out);
-    if (wifiEnabled) webSocket.broadcastTXT(out);
+    wsTell(out);
     serialLine(COM_SERIAL, out);
     agentEvent(out);
 }
@@ -3220,7 +3227,7 @@ void miniTasks() {
     static uint32_t told = 0; const uint32_t n = mini::seen.tasks;
     if (n == told) return;
     told = n;
-    char t[] = "{\"event\":\"mini_task\"}"; webSocket.broadcastTXT(t);
+    String t = "{\"event\":\"mini_task\"}"; wsTell(t);
 }
 // The Minis of this home, for the dashboard: mini_list (six at a time: "from"), mini_name, mini_key, mini_remove. No key is in any answer.
 void handleMini(const char* cmd, const JsonDocument& in) {

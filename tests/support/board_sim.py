@@ -1058,8 +1058,9 @@ class BoardSim:
         self.later(0.05, fn)                # after the reply, as the firmware sends it before typing
 
     def _push(self, ev):
+        """wsTell(): to the pages that have signed in, and to nobody else."""
         for k in list(self.sockets):
-            if k["open"]:
+            if k["open"] and k["authed"]:
                 try:
                     k["ws"].send(json.dumps(ev))
                 except Exception:

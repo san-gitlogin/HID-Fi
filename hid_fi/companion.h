@@ -291,7 +291,7 @@ static void compHello(const JsonDocument& in, uint32_t ip) {
     JsonDocument ev;
     ev["event"] = "companion_pending"; ev["name"] = p.name;
     String out; serializeJson(ev, out);
-    webSocket.broadcastTXT(out);
+    wsTell(out);
     compReplyState(id);
 }
 
@@ -450,7 +450,7 @@ static void compBeat(const JsonDocument& in, uint32_t ip) {
         JsonDocument ev;
         ev["event"] = "companion_online"; ev["name"] = c.name;
         String out; serializeJson(ev, out);
-        webSocket.broadcastTXT(out);
+        wsTell(out);
     }
     JsonDocument d; d["status"] = "ok";
     d["keys"] = kmAutoHash();                 // D-56: 0 - none; the Companion sends the layout again when this is not its own
