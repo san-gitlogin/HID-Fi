@@ -76,6 +76,7 @@ fn main() {
         sound: None,
         probe: Some(hidfi_companion::health::tcp_probe(Duration::from_secs(2))),
         recovery: None,
+        minis: None,
         // HIDFI_HW_FACTORY=1: the real factory reset (docs/FACTORY_RESET.md) - stdin
         // "factory-reset <MAC>" starts it, as the window's countdown does.
         factory: std::env::var_os("HIDFI_HW_FACTORY").map(|_| {

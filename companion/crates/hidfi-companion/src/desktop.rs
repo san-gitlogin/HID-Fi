@@ -253,6 +253,11 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                         .tx
                         .send(hidfi_companion::service::Cmd::Rename { mac, name });
                 }
+                Click::Mini(d) => {
+                    if let Some(w) = &handle.minis {
+                        w.act(d, |_| ()); // the view tells what became of it
+                    }
+                }
                 Click::Pocket(on) => {
                     let _ = handle.tx.send(hidfi_companion::service::Cmd::Pocket(on));
                 }

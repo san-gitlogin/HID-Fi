@@ -137,6 +137,7 @@ impl Store {
     /// The home of Minis (hidfi-mini): its book with every key, owner-only like the pairing keys. The one from before the
     /// last change stays beside it, for a file that got damaged. `Err`: there is a home, and neither can be read - never
     /// begin a new one over it.
+    #[allow(clippy::result_unit_err)] // there is nothing to tell but that it is so
     pub fn home(&self, readable: impl Fn(&[u8]) -> bool) -> Result<Option<Vec<u8>>, ()> {
         let files = ["home.key", "home.before.key"].map(|f| fs::read(self.dir.join(f)).ok());
         if files.iter().all(|f| f.is_none()) {

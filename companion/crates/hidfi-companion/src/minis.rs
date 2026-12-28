@@ -45,7 +45,14 @@ pub struct Cable {
     /// It asks for a yes: it belongs to another home.
     pub ask: bool,
 }
-#[derive(Clone, Debug, Default, PartialEq)]
+/// What became of the last thing a person asked for (the page shows each number once).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub no: u32,
+    pub good: bool,
+    pub text: String,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MinisView {
     /// There is a home on this computer.
     pub home: bool,
@@ -54,6 +61,7 @@ pub struct MinisView {
     /// `hidfi_mini::home::House::list`: nodes and cores.
     pub list: Value,
     pub cables: Vec<Cable>,
+    pub said: Said,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Do {
@@ -78,6 +86,49 @@ pub enum Do {
     Remove {
         node: i32,
     },
+}
+/// "mini:{...}" from the window's page. Only the shape is checked here; whether it can be done now, the worker knows.
+pub fn parse_msg(msg: &str) -> Option<Do> {
+    let js = msg.strip_prefix("mini:").filter(|j| j.len() <= 1000)?;
+    let v: Value = serde_json::from_str(js).ok()?;
+    let text = |k: &str| {
+        v[k].as_str()
+            .filter(|t| t.len() <= 128 && !t.chars().any(char::is_control))
+            .map(str::to_string)
+    };
+    let node = || v["node"].as_i64().and_then(|n| i32::try_from(n).ok());
+    match v["op"].as_str()? {
+        "setup" => {
+            let mac = text("mac")
+                .filter(|m| m.len() == 12 && m.bytes().all(|b| b.is_ascii_hexdigit()))?;
+            Some(Do::SetUp {
+                mac: mac.to_ascii_uppercase(),
+                name: text("name")?,
+                room: text("room")?,
+                yes: v["yes"] == true,
+            })
+        }
+        "rename" => Some(Do::Rename {
+            node: node()?,
+            name: text("name")?,
+            room: text("room")?,
+        }),
+        "remove" => Some(Do::Remove { node: node()? }),
+        _ => None,
+    }
+}
+/// The rules' words as a sentence for a person.
+fn sentence(t: &str) -> String {
+    let mut c = t.chars();
+    let s: String = c
+        .next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default();
+    if s.is_empty() || s.ends_with(['.', '!', '?']) {
+        s
+    } else {
+        s + "."
+    }
 }
 type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
 enum Msg {
@@ -157,6 +208,7 @@ impl Worker {
                     house: None,
                     damaged: false,
                     seen: BTreeMap::new(),
+                    said: Said::default(),
                     t0: Instant::now(),
                 }
                 .run(rx)
@@ -185,6 +237,7 @@ struct Run {
     house: Option<House>,
     damaged: bool,
     seen: BTreeMap<String, Cable>,
+    said: Said,
     t0: Instant,
 }
 impl Run {
@@ -198,7 +251,23 @@ impl Run {
             self.look();
             match rx.recv_timeout(TURN) {
                 Ok(Msg::Do(d, done)) => {
+                    let said = match &d {
+                        Do::SetUp { .. } => None, // told on its own card
+                        Do::Rename { .. } => Some("Saved."),
+                        Do::Shortcut { .. } => Some("Saved."),
+                        Do::Remove { .. } => {
+                            Some("Removed. This Mini no longer belongs to your home.")
+                        }
+                    };
                     let r = self.act(d);
+                    if let Some(good) = said {
+                        let text = r.as_ref().err().map_or(good.to_string(), |e| sentence(e));
+                        self.said = Said {
+                            no: self.said.no + 1,
+                            good: r.is_ok(),
+                            text,
+                        };
+                    }
                     self.show();
                     done(r);
                 }
@@ -218,6 +287,7 @@ impl Run {
                 .filter(|c| c.is != OnCable::Else)
                 .cloned()
                 .collect(),
+            said: self.said.clone(),
         };
         let mut now = self.view.lock().unwrap_or_else(|e| e.into_inner());
         if *now != v {
@@ -396,10 +466,7 @@ impl Run {
             }
             Ok(s) => {
                 c.ask = s.ask;
-                let mut why = s.why;
-                if let Some(f) = why.get(..1) {
-                    why = f.to_uppercase() + &why[1..] + ".";
-                }
+                let why = sentence(&s.why);
                 c.note = Some((false, why.clone()));
                 Err(why)
             }

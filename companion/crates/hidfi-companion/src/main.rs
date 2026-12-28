@@ -174,6 +174,7 @@ fn main() {
             Box::new(hidfi_companion::factory::RealNet::default()),
             Box::new(hidfi_companion::recovery::RealPorts),
         )),
+        minis: Some(Box::new(hidfi_companion::minis::RealCables)),
     };
     let store_for_settings = Store::open(store.dir().to_path_buf()).expect("same folder");
     // Not paired yet: the window opens by itself to say what to do.

@@ -725,6 +725,7 @@ pub fn model(v: &View) -> Window {
         "updates": {"latest": v.updates.latest, "problem": v.updates.problem, "checking": v.updates.checking,
             "answer": check_answer(v)},
         "summary": summary,
+        "minis": minis_json(&v.minis),
         "empty": empty,
         "boards": cards.into_iter().map(|c| c.2).collect::<Vec<_>>(),
     });
@@ -732,6 +733,60 @@ pub fn model(v: &View) -> Window {
         json,
         actions: acts,
     }
+}
+
+/// The Minis: those on a cable that are not ours yet, then the home's own. Empty: the page shows no such part.
+fn minis_json(m: &crate::minis::MinisView) -> Value {
+    use crate::minis::OnCable;
+    let ready = m.list["cores"].as_array().is_some_and(|c| !c.is_empty());
+    let cables: Vec<Value> = m
+        .cables
+        .iter()
+        .filter_map(|c| {
+            let (state, title, text) = match &c.is {
+                OnCable::New if ready => (
+                    "new",
+                    "New Mini",
+                    "Give it a name and the room it will be in.".to_string(),
+                ),
+                OnCable::New => (
+                    "wait",
+                    "New Mini",
+                    "A HID-Fi has to belong to your home first. Then this Mini can be added here."
+                        .into(),
+                ),
+                OnCable::Others if ready => (
+                    "other",
+                    "Mini of another home",
+                    "It works with another home now. Added here, it stops working there.".into(),
+                ),
+                OnCable::Others => (
+                    "wait",
+                    "Mini of another home",
+                    "A HID-Fi has to belong to your home first. Then this Mini can be added here."
+                        .into(),
+                ),
+                OnCable::Unusable(why) => ("unusable", "Mini that cannot be reached", why.clone()),
+                OnCable::Asking | OnCable::Ours(_) | OnCable::Else => return None,
+            };
+            Some(
+                json!({"mac": c.mac, "state": state, "title": title, "text": text, "busy": c.busy,
+            "note": c.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))}),
+            )
+        })
+        .collect();
+    let none = Vec::new();
+    let nodes: Vec<Value> = m.list["nodes"].as_array().unwrap_or(&none).iter().map(|n| {
+        let cable = m.cables.iter().find(|c| matches!(c.is, OnCable::Ours(k) if n["node"] == k));
+        let things = n["things"].as_array().unwrap_or(&none);
+        json!({"node": n["node"], "mac": n["mac"].as_str().unwrap_or("").to_uppercase(), "name": n["name"], "room": n["room"],
+            "mic": things.iter().any(|t| t["kind"] == "mic"),
+            "things": things.iter().filter(|t| t["kind"] != "mic").map(|t| t["name"].clone()).collect::<Vec<_>>(),
+            "plugged": cable.is_some(), "busy": cable.is_some_and(|c| c.busy),
+            "note": cable.and_then(|c| c.note.as_ref()).map(|(good, t)| json!({"good": good, "text": t}))})
+    }).collect();
+    json!({"damaged": m.damaged, "cables": cables, "nodes": nodes,
+        "said": {"no": m.said.no, "good": m.said.good, "text": m.said.text}})
 }
 
 /// Where this app's program is, as another app has to start it. An AppImage runs from a folder that is gone afterwards.

@@ -422,6 +422,7 @@ impl Home {
     }
     /// An order to a thing; `spoken`: (Mini that was spoken to, which order of that sentence, of how many).
     #[rustfmt::skip]
+    #[allow(clippy::too_many_arguments)]
     pub fn order(&mut self, line: usize, to: i32, thing: i32, value: i32, sure: u8, spoken: Option<(i32, i32, i32)>, now: u32) -> Option<usize> {
         let (node, k, n) = spoken.unwrap_or((0, 0, 0));
         let r = unsafe { ffi::hmc_line_order(self.l(line)?, to, thing, value, sure, node, k, n, now) };

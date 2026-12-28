@@ -286,6 +286,8 @@ pub struct View {
     pub voice: VoiceState,
     /// HID-Fi Pocket: the code a phone scans (crate::pocket). None: not asked for.
     pub pocket: Option<PocketView>,
+    /// The Minis of this home, and those on this computer's cables (crate::minis). Never a key.
+    pub minis: crate::minis::MinisView,
 }
 
 /// What the window shows for "Add to your phone".
@@ -361,6 +363,8 @@ pub struct Handle {
     notify: Notify,
     /// Recovery mode's worker (None when the app was started without ports).
     pub recovery: Option<crate::recovery::Worker>,
+    /// The Minis' worker (None when the app was started without cables).
+    pub minis: Option<crate::minis::Worker>,
 }
 
 /// Called whenever the view changes, so a window can sleep until then instead
@@ -406,6 +410,8 @@ pub struct Env {
         Box<dyn crate::factory::Net>,
         Box<dyn crate::recovery::Ports>,
     )>,
+    /// The cables Minis are set up over (the real ones in the app); None: no Minis.
+    pub minis: Option<Box<dyn crate::minis::Cables>>,
 }
 
 /// What the tray and window show about sound.
@@ -488,6 +494,7 @@ pub fn start(store: Store, env: Env) -> Handle {
         remembered: Vec::new(),
         recovery: Vec::new(),
         factory: Vec::new(),
+        minis: Default::default(),
     }));
     // Sound: one capture for every viewer, only while someone listens.
     let sound_settings = hidfi_stream::audio::Settings::new(state.share_sound, state.share_mic);
@@ -691,6 +698,21 @@ pub fn start(store: Store, env: Env) -> Handle {
             crate::factory::Timing::default(),
         )
     });
+    // Minis: a thread of their own for the same reason, with the home's file.
+    let minis = env.minis.take().and_then(|cables| {
+        let own = Store::open(store.dir().to_path_buf())
+            .map_err(|e| log::error!("no Minis: {e}"))
+            .ok()?;
+        let state: Arc<Mutex<crate::minis::MinisView>> = Arc::default();
+        let (v2, n2, s2) = (view.clone(), notify.clone(), state.clone());
+        Some(crate::minis::Worker::start(own, cables, state, move || {
+            let now = s2.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            v2.lock().unwrap_or_else(|e| e.into_inner()).minis = now;
+            if let Some(f) = n2.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                f();
+            }
+        }))
+    });
     let rec = recovery.clone();
     let v = view.clone();
     let n = notify.clone();
@@ -725,6 +747,7 @@ pub fn start(store: Store, env: Env) -> Handle {
         health,
         notify,
         recovery,
+        minis,
     }
 }
 

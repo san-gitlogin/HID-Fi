@@ -66,6 +66,7 @@ fn view(boards: Vec<BoardView>) -> View {
         },
         remembered: vec![],
         recovery: vec![],
+        minis: Default::default(),
         factory: vec![],
         com_only: 0,
         voice: crate::service::VoiceState::Ready,
@@ -100,6 +101,41 @@ fn upd(mac: &str, offer: Offer, job: Job) -> BoardUpd {
 pub const LAST_OK: u64 = 1_793_275_200_000;
 
 /// Every state a person can meet, by name.
+/// Address, what it is, being set up, what became of it.
+type OnCable<'a> = (
+    &'a str,
+    crate::minis::OnCable,
+    bool,
+    Option<(bool, &'a str)>,
+);
+/// Minis as the page can meet them: `ready`: a HID-Fi belongs to the home.
+fn minis(
+    ready: bool,
+    nodes: serde_json::Value,
+    cables: Vec<OnCable<'_>>,
+) -> crate::minis::MinisView {
+    let cores = if ready {
+        serde_json::json!([{"core": 0, "mac": "68ee8f000001"}])
+    } else {
+        serde_json::json!([])
+    };
+    crate::minis::MinisView {
+        home: ready,
+        list: serde_json::json!({"cores": cores, "nodes": nodes}),
+        cables: cables
+            .into_iter()
+            .map(|(mac, is, busy, note)| crate::minis::Cable {
+                mac: mac.into(),
+                is,
+                busy,
+                note: note.map(|(g, t)| (g, t.into())),
+                ask: false,
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
 pub fn all() -> Vec<(&'static str, View)> {
     let (a, bb, c, d) = (
         "DCB4D90A0BB8",
@@ -365,6 +401,52 @@ pub fn all() -> Vec<(&'static str, View)> {
         to: "4.2.0".into(),
         size: 4_705_358,
     };
+    {
+        use crate::minis::OnCable::*;
+        let one = |m| View {
+            minis: m,
+            ..view(vec![b(
+                a,
+                found("192.168.0.104"),
+                Status::Online,
+                Some(12),
+                0,
+            )])
+        };
+        let thing = |k: &str, n: &str| serde_json::json!({"kind": k, "name": n});
+        let node = |no: i32, mac: &str, name: &str, room: &str, t: Vec<serde_json::Value>| serde_json::json!({"node": no, "mac": mac, "name": name, "room": room, "things": t});
+        states.push((
+            "mini-new",
+            one(minis(
+                true,
+                serde_json::json!([]),
+                vec![("0A0B0C000001", New, false, None)],
+            )),
+        ));
+        states.push((
+            "mini-no-hidfi-yet",
+            one(minis(
+                false,
+                serde_json::json!([]),
+                vec![("0A0B0C000001", New, false, None)],
+            )),
+        ));
+        states.push(("minis-many", one(minis(true, serde_json::json!([
+            node(1, "0a0b0c000011", "Hall", "Hall", vec![thing("mic", "Microphone"), thing("light", "Hall light")]),
+            node(2, "0a0b0c000012", "Living room by the big window", "Living room upstairs", vec![thing("light", "Ceiling light"), thing("light", "Reading light"), thing("switch", "Fan"), thing("number", "Curtain"), thing("number", "Heating"), thing("switch", "Water pump"), thing("switch", "Socket"), thing("number", "Temperature")]),
+            node(3, "0a0b0c000013", "Buttons", "", vec![])]), vec![
+            ("0A0B0C000001", New, true, None),
+            ("0A0B0C000002", Others, false, Some((false, "It did not answer."))),
+            ("0A0B0C000003", Unusable("Another program is using this Mini's cable. Close it, then plug the Mini in again.".into()), false, None),
+            ("0A0B0C000011", Ours(1), false, Some((true, "Hall belongs to your home now. You can unplug it.")))]))));
+        states.push((
+            "minis-damaged",
+            one(crate::minis::MinisView {
+                damaged: true,
+                ..Default::default()
+            }),
+        ));
+    }
     states.push(("mixed", v.clone()));
     // The same, with nothing needing the person (a filter that matches nothing).
     let mut calm = v;

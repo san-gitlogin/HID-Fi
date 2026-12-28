@@ -209,6 +209,17 @@ dd span{min-width:0}
 .copy .ic{width:15px;height:15px}
 .oai{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;line-height:1.5}.oai span{flex:1 1 100%}
 
+/* ---- Minis ---- */
+#minis{display:flex;flex-direction:column;gap:var(--gap)}
+#mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--gap);padding:4px}
+.mini{display:flex;flex-direction:column;gap:10px;padding:var(--pad);border-radius:var(--r);border:1px solid var(--line);background:var(--surface);min-width:0}
+.mini[data-state=new]{border-color:rgba(0,210,255,.30)}.mini[data-state=unusable]{border-color:rgba(255,176,46,.32)}
+.mini h3{font-size:1.04em;font-weight:640;overflow-wrap:anywhere}.mini .where{color:var(--fg3);font-size:.88em;overflow-wrap:anywhere}
+.mini .t{color:var(--fg2);font-size:.92em;overflow-wrap:anywhere}.mini .t:empty,.mini .chips:empty{display:none}
+.mini form{display:flex;flex-direction:column;gap:6px}.mini label{font-size:.82em;color:var(--fg3);font-weight:600}
+.mini input{min-height:var(--btn-h);padding:0 10px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--fg);font:inherit;min-width:0;user-select:text;-webkit-user-select:text}
+.mini form .acts{margin-top:6px}.mini .n{font-size:.88em;color:#ff8a95;overflow-wrap:anywhere}.mini .n.good{color:#6ee7bd}
+
 /* ---- empty ---- */
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:clamp(24px,5vw,56px) var(--pad);
   border:1px dashed var(--line2);border-radius:var(--r);background:var(--surface)}
@@ -301,6 +312,11 @@ dd span{min-width:0}
   <div id="empty"></div>
   <div id="grid" role="listbox" aria-multiselectable="true" aria-labelledby="boards-h"></div>
   <div class="nomatch" id="nomatch" hidden>No board matches this filter.</div>
+  <section id="minis" aria-labelledby="minis-h" hidden>
+    <div class="toolbar"><h2 id="minis-h">Minis</h2></div>
+    <div class="banner warn" id="mdam" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b>The list of your Minis cannot be read</b><p>Its file on this computer is damaged. Nothing was changed, and your Minis keep working.</p></div></div>
+    <div id="mgrid"></div>
+  </section>
 </div>
 <div id="bulk" role="toolbar" aria-label="Selected boards"><span class="count" id="bcount"></span><span class="acts" id="bacts"></span>
   <button class="btn" id="bclear">Clear</button></div>
@@ -575,6 +591,7 @@ window.render=m=>{
   const now=[...grid.children];
   if(now.length!==want.length||now.some((x,i)=>x!==want[i])){const f=document.activeElement;grid.replaceChildren(...want);if(f&&grid.contains(f))f.focus();}
   $("nomatch").hidden=!(m.boards.length&&!want.length);
+  if(m.minis)renderMinis(m.minis);
   rovingTabs();paintSel();
   S.lastRender=performance.now()-t0;
 };
@@ -609,6 +626,47 @@ function select(mac,how){
   paintSel();
 }
 function clearSel(){S.sel.clear();S.anchor=null;paintSel();}
+
+// ---- Minis: one card each, patched and never rebuilt, so what a person is typing stays ----
+const MI={cards:new Map(),said:null};
+const miniSend=o=>send("mini:"+JSON.stringify(o));
+function miniCard(key){
+  const e=el("article","mini"),id="mi-"+key,r={e,h:el("h3"),w:el("div","where"),chips:el("div","chips"),t:el("div","t"),n:el("div","n"),f:el("form"),acts:el("div","acts")};
+  r.h.id=id+"-h";e.setAttribute("aria-labelledby",r.h.id);r.n.setAttribute("role","status");
+  for(const [k,lab,most] of [["name","Name",31],["room","Room",23]]){const l=el("label",null,lab),x=el("input");x.id=l.htmlFor=id+"-"+k;x.maxLength=most;x.autocomplete="off";r[k]=x;r.f.append(l,x);}
+  r.go=el("button","btn primary");r.go.type="submit";r.no=el("button","btn","Cancel");r.no.type="button";const fa=el("div","acts");fa.append(r.go,r.no);r.f.append(fa);
+  r.ren=el("button","btn","Rename");r.del=el("button","btn danger","Remove");r.acts.append(r.ren,r.del);
+  r.go.dataset.role="miniadd";r.no.dataset.role="minicancel";r.ren.dataset.role="minirename";r.del.dataset.role="miniremove";
+  e.append(r.h,r.w,r.chips,r.t,r.f,r.acts,r.n);
+  r.f.addEventListener("submit",ev=>{ev.preventDefault();const d=r.d,name=r.name.value.trim(),room=r.room.value.trim();
+    r.hint=name?"":"Give it a name first.";miniPatch(r,d);if(!name){r.name.focus();return;}
+    if(d.node!=null){miniSend({op:"rename",node:d.node,name,room});r.edit=false;miniPatch(r,d);r.ren.focus();return;}
+    const go=yes=>miniSend({op:"setup",mac:d.mac,name,room,yes});
+    if(d.state==="other")ask("Move this Mini to your home?","It works with another home now and will stop working there.","Move it",()=>go(true),r.go);else go(false);});
+  // Escape takes back what is being typed; it must not close the window (the page's own answer to Escape).
+  r.f.addEventListener("keydown",ev=>{if(ev.key!=="Escape")return;ev.stopPropagation();ev.preventDefault();if(r.edit)r.no.click();else ev.target.blur();});
+  r.ren.addEventListener("click",()=>{r.edit=true;r.name.value=r.d.name;r.room.value=r.d.room;miniPatch(r,r.d);r.name.focus();});
+  r.no.addEventListener("click",()=>{r.edit=false;r.hint="";miniPatch(r,r.d);r.ren.focus();});
+  r.del.addEventListener("click",()=>{const d=r.d;ask("Remove "+d.name+"?","It stops working with your home. To use it again, plug it into this computer and add it again.","Remove",()=>miniSend({op:"remove",node:d.node}),r.del);});
+  return r;}
+function miniPatch(r,d){r.d=d;const ours=d.node!=null,form=ours?!!r.edit:d.state==="new"||d.state==="other";
+  r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);set(r.w,ours?d.room:"");r.w.hidden=!(ours&&d.room);
+  const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&["Microphone","info"],...d.things.slice(0,6).map(x=>[x,""]),d.things.length>6&&["and "+(d.things.length-6)+" more",""]].filter(Boolean):[];
+  const k=sig(ch);if(r.ck!==k){r.ck=k;r.chips.replaceChildren(...ch.map(([x,c])=>{const p=el("span","chip "+c);p.append(el("span","t",x));p.title=x;return p;}));}
+  set(r.t,ours?"":d.text);r.f.hidden=!form;r.acts.hidden=!ours||form;r.no.hidden=!ours;
+  set(r.go,ours?"Save":d.busy?"Setting up…":d.state==="other"?"Move to my home":"Add to my home");
+  for(const x of [r.go,r.name,r.room,r.ren,r.del])x.disabled=!!d.busy;
+  const nt=r.hint&&form?{text:r.hint}:d.note;set(r.n,nt?nt.text:"");r.n.className="n"+(nt&&nt.good?" good":"");
+  r.n.hidden=!r.n.textContent;}
+function renderMinis(m){
+  const all=[...m.cables.map(d=>["c"+d.mac,d]),...m.nodes.map(d=>["n"+d.mac,d])];
+  $("minis").hidden=!all.length&&!m.damaged;$("mdam").hidden=!m.damaged;
+  set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
+  const seen=new Set(),want=all.map(([k,d])=>{seen.add(k);let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}miniPatch(r,d);return r.e;});
+  for(const [k,r] of MI.cards)if(!seen.has(k)){r.e.remove();MI.cards.delete(k);}
+  const g=$("mgrid"),now=[...g.children];
+  if(now.length!==want.length||now.some((x,i)=>x!==want[i])){const f=document.activeElement;g.replaceChildren(...want);if(f&&g.contains(f))f.focus();}
+  if(MI.said!==null&&m.said.no!==MI.said&&m.said.no)toast(m.said.text);MI.said=m.said.no;}
 
 // ---- doing things ----
 function toast(t){const e=$("toast");set(e,t);e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1800);}

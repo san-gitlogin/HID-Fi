@@ -45,6 +45,7 @@ fn view(boards: Vec<BoardView>) -> View {
         updates: UpdView::default(),
         remembered: vec![],
         recovery: vec![],
+        minis: Default::default(),
         factory: vec![],
         com_only: 0,
         voice: crate::service::VoiceState::Ready,

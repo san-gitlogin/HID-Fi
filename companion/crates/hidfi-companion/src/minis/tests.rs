@@ -476,3 +476,56 @@ fn nothing_happens_nothing_is_drawn() {
         "and the port is left alone"
     );
 }
+
+#[test]
+fn only_well_formed_messages_from_the_page_count() {
+    let ok = r#"mini:{"op":"setup","mac":"0a0b0c000001","name":"Hall","room":"","yes":false}"#;
+    assert_eq!(
+        parse_msg(ok),
+        Some(Do::SetUp {
+            mac: "0A0B0C000001".into(),
+            name: "Hall".into(),
+            room: "".into(),
+            yes: false
+        })
+    );
+    assert_eq!(
+        parse_msg(r#"mini:{"op":"remove","node":3}"#),
+        Some(Do::Remove { node: 3 })
+    );
+    let long = format!(
+        r#"mini:{{"op":"rename","node":1,"name":"{}","room":""}}"#,
+        "x".repeat(200)
+    );
+    for bad in [
+        "mini:",
+        "mini:{}",
+        "mini:[1]",
+        r#"{"op":"remove","node":3}"#,
+        r#"mini:{"op":"remove","node":"3"}"#,
+        r#"mini:{"op":"remove","node":99999999999}"#,
+        r#"mini:{"op":"setup","mac":"../../etc/pas","name":"a","room":""}"#,
+        r#"mini:{"op":"rename","node":1,"name":"a\nb","room":""}"#,
+        long.as_str(),
+    ] {
+        assert_eq!(parse_msg(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn what_became_of_it_is_told_once_with_a_number() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    let app = App::on(d.path(), &f);
+    assert!(app.act(Do::Remove { node: 9 }).is_err());
+    let s = app.view().said;
+    assert_eq!((s.no, s.good, s.text.as_str()), (1, false, "No such Mini."));
+    assert!(app
+        .act(Do::Rename {
+            node: 9,
+            name: "x".into(),
+            room: "".into()
+        })
+        .is_err());
+    assert_eq!(app.view().said.no, 2);
+}

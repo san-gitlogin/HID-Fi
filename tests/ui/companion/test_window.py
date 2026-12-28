@@ -166,6 +166,9 @@ def _select_all(win):
 @when(parsers.parse('I close the details of "{name}"'))
 def _details(win, name):
     card(win, name).locator("[data-role=more]").click()
+    # They slide for a quarter of a second: a click meanwhile lands where the button was (1 in 90 on a busy Mac).
+    card(win, name).evaluate("e => Promise.all(e.getAnimations({subtree: true}).filter(a => a instanceof CSSTransition)"
+                             ".map(a => a.finished.catch(() => 0)))")
 
 
 @when(parsers.parse('I copy "{key}" of "{name}"'))
@@ -210,7 +213,7 @@ def _pass(win):
 def _fits(win):
     r = win.page.evaluate("""() => {
       const out = {side: document.scrollingElement.scrollWidth - innerWidth, cut: []};
-      for (const e of document.querySelectorAll('.btn,.chip,.name span,.pill,.seg button,.switch,.link,.lat,#bcount')) {
+      for (const e of document.querySelectorAll('.btn,.chip,.chip .t,.mini h3,.mini .where,.name span,.pill,.seg button,.switch,.link,.lat,#bcount')) {
         if (!e.offsetParent || e.closest('.details') && !e.closest('.card.open')) continue;
         if (e.scrollWidth > e.clientWidth + 1) out.cut.push(e.textContent.trim().slice(0, 40));
       }
@@ -226,7 +229,7 @@ def _buttons(win):
       const out = [];
       for (const b of document.querySelectorAll('.btn,.switch,.link')) {
         if (!b.offsetParent || b.closest('.details') && !b.closest('.card.open') || b.closest('#bulk:not(.on)')) continue;
-        const r = b.getBoundingClientRect(), box = b.closest('.upd,.zone,.card,.banner,.computer,.notes,#bulk,.dialog');
+        const r = b.getBoundingClientRect(), box = b.closest('.upd,.zone,.card,.mini,.banner,.computer,.notes,#bulk,.dialog');
         const p = box && box.getBoundingClientRect();
         if (r.height < 34) out.push(b.textContent.trim() + ': ' + Math.round(r.height) + ' px tall');
         if (p && (r.left < p.left - 1 || r.right > p.right + 1)) out.push(b.textContent.trim() + ': outside its ' + box.className);
@@ -829,3 +832,83 @@ def _one_switch(win, a, how):
 def _asked_copy(win, a, b):
     got = [m for m in new_sent(win) if m.startswith("copy:")]
     assert len(got) == 1 and a in got[0] and b in got[0], got
+
+
+# ---- Minis ----
+
+def mini(win, name):
+    m = win.page.get_by_role("article", name=name, exact=True)
+    assert m.count() == 1, f"{m.count()} Minis named {name!r}"
+    return m
+
+
+def mini_sent(win):
+    return [json.loads(m[5:]) for m in win.sent if m.startswith("mini:")]
+
+
+@when(parsers.parse('I write "{text}" as the {field} of the Mini "{name}"'))
+def _mini_write(win, text, field, name):
+    mini(win, name).get_by_label(field.capitalize(), exact=True).fill(text)
+
+
+@when(parsers.parse('I click "{label}" on the Mini "{name}"'))
+def _mini_click(win, label, name):
+    mini(win, name).get_by_role("button", name=label, exact=True).click()
+
+
+@when(parsers.parse('the app says "{text}" about a Mini'))
+def _mini_said(win, text):
+    d = copy.deepcopy(win.states["minis-many"])
+    d["minis"]["said"] = {"no": 1, "good": True, "text": text}
+    win.show("minis-many", d)
+
+
+@then(parsers.parse('the Mini "{name}" shows "{text}"'))
+def _mini_shows(win, name, text):
+    assert text in mini(win, name).inner_text()
+
+
+@then(parsers.parse('the Mini "{name}" has no button "{label}"'))
+def _mini_no_button(win, name, label):
+    assert mini(win, name).get_by_role("button", name=label, exact=True).count() == 0
+
+
+@then(parsers.parse('the {field} of the Mini "{name}" is "{text}"'))
+def _mini_field(win, field, name, text):
+    assert mini(win, name).get_by_label(field.capitalize(), exact=True).input_value() == text
+
+
+@then(parsers.parse('"{label}" on the Mini "{name}" cannot be clicked'))
+def _mini_off(win, label, name):
+    assert mini(win, name).get_by_role("button", name=label, exact=True).is_disabled()
+
+
+@then(parsers.re(r"the app is asked about a Mini (?P<j>\{.*\})$"))
+def _mini_asked(win, j):
+    assert mini_sent(win) == [json.loads(j)]
+
+
+@then("the app is asked nothing about a Mini")
+def _mini_nothing(win):
+    assert mini_sent(win) == []
+
+
+@then("nothing about Minis is shown")
+def _mini_none(win):
+    assert not win.page.locator("#minis").is_visible()
+
+
+@then("the window is not closed")
+def _not_closed(win):
+    assert "close" not in win.sent
+
+
+@then(parsers.parse('a short message says "{text}"'))
+def _toast(win, text):
+    assert "on" in win.page.locator("#toast").get_attribute("class").split()
+    assert win.page.locator("#toast").inner_text() == text
+
+
+@then("there is no short message")
+def _no_toast(win):
+    assert "on" not in (win.page.locator("#toast").get_attribute("class") or "").split()

@@ -22,6 +22,8 @@ pub enum Click {
     },
     /// A recovery-mode action (docs/RECOVERY_MODE.md): checked by recovery::admit.
     Recovery(crate::recovery::RecMsg),
+    /// Something about a Mini: whether it can be done now, its worker decides.
+    Mini(crate::minis::Do),
     /// HID-Fi Pocket: show a code for a phone (true) or take it away (false).
     Pocket(bool),
     Close,
@@ -37,6 +39,9 @@ pub fn parse(msg: &str) -> Option<Click> {
     }
     if msg.starts_with("rec:") {
         return crate::recovery::parse_msg(msg).map(Click::Recovery);
+    }
+    if msg.starts_with("mini:") {
+        return crate::minis::parse_msg(msg).map(Click::Mini);
     }
     if let Some(t) = msg.strip_prefix("copy:") {
         // What the page copies is a MAC or an address: short, plain. 128: a phone setup address with the longest

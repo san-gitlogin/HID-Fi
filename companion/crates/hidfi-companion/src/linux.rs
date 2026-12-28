@@ -213,6 +213,7 @@ fn serve_window(handle: &Handle, tx: Sender<Ask>) -> Option<Arc<Mutex<Instant>>>
         polled.clone(),
     );
     let rec_worker = handle.recovery.clone();
+    let minis = Mutex::new(handle.minis.clone());
     let tx = Mutex::new(tx);
     o.set_window(WindowLink {
         model: Box::new(move || {
@@ -221,6 +222,12 @@ fn serve_window(handle: &Handle, tx: Sender<Ask>) -> Option<Arc<Mutex<Instant>>>
                 .to_string()
         }),
         act: Box::new(move |msg| {
+            if let Some(d) = hidfi_companion::minis::parse_msg(msg) {
+                if let Some(w) = minis.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                    w.act(d, |_| ()); // the view tells what became of it
+                }
+                return;
+            }
             let Some(id) = msg.strip_prefix("act:") else {
                 return;
             };

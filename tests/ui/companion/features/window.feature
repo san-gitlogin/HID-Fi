@@ -51,6 +51,12 @@ Feature: The Companion's window - a card per board
       | factory-done     | 380   |
       | factory-failed   | 380   |
       | factory-unreachable | 380 |
+      | mini-new         | 380  |
+      | mini-no-hidfi-yet | 380  |
+      | minis-many       | 340  |
+      | minis-many       | 880  |
+      | minis-many       | 1280 |
+      | minis-damaged    | 380  |
 
   Scenario Outline: The grid uses the width it has
     Given the window is <width> px wide
@@ -786,3 +792,97 @@ Feature: The Companion's window - a card per board
     When I type "Desk" into "e.g. Studio, Office PC" on "HID-Fi 09F7C8"
     And I tap Save in the name box on "HID-Fi 09F7C8"
     Then the app is sent the name "Desk" for "DCB4D909F7C8"
+
+  Scenario: Without a Mini the window says nothing about Minis
+    When the app shows "one-online"
+    Then nothing about Minis is shown
+
+  Scenario: A new Mini gets a name and a room and joins the home
+    When the app shows "mini-new"
+    And I write "Hall" as the name of the Mini "New Mini"
+    And I write "Upstairs" as the room of the Mini "New Mini"
+    And I click "Add to my home" on the Mini "New Mini"
+    Then the app is asked about a Mini {"op": "setup", "mac": "0A0B0C000001", "name": "Hall", "room": "Upstairs", "yes": false}
+
+  Scenario: A Mini without a name is not added, and the window says why
+    When the app shows "mini-new"
+    And I click "Add to my home" on the Mini "New Mini"
+    Then the Mini "New Mini" shows "Give it a name first."
+    And the app is asked nothing about a Mini
+
+  Scenario: What I am typing stays when the window is drawn again
+    When the app shows "mini-new"
+    And I write "Kitch" as the name of the Mini "New Mini"
+    And the app shows "minis-many"
+    And the app shows "mini-new"
+    Then the name of the Mini "New Mini" is "Kitch"
+
+  Scenario: Before a HID-Fi belongs to the home, a Mini cannot be added and the window says what is missing
+    When the app shows "mini-no-hidfi-yet"
+    Then the Mini "New Mini" shows "A HID-Fi has to belong to your home first"
+    And the Mini "New Mini" has no button "Add to my home"
+
+  Scenario: A Mini of another home is moved only after a yes
+    When the app shows "minis-many"
+    And I write "Attic" as the name of the Mini "Mini of another home"
+    And I click "Move to my home" on the Mini "Mini of another home"
+    Then a dialog asks "Move this Mini to your home?" naming "stop working there"
+    And the app is asked nothing about a Mini
+    When I answer "Cancel"
+    Then the app is asked nothing about a Mini
+    When I click "Move to my home" on the Mini "Mini of another home"
+    And I answer "Move it"
+    Then the app is asked about a Mini {"op": "setup", "mac": "0A0B0C000002", "name": "Attic", "room": "", "yes": true}
+
+  Scenario: While a Mini is being set up it cannot be asked twice
+    When the app shows "minis-many"
+    Then "Setting up…" on the Mini "New Mini" cannot be clicked
+
+  Scenario: Each Mini shows its room, what is on it, and what became of it
+    When the app shows "minis-many"
+    Then the Mini "Hall" shows "Plugged in"
+    And the Mini "Hall" shows "Microphone"
+    And the Mini "Hall" shows "Hall belongs to your home now. You can unplug it."
+    And the Mini "Living room by the big window" shows "Living room upstairs"
+    And the Mini "Living room by the big window" shows "and 2 more"
+    And the Mini "Mini that cannot be reached" shows "Another program is using this Mini's cable"
+
+  Scenario: Renaming a Mini starts from the name it has
+    When the app shows "minis-many"
+    And I click "Rename" on the Mini "Hall"
+    Then the name of the Mini "Hall" is "Hall"
+    When I write "Entrance" as the name of the Mini "Hall"
+    And I click "Save" on the Mini "Hall"
+    Then the app is asked about a Mini {"op": "rename", "node": 1, "name": "Entrance", "room": "Hall"}
+
+  Scenario: Cancel and Escape take a new name back, and Escape does not close the window
+    When the app shows "minis-many"
+    And I click "Rename" on the Mini "Hall"
+    And I write "Wrong" as the name of the Mini "Hall"
+    And I press "Escape"
+    Then the Mini "Hall" has no button "Save"
+    And the window is not closed
+    When I click "Rename" on the Mini "Hall"
+    Then the name of the Mini "Hall" is "Hall"
+    When I click "Cancel" on the Mini "Hall"
+    Then the Mini "Hall" has no button "Save"
+    And the app is asked nothing about a Mini
+
+  Scenario: Removing a Mini asks first
+    When the app shows "minis-many"
+    And I click "Remove" on the Mini "Buttons"
+    Then a dialog asks "Remove Buttons?" naming "add it again"
+    When I answer "Remove"
+    Then the app is asked about a Mini {"op": "remove", "node": 3}
+
+  Scenario: What became of it is said once
+    When the app shows "minis-many"
+    Then there is no short message
+    When the app says "Saved." about a Mini
+    Then a short message says "Saved."
+
+  Scenario: A damaged list of Minis is said, and nothing can be done by mistake
+    When the app shows "minis-damaged"
+    Then the window reads "The list of your Minis cannot be read"
+    When the app shows "one-online"
+    Then nothing about Minis is shown
