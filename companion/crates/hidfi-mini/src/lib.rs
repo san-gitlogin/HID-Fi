@@ -2,6 +2,7 @@
 //! the Minis run (`hid_fi/src/mini`); this crate brings them into the app: one truth, not two (requirement C5).
 
 mod crypto;
+pub mod home;
 
 pub const KEY: usize = 48;
 pub const HEAD: usize = 20;

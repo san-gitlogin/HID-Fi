@@ -48,3 +48,12 @@ pub unsafe extern "C" fn hm_aes_ctr(
     let mut c = ctr::Ctr128BE::<aes::Aes128>::new(bytes(key, 16).into(), bytes(iv, 16).into());
     c.apply_keystream(std::slice::from_raw_parts_mut(out, n));
 }
+
+/// Random bytes for keys and questions, from the system. Without them nothing here may go on.
+///
+/// # Safety
+/// `out` points at `n` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn hm_random(out: *mut u8, n: usize) {
+    getrandom::fill(std::slice::from_raw_parts_mut(out, n)).expect("the system gives random bytes");
+}

@@ -4,6 +4,8 @@
 #include "book.h"
 #include "peers.h"
 #include "wire.h"
+#include "house.h"
+#include "sound.h"
 using namespace hm;
 
 extern "C" {
@@ -25,4 +27,56 @@ extern "C" bool hmc_test_book(const uint8_t* key, uint64_t* sum, uint8_t* page, 
     static Book<60> b; b.begin(9); uint8_t d[80] = {}; memcpy(d, key, 32); strcpy((char*)d + 32, "Hall Mini"); strcpy((char*)d + 56, "Hall");
     if (!b.write(P_NODE, 5, d, 80) || !b.bindKey(5, 2, 3, "CTRL+M")) return false;
     *sum = b.sum(); *n = b.pack(3, page, room); return *n > 0;
+}
+
+// ---- a home, a board on a cable, a line to a Core (house.h). The handles belong to Rust; a line or an Adopt never outlives its house.
+extern "C" void hm_random(uint8_t* b, size_t n);
+static void rnd(uint8_t* b, size_t n) { hm_random(b, n); }
+static size_t text(const std::string& s, char* out, size_t room) { if (out && s.size() <= room) memcpy(out, s.data(), s.size()); return s.size(); }      // how long it is; copied when it fits
+struct LineBox { CoreLine l; struct Snd { int node; uint32_t call; uint16_t place; bool missing; int16_t pcm[SAMPLES]; }; std::vector<Snd> snd; std::vector<uint8_t> msg; LineBox(House& h, int me, bool listens) : l(h, rnd, me, listens) { l.hear = [this](int n, uint32_t c, uint16_t p, const int16_t* x) { Snd s; s.node = n; s.call = c; s.place = p; s.missing = !x; if (x) memcpy(s.pcm, x, sizeof s.pcm); else memset(s.pcm, 0, sizeof s.pcm); snd.push_back(s); }; } };
+extern "C" {
+void* hmc_house() { return new (std::nothrow) House(); }
+void hmc_house_free(void* h) { delete (House*)h; }
+void hmc_house_fresh(void* h) { ((House*)h)->fresh(rnd); }
+size_t hmc_house_plain(void* h, uint8_t* out, size_t room) { const auto v = ((House*)h)->plain(); if (v.size() > room) return 0; memcpy(out, v.data(), v.size()); return v.size(); }
+bool hmc_house_read(void* h, const uint8_t* in, size_t n) { return ((House*)h)->read(in, n); }
+size_t hmc_house_list(void* h, char* o, size_t r) { return text(((House*)h)->list(), o, r); }
+size_t hmc_house_names(void* h, char* o, size_t r) { return text(((House*)h)->names(), o, r); }
+size_t hmc_house_acts(void* h, const char* room, const char* said, char* o, size_t r) { return text(((House*)h)->acts(room, said), o, r); }
+const char* hmc_house_rename(void* h, int n, const char* name, const char* room) { return ((House*)h)->rename(n, name, room); }
+const char* hmc_house_thing(void* h, int n, int no, const char* name, const char* room) { return ((House*)h)->thing(n, no, name, room); }
+const char* hmc_house_shortcut(void* h, int n, int no, int core, const char* s) { return ((House*)h)->shortcut(n, no, core, s); }
+const char* hmc_house_remove(void* h, int n) { return ((House*)h)->remove(n); }
+
+void* hmc_adopt(void* h, int what, const char* name, const char* room, int core, bool yes, uint32_t now) { auto* a = new (std::nothrow) Adopt(*(House*)h, rnd, (Adopt::What)what, name, room, core, yes); if (a) a->start(now); return a; }
+void hmc_adopt_free(void* a) { delete (Adopt*)a; }
+size_t hmc_adopt_out(void* a, uint32_t now, char* line, size_t room) { uint8_t o[P_MAX]; const size_t n = ((Adopt*)a)->out(now, o); if (!n || room < P_LINE) return 0; return toLine(o, n, line); }
+void hmc_adopt_in(void* a, const uint8_t* m, int n, uint32_t now) { ((Adopt*)a)->in(m, n, now); }
+int hmc_adopt_state(void* a, bool* must_save, bool* ask, int* node, bool* belongs, bool* mine, uint16_t* place, uint8_t* mac, char* why, size_t room) { const Adopt& q = *(Adopt*)a; *must_save = q.mustSave; *ask = q.ask; *node = q.node; *belongs = q.belongs; *mine = q.mine; *place = q.place; memcpy(mac, q.mac, 6); const size_t n = q.why.size() < room - 1 ? q.why.size() : room - 1; memcpy(why, q.why.data(), n); why[n] = 0; return q.state; }
+void hmc_adopt_saved(void* a) { ((Adopt*)a)->saved(); }
+
+// Characters from a cable -> messages of ours. > 0: so many bytes in out; 0: nothing yet; -1: ours, and damaged
+void* hmc_lines() { return new (std::nothrow) Lines(); }
+void hmc_lines_free(void* l) { delete (Lines*)l; }
+int hmc_lines_take(void* l, uint8_t c, uint8_t* out) { Lines& q = *(Lines*)l; const int n = q.take((char)c); if (n > 0) { memcpy(out, q.b, n); memset(q.b, 0, sizeof q.b); } return n; }
+
+void* hmc_line(void* h, int me, bool listens, uint32_t now) { auto* l = new (std::nothrow) LineBox(*(House*)h, me, listens); if (l) l->l.start(now); return l; }
+void hmc_line_free(void* l) { delete (LineBox*)l; }
+void hmc_line_in(void* l, const uint8_t* m, size_t n, uint32_t now) { ((LineBox*)l)->l.in(m, n, now); }
+size_t hmc_line_out(void* l, uint32_t now, uint8_t* out, size_t room) { auto& b = *(LineBox*)l; if (!b.l.out(now, b.msg) || b.msg.size() > room) return 0; memcpy(out, b.msg.data(), b.msg.size()); return b.msg.size(); }
+size_t hmc_line_event(void* l, char* out, size_t room) { auto& e = ((LineBox*)l)->l.events; if (e.empty()) return 0; const size_t n = text(e.front(), out, room); e.erase(e.begin()); return n <= room ? n : 0; }
+bool hmc_line_sound(void* l, int* node, uint32_t* call, uint16_t* place, bool* missing, int16_t* pcm) { auto& s = ((LineBox*)l)->snd; if (s.empty()) return false; const auto& x = s.front(); *node = x.node; *call = x.call; *place = x.place; *missing = x.missing; memcpy(pcm, x.pcm, sizeof x.pcm); s.erase(s.begin()); return true; }
+void hmc_line_state(void* l, uint32_t now, bool* friends, bool* same, bool* kept, bool* changed, bool* dead) { auto& q = ((LineBox*)l)->l; *friends = q.friends; *same = q.same; *kept = q.kept; *changed = q.changed; q.changed = false; *dead = q.dead(now); }
+void hmc_line_touched(void* l, uint32_t now) { ((LineBox*)l)->l.touched(now); }
+int hmc_line_order(void* l, int to, int no, int32_t v, uint8_t sure, int node, int k, int n, uint32_t now) { return ((LineBox*)l)->l.order(to, no, v, sure, node, k, n, now); }
+void hmc_line_say(void* l, int what, int node, uint8_t x, uint32_t now) { auto& q = ((LineBox*)l)->l; if (what == 0) q.alive(node, now); else if (what == 1) q.enough(node, now); else q.finish(node, x, now); }
+}
+
+// ---- for tests: a Mini as it is on a chip (pair.h), its two places of flash in memory
+struct TestStore { std::vector<uint8_t> s[2]; bool put(int k, const uint8_t* b, size_t n) { s[k].assign(b, b + n); return true; } size_t get(int k, uint8_t* b, size_t max) { if (s[k].empty() || s[k].size() > max) return 0; memcpy(b, s[k].data(), s[k].size()); return s[k].size(); } bool wipe(int k) { s[k].clear(); return true; } };
+struct TestMini { TestStore st; Plug<TestStore> plug{st}; Lines in; Thing t[3]; };
+extern "C" {
+void* hmc_test_mini(uint8_t no) { auto* m = new TestMini(); for (int i = 0; i < 6; i++) m->plug.mac[i] = (uint8_t)(no + i); const char* N[] = {"Microphone", "Light", "Button"}; const uint8_t W[] = {MIC, LIGHT, BUTTON}, D[] = {READ | TELLS, 7, TELLS}; for (int i = 0; i < 3; i++) { m->t[i] = Thing(); m->t[i].no = i; m->t[i].what = W[i]; m->t[i].does = D[i]; m->t[i].to = i == 1 ? 100 : 0; m->t[i].danger = i == 1; strcpy(m->t[i].name, N[i]); } m->plug.things = m->t; m->plug.nThings = 3; m->plug.load(); return m; }
+void hmc_test_mini_free(void* m) { delete (TestMini*)m; }
+size_t hmc_test_mini_line(void* m, const uint8_t* line, size_t n, char* out, size_t room) { auto& q = *(TestMini*)m; for (size_t i = 0; i < n; i++) { const int z = q.in.take((char)line[i]); if (z) { uint8_t o[P_MAX]; const size_t k = q.plug.take(q.in.b, z, o); return room < P_LINE ? 0 : toLine(o, k, out); } } return 0; }
 }

@@ -2021,9 +2021,12 @@ dependencies = [
  "aes",
  "cc",
  "ctr",
+ "getrandom 0.3.4",
  "hex",
  "hmac 0.12.1",
+ "serde_json",
  "sha2 0.10.9",
+ "zeroize",
 ]
 
 [[package]]
