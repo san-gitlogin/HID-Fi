@@ -342,6 +342,7 @@ struct Core {
     // ---- the speech model of this board's own ear (stock.h): a computer brings it, once. Only while no ear is at work with one
     struct Model {
         struct Flash {
+            uint32_t ms() { return millis(); }
             bool erase(uint32_t at) { return esp_partition_erase_range(part(), at, SECTOR) == ESP_OK; }
             bool write(uint32_t at, const uint8_t* x, size_t n) { return esp_partition_write(part(), at, x, n) == ESP_OK; }
             bool read(uint32_t at, void* x, size_t n) { return esp_partition_read(part(), at, x, n) == ESP_OK; }

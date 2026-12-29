@@ -14,6 +14,14 @@ struct Disk {
     long left = -1;  // so many more operations, then the power is gone in the middle of one
     long erased = 0, wrote = 0;
     bool on = true, outside = false, rot = false;
+    uint32_t now = 0, ended = 0;
+    bool hurried = false;
+    uint32_t ms() { return now; }
+    // While the flash works, nothing else runs on that core. Somebody else needs a turn in between
+    void takes(uint32_t t) {
+        if (ended && now - ended < 25) hurried = true;
+        ended = now += t;
+    }
     bool step() {
         if (!on) return false;
         if (left > 0 && --left == 0) on = false;
@@ -21,6 +29,7 @@ struct Disk {
     }
     bool erase(uint32_t at) {
         if (at + SECTOR > BEHIND) outside = true;
+        takes(45);
         const bool whole = step();
         for (uint32_t i = 0; i < (whole ? SECTOR : g() % SECTOR); i++) d[at + i] = 0xFF;
         erased++;
@@ -28,6 +37,7 @@ struct Disk {
     }
     bool write(uint32_t at, const uint8_t* x, size_t n) {
         if (at + n > BEHIND) outside = true;
+        takes(n > 256 ? 15 : 1);
         const bool whole = step();
         for (size_t i = 0; i < (whole ? n : g() % n); i++) d[at + i] &= x[i];  // flash only ever clears bits
         if (rot && at) d[at + 5] ^= 0x10, rot = false;
@@ -57,7 +67,7 @@ static std::vector<uint8_t> model(uint32_t size, uint32_t version, std::vector<u
 #define BROKEN(...) return printf("BROKEN in case %d: ", h), printf(__VA_ARGS__), puts(""), 1
 int main(int c, char** argv) {
     const int H = c > 1 ? atoi(argv[1]) : 400;
-    long cuts = 0, seconds = 0, whole = 0;
+    long slowest = 0, cuts = 0, seconds = 0, whole = 0;
     for (int h = 1; h <= H; h++) {
         g.seed(h);
         std::vector<uint8_t> sheet, sheet2;
@@ -112,12 +122,12 @@ int main(int c, char** argv) {
                         if (d.d[i] != m[i]) BROKEN("half a model counts as a whole one");
                 up.clear(), down.clear();
             }
-            if (t >= busyTo && g() % 900 == 0) busyTo = t + 200 + g() % 6000;
+            if (h % 7 && t >= busyTo && g() % 900 == 0) busyTo = t + 200 + g() % 6000;
             const bool still = t >= busyTo;
             for (int k = 0; k < 2; k++) {
                 uint8_t x[5 + PART + 64];
                 for (int j = 0; j < 7; j++)
-                    if (const size_t n = a[k].next(t, x); n && g() % 60) up.push_back({x, x + n});
+                    if (const size_t n = a[k].next(t, x); n && (h % 7 == 0 || g() % 60)) up.push_back({x, x + n});
             }
             const long before = d.erased + d.wrote;
             for (int j = 0; j < 4 && up.size(); j++) {
@@ -128,31 +138,40 @@ int main(int c, char** argv) {
                 else
                     s.part(Open::r32(&x[1]), &x[5], x.size() - 5);
             }
+            d.now = t;
             s.tick(still);
+            t = d.now;
+            if (d.hurried) BROKEN("nobody else gets a turn while it writes: the watchdog restarts the board");
             if (!still && d.erased + d.wrote != before) BROKEN("it writes while somebody uses the board");
             if (s.say || t - saidAt > 1000) {
                 uint8_t x[10];
                 s.tell(x);
                 s.say = false;
                 saidAt = t;
-                if (g() % 40)
+                if (h % 7 == 0 || g() % 40)
                     for (auto& y : a) y.heard(x, 10, t);
             }
             if (s.state == C_BAD && h % 5 && d.on) BROKEN("it came out damaged, and the flash was not to blame");
             done = s.state == C_WHOLE && s.s.version == 2;
             if (done) seconds += t / 1000;
+            if (done && h % 14 == 0 && h % 5) {  // nobody in the way, no power cut
+                const long each = (t - 1000) / (size / SECTOR + 1);
+                if (each > slowest) slowest = each;
+                if (size > 10 * SECTOR && each > 300) BROKEN("nobody is in the way, and a sector takes %ld ms", each);
+            }
         }
         if (!done) BROKEN("it never comes to an end (%u of %u, state %d)", s.got, size, s.state);
         for (uint32_t i = 0; i < size; i++)
             if (d.d[i] != m[i]) BROKEN("what lies in the flash is not what was sent");
         const long was = d.erased + d.wrote;
         s.offer(sheet.data(), maker);
-        for (int i = 0; i < 100; i++) s.tick(true);
+        for (int i = 0; i < 100; i++) d.now += 50, s.tick(true);
         if (d.erased + d.wrote != was || s.state != C_WHOLE) BROKEN("the same model is written once more");
         for (uint32_t i = BEHIND; i < ALL; i++)
             if (d.d[i] != (uint8_t)(i * 7)) BROKEN("the home's book is damaged");
         if (d.outside) BROKEN("it writes outside of its place");
         whole++;
     }
-    printf("%ld models brought, the power gone %ld times on the way, %.1f s each\n", whole, cuts, (double)seconds / whole);
+    printf("%ld models brought, the power gone %ld times on the way, %.1f s each; undisturbed at most %ld ms a sector\n", whole,
+           cuts, (double)seconds / whole, slowest);
 }

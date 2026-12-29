@@ -53,7 +53,7 @@ PARTS = {
     "sign": ("sign_test.cpp", ["-O1", *ADDRESS], (), f(251, 255)),
     "nearby": ("nearby_sim.cpp", ["-O2", *UNDEFINED], (4000, 4000), f(281, 284) + f(299, 300)),
     "wander": ("wander_sim.cpp", ["-O2", *UNDEFINED], (2000, 2000), f(285, 291)),
-    "stock": ("stock_sim.cpp", ["-O2", *UNDEFINED], (400, 3000), f(292, 298)),
+    "stock": ("stock_sim.cpp", ["-O2", *UNDEFINED], (400, 3000), f(292, 298) + f(301, 302)),
     "meaning": ("meaning_test.cpp", ["-O1", *ADDRESS], (), f(141, 158)),
 }
 

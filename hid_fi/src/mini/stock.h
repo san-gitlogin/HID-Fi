@@ -10,10 +10,14 @@
 //  - 295 the whole is read back out of the flash and held against the sheet before it counts;
 //  - 296 a part that does not come next is not taken;
 //  - 297 the model that is there already is not written again: flash wears out;
+//  - 301 one step (45 ms to erase, 15 to write), then a rest: nothing else runs on that core meanwhile, and after five seconds of
+//  it the watchdog restarts the board (2026-12-29: it did, at 45 %);
+//  - 302 it says that it has a sector when that is in its place, not before, or the whole way takes a quarter of an hour;
 //  - 298 what is bigger than its place is refused: the home's book lies behind it.
 #pragma once
 #include "courier.h"
 namespace hm {
+constexpr uint32_t STOCK_REST_MS = 30;
 constexpr uint32_t STOCK_ROOM = 0x2BF000, STOCK_SHEET = 0x2BF000;  // the model; its sheet in the sector behind it, then the book
 struct StockSheet {
     uint32_t version = 0, size = 0;
@@ -44,14 +48,16 @@ struct Sum {
         memcpy(x, h, 32);
     }
 };
-// Flash: bool erase(at) one sector; bool write(at, data, n); bool read(at, data, n)
+// Flash: uint32_t ms() the time; bool erase(at) one sector; bool write(at, data, n); bool read(at, data, n)
 template <class Flash> struct Stock {
     Flash* f = nullptr;
     StockSheet s;
     uint8_t sheet[SHEET + SIG] = {}, first[SECTOR], b[SECTOR];
     uint32_t got = 0, kept = 0, checked = 0;  // came; is in the flash; was read back
     Taken state = C_NONE;
-    bool say = false, cleared = false;  // cleared: what was there before is no model any more
+    uint32_t restFrom = 0;
+    uint8_t clear = 0, last = 0;  // steps: what was there before is no model any more; the first sector and the sheet
+    bool say = false, rested = false, empty = false;  // empty: the sector `kept` is erased
     Sum sum;
     // It begins with how many parts it has
     static bool known(const uint8_t* m) { return Open::r32(m) >= 1 && Open::r32(m) <= 8; }
@@ -78,7 +84,8 @@ template <class Flash> struct Stock {
         memcpy(sheet, x, SHEET + SIG);
         got = kept = checked = 0;
         state = C_TAKING;
-        cleared = false;
+        clear = last = 0;
+        empty = false;
         return true;
     }
     bool part(uint32_t at, const uint8_t* x, size_t n) {
@@ -90,7 +97,7 @@ template <class Flash> struct Stock {
         if (got + n > kept + SECTOR) return false;  // the last sector is not written yet: once more, later
         for (size_t i = 0; i < n; i++) b[(got + i) % SECTOR] = x[i];
         got += n;
-        if (got == s.size || got % SECTOR == 0) say = true;
+        if (HM_FAULT == 302 && got % SECTOR == 0) say = true;
         return true;
     }
     // The computer never sends across the end of a sector: so much from here on
@@ -99,20 +106,29 @@ template <class Flash> struct Stock {
         if (n > PART) n = PART;
         return n < size - at ? n : size - at;
     }
-    // often. still: nobody uses the board. One sector at most. -> true: there is a whole model, now
+    // often. still: nobody uses the board. One step at most. -> true: there is a whole model, now
     bool tick(bool still) {
         if (state != C_TAKING || (!still && HM_FAULT != 294)) return false;
-        if (!cleared) {
-            if (!(HM_FAULT == 293 || f->erase(0)) || !f->erase(STOCK_SHEET)) return bad();
-            cleared = true;
+        if (HM_FAULT != 301 && rested && f->ms() - restFrom < STOCK_REST_MS) return false;
+        if (clear < 2) {
+            const uint32_t at = clear ? STOCK_SHEET : 0;
+            if (!(HM_FAULT == 293 && !at) && !did(f->erase(at))) return bad();
+            clear++;
             return false;
         }
         const uint32_t end = kept + SECTOR < s.size ? kept + SECTOR : s.size;
         if (kept < s.size) {
             if (got < end) return false;
             if (!kept) memcpy(first, b, SECTOR);
-            const bool ok = !kept && HM_FAULT != 293 ? true : f->erase(kept) && f->write(kept, b, end - kept);
-            if (!ok) return bad();
+            if (kept || HM_FAULT == 293) {
+                if (!empty) {
+                    if (!did(f->erase(kept))) return bad();
+                    empty = true;
+                    return false;
+                }
+                if (!did(f->write(kept, b, end - kept))) return bad();
+                empty = false;
+            }
             kept = end;
             say = true;
             return false;
@@ -129,11 +145,18 @@ template <class Flash> struct Stock {
             return false;
         }
         if (memcmp(sum.x, s.sum, 32) && HM_FAULT != 295) return bad();
-        if (!f->write(STOCK_SHEET, sheet, sizeof sheet)) return bad();
-        if (HM_FAULT != 293 && !(f->write(4, first + 4, SECTOR - 4) && f->write(0, first, 4))) return bad();
+        if (last == 0 && !did(f->write(STOCK_SHEET, sheet, sizeof sheet))) return bad();
+        if (last == 1 && HM_FAULT != 293 && !did(f->write(4, first + 4, SECTOR - 4))) return bad();
+        if (last == 2 && HM_FAULT != 293 && !did(f->write(0, first, 4))) return bad();
+        if (++last < 3) return false;
         state = C_WHOLE;
         say = true;
         return true;
+    }
+    bool did(bool ok) {
+        restFrom = f->ms();
+        rested = true;
+        return ok;
     }
     bool bad() {
         state = C_BAD;
@@ -144,7 +167,10 @@ template <class Flash> struct Stock {
     size_t tell(uint8_t* m) const {
         m[0] = 'N';
         Open::w32(m + 1, state == C_NONE ? 0 : s.version);
-        Open::w32(m + 5, got);
+        // A sector that has come and is not in the flash yet does not count: the next one would find no room, and wait for its
+        // turn
+        const bool full = state == C_TAKING && got > kept && (got == s.size || got % SECTOR == 0);
+        Open::w32(m + 5, full && HM_FAULT != 302 ? kept : got);
         m[9] = state;
         return 10;
     }
