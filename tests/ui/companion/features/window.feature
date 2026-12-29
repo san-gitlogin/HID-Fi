@@ -995,6 +995,7 @@ Feature: The Companion's window - a card per board
   Scenario: All Minis get the new program over the air, and the window says how far it is
     When the app shows "minis-old"
     Then the window reads "3 Minis have an older program"
+    And the window reads "New in 0.2: It hears better in a loud room."
     When I click "Update them to 0.2"
     Then the app is asked about a Mini {"op": "update_all", "on": true}
     When the app shows "minis-update-coming"

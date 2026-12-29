@@ -552,6 +552,7 @@ pub fn all() -> Vec<(&'static str, View)> {
             vec![],
         );
         (m.program, m.old) = (Some("0.2"), 3);
+        m.news = "It hears better in a loud room.";
         states.push(("minis-old", one(m.clone())));
         m.update = Some(crate::minis::Update {
             percent: 40,

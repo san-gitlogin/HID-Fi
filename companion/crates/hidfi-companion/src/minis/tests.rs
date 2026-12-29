@@ -1301,6 +1301,7 @@ fn program() -> Program {
     Program {
         version: "1.0",
         sheet: None,
+        news: "",
         parts: hidfi_flash::mini::Parts {
             boot: keep(image(3000)),
             table: keep(table),

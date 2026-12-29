@@ -95,6 +95,8 @@ pub struct MinisView {
     pub tasks: Option<bool>,
     /// The Mini's program that comes with this app.
     pub program: Option<&'static str>,
+    /// What is new in that one.
+    pub news: &'static str,
     /// Minis that are there and have an older one, and it can go over the air.
     pub old: usize,
     pub update: Option<Update>,
@@ -265,6 +267,8 @@ pub struct Program {
     pub parts: hidfi_flash::mini::Parts<'static>,
     /// What it is, signed by the maker (link/update.h): without it, it only goes over the cable.
     pub sheet: Option<&'static [u8]>,
+    /// What is new in it, for a person. May be empty.
+    pub news: &'static str,
 }
 impl Program {
     /// 8 bits each, as the Minis say theirs: 0x000102 is 0.1.2.
@@ -595,6 +599,7 @@ impl Run {
                 .collect(),
             boards: self.near.values().cloned().collect(),
             program: self.cables.program().map(|p| p.version),
+            news: self.cables.program().map_or("", |p| p.news),
             saved: self.saved.clone(),
             not_opened: self.not_opened.clone(),
             old: self.old(),

@@ -50,6 +50,14 @@ fn mini_program() {
             code +=
                 &format!("{n}: include_bytes!(concat!(env!(\"OUT_DIR\"), \"/mini-{n}.bin\")), ");
         }
+        // What is new in it, in one line for a person; without the file nothing is said
+        let news = d.join("news");
+        println!("cargo:rerun-if-changed={}", news.display());
+        let news = fs::read_to_string(news).unwrap_or_default();
+        assert!(
+            news.trim().lines().count() <= 1 && news.len() < 400,
+            "news: one short line"
+        );
         let sheet = d.join("sheet.bin");
         println!("cargo:rerun-if-changed={}", sheet.display());
         code += "}, sheet: ";
@@ -58,7 +66,7 @@ fn mini_program() {
         } else {
             "None"
         };
-        code += " });\n";
+        code += &format!(", news: {:?} }});\n", news.trim());
     }
     fs::write(out.join("mini_program.rs"), code).unwrap();
 }

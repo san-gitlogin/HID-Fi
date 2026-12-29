@@ -851,7 +851,7 @@ fn minis_json(v: &View) -> Value {
         "saved": m.saved.as_ref().map(|(path, code)| json!({"path": path, "code": code})),
         "not_opened": m.not_opened, "replaces": crate::minis::REPLACES,
 
-        "old": m.old, "program": m.program,
+        "old": m.old, "program": m.program, "news": m.news,
         "update": m.update.as_ref().map(|u| json!({"percent": u.percent, "done": u.done, "of": u.of,
             "gave_up": u.gave_up.iter().filter_map(|n| m.list["nodes"].as_array()?.iter().find(|x| x["node"] == *n)?["name"].as_str().map(str::to_string)).collect::<Vec<_>>()})),
         "tasks": if nodes.is_empty() { None } else { m.tasks }, "waiting": m.waiting && !nodes.is_empty(), "damaged": m.damaged, "cables": cables, "nodes": nodes,
