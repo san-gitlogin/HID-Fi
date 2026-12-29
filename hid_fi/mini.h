@@ -348,7 +348,9 @@ struct Core {
         } flash;
         hm::Stock<Flash>* s = nullptr;
         uint32_t saidAt = 0;
-        static bool free() { return seen.earIs == 1 || seen.earIs == 3 || seen.earIs == 4; }  // no model, or none that works
+        // No model there. Not when the ear cannot start with the one it has (3: no memory, 4): writing it anew at every start
+        // would cure nothing and wear the flash out
+        static bool free() { return seen.earIs == 1; }
         void drop() {
             heap_caps_free(s);
             s = nullptr;
@@ -360,7 +362,7 @@ struct Core {
                 if (!m) return;
                 s = new (m) hm::Stock<Flash>();
                 s->begin(&flash);
-                if (s->state == hm::C_WHOLE) s->state = hm::C_NONE;  // whole, and the ear cannot use it: once more
+                if (s->state == hm::C_WHOLE) s->state = hm::C_NONE;  // whole, and still not one for this ear
             }
             s->offer(x, hm::fromMaker);
         }

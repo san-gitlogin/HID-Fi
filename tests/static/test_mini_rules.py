@@ -95,3 +95,9 @@ def test_the_wifi_driver_has_room_for_many_small_packets():
     start = s[s.index("void startAP() {"):]
     assert start.index("wifiRoomForManySmallPackets();") < start.index("WiFi.mode("), "Arduino would set the driver up first, with its 32"
     assert "WIFI_OFF" not in s, "switched off and on, the driver is Arduino's again"
+
+
+def test_the_speech_model_is_written_only_when_there_is_none():
+    """An ear that cannot start for lack of memory (3) is no reason to write 2.7 MB into the flash at every start."""
+    s = (paths.REPO / "hid_fi" / "mini.h").read_text(encoding="utf-8")
+    assert re.search(r"static bool free\(\) \{ return seen\.earIs == 1; \}", s)
