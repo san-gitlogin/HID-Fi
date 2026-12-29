@@ -22,8 +22,8 @@ def folder(tmp_path):
     for n in M.PARTS:
         (tmp_path / n).write_bytes(b"part")
     (tmp_path / "app.bin").write_bytes(app)
-    (tmp_path / "version").write_text("1.2.3\n")
-    (tmp_path / "news").write_text("It hears better.")
+    (tmp_path / "version").write_text("1.2.3\n", encoding="utf-8")
+    (tmp_path / "news").write_text("It hears better.", encoding="utf-8")
     sign(tmp_path, key, app, 0x010203)
     pub = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()
     return tmp_path, key, pub, app
@@ -60,9 +60,9 @@ def test_each_fault_is_said(folder):
     sign(d, key, app, 0x010203, chip=2)
     assert "another chip" in said()
     sign(d, key, app, 0x010203)
-    (d / "news").write_text(" ")
+    (d / "news").write_text(" ", encoding="utf-8")
     assert said() == "nobody is told what is new"
-    (d / "news").write_text("x")
+    (d / "news").write_text("x", encoding="utf-8")
     (d / "sheet.bin").unlink()
     assert "only go over the cable" in said()
 
