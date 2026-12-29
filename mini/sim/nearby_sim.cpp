@@ -28,6 +28,24 @@ struct Mini {
 int main(int c, char** argv) {
     const int H = c > 1 ? atoi(argv[1]) : 4000;
     int same = 0, both = 0, wrongEnd = 0, lost = 0, near_ = 0, far_ = 0, early = 0;
+    for (int which = 0; which < 3;
+         which++) {  // one rhythm, and the proportion of the two: 0 steady, 1 it swings, 2 only in the high sounds
+        Loudness a, b;
+        for (int i = 0; i < Loudness::N; i++) {
+            const bool gap = i % 12 > 8, first = i / 12 % 2;
+            const float r = gap ? 20 : 3000 + 900 * sinf(i * .9f);
+            const float x = first ? 1 : .60f, y = first ? .60f : 1;
+            a.v[i] = r * (which == 1 ? x : 1), b.v[i] = r * .6f * (which == 1 ? y : 1);
+            a.high[i] = .3f * r * (which == 2 ? x : 1), b.high[i] = .2f * r * (which == 2 ? y : 1);
+        }
+        a.n = b.n = Loudness::N;
+        a.zero = b.zero = 1000;
+        if (Nearby::decide(a, b) != (which ? Nearby::BOTH : Nearby::FIRST)) {
+            puts(which ? "BROKEN: two people who begin in the same instant are taken for one"
+                       : "BROKEN: one steady voice is two requests");
+            return 1;
+        }
+    }
     for (int h = 1; h <= H; h++) {
         g.seed(h);
         const bool two = h % 2, old = h % 10 == 4;  // old: the same words are said again a while later, at the other Mini
