@@ -209,8 +209,9 @@ def test_a_hidfi_without_a_speech_model_gets_it_from_the_app(board, ports, tmp_p
     fresh(ports[:1])
     h = mb.Home(board, ports[0])
     try:
-        h.begin(app=app_with("99.2.0", tmp_path))
-        erase(board, 0xCD0000, 0xF8F000)             # the model's first sector and its sheet, in the "spare" partition
+        app = app_with("99.2.0", tmp_path)
+        erase(board, 0xCD0000, 0xF8F000)             # the model's first sector and its sheet; before the app runs: something restarted the chip in between
+        h.begin(app=app)
         until("it has none", lambda: h.core()["ear"] == 1, 60)
         until("it is coming", lambda: 5 < h.core()["model"] < 90, 90)
         board.ser.rts = True                                                   # its reset line: as if the power had gone
