@@ -15,6 +15,8 @@ struct Desk {
     opened: BTreeMap<String, usize>,
     /// The cable is pulled after so many answers.
     pull_after: Option<usize>,
+    /// Chips without a program: on the bus, and they take nothing.
+    empty: Vec<String>,
 }
 #[derive(Clone, Default)]
 struct Fake(
@@ -37,6 +39,9 @@ impl Port for FakePort {
         *k.written.entry(self.mac.clone()).or_default() += d.len();
         if !k.on.iter().any(|c| c.0.mac == self.mac) {
             return Err(io::Error::other("gone"));
+        }
+        if k.empty.contains(&self.mac) {
+            return Err(io::ErrorKind::TimedOut.into());
         }
         for b in d {
             self.line.push(*b);
@@ -1679,4 +1684,24 @@ fn a_lost_hidfi_new_keys_and_the_same_names() {
     app.set_up(1, "Hall", true).unwrap();
     let v = app.until("ours again", |v| is(v, 1) == Some(OnCable::Ours(1)));
     assert!(v.list["nodes"][0].get("old").is_none());
+}
+
+#[test]
+fn an_empty_chip_from_the_shop_can_become_a_mini_and_holds_nobody_up() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    f.0.lock().unwrap().empty.push(mac(2));
+    let app = App::on(d.path(), &f);
+    f.plug(2, &Default::default());
+    f.plug(1, &mini(1));
+    app.until("the other one is asked all the same", |v| {
+        is(v, 1) == Some(OnCable::New)
+    });
+    app.until(
+        "no Mini that was unplugged: a board without a program",
+        |v| is(v, 2) == Some(OnCable::Else),
+    );
+    app.set_up(1, "Hall", false).unwrap();
+    f.pull(2);
+    app.until("really gone", |v| is(v, 2).is_none());
 }

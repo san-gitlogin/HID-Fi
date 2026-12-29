@@ -24,6 +24,9 @@ mod web;
 
 /// So long a board has to say who it is; a Mini needs a few milliseconds, one that has just been plugged in about a second.
 const LOOK: Duration = Duration::from_millis(3500);
+const UNPLUGGED: &str = "The Mini was unplugged.";
+/// A chip without a program is away from the bus for less than this.
+const BLINK: Duration = Duration::from_millis(400);
 /// How often the cables are looked at.
 const TURN: Duration = Duration::from_millis(700);
 /// How often the lines to the HID-Fis are looked at, while there is one.
@@ -697,6 +700,16 @@ impl Run {
                 Ok(s) if s.state == State::Good && s.mine => OnCable::Ours(s.node),
                 Ok(s) if s.state == State::Good => OnCable::Others,
                 Ok(_) => OnCable::Else,
+                // An empty chip, as it comes from the shop, starts again and again: its cable comes and goes and takes nothing. It is there all
+                // the same, and can become a Mini
+                Err(why) if why == UNPLUGGED => {
+                    std::thread::sleep(BLINK);
+                    if !self.cables.list().iter().any(|x| x.mac == c.mac) {
+                        self.seen.remove(&c.mac); // really gone
+                        continue;
+                    }
+                    OnCable::Else
+                }
                 Err(why) => OnCable::Unusable(why),
             };
             if !matches!(e.is, OnCable::Else | OnCable::Unusable(_)) {
@@ -828,7 +841,7 @@ impl Run {
     /// One talk over one cable, to its end.
     fn talk(&mut self, c: &Chip, to: Become, yes: bool, most: Duration) -> Result<Status, String> {
         let mut port = self.cables.open(&c.path)?;
-        let gone = |_| "The Mini was unplugged.".to_string();
+        let gone = |_| UNPLUGGED.to_string();
         Self::through(
             &mut *port,
             &mut self.house,
