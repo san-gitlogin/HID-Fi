@@ -185,6 +185,32 @@ def test_a_house_with_all_the_minis_there_can_be(board, request):
 
 
 @pytest.mark.crashes_on_purpose
+def test_a_hidfi_without_a_speech_model_gets_it_from_the_app(board, ports, tmp_path):
+    """Nobody clicks anything. The power goes in the middle of it, and it begins again; then the board understands without a computer."""
+    fresh(ports[:1])
+    h = mb.Home(board, ports[0])
+    try:
+        h.begin(app=app_with("99.2.0", tmp_path))
+        board.ser.write(b'{"cmd":"mini_status","ear_forget":true}\n')           # no answer: it restarts at once
+        time.sleep(6)
+        until("it has none", lambda: h.core()["ear"] == 1, 60)
+        until("it is coming", lambda: 5 < h.core()["model"] < 90, 90)
+        board.ser.rts = True                                                   # its reset line: as if the power had gone
+        time.sleep(.2)
+        board.ser.rts = False
+        time.sleep(6)
+        until("half a model is none", lambda: h.core()["ear"] == 1, 60)
+        t = time.time()
+        until("it is there, and the ear works with it", lambda: h.core()["ear"] == 5 and h.core()["phrases"] > 0, 420)
+        print(f"the speech model came in {time.time() - t:.0f} s")
+        h.app.quit()
+        until("nobody else listens", lambda: h.core()["ears"] == 0, 60)
+        lamp = [h.says(f"Turn {x} the kitchen light.", "Moira", 1.6)[mb.LIGHT] for x in ("on", "off", "on", "off")]
+        assert 100 in lamp, f"it understood none of four: {lamp}"
+    finally:
+        h.end()
+
+
 def test_a_speech_library_that_crashes_does_it_once(board, ports):
     fresh(ports[:1])
     h = mb.Home(board, ports[0])

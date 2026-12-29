@@ -1465,6 +1465,13 @@ static void earTask(void*) {
     earGone = true;
     vTaskDelete(nullptr);
 }
+#ifdef HM_BENCH_KEY
+static void forgetModel() {
+    esp_partition_erase_range(part(), 0, SECTOR);
+    esp_partition_erase_range(part(), hm::STOCK_SHEET, SECTOR);
+    ESP.restart();
+}
+#endif
 static void earBegin() { earGone = xTaskCreatePinnedToCore(earTask, "miniear", 8192, nullptr, 1, nullptr, 0) != pdPASS; }
 
 static void task(void*) {
