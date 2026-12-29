@@ -17,6 +17,7 @@
 #include "usb_alive.h"
 #include "pair.h"
 #include "roll.h"
+#include "wander.h"
 #include "sound.h"
 #include "maker.h"
 #include "wire.h"
@@ -77,6 +78,7 @@ static Lines lines;
 // ---- radio
 struct In {
     uint8_t mac[6];
+    int8_t dbm;  // how strongly it was heard
     uint16_t n;
     uint8_t b[NEWS_WIRE];
 };
@@ -97,6 +99,8 @@ static uint8_t soundKey[KEY];
 static bool member = false, telling = false;
 static int core = 0;  // which of the home's HID-Fis it speaks to: a place in plug.p.core
 static uint32_t answers = 0, coreFails = 0;
+static Wander wander;     // carried to another room: which of them it reaches well
+static int probing = -1;  // this one was asked how well it is heard
 
 static void onRx(const esp_now_recv_info_t* i, const uint8_t* d, int n) {
     if (n > (int)PHEAD && n <= (int)PIECE_WIRE && d[1] == K_PIECE) {
@@ -111,6 +115,7 @@ static void onRx(const esp_now_recv_info_t* i, const uint8_t* d, int n) {
     if (n != (int)WIRE && n != (int)NEWS_WIRE && n != (int)GO_WIRE) return;
     In x;
     memcpy(x.mac, i->src_addr, 6);
+    x.dbm = i->rx_ctrl ? i->rx_ctrl->rssi : 0;
     x.n = n;
     memcpy(x.b, d, n);
     xQueueSend(inQ, &x, 0);
@@ -286,6 +291,8 @@ static void begin() {
     plug.changed = false;
     plug.load();
     core = 0;
+    wander = Wander();  // the places in the list are others now
+    probing = -1;
     coreFails = 0;
     Preferences p;
     if (!p.begin("hfmini")) return;
@@ -490,6 +497,7 @@ static void taken(const In& x) {
         return;
     }
     if (f.node != S.id || f.start != S.start) return;
+    if (x.dbm && placeOf(f.core) >= 0) wander.answered(placeOf(f.core), x.dbm, millis());
     if (S.r == WAITING && (f.num == S.out.num || f.num == S.asked)) {
         f.tag = sign(S.key, f);
         S.take(f, millis());
@@ -515,6 +523,11 @@ static void nextCore() {
     if (plug.p.n > 1) core = (core + 1) % plug.p.n;
 }
 static void say(uint32_t now) {
+    if (S.r != WAITING && S.r != NONE && probing >= 0) {
+        if (S.r != hm::OK) wander.silent(probing, now);
+        probing = -1;
+        S.r = NONE;
+    }
     if (S.r == hm::OK && !telling && S.told >= ASK_CORE)
         S.pass(S.told - ASK_CORE, now);  // another HID-Fi's shortcut: the same press, to that one
     if (S.r != WAITING && S.r != NONE) {
@@ -523,6 +536,7 @@ static void say(uint32_t now) {
             telling = false;
             if (ok) ota::spoken();
             tells.result(ok, S.session[S.out.core], now);
+            if (!ok) wander.silent(core, now);
             if (!ok && ++coreFails >= 2) {
                 coreFails = 0;
                 nextCore();
@@ -534,7 +548,8 @@ static void say(uint32_t now) {
         }
         S.r = NONE;
     }
-    if (presses && (S.r != WAITING || telling)) {  // the button does not wait for "I am here"
+    if (presses && (S.r != WAITING || telling || probing >= 0)) {  // the button does not wait for "I am here"
+        probing = -1;
         if (telling) {
             telling = false;
             tells.busy = false;
@@ -549,12 +564,26 @@ static void say(uint32_t now) {
         S.press(idOf(core), b, now, true);
         telling = true;
     }
+    if (S.r != WAITING && !presses) {
+        const int to = wander.go(core, plug.p.n, talking(), now);
+        if (to != core) {
+            core = to;
+            coreFails = 0;
+            tells.next = now;  // the new one hears at once how everything is
+        } else if (const int k = talking() ? -1 : wander.ask(core, plug.p.n, now); k >= 0) {
+            uint32_t body;
+            if (order(ALIVE, (int32_t)tells.state, 0, body)) {
+                S.press(idOf(k), body, now, true);
+                probing = k;
+            }
+        }
+    }
     Frame f;
     uint8_t w[WIRE];
     if (S.r != WAITING || !S.send(now, f) || !toWire(plug.p.key, f, 0, w)) return;
     const int to = placeOf(f.core);
     if (to >= 0 && reach(to, w, WIRE)) return;
-    if (telling) return;
+    if (telling || probing >= 0) return;
     for (int k = 1; k < plug.p.n; k++)
         if (S.away(idOf((to + k) % plug.p.n), now)) return;  // off, on every channel: another one knows whose shortcut it is
 }
