@@ -29,3 +29,18 @@ int mininet_visitor(int door) {
 int mininet_get(int fd, uint8_t* b, size_t n) { return answer(recv(fd, b, n, 0)); }
 int mininet_put(int fd, const uint8_t* b, size_t n) { return answer(send(fd, b, n, 0)); }
 void mininet_close(int fd) { close(fd); }
+#ifdef HM_BENCH_KEY
+#include <esp_log.h>
+#include <esp_private/wifi.h>
+#include <esp_wifi.h>
+#include <lwip/stats.h>
+// The test build only: what the WiFi driver itself counts, onto the COM cable (E51: a network that carries nothing, though joined).
+void mininet_dump() {
+    esp_log_level_set("*", ESP_LOG_INFO); esp_log_level_set("wifi", ESP_LOG_INFO);
+    wifi_ps_type_t ps; esp_wifi_get_ps(&ps); uint8_t pri; wifi_second_chan_t sec; esp_wifi_get_channel(&pri, &sec); wifi_ap_record_t ap = {}; const esp_err_t joined = esp_wifi_sta_get_ap_info(&ap); bool pro = false; esp_wifi_get_promiscuous(&pro);
+    printf("[DUMP] ps %d channel %u/%d joined %d primary %u rssi %d phy b%d g%d n%d ax%d promiscuous %d\n", ps, pri, sec, joined, ap.primary, ap.rssi, ap.phy_11b, ap.phy_11g, ap.phy_11n, ap.phy_11ax, pro);
+    esp_wifi_internal_set_log_level(WIFI_LOG_DEBUG); esp_wifi_statis_dump(0xFFFFFFFF); vTaskDelay(pdMS_TO_TICKS(300)); esp_wifi_internal_set_log_level(WIFI_LOG_ERROR);
+}
+#else
+void mininet_dump() {}
+#endif

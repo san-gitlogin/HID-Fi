@@ -3812,6 +3812,7 @@ void processCommand(const String& line, CmdSource src) {
     else if (strcmp(cmd, "link_check") == 0) handleLinkCheck(inDoc);
     else if (strcmp(cmd, "mini_status") == 0) {
         if (cmdSource == SRC_SERIAL && !inDoc["ear_from"].isNull()) mini::earFrom = inDoc["ear_from"] | -2;      // for tests, over the cable, until the next start
+        if (cmdSource == SRC_SERIAL && (inDoc["dump"] | false)) mininet_dump();
         if (cmdSource == SRC_SERIAL && !inDoc["ear_sure"].isNull()) speech_threshold = inDoc["ear_sure"] | 0.0f;
         if (cmdSource == SRC_SERIAL && !inDoc["ear_say"].isNull()) { char o[160]; COM_SERIAL.printf("[EAR] %s\n", speech_sounds(inDoc["ear_say"] | "", o, sizeof o) ? o : "-"); }
         handleMiniStatus();
