@@ -25,6 +25,7 @@ def folder(tmp_path):
     (tmp_path / "version").write_text("1.2.3\n", encoding="utf-8")
     (tmp_path / "news").write_text("It hears better.", encoding="utf-8")
     sign(tmp_path, key, app, 0x010203)
+    sign_model(tmp_path, key, bytes([2, 0, 0, 0]) + b"m" * 9000)
     pub = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()
     return tmp_path, key, pub, app
 
@@ -36,6 +37,31 @@ def sign(d, key, app, number, chip=1):
     s = b"HFU1" + struct.pack("<BBHII", chip, 1, 0, number, len(app)) + hashlib.sha256(t).digest()
     r, z = decode_dss_signature(key.sign(s, ec.ECDSA(hashes.SHA256())))
     (d / "sheet.bin").write_bytes(s + r.to_bytes(32, "big") + z.to_bytes(32, "big"))
+
+
+def sign_model(d, key, model, said=None):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    h = bytes(32)
+    for i in range(0, len(model), 4096):
+        h = hashlib.sha256(h + model[i:i + 4096]).digest()
+    s = b"HFM1" + struct.pack("<III", 0, 1, len(model)) + h
+    r, z = decode_dss_signature(key.sign(s, ec.ECDSA(hashes.SHA256())))
+    (d / "model.bin").write_bytes(said or model)
+    (d / "model-sheet.bin").write_bytes(s + r.to_bytes(32, "big") + z.to_bytes(32, "big"))
+
+
+def test_the_speech_model_is_checked_too(folder):
+    d, key, pub, _ = folder
+    said = lambda: " | ".join(M.problems(d, [pub]))  # noqa: E731
+    sign_model(d, key, b"m" * 9000, said=b"m" * 8999 + b"x")
+    assert said() == "the speech model is not the one that was signed"
+    sign_model(d, ec.generate_private_key(ec.SECP256R1()), b"m" * 9000)
+    assert said() == "the speech model is not signed with a release key"
+    sign_model(d, key, b"m" * (M.MODEL_ROOM + 1))
+    assert said() == "the speech model does not fit its place in the flash"
+    (d / "model.bin").unlink()
+    assert said() == "missing: model.bin"
 
 
 def test_a_signed_program_is_fine(folder):
@@ -66,6 +92,7 @@ def test_each_fault_is_said(folder):
     assert said() == "nobody is told what is new"
     (d / "news").write_text("x", encoding="utf-8")
     (d / "sheet.bin").unlink()
+    (d / "model-sheet.bin").unlink()
     assert "only go over the cable" in said()
 
 

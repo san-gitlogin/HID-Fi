@@ -52,6 +52,8 @@ mod ffi {
         pub fn hmc_line_touched(l: *mut c_void, now: u32);
         pub fn hmc_line_there(l: *mut c_void, node: c_int, now: u32, is: *mut u8, mic: *mut u8, ago: *mut u16, version: *mut u32);
         pub fn hmc_line_give(l: *mut c_void, sheet: *const u8, ns: usize, app: *const u8, na: usize) -> bool;
+        pub fn hmc_line_model(l: *mut c_void, sheet: *const u8, ns: usize, b: *const u8, nb: usize) -> bool;
+        pub fn hmc_line_modelling(l: *mut c_void, got: *mut u32, all: *mut u32) -> c_int;
         pub fn hmc_line_give_end(l: *mut c_void);
         pub fn hmc_line_giving(l: *mut c_void, got: *mut u32, all: *mut u32) -> c_int;
         pub fn hmc_line_giving_node(l: *mut c_void, node: c_int, version: *mut u32, gave_up: *mut bool) -> c_int;
@@ -469,6 +471,24 @@ impl Home {
         self.l(line).is_some_and(|l| unsafe {
             ffi::hmc_line_give(l, sheet.as_ptr(), sheet.len(), app.as_ptr(), app.len())
         })
+    }
+    /// Offers that HID-Fi the speech model for its own ear; it takes it only when it has none. False: sheet and model do not belong together.
+    pub fn give_model(&mut self, line: usize, sheet: &'static [u8], model: &'static [u8]) -> bool {
+        self.l(line).is_some_and(|l| unsafe {
+            ffi::hmc_line_model(l, sheet.as_ptr(), sheet.len(), model.as_ptr(), model.len())
+        })
+    }
+    pub fn giving_model(&mut self, line: usize) -> Giving {
+        let (mut got, mut all) = (0, 0);
+        let state = self.l(line).map_or(0, |l| unsafe {
+            ffi::hmc_line_modelling(l, &mut got, &mut all)
+        });
+        Giving {
+            got,
+            all,
+            there: state == 2,
+            damaged: state == 3,
+        }
     }
     pub fn give_no_more(&mut self, line: usize) {
         if let Some(l) = self.l(line) {

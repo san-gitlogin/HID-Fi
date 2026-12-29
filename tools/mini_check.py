@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ("boot.bin", "table.bin", "choice.bin", "app.bin", "ear.bin", "version", "news", "sources", "LICENSE-esp-sr.txt", "sheet.bin")
-SECTOR, ROOM = 4096, 0x140000
+PARTS = ("boot.bin", "table.bin", "choice.bin", "app.bin", "ear.bin", "version", "news", "sources", "LICENSE-esp-sr.txt", "sheet.bin", "model.bin", "model-sheet.bin")
+SECTOR, ROOM, MODEL_ROOM = 4096, 0x140000, 0x2BF000
 
 
 def signed_by(sheet: bytes, sig: bytes, keys) -> bool:
@@ -35,7 +35,7 @@ def problems(folder: Path, keys, sources=None) -> list:
     """`sources`: the fingerprint of the code there is now (mini/mini.py sources)."""
     gone = [n for n in PARTS if not (folder / n).is_file()]
     if gone:
-        return [f"missing: {', '.join(gone)}" + (" (not signed: it would only go over the cable)" if gone == ["sheet.bin"] else "")]
+        return [f"missing: {', '.join(gone)}" + (" (not signed: it would only go over the cable)" if set(gone) == {"sheet.bin", "model-sheet.bin"} else "")]
     app, version = (folder / "app.bin").read_bytes(), (folder / "version").read_text(encoding="utf-8").strip()
     out = []
     if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", version):
@@ -64,6 +64,23 @@ def problems(folder: Path, keys, sources=None) -> list:
         out.append("the program is not the one that was signed")
     if not signed_by(b[:48], b[48:], keys):
         out.append("not signed with a release key")
+    return out + model_problems((folder / "model.bin").read_bytes(), (folder / "model-sheet.bin").read_bytes(), keys)
+
+
+def model_problems(model: bytes, b: bytes, keys) -> list:
+    """The speech model for the HID-Fi's own ear (hid_fi/src/mini/stock.h)."""
+    if len(b) != 112 or b[:4] != b"HFM1":
+        return ["the speech model's sheet is no sheet"]
+    out, h = [], bytes(32)
+    for i in range(0, len(model), SECTOR):
+        h = hashlib.sha256(h + model[i:i + SECTOR]).digest()
+    _, number, size = struct.unpack("<III", b[4:16])
+    if not number or size != len(model) or h != b[16:48]:
+        out.append("the speech model is not the one that was signed")
+    if not SECTOR < len(model) <= MODEL_ROOM:
+        out.append("the speech model does not fit its place in the flash")
+    if not signed_by(b[:48], b[48:], keys):
+        out.append("the speech model is not signed with a release key")
     return out
 
 

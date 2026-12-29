@@ -33,6 +33,9 @@ ESP_SR = ("https://github.com/espressif/esp-sr.git", "5233ce7")
 DL_FFT = "https://components-file.espressif.com/components/espressif/dl_fft/0.8.1/espressif__dl_fft-v0.8.1.zip"
 MODELS = ("wn9s_hiesp",)              # the one word it knows; nothing else goes to people
 NOBODY = f"-ffile-prefix-map={Path.home()}=~"          # the core writes its own path into the program, and with it whose computer it was
+# The HID-Fi's own ear: these two models of the speech library that comes with the board's Arduino core, as version HEARS. Another
+# model needs a higher number, or no HID-Fi takes it.
+HEARS, HEARS_MODELS = 1, ("mn7_en", "fst")
 EAR_AT, SECTOR, STACK = 0x290000, 4096, 3000
 
 
@@ -81,15 +84,45 @@ def ear(_=None):
         "name=EspSrC3\nversion=3.0.0\nauthor=Espressif\nmaintainer=HID-Fi\nsentence=WakeNet9s for the C3\nparagraph=\ncategory=Other\n"
         "url=https://github.com/espressif/esp-sr\narchitectures=esp32\nprecompiled=true\nldflags=" + " ".join(f"-l{n}" for n in names) + "\n", encoding="utf-8")
     all_ = {m: {f.name: f.read_bytes() for f in sorted((sr / "model" / "wakenet_model" / m).iterdir())} for m in MODELS}
+    models.write_bytes(packed(all_))
+    made.write_text(what, encoding="utf-8")
+    return lib, models
+
+
+def packed(all_):
+    """Espressif's pack_model.py: count; for each model its name, how many files, for each file name, start, length; then the data."""
     at, head, data = 4 + sum(36 + 40 * len(fs) for fs in all_.values()), struct.pack("<I", len(all_)), b""
     for m, fs in all_.items():
         head += m.encode().ljust(32, b"\0") + struct.pack("<I", len(fs))
         for n, b in fs.items():
             head += n.encode().ljust(32, b"\0") + struct.pack("<II", at + len(data), len(b))
             data += b
-    models.write_bytes(head + data)
-    made.write_text(what, encoding="utf-8")
-    return lib, models
+    return head + data
+
+
+def hears():
+    """The speech model for the HID-Fi itself, out of the installed Arduino core."""
+    found = sorted(Path(esptool()).parents[2].glob("esp32s3-libs/*/esp_sr/srmodels.bin"))
+    if not found:
+        stop("the Arduino core has no speech models for the ESP32-S3")
+    b, all_, at = found[-1].read_bytes(), {}, 4
+    for _ in range(struct.unpack_from("<I", b)[0]):
+        m, k = b[at:at + 32].split(b"\0")[0].decode(), struct.unpack_from("<I", b, at + 32)[0]
+        at += 36
+        all_[m] = {}
+        for _ in range(k):
+            start, n = struct.unpack_from("<II", b, at + 32)
+            all_[m][b[at:at + 32].split(b"\0")[0].decode()] = b[start:start + n]
+            at += 40
+    return packed({m: all_[m] for m in HEARS_MODELS})
+
+
+def chained(b):
+    """stock.h Sum: every sector is hashed together with the sum so far."""
+    h = bytes(32)
+    for i in range(0, len(b), SECTOR):
+        h = hashlib.sha256(h + b[i:i + SECTOR]).digest()
+    return h
 
 
 def sources():
@@ -172,17 +205,22 @@ def pack(a):
                  "app.bin": app, "ear.bin": ear()[1].read_bytes(), "version": v.encode(), "news": news.encode(),
                  "sources": sources().encode(), "LICENSE-esp-sr.txt": (OUT / "ear" / "esp-sr" / "LICENSE").read_bytes()}.items():
         (out / n).write_bytes(b)
+    model = hears()
+    (out / "model.bin").write_bytes(model)
+    model_sheet = b"HFM1" + struct.pack("<III", 0, HEARS, len(model)) + chained(model)
     x, y, z = map(int, v.split("."))
     table = b"".join(hashlib.sha256(app[i:i + SECTOR]).digest()[:16] for i in range(0, len(app), SECTOR))
     sheet = b"HFU1" + struct.pack("<BBHII", 1, 1, 0, x << 16 | y << 8 | z, len(app)) + hashlib.sha256(table).digest()
     (out / "sheet.bin").unlink(missing_ok=True)
+    (out / "model-sheet.bin").unlink(missing_ok=True)
     if a.key:
         from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import ec
         from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
         key = serialization.load_pem_private_key(Path(a.key).read_bytes(), None)
-        r, s = decode_dss_signature(key.sign(sheet, ec.ECDSA(hashes.SHA256())))
-        (out / "sheet.bin").write_bytes(sheet + r.to_bytes(32, "big") + s.to_bytes(32, "big"))
+        for name, what in (("sheet.bin", sheet), ("model-sheet.bin", model_sheet)):
+            r, s = decode_dss_signature(key.sign(what, ec.ECDSA(hashes.SHA256())))
+            (out / name).write_bytes(what + r.to_bytes(32, "big") + s.to_bytes(32, "big"))
     print(f"Mini {v}{' (test build)' if a.bench else ''}, {len(app)} bytes, {'signed' if a.key else 'not signed: only over the cable'}, in {out}")
     return out
 

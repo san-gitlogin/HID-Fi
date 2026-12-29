@@ -87,6 +87,10 @@ void hmc_line_state(void* l, uint32_t now, bool* friends, bool* same, bool* kept
 void hmc_line_there(void* l, int node, uint32_t now, uint8_t* is, uint8_t* mic, uint16_t* ago, uint32_t* version) { const auto s = ((LineBox*)l)->l.state(node, now); *is = s.is; *mic = s.mic; *ago = s.ago; *version = s.version; }
 // A new program for the Minis, over this line. sheet: 112 bytes, app: as long as the sheet says; both stay where they are as long as the line lives. false: that is no sheet for that program
 bool hmc_line_give(void* l, const uint8_t* sheet, size_t ns, const uint8_t* app, size_t na) { Sheet s; if (ns != SHEET + SIG || !s.get(sheet) || s.size != na) return false; return ((LineBox*)l)->l.giver.begin(sheet, app); }
+// The speech model for the HID-Fi's own ear, over this line; it takes it only when it has none. As with hmc_line_give.
+bool hmc_line_model(void* l, const uint8_t* sheet, size_t ns, const uint8_t* b, size_t nb) { StockSheet s; if (ns != SHEET + SIG || !s.get(sheet) || s.size != nb) return false; return ((LineBox*)l)->l.stock.begin(sheet, b); }
+// state as in hmc_line_giving
+int hmc_line_modelling(void* l, uint32_t* got, uint32_t* all) { const StockGiver& g = ((LineBox*)l)->l.stock; *got = g.there; *all = g.s.size; return g.sheet && g.mine ? g.state : 0; }
 void hmc_line_give_end(void* l) { ((LineBox*)l)->l.giver.end(); }
 // state: 0 nothing, 1 on its way to the HID-Fi, 2 there, 3 it arrived damaged. got of all: bytes at the HID-Fi
 int hmc_line_giving(void* l, uint32_t* got, uint32_t* all) { const Giver& g = ((LineBox*)l)->l.giver; *got = g.there; *all = g.s.size; return g.sheet && g.mine ? g.state : 0; }

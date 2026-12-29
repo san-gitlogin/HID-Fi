@@ -30,6 +30,7 @@
 #include "meaning.h"
 #include "pair.h"
 #include "peers.h"
+#include "stock.h"
 #include "courier.h"
 #include "roll.h"
 namespace hm {
@@ -685,6 +686,7 @@ struct CoreLine {
         if (q.empty() && friends && giving < 0) {
             uint8_t m[PEER_MOST];
             if (const size_t n = giver.next(now, m)) say(m, n, now);
+            else if (const size_t k = stock.next(now, m)) say(m, k, now);  // or the speech model for the HID-Fi itself
         }  // a new program for the Minis, when there is nothing else to say
         if (q.empty()) return false;
         w = std::move(q.front());
@@ -692,6 +694,7 @@ struct CoreLine {
         return true;
     }
     Giver giver;
+    StockGiver stock;
     // The Core has said nothing for so long that this line is dead, or nobody of this home is there.
     bool dead(uint32_t now) const { return now - heardAt > (friends ? 20000u : 8000u); }
     void in(const uint8_t* b, size_t n, uint32_t now) {
@@ -717,6 +720,10 @@ struct CoreLine {
         }
         if (t == 'Q') {
             giver.heard(x, xn, now);
+            return;
+        }
+        if (t == 'N') {
+            stock.heard(x, xn, now);
             return;
         }
         if (t == 'R' && xn % 7 == 1) {

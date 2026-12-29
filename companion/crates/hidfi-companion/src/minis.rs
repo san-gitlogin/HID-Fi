@@ -272,6 +272,8 @@ pub struct Program {
     pub sheet: Option<&'static [u8]>,
     /// What is new in it, for a person. May be empty.
     pub news: &'static str,
+    /// The speech model for a HID-Fi's own ear and its signed sheet (stock.h): sheet, model.
+    pub model: Option<(&'static [u8], &'static [u8])>,
 }
 impl Program {
     /// 8 bits each, as the Minis say theirs: 0x000102 is 0.1.2.
@@ -934,6 +936,8 @@ impl Run {
             self.lines.forget(home);
         }
         let there = self.lines.there(home, &self.nodes, now);
+        self.lines
+            .bring_model(home, self.cables.program().and_then(|p| p.model));
         let moved = self.lines.giving_moved(home) | (there != self.there);
         self.there = there;
         if news {

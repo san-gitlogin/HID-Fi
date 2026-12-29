@@ -152,6 +152,8 @@ pub struct Lines {
     /// The new program that is being brought to the Minis, and what is known of it: to the HID-Fi in percent, who has it, who gave up.
     program: Option<Program>,
     given: Vec<usize>,
+    /// The lines that were offered the speech model.
+    modelled: Vec<usize>,
     percent: u8,
     gave_up: Vec<i32>,
 }
@@ -230,6 +232,7 @@ impl Lines {
         self.open.clear();
         self.asked.clear();
         self.given.clear();
+        self.modelled.clear();
     }
     /// `cores`: address and web address of the home's HID-Fis that can be reached now. -> something new came: save the house.
     pub fn tick(
@@ -320,6 +323,7 @@ impl Lines {
             self.open.retain(|k, _| k.0 != o.line);
             self.asked.retain(|a| a.line != o.line);
             self.given.retain(|l| *l != o.line);
+            self.modelled.retain(|l| *l != o.line);
         }
         self.tried.insert(mac.into(), Instant::now());
     }
@@ -486,6 +490,16 @@ impl Lines {
             home.give_no_more(l);
         }
         (self.program, self.percent, self.gave_up) = (p, 0, vec![]);
+    }
+    /// Every HID-Fi of the home without a speech model of its own gets it, without being asked: it understands the simple
+    /// sentences when no computer is there.
+    pub fn bring_model(&mut self, home: &mut Home, model: Option<(&'static [u8], &'static [u8])>) {
+        let Some((sheet, model)) = model else { return };
+        for o in self.on.values() {
+            if !self.modelled.contains(&o.line) && home.give_model(o.line, sheet, model) {
+                self.modelled.push(o.line);
+            }
+        }
     }
     /// Also to one whose line was opened only now. True: something new is known.
     pub fn giving_moved(&mut self, home: &mut Home) -> bool {

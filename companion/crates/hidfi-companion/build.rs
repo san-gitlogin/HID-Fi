@@ -70,7 +70,17 @@ fn mini_program() {
         } else {
             "None"
         };
-        code += &format!(", news: {:?} }});\n", news.trim());
+        code += &format!(", news: {:?}, model: ", news.trim());
+        let model = ["model-sheet", "model"].map(|n| {
+            let from = d.join(format!("{n}.bin"));
+            println!("cargo:rerun-if-changed={}", from.display());
+            fs::copy(&from, out.join(format!("mini-{n}.bin"))).is_ok()
+        });
+        code += if model == [true, true] {
+            "Some((include_bytes!(concat!(env!(\"OUT_DIR\"), \"/mini-model-sheet.bin\")), include_bytes!(concat!(env!(\"OUT_DIR\"), \"/mini-model.bin\")))) });\n"
+        } else {
+            "None });\n"
+        };
     }
     fs::write(out.join("mini_program.rs"), code).unwrap();
 }

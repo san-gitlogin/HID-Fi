@@ -1320,6 +1320,7 @@ fn program() -> Program {
         version: "1.0",
         sheet: None,
         news: "",
+        model: None,
         parts: hidfi_flash::mini::Parts {
             boot: keep(image(3000)),
             table: keep(table),
