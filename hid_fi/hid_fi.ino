@@ -83,6 +83,7 @@
 #include <WiFiUdp.h>      // D-35: the Wake-on-LAN packet
 #include <WebServer.h>
 #include <WebSocketsServer.h>
+#include "slow_client.h"
 #include <ESPmDNS.h>
 #include <Preferences.h>
 // Station list and NVS statistics are not exposed by the Arduino layer, so these
@@ -174,8 +175,9 @@ void wsTell(String& out);                    // an event for the pages that have
 // watch window each - showed "offline" with a PIN box that could never work.
 static_assert(WEBSOCKETS_SERVER_CLIENT_MAX == WS_MAX_CLIENTS,
               "hid_fi/build_opt.h must set -DWEBSOCKETS_SERVER_CLIENT_MAX to WS_MAX_CLIENTS");
-WebServer        webServer(80);
-WebSocketsServer webSocket(81);
+PatientServer    webServer(80);
+PatientSockets   webSocket(81);
+static PageOut   pageOut;
 String  mdnsName  = "";
 String  authToken = "";                  // empty = no PIN; WiFi clients unrestricted
 // Wrong-PIN lockout is kept PER DEVICE (by IP address), so a stranger guessing
@@ -1670,6 +1672,8 @@ void loop() {
         dropUnsignedSockets();
         SEC_END(1)
         webServer.handleClient();
+        pageOut.tick();
+        webSocket.tick();
         SEC_END(2)
         netMoveTick();             // a move asked for now, once its answer has left
         netRouterTick();           // D-16: which router this network is behind
@@ -2404,7 +2408,7 @@ void staScheduleRetry() {
 // a device on the same network that had not signed in still read the output of terminal tasks (found by the Mini project's bench).
 void wsTell(String& out) {
     if (!wifiEnabled) return;
-    for (int i = 0; i < WS_MAX_CLIENTS; i++) if (wsAuthed[i] && webSocket.clientIsConnected(i)) webSocket.sendTXT(i, out);
+    for (int i = 0; i < WS_MAX_CLIENTS; i++) if (wsAuthed[i] && webSocket.takes(i)) webSocket.sendTXT(i, out);
 }
 static void broadcastJson(const JsonDocument& doc) {
     String out;
@@ -3444,7 +3448,7 @@ void setupWebRoutes() {
         return next();
     });
     webServer.on("/", HTTP_GET, []() {
-        webServer.send_P(200, "text/html", WEB_INTERFACE);
+        pageOut.begin(webServer.client(), "text/html", WEB_INTERFACE, sizeof(WEB_INTERFACE) - 1);   // 600 KB, a bite at a time: nobody waits for a slow phone
     });
     
     // POST /api/command — accepts same JSON as serial
@@ -4003,7 +4007,7 @@ void sendJson(const JsonDocument& doc) {
 // Taken by value: WebSocketsServer::sendTXT wants a non-const String&.
 void replyRaw(String out) {
     if (cmdSource == SRC_WS) {
-        if (wsClientNum >= 0) webSocket.sendTXT((uint8_t)wsClientNum, out);
+        if (wsClientNum >= 0 && webSocket.takes((uint8_t)wsClientNum)) webSocket.sendTXT((uint8_t)wsClientNum, out);
     } else if (cmdSource == SRC_HTTP) {
         webServer.send(200, "application/json", out);
     }

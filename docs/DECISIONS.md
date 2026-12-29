@@ -1876,9 +1876,7 @@ Meanwhile the main loop on core 1, with the keyboard and the mouse, answered wit
 - The update check runs at the idle task's own priority: they take turns.
 - One place decides (`hid_fi/overload.*`); the exception for the speech library is gone.
 
-**What stays:** a page or a computer that is connected and takes nothing any more, as in such a flood, is waited for up to 10 s by the main loop (the network library's own patience), as in every version.
-A phone that has left is dropped after half a minute and hardly ever gets there. To be changed after v6.0: it is the way of every key from a page. Without one, 70 s at 16 Mbit/s:
-960 answers on the cable, the slowest after 0.07 s.
+**With it:** 70 s at 16 Mbit/s, nobody connected: 960 answers on the cable, the slowest after 0.07 s.
 
 **Guarded by:**
 - `tests/unit/test_overload.py::test_a_task_that_hangs_is_found_after_a_minute`
@@ -1906,3 +1904,23 @@ carry, and each lost packet costs a second or more. After 1.5 s of silence the s
 **Guarded by:**
 - `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught` (parts pack, sound, ladder)
 - `tests/board/test_busy_air.py::test_what_is_said_gets_through_busy_wifi`
+
+## D-69 · 2026-12-30 · Nobody waits for a phone that has gone
+
+**What happened:** the flood of D-67 showed the main loop, where the keyboard and the mouse live, waiting for more than 14 s. The reason needed no flood: a phone that
+asked for the page and left the WiFi held it for 10 s (the network library waits ten times one second for a connection that takes nothing), half a request for 5 s,
+three phones for 20 s. Every ordinary load of the page held it for 1.1 s. Anybody on the network could do it, without the PIN. In every version before.
+
+**Decided** (`hid_fi/slow_client.*`):
+- The page goes out a bite whenever the phone takes one, up to four phones at the same time; whoever takes nothing for 15 s is let go.
+- A request is read when all of it has come. One that does not get there within 5 s is let go, and nobody waited.
+- Before a message to a live line the board looks whether it takes anything. One that is stuck for 2.5 s is closed; the page opens it again by itself.
+- Half a first line on the live port is waited for 2 s, inside the library.
+
+**Result:** the slowest answer on the cable with one, or six, such phones is under 0.3 s; the page takes as long as before (1.1 s).
+
+**Guarded by:**
+- `tests/board/test_gone_phone.py::test_a_phone_that_is_gone_holds_nobody_up`
+- `tests/board/test_gone_phone.py::test_the_page_arrives_whole_and_the_keyboard_goes_on_meanwhile`
+- `tests/board/test_gone_phone.py::test_a_request_in_pieces_is_understood`
+- `tests/static/test_slow_client.py::test_nothing_is_sent_to_a_page_without_a_look`

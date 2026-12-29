@@ -72,8 +72,7 @@ def test_a_flood_never_restarts_it_and_it_answers_at_once(board):
             assert now >= up, f"it restarted: {board.status()['reset_reason']}"
             up = now
             time.sleep(.2)
-    # A computer that is connected (HID-Fi Companion on this one) and takes nothing any more is waited for up to 10 s: D-67
-    assert sorted(slow)[int(len(slow) * .95)] < .15 and sorted(slow)[-3] < 1 and max(slow) < 12, f"the cable waited: {sorted(slow)[-5:]}"
+    assert sorted(slow)[int(len(slow) * .95)] < .15 and max(slow) < 4, f"the cable waited: {sorted(slow)[-5:]}"
     end = time.time() + 30
     while True:
         try:

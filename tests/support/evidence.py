@@ -54,6 +54,8 @@ MUST_PASS = (
     "test_minis_updates_and_limits.py::test_a_house_with_all_the_minis_there_can_be",
     "test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once",                       # D-67
     "test_busy_air.py::test_what_is_said_gets_through_busy_wifi",                                    # D-68
+    "test_gone_phone.py::test_a_phone_that_is_gone_holds_nobody_up",                                 # D-69
+    "test_gone_phone.py::test_the_page_arrives_whole_and_the_keyboard_goes_on_meanwhile",
     "test_overload.py::test_a_task_that_hangs_is_found_after_a_minute",
     "test_mini_build.py::test_packed_and_signed_it_passes_the_release_check_and_the_test_build_does_not",
 )

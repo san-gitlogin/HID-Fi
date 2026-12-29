@@ -27,5 +27,5 @@ def test_an_event_goes_only_to_sockets_that_have_signed_in():
     t = code(FW / "hid_fi.ino")
     i = t.index("void wsTell(String& out) {")
     body = t[i:t.index("\n}", i)]
-    assert re.search(r"if \(wsAuthed\[i\] && webSocket\.clientIsConnected\(i\)\) webSocket\.sendTXT\(i, out\);", body)
+    assert re.search(r"if \(wsAuthed\[i\] && webSocket\.takes\(i\)\) webSocket\.sendTXT\(i, out\);", body)
     assert body.count("sendTXT") == 1
