@@ -1,4 +1,5 @@
 """Writes the words on the rendered scene: python3 tools/diagram/label.py <scene.png>  ->  docs/assets/architecture-light.png, architecture-dark.png
+The scene is rendered in Blender from models of the real boards, traced from photos; those models are not part of this repository.
 macOS only (its own typeface). Every sentence here is a promise: what it says has to be true and tested."""
 import json
 import sys
@@ -25,11 +26,11 @@ TITLE, BODY = font(42, 680), font(33, 430)
 # part: where the words stand, the corners of its line after the part, title, lines, in colour?
 LABELS = {
     "mini": ((90, 70), [(None, 222)], "HID-Fi Mini", ["Hears \u201cHi ESP\u201d in any room.", "One button, one light. Up to 47"], True),
-    "radio": ((90, 890), [(None, 880)], "Its own radio", ["Encrypted, straight to your HID-Fi.", "No WiFi password, no cloud"], False),
-    "phone": ((620, 70), [(890, None)], "Your phone", ["The dashboard, in", "any browser"], False),
-    "hidfi": ((640, 890), [(None, 880)], "HID-Fi", ["Types and clicks for you, and", "passes on what you say"], True),
-    "usb": ((1110, 890), [(None, 880)], "USB", ["Just a keyboard and a mouse: no driver,", "and it works on the lock screen"], False),
-    "computer": ((1290, 70), [(None, 222)], "Your computer", ["HID-Fi Companion understands you,", "and asks your AI if you allow it"], False),
+    "radio": ((90, 1150), [(None, 1140)], "Its own radio", ["Encrypted, straight to your HID-Fi.", "No WiFi password, no cloud"], False),
+    "phone": ((575, 70), [(690, None), (None, 222)], "Your phone", ["The dashboard,", "in any browser"], False),
+    "hidfi": ((640, 1150), [(None, 1140)], "HID-Fi", ["Types and clicks for you, and", "passes on what you say"], True),
+    "usb": ((1110, 1150), [(None, 1140)], "USB", ["Just a keyboard and a mouse: no driver,", "and it works on the lock screen"], False),
+    "computer": ((1270, 70), [(None, 222)], "Your computer", ["HID-Fi Companion understands you,", "and asks your AI if you allow it"], False),
 }
 for mode, ground, ink, soft, hot in (("light", "#F4F2EE", "#16151A", "#5D5A63", "#0B6FBE"), ("dark", "#1E1D23", "#F4F2EE", "#A9A6B0", "#35C6FF")):
     i = Image.new("RGB", (W, H), ground)
