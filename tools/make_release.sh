@@ -20,6 +20,10 @@ python3 tools/release_ready.py || exit 1
 BUILD=hid_fi/build
 grep -q "hid_fi_$TAG" "$BUILD/hid_fi.ino.bin" 2>/dev/null \
     || { echo "the last build is not $TAG - run ./flash_esp.sh -c (or arduino-cli compile) first"; exit 1; }
+# Nobody's name (2026-12-29: v5.1 held the path of the computer it was built on).
+if LC_ALL=C grep -aqE "/(Users|home)/[a-z]" "$BUILD/hid_fi.ino.bin"; then
+    echo "the last build holds a path of the computer it was built on - build it with ./flash_esp.sh -c"; exit 1
+fi
 # The version alone is not enough: on 2026-12-23 the last build said v4.9 but was made before a dashboard fix.
 # hid_fi/src too: the Minis' rules lie there (2026-12-29), but not the build folder itself.
 newer=$(find hid_fi/ -path hid_fi/build -prune -o -type f \( -name '*.ino' -o -name '*.h' -o -name '*.cpp' -o -name 'partitions.csv' \) \

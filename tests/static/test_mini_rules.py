@@ -27,9 +27,9 @@ def test_a_mini_believes_the_keys_of_the_releases_and_no_other():
     maker = (MINI / "maker.h").read_text(encoding="utf-8")
     i = maker.index("MAKERS[][65] = {") + 16
     people, bench = maker[i:maker.index("\n};", i)].split("#ifdef HM_BENCH_KEY")
-    mine = [numbers(k) for k in re.findall(r"\{(.*?)\}", people)]
+    mine = [numbers(k) for k in re.findall(r"\{(.*?)\}", people, re.S)]
     assert mine == theirs and len(theirs) >= 1 and all(len(k) == 65 for k in mine)
-    assert len(re.findall(r"\{(.*?)\}", bench)) == 1, "one key for the tests, behind its switch"
+    assert len(re.findall(r"\{(.*?)\}", bench, re.S)) == 1, "one key for the tests, behind its switch"
 
 
 def test_nothing_that_builds_for_people_knows_the_benchs_key():
@@ -54,3 +54,19 @@ def test_the_shared_rules_know_no_board():
     for f in files:
         t = re.sub(r"//.*", "", f.read_text(encoding="utf-8"))
         assert not re.search(r"\b(Arduino\.h|WiFi\.|esp_now_|xQueue|millis\(\)|Serial\.)", t), f"{f.name} is not only rules"
+
+
+def test_the_minis_loop_keeps_no_time_to_compare_later():
+    """A time taken before a message came in lies before the message's own: the difference is 49 days (four times on 2026-12-28/29)."""
+    s = (paths.REPO / "mini" / "firmware" / "firmware.ino").read_text(encoding="utf-8")
+    body = re.sub(r"//.*", "", s[s.index("\nvoid loop() {"):])
+    assert not re.search(r"=\s*millis\(\)", body)
+
+
+def test_nothing_of_the_mini_names_a_computer_or_a_person():
+    files = [f for d in ("mini", "hid_fi/src/mini") for f in (paths.REPO / d).rglob("*")
+             if f.is_file() and ".build" not in f.parts and "__pycache__" not in f.parts]
+    assert len(files) > 40
+    for f in files:
+        t = f.read_text(encoding="utf-8")
+        assert not re.search(r"/Users/|/Volumes/|usbmodem\d|([0-9A-F]{2}:){5}[0-9A-F]{2}", t), f

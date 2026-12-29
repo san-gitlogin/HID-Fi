@@ -1,0 +1,16 @@
+# The rules, the Mini's program and the simulations look alike: clang-format -i <file>
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 130
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: true
+SortIncludes: false
+ReflowComments: true
+DerivePointerAlignment: false
+PointerAlignment: Left
+SpacesBeforeTrailingComments: 2

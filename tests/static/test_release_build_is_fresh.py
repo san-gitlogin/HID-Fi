@@ -74,3 +74,12 @@ def test_the_throwaway_repository_never_touches_the_one_a_hook_names(tmp_path, m
     _run(_repo(inner))
     assert sorted((str(f), f.read_bytes()) for f in outer.rglob("*") if f.is_file()) == before
     assert (inner / ".git").is_dir()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the release is made on a Mac or Linux")
+def test_a_build_with_somebodys_path_in_it_is_refused(tmp_path):
+    tmp = _repo(tmp_path)
+    image = tmp / "hid_fi" / "build" / "hid_fi.ino.bin"
+    image.write_bytes(b"hid_fi_v9.9\0\xff//Users/" + b"somebody/Library/core.c\0")
+    code, out = _run(tmp)
+    assert code != 0 and "a path of the computer" in out, out

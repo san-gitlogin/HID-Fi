@@ -669,6 +669,7 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | [docs/LEGACY_DEVICES.md](docs/LEGACY_DEVICES.md) | Which phones, tablets and browsers work, the old-browser layer, input latency, testing a real device |
 | [docs/COMPANION.md](docs/COMPANION.md) | HID-Fi Companion: install it on macOS, Windows or Linux, pair, watch, fix problems |
 | [docs/MINI.md](docs/MINI.md) | HID-Fi Mini, a small board in each room that hears you and presses for you: parts, wires, first start (not released yet) |
+| [mini/README.md](mini/README.md) | The Mini's code: where what is, how a rule is changed, building and testing |
 | [docs/AGENT_CONTROL.md](docs/AGENT_CONTROL.md) | Driving a computer from an AI agent: actions, steps, MCP |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the firmware and dashboard fit together |
 | [SECURITY.md](SECURITY.md) | Threat model, and what is deliberately not protected |

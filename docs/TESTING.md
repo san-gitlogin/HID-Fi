@@ -962,11 +962,12 @@ The dashboard side (Screen tab, wall, watch mode) is in `tests/ui/bdd/features/s
 
 | What | Command |
 |---|---|
-| The rules the Mini, the board and the Companion share | `cargo test -p hidfi-mini` in `companion/` |
+| The rules the Mini, the board and the Companion share: simulated homes, 228 planted faults | `python3 mini/sim/run.py`, or `pytest tests/unit/test_mini_sim.py` |
+| The same rules as the Companion uses them | `cargo test -p hidfi-mini` in `companion/` |
+| The Mini's program: builds, fits, is packed and signed as a release needs it | `python3 -m pytest tests/compile/test_mini_build.py` |
 | Setting up, names, a second computer, requests, updates | `cargo test -p hidfi-companion --lib minis` in `companion/` |
 | The window with none, one and 47 of them | `python3 -m pytest tests/ui/companion/test_window.py` |
 | The page on the dashboard | `python3 -m pytest tests/ui/bdd/test_minis.py`, and `tests/ui/responsive/test_minis_perf.py` for a slow phone |
 | Keys, the bench's key, the ear's library | `python3 -m pytest tests/static/test_mini_rules.py` |
 
-The simulated homes with their planted faults and the tests on real boards are in the Mini's own project. Their results are written down
-for a release with `tools/release_ready.py --record mini "..."` and `--record mini-update "..."`; without both there is no release.
+What only real boards can show is run before a release and written down with `tools/release_ready.py --record mini "..."` and `--record mini-update "..."`; without both there is no release.

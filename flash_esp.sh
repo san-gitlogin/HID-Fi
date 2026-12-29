@@ -37,6 +37,8 @@
 # ============================================================================
 set -euo pipefail
 
+# The core writes its own path into the program, and with it the name of whoever built it (v5.1 and before): it becomes "~".
+NOBODY="-ffile-prefix-map=$HOME=~"
 FQBN='esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,PSRAM=opi,FlashSize=16M,UploadSpeed=921600,PartitionScheme=custom'
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SKETCH="$HERE/hid_fi"
@@ -183,7 +185,7 @@ if [ "$COMPILE" -eq 1 ]; then
   CLEAN=""
   [ "$(cat "$BUILD/.build_opt.sha256" 2>/dev/null || true)" = "$OPT_SUM" ] || CLEAN="--clean"
   # shellcheck disable=SC2086  # $CLEAN is one flag or nothing
-  if ! arduino-cli compile $CLEAN --fqbn "$FQBN" --output-dir "$BUILD" "$SKETCH"; then
+  if ! arduino-cli compile $CLEAN --fqbn "$FQBN" --build-property "compiler.c.extra_flags=$NOBODY" --build-property "compiler.cpp.extra_flags=$NOBODY" --output-dir "$BUILD" "$SKETCH"; then
     bad "Compile failed."; exit 2
   fi
   printf '%s\n' "$OPT_SUM" > "$BUILD/.build_opt.sha256"

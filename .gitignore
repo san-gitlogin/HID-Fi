@@ -40,3 +40,7 @@ tests/.build/
 tests/.build
 tests/.reports/
 dist/
+
+# The Mini: what mini/mini.py fetches and builds
+mini/.build/
+mini/.build
