@@ -936,15 +936,16 @@ body.fsmode .tabbar,body.fsmode .topbar{display:none}
 .frchk{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;font-size:14px;line-height:1.4;cursor:pointer}
 .frchk input{width:28px;height:28px;flex:none;margin:0;accent-color:var(--bad)}
 .frbig{width:100%;min-height:52px;font-size:16px}
-.netaway{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 14px 0;padding:12px 14px;border-radius:var(--r);
+.netaway{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 var(--mt);padding:12px 14px;border-radius:var(--r);
   background:rgba(255,176,46,.10);border:1px solid rgba(255,176,46,.32)}
 .netaway[hidden]{display:none}
 /* D-24: a terminal task running on the computer - every phone sees it, with Stop */
-.taskbanner{display:flex;gap:10px;align-items:center;margin:10px 14px 0;padding:10px 14px;border-radius:var(--r);
+.taskbanner{display:flex;gap:10px;align-items:center;margin:0 0 var(--mt);padding:10px 14px;border-radius:var(--r);
   background:rgba(74,163,255,.12);border:1px solid rgba(74,163,255,.35)}
 .taskbanner[hidden]{display:none}
 .taskbanner.ai{background:rgba(180,120,255,.12);border-color:rgba(180,120,255,.38)}
-.taskbanner .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.taskbanner .tx{flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.35;overflow-wrap:anywhere}
+.taskbanner.ai .tx{-webkit-line-clamp:4}
 /* D-31: Computer tasks - one short card: a search that also asks, a tab per kind, rows that say what each does.
    Touch targets 44px and more, text never cut (a description wraps), nothing runs from the card. */
 .taskfind{display:flex;align-items:center;gap:10px;margin-top:12px;padding:0 14px;min-height:50px;border-radius:12px;

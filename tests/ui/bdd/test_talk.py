@@ -912,3 +912,19 @@ def reads_not(ctx, text):
 @then(parsers.parse('the conversation reads "{text}" once'))
 def reads_once(ctx, text):
     assert _log(ctx).count(text) == 1, _log(ctx)
+
+
+@then("all of it can be read on a small phone, with room to what is below it")
+def bar_fits(ctx):
+    """Seen on the owner's iPhone, 2026-12-29: "Claude needs a...", and the bar stuck to the card below it."""
+    page = ctx["ui"].page
+    was = page.viewport_size
+    for width in (375, 320):
+        page.set_viewport_size({"width": width, "height": 667})
+        page.wait_for_timeout(200)
+        b = page.evaluate("""() => { const t = document.getElementById('talkBarText'), r = document.createRange(); r.selectNodeContents(t);
+            const bar = document.getElementById('talkBar').getBoundingClientRect(), box = t.getBoundingClientRect(), all = r.getBoundingClientRect();
+            const next = [...document.querySelectorAll('main > .view.on .card')].map(c => c.getBoundingClientRect().top).filter(y => y >= bar.bottom - 1);
+            return {cut: all.height > box.height + 1 || all.width > box.width + 1, gap: Math.min(...next) - bar.bottom}; }""")
+        assert not b["cut"] and b["gap"] >= 8, (width, b)
+    page.set_viewport_size(was)

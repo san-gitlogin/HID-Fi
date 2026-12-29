@@ -796,6 +796,7 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     Then "#talkBar" is on the screen
     When the AI of that task asks "Which folder?" with "The old one" or "Both"
     Then the bar says "needs an answer from you"
+    And all of it can be read on a small phone, with room to what is below it
     When I open the "AI" tab
     And I tap "Both" in the conversation
     Then the computer is told {"t": "answer", "text": "Both"}
