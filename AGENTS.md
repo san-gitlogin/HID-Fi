@@ -37,6 +37,11 @@ hid_fi/
   hid_fi.ino           all firmware: transports, dispatch, HID, NVS
   web_ui.h                     the entire dashboard as one PROGMEM string
   unlock_client.py             CLI for the board over serial or WiFi
+  mini.h                       this board as the Core of a home of Minis (docs/MINI.md)
+  src/mini/                    THE rules of the Minis: the board, the Mini and the Companion compile the same files
+mini/                          HID-Fi Mini (ESP32-C3): its program, simulated homes, mini.py. Read mini/README.md first
+companion/                     HID-Fi Companion (Rust): crates/hidfi-mini wraps the rules, hidfi-companion/src/minis* uses them
+android/                       HID-Fi Pocket
 tests/
   run.py                       THE test command - picks tiers, runs pytest, prints the table
   conftest.py  pytest.ini      fixtures, tier markers, the safety rules
@@ -53,6 +58,9 @@ tests/
 docs/
   HARDWARE.md  FLASHING.md  MACOS.md  COMMANDS.md  ARCHITECTURE.md
 ```
+
+**A rule of the Minis is written once**, in `hid_fi/src/mini/`, and never again in Rust, JavaScript or the Mini's sketch. Each has a number and a planted
+fault; `python3 mini/sim/run.py` has to catch it. What goes over the air is read by boards with an older program too: add, never change in place.
 
 **`web_ui.h` is the dashboard.** HTML, CSS, JavaScript and an SVG icon sprite, in
 one C raw string literal delimited `R"rawliteral( ... )rawliteral"`. It is

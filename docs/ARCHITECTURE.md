@@ -408,3 +408,24 @@ viewer. The board pairs the app (X25519 with a six-digit comparison code), lists
 it to signed-in dashboards, and signs one-use tickets that carry the app's
 certificate fingerprint, so a dashboard can tell the real app from anyone in
 between. Details: `companion/DESIGN.md`.
+
+## HID-Fi Mini: a home of small boards
+
+> Not released yet.
+
+```
+ Mini (ESP32-C3)  --ESP-NOW, sealed-->  HID-Fi (Core)  --TCP 8786, sealed-->  HID-Fi Companion
+ microphone, button, light              book of the home, orders,             writes down what was said, decides what
+ "Hi ESP" wakes it                      simple sentences by itself            it means, AI for the computer
+                                              |
+                                              +-- the dashboard's Minis page
+```
+
+- **One set of rules**, `hid_fi/src/mini/`, plain C++ without a radio or a clock: compiled into the Mini, the board and, behind a C interface, the Companion
+  (`companion/crates/hidfi-mini`). `mini/README.md` says which file is what.
+- **On the board** everything of it runs in a task of its own on core 0 with its memory in PSRAM. `loop()` only hands over what was typed and told
+  (`hid_fi/mini.h`); a page that asks for the list waits at most 8 ms for the lock and is told `busy` otherwise. Without a home nothing of it runs.
+- **Nobody is the only one who knows.** Every HID-Fi and every computer of a home has the whole book; it is merged entry by entry, so that any of them can be away.
+- **Who understands a sentence** (`ladder.h`): the best helper that is there. If it falls silent or may not do it, the next one gets the same sentence from its
+  beginning. After the first order nobody else gets it, or it would be done twice.
+- **WiFi and ESP-NOW share one radio**, so the board sends without AMPDU (D-65).
