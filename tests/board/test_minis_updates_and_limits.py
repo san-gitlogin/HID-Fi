@@ -165,7 +165,7 @@ def test_a_house_with_all_the_minis_there_can_be(board, request):
         until("and written down", lambda: not core()["unsaved"], 60)
         names, at = [], 1
         while at:
-            page = core(cmd="mini_list", **{"from": at})
+            page = until("the list, or busy for a moment: the page asks again too", lambda: (p := core(cmd="mini_list", **{"from": at})) and "nodes" in p and p, 5)
             names += [n["name"] for n in page["nodes"]]
             at = page.get("next")
         assert names == [f"Mini {i}" for i in range(1, 48)]
@@ -224,8 +224,15 @@ def test_a_hidfi_without_a_speech_model_gets_it_from_the_app(board, ports, tmp_p
         print(f"the speech model came in {time.time() - t:.0f} s")
         h.app.quit()
         until("nobody else listens", lambda: h.core()["ears"] == 0, 60)
-        lamp = [h.says(f"Turn {x} the kitchen light.", "Moira", 1.6)[mb.LIGHT] for x in ("on", "off", "on", "off")]
-        assert 100 in lamp, f"it understood none of four: {lamp}"
+        # Its own ear is modest, and which of these sentences it understands depends on the voice (15 of 25 with five voices, 2026-12-30): that
+        # it understands at all is what the model brought. last_end 1: understood, and the thing has done it (ladder.h ALL_DONE)
+        ends = []
+        for voice in ("Karen", "Moira"):
+            for x in ("on", "off"):
+                now = h.says(f"Turn {x} the kitchen light.", voice, 1.6)[mb.LIGHT]
+                ends.append(h.core()["last_end"])
+                assert ends[-1] != 1 or now == (100 if x == "on" else 0), f"told done, and the lamp is at {now}"
+        assert ends.count(1) >= 2, f"it understood too little: {ends}, {h.core()}"
     finally:
         h.end()
 

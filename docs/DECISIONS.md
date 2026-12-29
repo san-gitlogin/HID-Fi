@@ -1876,7 +1876,7 @@ Meanwhile the main loop on core 1, with the keyboard and the mouse, answered wit
 - The update check runs at the idle task's own priority: they take turns.
 - One place decides (`hid_fi/overload.*`); the exception for the speech library is gone.
 
-**What stays:** while a page is open or being closed in such a flood, the main loop can wait some seconds for the network, as in every version. Without one, 70 s at 16 Mbit/s:
+**What stays:** a page or a computer that is connected and takes nothing any more, as in such a flood, is waited for up to 5 s by the main loop, as in every version (2.6 s measured). Without one, 70 s at 16 Mbit/s:
 960 answers on the cable, the slowest after 0.07 s.
 
 **Guarded by:**

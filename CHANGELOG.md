@@ -10,7 +10,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 ## v6.0 - 2026-12-30
 
 - **HID-Fi Mini: one in every room.** A small ESP32-C3 board with a microphone, a button and a light that belongs to your HID-Fi. Say "Hi ESP, turn
-  on the kitchen light"; your own computer understands it, and HID-Fi knows the simple sentences when it is off. No WiFi password, no cloud. What to
+  on the kitchen light"; your own computer understands it, and when it is off, HID-Fi's own small ear still understands many of the simple sentences. No WiFi password, no cloud. What to
   buy, the wires, the first start and what it cannot do: [docs/MINI.md](docs/MINI.md).
 - **The AI on your computer, asked from any room** (off until you allow it): what changes something waits for your yes on the dashboard, which shows the question
   wherever it is open; "stop" stops it, and the Mini's light says how it stands.

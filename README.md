@@ -45,7 +45,7 @@ no rights to install anything on.
 
 **HID-Fi Mini: say it in any room, and your computer does it.** An inexpensive ESP32-C3 with a microphone, a button and a light.
 
-- **"Hi ESP, turn on the kitchen light."** Understood on your own computer. When that is off, HID-Fi itself still knows the simple sentences.
+- **"Hi ESP, turn on the kitchen light."** Understood on your own computer. When that is off, HID-Fi's own small ear still understands many of the simple sentences.
 - **Ask your computer's AI from the sofa,** if you allow it. What changes something waits for your yes, and "stop" stops it.
 - **One voice that two Minis hear is one request,** done by the nearer one. Two people at two Minis each get what they asked for, unless they begin in the very
   same moment: then one of them may have to say it again.
@@ -261,7 +261,7 @@ account, and nothing secret goes to the phone - each dashboard still asks for it
 A Mini is a small, inexpensive ESP32-C3 board with a microphone, a button and a light. It belongs to your HID-Fi and speaks only with it: no WiFi
 password, no cloud, no account.
 
-- **Say "Hi ESP, turn on the kitchen light."** Your own computer understands it. When it is off, HID-Fi still knows the simple sentences.
+- **Say "Hi ESP, turn on the kitchen light."** Your own computer understands it. When it is off, HID-Fi's own small ear still understands many of the simple sentences.
 - **"Hi ESP, how much space is left on this computer?"** goes to the AI on your computer, if you allow it. What changes something waits for your yes, and
   "stop" stops it. The Mini's light says how it stands.
 - **One button**, any shortcut on your computer, in about ten milliseconds.

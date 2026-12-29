@@ -67,12 +67,13 @@ def test_a_flood_never_restarts_it_and_it_answers_at_once(board):
         end = time.time() + 70
         while time.time() < end:
             t = time.time()
-            now = board.cmd({"cmd": "ping"}, "pong", timeout=5)["uptime"]
+            now = board.cmd({"cmd": "ping"}, "pong", timeout=8)["uptime"]
             slow.append(time.time() - t)
             assert now >= up, f"it restarted: {board.status()['reset_reason']}"
             up = now
             time.sleep(.2)
-    assert sorted(slow)[int(len(slow) * .95)] < .15 and max(slow) < 1, f"the cable waited: {max(slow):.2f} s"
+    # A computer that is connected (HID-Fi Companion on this one) and takes nothing any more is waited for up to 5 s, once: D-67
+    assert sorted(slow)[int(len(slow) * .95)] < .15 and sorted(slow)[-3] < 1 and max(slow) < 6, f"the cable waited: {sorted(slow)[-5:]}"
     end = time.time() + 30
     while True:
         try:
