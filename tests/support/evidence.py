@@ -46,6 +46,8 @@ MUST_PASS = (
     "test_many_small_packets_hw.py::test_many_small_packets_do_not_take_the_board_off_its_network",   # D-65
     "test_minis_with_companion.py::test_the_network_is_never_gone",                                  # D-65
     "test_minis_with_companion.py::test_no_word_of_it_is_anywhere",
+    "test_two_minis_at_once.py::test_one_voice_is_one_request_and_the_nearer_mini_does_it",
+    "test_two_minis_at_once.py::test_two_people_at_two_minis_both_get_what_they_asked_for",
     "test_minis_updates_and_limits.py::test_a_new_program_over_the_air",
     "test_minis_updates_and_limits.py::test_a_new_chip_becomes_a_mini_with_one_click",
     "test_minis_updates_and_limits.py::test_a_house_with_all_the_minis_there_can_be",

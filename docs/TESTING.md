@@ -981,6 +981,7 @@ python3 tests/run.py --tier board --board -- --mini-port <port> --second-mini-po
 | File | What it shows |
 |---|---|
 | `tests/board/test_minis_with_companion.py` | Pairing, names, speech, asking back, requests for the computer, muting, the button, a killed app, a second computer, a stolen HID-Fi, a network that stays, no word in any file |
+| `tests/board/test_two_minis_at_once.py` | One voice in reach of two Minis, two people at two Minis |
 | `tests/board/test_minis_updates_and_limits.py` | A new program over the air (one that works, one that crashes, one that never speaks), a chip fresh from the shop, 47 Minis, a crashing speech library |
 
 Speech goes into the Mini over its cable, so nothing sounds in the room. The board must not belong to a home. `tools/release_ready.py` wants these

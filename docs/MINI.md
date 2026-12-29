@@ -53,6 +53,7 @@ Say **"Hi ESP"**, then what you want, in one go or after a pause: *"Hi ESP, turn
 
 - **Mute:** in the Companion's window, on the dashboard, or hold the button for two seconds. It stays muted without power. A voice or a
   program can mute it, but only a hand lets it listen again.
+- **Two Minis in earshot:** the nearer one does it, the light of the other goes out. Two people at two Minis both get what they asked for.
 - **Stop:** "Hi ESP, stop" ends a task on your computer.
 - **Tasks for your computer** ("open the calculator") are off until you switch on **Minis may ask this computer**. Anyone near a Mini can
   speak to it. What changes something always waits for your yes on the dashboard.

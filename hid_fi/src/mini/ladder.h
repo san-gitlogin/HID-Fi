@@ -122,6 +122,12 @@ struct Errand {
         finished = true;
         orderAt = now;
     }
+    // The same voice was heard by a Mini nearer to the person (nearby.h): this one ends without a word. Not once an order is out.
+    bool elsewhere() {
+        if (!on || given) return false;
+        close(NO_CALL);
+        return true;
+    }
     // often. h: who is there now
     void tick(uint32_t now, const Helper* h) {
         if (!on) return;

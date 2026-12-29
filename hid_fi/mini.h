@@ -34,6 +34,7 @@
 #include "src/mini/courier.h"
 #include "src/mini/maker.h"
 #include "src/mini/sign.h"
+#include "src/mini/nearby.h"
 
 namespace mini {
 constexpr int ENTRIES = hm::WHOLE_HOME;                         // Minis, their things, buttons
@@ -74,7 +75,7 @@ struct Seen {
                       stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0,
                       orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
     volatile int earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0,
-                 hearChunks = 0, surePct = 0, halves = 0, earAt = 0, earSpoke = 0, earLetters = 0,
+                 hearChunks = 0, surePct = 0, halves = 0, elsewhere = 0, earAt = 0, earSpoke = 0, earLetters = 0,
                  earMore = 0;  // this board's own ear
     volatile int lastEnd = 0;  // how the last errand ended (ladder.h Ended)
     volatile uint32_t tasks =
@@ -299,6 +300,8 @@ struct Core {
         hm::Errand er;
         int16_t* tape = nullptr;
         uint16_t from = 0, n = 0, sent = 0, pre = 0;
+        hm::Loudness loud;   // of this call, to tell whether another Mini hears the same voice
+        uint64_t apart = 0;  // compared with these already: not the same
     } voice[48];  // tape: the sentence being said, in PSRAM only as long as the errand lasts (ladder.h). from: place of its first
                   // piece
     static constexpr int TAPES = 3;
@@ -835,7 +838,33 @@ struct Core {
         }
         vTaskDelay(1);
     }
+    int o_node(const Voice& v) const { return (int)(&v - voice); }
+    // One voice that two Minis hear is one request (nearby.h). Looked at ten times a second as long as somebody speaks.
+    uint32_t nearAt = 0;
+    void nearest() {
+        if (millis() - nearAt < 100) return;
+        nearAt = millis();
+        for (int i = 1; i < 48; i++) {
+            Voice& a = voice[i];
+            if (!a.er.on || a.er.given || !a.loud.n) continue;
+            for (int j = i + 1; j < 48; j++) {
+                Voice& b = voice[j];
+                if (!b.er.on || b.er.given || !b.loud.n || a.apart >> j & 1) continue;
+                const auto w = hm::Nearby::decide(a.loud, b.loud);
+                if (w == hm::Nearby::WAIT) continue;
+                a.apart |= 1ull << j;
+                if (w == hm::Nearby::BOTH) continue;
+                const int far = w == hm::Nearby::FIRST ? j : i;
+                if (voice[far].er.elsewhere()) {
+                    seen.elsewhere++;
+                    ended(far);
+                }
+                if (far == i) break;
+            }
+        }
+    }
     void errands() {
+        nearest();
         const uint32_t now = millis();
         hm::Helper h[hm::HELPERS];
         helpers(h);
@@ -931,6 +960,9 @@ struct Core {
                     forget(v);
                     v.from = p.place;
                     v.pre = p.pre;
+                    v.loud.start();
+                    v.apart = 0;
+                    for (auto& o : voice) o.apart &= ~(1ull << o_node(v));
                     if (tapes < TAPES &&
                         (v.tape = (int16_t*)heap_caps_malloc((size_t)hm::LONGEST * hm::SAMPLES * 2, MALLOC_CAP_SPIRAM)))
                         tapes++;
@@ -938,6 +970,7 @@ struct Core {
                 }
             }
             if (!v.tape || v.n >= hm::LONGEST) return;
+            v.loud.piece(x, hm::SAMPLES, v.n, now);
             int16_t* t = v.tape + v.n++ * hm::SAMPLES;
             if (x)
                 memcpy(t, x, hm::SAMPLES * 2);

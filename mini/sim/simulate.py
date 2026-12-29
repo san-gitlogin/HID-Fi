@@ -51,6 +51,7 @@ PARTS = {
     "courier": ("courier_sim.cpp", ["-O1", *ADDRESS], (300, 300), f(261, 268)),
     "there": ("there_test.cpp", ["-O1", *ADDRESS], (), f(246, 247) + f(256)),
     "sign": ("sign_test.cpp", ["-O1", *ADDRESS], (), f(251, 255)),
+    "nearby": ("nearby_sim.cpp", ["-O2", *UNDEFINED], (4000, 4000), f(281, 284)),
     "meaning": ("meaning_test.cpp", ["-O1", *ADDRESS], (), f(141, 158)),
 }
 
