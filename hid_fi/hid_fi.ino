@@ -388,11 +388,12 @@ struct NetSimState {
     uint8_t n; NetSimNet v[4];
     char owners[33];              // "" - wherever they really are; "-" - nowhere
     char hide[33];                // a real network the scans no longer see
+    char shut[33];                // one that is seen and lets nobody in, as an extender that hangs (D-66)
     int8_t curRssi;               // 0, or the strength the board reads for its own link
     uint8_t speed;                // 1..60
     char carrier[33];
 };
-#define NET_SIM_MAGIC 0x5e7511a2u      // a2: NetSimNet gained otherRouter (an old layout is never read as this one)
+#define NET_SIM_MAGIC 0x5e7511a3u      // a3: NetSimState gained shut (an old layout is never read as this one)
 RTC_NOINIT_ATTR NetSimState netSimRtc;
 NetSimState netSim = {};
 inline bool netSimOn() { return netSim.magic == NET_SIM_MAGIC; }
@@ -2217,6 +2218,7 @@ void staDrop() {
 bool staSimReachable(const String& ssid) {
     if (!radioOnline()) return false;
     if (netSimOn() && netSim.hide[0] && ssid == netSim.hide) return false;
+    if (netSimOn() && netSim.shut[0] && ssid == netSim.shut) return false;
     if (netFaultUntil && (!netFaultSsid.length() || ssid == netFaultSsid)) return false;
     if (netSimRides(ssid)) return true;
     if (ssid != WiFi.SSID()) return false;
@@ -2381,7 +2383,7 @@ void staScheduleRetry() {
         staAuthFails = 0;
         gap = STA_RETRY_FIRST * 5;
     } else if (const uint32_t rest = staProven && netCurrent >= 0 ? netRest(staShutFails, staShutRests, staOtherNear) : 0) {
-        netCoolUntil[netCurrent] = millis() + rest;
+        netCoolUntil[netCurrent] = millis() + netSimMs(rest);
         if (!netCoolUntil[netCurrent]) netCoolUntil[netCurrent] = 1;
         staShutFails = 0;
         if (staShutRests < 255) staShutRests++;
@@ -3349,7 +3351,7 @@ uint32_t netSimMsHere(uint32_t ms) { return netSimOn() && netSim.speed > 1 ? ms 
 int netSimLinkRssi() { return netSimOn() && netSim.curRssi ? netSim.curRssi : WiFi.RSSI(); }
 
 // {"cmd":"net_sim","nets":[{"ssid":"SIM-B","rssi":-45,"same_net":false}],"owners":"SIM-B",
-//  "hide":"","link_rssi":0,"speed":15} turns it on (each field optional after the first);
+//  "hide":"","shut":"","link_rssi":0,"speed":15} turns it on (each field optional after the first);
 // "off":true ends it; "restart":true restarts the board with it kept. USB only.
 void handleNetSim(const JsonDocument& in) {
     DynamicJsonDocument d(768);
@@ -3357,7 +3359,7 @@ void handleNetSim(const JsonDocument& in) {
         d["status"]="error"; d["reply"]="usb_only"; d["message"]="Network tests run over the USB cable only";
         sendJson(d); return;
     }
-    bool asks = !in["nets"].isNull() || !in["owners"].isNull() || !in["hide"].isNull() || !in["link_rssi"].isNull() ||
+    bool asks = !in["nets"].isNull() || !in["owners"].isNull() || !in["hide"].isNull() || !in["shut"].isNull() || !in["link_rssi"].isNull() ||
                 !in["speed"].isNull() || !in["restart"].isNull();
     if (!asks && !(in["off"] | false)) {
         // nothing asked: only say how things stand
@@ -3393,6 +3395,7 @@ void handleNetSim(const JsonDocument& in) {
         }
         if (!in["owners"].isNull()) strlcpy(netSim.owners, in["owners"] | "", sizeof netSim.owners);
         if (!in["hide"].isNull()) strlcpy(netSim.hide, in["hide"] | "", sizeof netSim.hide);
+        if (!in["shut"].isNull()) strlcpy(netSim.shut, in["shut"] | "", sizeof netSim.shut);
         if (!in["link_rssi"].isNull()) netSim.curRssi = (int8_t)constrain((int)(in["link_rssi"] | 0), -100, 0);
         if (!in["speed"].isNull()) netSim.speed = (uint8_t)constrain((int)(in["speed"] | 1), 1, 60);
         netCheckAt = millis();                       // decide again now, with what the test changed
@@ -3400,7 +3403,7 @@ void handleNetSim(const JsonDocument& in) {
     }
     d["status"]="ok"; d["reply"]="net_sim"; d["on"]=netSimOn();
     if (netSimOn()) {
-        d["carrier"]=netSim.carrier; d["owners"]=netSim.owners; d["hide"]=netSim.hide;
+        d["carrier"]=netSim.carrier; d["owners"]=netSim.owners; d["hide"]=netSim.hide; d["shut"]=netSim.shut;
         d["link_rssi"]=netSim.curRssi; d["speed"]=netSim.speed;
         JsonArray a = d.createNestedArray("nets");
         for (int i = 0; i < netSim.n; i++) { JsonObject o = a.createNestedObject(); o["ssid"]=netSim.v[i].ssid; o["rssi"]=netSim.v[i].rssi; o["same_net"]=netSim.v[i].sameNet; o["other_router"]=netSim.v[i].otherRouter; }

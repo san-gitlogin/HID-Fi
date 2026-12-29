@@ -1861,3 +1861,4 @@ for good: only a refused *password* made a network rest, so the board would have
 **Guarded by:**
 - `tests/unit/test_net_logic.py::test_a_network_that_lets_nobody_in_rests_and_longer_each_time`
 - `tests/unit/test_net_logic.py::test_another_network_counts_only_when_it_is_really_there`
+- `tests/board/test_networks_rehearsed.py::test_the_preferred_network_lets_nobody_in_and_the_other_one_gets_its_turn`

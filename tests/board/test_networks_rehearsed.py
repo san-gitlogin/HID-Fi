@@ -17,6 +17,7 @@ on the real radio: the scans, the joins, the decisions, the marks it saves.
 | the owner moves, hotspot goes | Bring here, then that network vanishes | follows, then finds the owner again |
 | Bring here, out of range | a saved network that is not there | back on the home network, preferred again |
 | weak access point | one 28 dB stronger of the same network | stays while used, roams when not |
+| a router that hangs | seen, and every join comes to nothing | the other saved network, then home again |
 | an extender | another name, same subnet | one network: no "coming home" |
 
 The owner's computer is played by the test itself: a Companion paired over USB with the
@@ -313,6 +314,19 @@ def test_the_hotspot_goes_and_a_stronger_neighbour_does_not_keep_it_from_the_own
     _wait(board, _on(B), 60, f"fallen back to {B} while {home} is away")
     _wait(board, lambda n: _on(home)(n) and n[home].get("preferred"), 150,
           f"back on {home} where the owner is, preferred - not kept on the louder {B}")
+
+
+def test_the_preferred_network_lets_nobody_in_and_the_other_one_gets_its_turn(board, home):
+    """D-66: an extender that hangs is still in the air. Until 2026-12-29 the board tried it for ever, with this one beside it."""
+    _sim(board, nets=[{"ssid": B, "rssi": -60}], owners=home, speed=SPEED)
+    _add(board, B)
+    _wait(board, _on(home), 90, f"home on {home}")
+    _sim(board, nets=[{"ssid": home, "rssi": -40}, {"ssid": B, "rssi": -60}], shut=home)
+    r = board.cmd({"cmd": "net_fault", "kind": "drop"}, "net_fault")
+    assert r.get("status") == "ok", r
+    _wait(board, _on(B), 150, f"on {B}, because {home} lets nobody in")
+    _sim(board, shut="")                                  # somebody has pulled its plug and put it in again
+    _wait(board, lambda n: _on(home)(n) and n[home].get("preferred"), 150, f"back on {home}, still preferred")
 
 
 def test_brought_to_a_network_out_of_range_it_comes_back(board, home):

@@ -770,6 +770,7 @@ only: a restart ends it, except the one it asks for itself.
 | `nets` | up to 4 made-up networks with their strength; one with the carrier's own name is another access point of it. A made-up network left out is gone: on it, the board drops off |
 | `owners` | the network the owner's devices are on; elsewhere they do not count, as if behind another router. `""` where they really are, `"-"` nowhere |
 | `hide` | a real network the scans no longer see |
+| `shut` | one that is seen and lets nobody in, as an extender that hangs |
 | `link_rssi` | the strength the board reads for its own link (0: the real one) |
 | `speed` | 1-60: the 5-minute and 2-minute timers run that much faster |
 | `restart` | `true` restarts the board and keeps the rehearsal |
