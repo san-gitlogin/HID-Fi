@@ -39,7 +39,11 @@ fn mini_program() {
     println!("cargo:rerun-if-env-changed=HIDFI_MINI_DIR");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let mut code = String::from("pub const PROGRAM: Option<super::Program> = None;\n");
-    if let Some(d) = env::var_os("HIDFI_MINI_DIR").map(PathBuf::from) {
+    // Made and signed for a release (mini/mini.py release), so that every computer that builds the app has it; HIDFI_MINI_DIR: a test's own
+    let shipped = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../mini-program");
+    println!("cargo:rerun-if-changed={}", shipped.display());
+    let shipped = shipped.join("version").is_file().then_some(shipped);
+    if let Some(d) = env::var_os("HIDFI_MINI_DIR").map(PathBuf::from).or(shipped) {
         let version = fs::read_to_string(d.join("version")).expect("HIDFI_MINI_DIR/version");
         code = format!("pub const PROGRAM: Option<super::Program> = Some(super::Program {{ version: {:?}, parts: hidfi_flash::mini::Parts {{ ", version.trim());
         for n in ["boot", "table", "choice", "app", "ear"] {

@@ -47,9 +47,10 @@ or by measuring gets a test, and a line in `MUST_PASS`, in the same change as it
 | # | Step | Command |
 |---|---|---|
 | 1 | Version: `FW_VERSION` and the top `## vX.Y - date` in CHANGELOG.md agree | `python tests/run.py --tier static` checks it |
+| 1b | The Mini, when anything of it changed: a line in `mini/firmware/NEWS` for its version, then its program, signed, into `companion/mini-program`; commit it. Every Companion carries it | `python3 mini/mini.py release --key ~/.hidfi-release/<the release key>.pem`, `python3 tools/mini_check.py companion/mini-program` |
 | 2 | Every no-board test | `python tests/run.py` |
-| 3 | The Linux tier | `tests/docker/run.sh` (or natively on Linux / WSL) |
-| 4 | Flash a board and run the hardware tiers | `./flash_esp.sh -c`, then `python tests/run.py --all` (ask the owner: it types and moves the mouse) |
+| 3 | The gate at GitHub, on the pushed commit: Actions > tests > Run workflow. Linux, Windows, the Mini and the Companion on every system | `python3 tools/release_ready.py --ci` asks how it went and writes it down |
+| 4 | A board and two Minis on this computer: the hardware tiers | `./flash_esp.sh -c`, then `python tests/run.py --all -- --mini-port <port> --second-mini-port <port>` (it types and moves the mouse) |
 | 5 | Commit, then tag the commit that passed | `git tag -a vX.Y -m "HID-Fi vX.Y: <one line>"` |
 | 6 | Push the branch and the tag | `git push origin main vX.Y` |
 | 7 | The firmware zip | `tools/make_release.sh vX.Y` - the four flash files, `FLASH.md`, `SHA256SUMS`, the license |

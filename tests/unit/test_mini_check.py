@@ -54,6 +54,8 @@ def test_each_fault_is_said(folder):
     (d / "app.bin").write_bytes(bench)
     sign(d, key, bench, 0x010203)
     assert "test build" in said()
+    (d / "sources").write_text("a1b2", encoding="utf-8")
+    assert "other code" in " | ".join(M.problems(d, [pub], "c3d4")) and "other code" not in " | ".join(M.problems(d, [pub], "a1b2"))
     (d / "app.bin").write_bytes(app)
     sign(d, key, app, 0x010204)
     assert "another program" in said()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Is this the Mini's program that people may get?   python3 tools/mini_check.py <folder>   (what HIDFI_MINI_DIR points to)
+"""Is this the Mini's program that people may get?   python3 tools/mini_check.py companion/mini-program
 
-HID-Fi Companion embeds that folder. Every reason why not is said; exit 1. Checked: all parts are there, it is not the test build,
+HID-Fi Companion embeds that folder (or what HIDFI_MINI_DIR points to). Every reason why not is said; exit 1. Checked: all parts are there, it is not the test build,
 version, sheet and program belong together, the sheet is signed with one of HID-Fi's release keys (tools/release_keys.json), and a
 person is told what is new. The sheet: hid_fi/src/mini/update.h."""
 import hashlib
@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PARTS = ("boot.bin", "table.bin", "choice.bin", "app.bin", "ear.bin", "version", "news", "sheet.bin")
+PARTS = ("boot.bin", "table.bin", "choice.bin", "app.bin", "ear.bin", "version", "news", "sources", "LICENSE-esp-sr.txt", "sheet.bin")
 SECTOR, ROOM = 4096, 0x140000
 
 
@@ -31,7 +31,8 @@ def signed_by(sheet: bytes, sig: bytes, keys) -> bool:
     return False
 
 
-def problems(folder: Path, keys) -> list:
+def problems(folder: Path, keys, sources=None) -> list:
+    """`sources`: the fingerprint of the code there is now (mini/mini.py sources)."""
     gone = [n for n in PARTS if not (folder / n).is_file()]
     if gone:
         return [f"missing: {', '.join(gone)}" + (" (not signed: it would only go over the cable)" if gone == ["sheet.bin"] else "")]
@@ -47,6 +48,8 @@ def problems(folder: Path, keys) -> list:
         out.append("the program is larger than its place in the flash")
     if not (folder / "news").read_text(encoding="utf-8").strip():
         out.append("nobody is told what is new")
+    if sources and (folder / "sources").read_text(encoding="utf-8").strip() != sources:
+        out.append("it was made of other code than there is now: python3 mini/mini.py release --key ...")
     b = (folder / "sheet.bin").read_bytes()
     if len(b) != 112 or b[:4] != b"HFU1":
         return out + ["that is no sheet"]
@@ -68,6 +71,8 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     keys = [k["public_key"] for k in json.loads((ROOT / "tools" / "release_keys.json").read_text(encoding="utf-8"))["keys"]]
-    bad = problems(Path(sys.argv[1]), keys)
+    sys.path.insert(0, str(ROOT / "mini"))
+    import mini
+    bad = problems(Path(sys.argv[1]), keys, mini.sources())
     print("the Mini's program: " + ("fine" if not bad else "NOT FOR PEOPLE\n  " + "\n  ".join(bad)))
     sys.exit(bool(bad))

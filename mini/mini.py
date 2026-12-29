@@ -6,6 +6,7 @@
     python3 mini/mini.py build --bench            for the automatic tests: obeys whoever holds its cable, believes the tests' key
     python3 mini/mini.py flash <port> [--bench]   onto one ESP32-C3. The port has to be named: nothing is ever chosen for you
     python3 mini/mini.py pack [--key key.pem]     what HIDFI_MINI_DIR points to when the Companion is built; signed only with a key
+    python3 mini/mini.py release --key key.pem    build it and pack it into companion/mini-program, which every Companion carries (RELEASING.md)
 
 Only for tests, with --bench: --as 0.2.0 (the same source as another version), --bad 1|2|3 (one that must not stay, firmware.ino).
 Everything goes to HIDFI_MINI_BUILD, or mini/.build. The rules are hid_fi/src/mini, shared with the board and the Companion."""
@@ -88,6 +89,14 @@ def ear(_=None):
     return lib, models
 
 
+def sources():
+    """The fingerprint of everything the program is made of: a packed one that is older than the code is noticed (tools/mini_check.py)."""
+    h = hashlib.sha256(FQBN.encode() + ESP_SR[1].encode() + DL_FFT.encode())
+    for f in sorted([*RULES.glob("*.h"), *(f for f in SKETCH.iterdir() if f.suffix in (".ino", ".h", ".cpp", ".c"))]):
+        h.update(f.name.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
 def version(a):
     if a.as_:
         return a.as_
@@ -155,7 +164,8 @@ def pack(a):
     out.mkdir(parents=True, exist_ok=True)
     core = sorted(Path(esptool()).parents[3].glob("hardware/esp32/*/tools/partitions/boot_app0.bin"))[-1]
     for n, b in {"boot.bin": read("firmware.ino.bootloader.bin"), "table.bin": read("firmware.ino.partitions.bin"), "choice.bin": core.read_bytes(),
-                 "app.bin": app, "ear.bin": ear()[1].read_bytes(), "version": v.encode(), "news": news.encode()}.items():
+                 "app.bin": app, "ear.bin": ear()[1].read_bytes(), "version": v.encode(), "news": news.encode(),
+                 "sources": sources().encode(), "LICENSE-esp-sr.txt": (OUT / "ear" / "esp-sr" / "LICENSE").read_bytes()}.items():
         (out / n).write_bytes(b)
     x, y, z = map(int, v.split("."))
     table = b"".join(hashlib.sha256(app[i:i + SECTOR]).digest()[:16] for i in range(0, len(app), SECTOR))
@@ -172,15 +182,25 @@ def pack(a):
     return out
 
 
+def release(a):
+    a.bench = a.as_ = a.bad = None
+    a.bench, a.to = False, HERE.parent / "companion" / "mini-program"
+    shutil.rmtree(place(a), ignore_errors=True)
+    build(a)
+    pack(a)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="what", required=True)
-    for name, do in (("ear", ear), ("build", build), ("flash", flash), ("pack", pack)):
+    for name, do in (("ear", ear), ("build", build), ("flash", flash), ("pack", pack), ("release", release)):
         p = sub.add_parser(name)
         p.set_defaults(do=do)
         if name == "flash":
             p.add_argument("port")
-        if name != "ear":
+        if name == "release":
+            p.add_argument("--key", required=True)
+        if name not in ("ear", "release"):
             p.add_argument("--bench", action="store_true")
             p.add_argument("--as", dest="as_", metavar="0.2.0")
         if name == "build":

@@ -4,6 +4,7 @@ hid_fi/build/
 hid_fi/build
 *.bin
 !companion/crates/hidfi-stt/models/ggml-silero-v5.1.2.bin
+!companion/mini-program/*.bin
 *.elf
 *.map
 

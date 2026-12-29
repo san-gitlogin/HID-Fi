@@ -67,7 +67,7 @@ if [ -n "${HIDFI_RELEASE_KEY:-}" ]; then
     fi
     # The Companion carries the Minis' program: only one that is signed, whole and not the test build.
     if [ -d hid_fi/src/mini ]; then
-        python3 tools/mini_check.py "${HIDFI_MINI_DIR:?set HIDFI_MINI_DIR: the packed program of the Mini that the Companion was built with}" || exit 1
+        python3 tools/mini_check.py companion/mini-program || exit 1
     fi
     IDF=$(python3 -c "import json;print(json.load(open('tools/release_history.json'))['cores'].get('$CORE',''))")
     [ -n "$IDF" ] || { echo "the IDF of core $CORE is not on record (tools/release_history.json)"; exit 1; }
