@@ -4,8 +4,9 @@
 // The same voice comes to both at the same moment and gets louder and softer in the same rhythm; two people never keep the same
 // rhythm. So the Core writes down how loud every 20 ms are, sets the two side by side by the time of hearing, and compares. It
 // costs nobody time: the person is still speaking. When in doubt both go on, as if there were no such rule: nobody loses what
-// they asked for. (3000 cases with echo, noise and voices across the room, E55: one voice seen as one 95 of 100 times; two people
-// taken for one 0.6 of 100 times, 18 when they begin within 0.15 s of each other.)
+// they asked for. (3000 cases with
+// computer voices, echo, noise and voices across the room, E55: one voice seen as one 97 of 100 times; two people taken for
+// one 1.3 of 100 times, but 25 when they begin within 0.15 s of each other.)
 //  - 281 only when they are alike is one of them ended;
 //  - 282 the one that hears the voice louder goes on, that is the nearer one, not the one that was first;
 //  - 283 set side by side by the time of hearing, not by the word: everybody says "Hi ESP" in much the same rhythm;
