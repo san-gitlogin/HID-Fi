@@ -83,6 +83,8 @@ struct In {
     uint8_t b[NEWS_WIRE];
 };
 static_assert(NEWS_WIRE >= WIRE && NEWS_WIRE >= GO_WIRE, "everything but the pieces fits");
+static_assert(S_WIRE != WIRE && S_WIRE != ASK_WIRE && S_WIRE != NEWS_WIRE && S_WIRE != GO_WIRE && S_WIRE != PIECE_WIRE,
+              "what it is, is told by its length");
 struct Big {
     uint16_t n;
     uint8_t b[PIECE_WIRE];

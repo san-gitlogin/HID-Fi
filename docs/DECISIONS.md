@@ -1876,7 +1876,8 @@ Meanwhile the main loop on core 1, with the keyboard and the mouse, answered wit
 - The update check runs at the idle task's own priority: they take turns.
 - One place decides (`hid_fi/overload.*`); the exception for the speech library is gone.
 
-**What stays:** a page or a computer that is connected and takes nothing any more, as in such a flood, is waited for up to 5 s by the main loop, as in every version (2.6 s measured). Without one, 70 s at 16 Mbit/s:
+**What stays:** a page or a computer that is connected and takes nothing any more, as in such a flood, is waited for up to 10 s by the main loop (the network library's own patience), as in every version.
+A phone that has left is dropped after half a minute and hardly ever gets there. To be changed after v6.0: it is the way of every key from a page. Without one, 70 s at 16 Mbit/s:
 960 answers on the cable, the slowest after 0.07 s.
 
 **Guarded by:**
@@ -1886,16 +1887,17 @@ Meanwhile the main loop on core 1, with the keyboard and the mouse, answered wit
 - `tests/static/test_mini_rules.py::test_the_update_check_leaves_the_idle_task_its_turns`
 - `tests/board/test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once`
 
-## D-68 · 2026-12-29 · Sound travels at a quarter of its size, and a silent line is waited for
+## D-68 · 2026-12-30 · Sound travels at little more than a third of its size, and a silent line is waited for
 
 **What happened:** with the computer behind an extender, or beside other traffic, "stop" was heard 5 times in 8, and took up to 13 s. The words were right in a file
 every time; the way was too narrow. The sound was 35 KB a second, and the board's TCP has at most 5.7 KB on its way: with answers after 150 ms that is all it can
 carry, and each lost packet costs a second or more. After 1.5 s of silence the sentence went to the board's own ear, which does not know "stop".
 
 **Decided:**
-- 20 ms of sound are 164 bytes instead of 640 (`pack.h`, IMA ADPCM), from the Mini's memory to the computer. Every piece can be read alone. Measured with whisper base.en, 128
-  sentences at four loudnesses: 96 understood before, 95 packed.
-- The Mini keeps 6 s instead of 1.9 s, in less memory, and waits 3.5 s for a HID-Fi that has answered in this call (2 s for one that has not).
+- 20 ms of sound are 244 bytes instead of 640 (`pack.h`, ADPCM with six bits a sample), from the Mini's memory to the computer. Every piece can be read alone.
+- Not four bits: whisper on the computer did not mind (128 sentences at four loudnesses: 96 understood before, 95 packed), but the board's own small ear did: 14 and 15 of
+  25, not 18 and 19. With six bits 18.
+- The Mini keeps 4.8 s instead of 1.9 s, in the same memory, and waits 3.5 s for a HID-Fi that has answered in this call (2 s for one that has not).
 - Where only the board's own ear is left, a computer that is silent gets 5 s instead of 1.5 s. Another computer still takes over after 1.5 s, and one whose line has
   ended is not waited for at all.
 

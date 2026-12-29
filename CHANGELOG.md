@@ -27,7 +27,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   joins in vain the other one gets its turn, and later the board comes back.
 - **Busy WiFi no longer restarts HID-Fi** (D-67). An update check beside a download, or a lot of traffic sent to the board, could restart it, and with it
   the keyboard and the mouse, which were fine. In every version before.
-- **A Mini is understood in busy WiFi and behind an extender** (D-68): its sound travels at a quarter of the size, and a gap of three seconds costs no word.
+- **A Mini is understood in busy WiFi and behind an extender** (D-68): its sound travels at little more than a third of the size, and a gap of three seconds costs no word.
 - **Security: what happens on the board is told only to pages that have signed in** (D-64). With an access PIN set, a device on the same network that did
   not know it could read along, also what terminal tasks print. It could not do anything. In v5.1 and before: please update.
 - **The Companion's own speech model prints nothing**, and other ESP32 boards on the computer are no longer shown as HID-Fi.

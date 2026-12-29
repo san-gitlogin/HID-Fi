@@ -24,7 +24,7 @@
 #include "pack.h"
 #include "seal.h"
 namespace hm {
-constexpr int RING = 300, PRE = 50;  // 20 ms a piece; packed (pack.h) 6 s are 49 KB; one second before the call
+constexpr int RING = 240, PRE = 50;  // 20 ms a piece; packed (pack.h) 4.8 s are 59 KB; one second before the call
 // A HID-Fi that has not answered in this call yet may not be there at all: FIRST_MS. One that has is waited for longer, the ring
 // holds it.
 constexpr uint32_t LONGEST_MS = 15000, FIRST_MS = 2000, LOST_MS = 3500, CUT_MS = 4000, HUSH_AGAIN_MS = 60;
