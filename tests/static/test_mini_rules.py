@@ -101,3 +101,11 @@ def test_the_speech_model_is_written_only_when_there_is_none():
     """An ear that cannot start for lack of memory (3) is no reason to write 2.7 MB into the flash at every start."""
     s = (paths.REPO / "hid_fi" / "mini.h").read_text(encoding="utf-8")
     assert re.search(r"static bool free\(\) \{ return seen\.earIs == 1; \}", s)
+
+
+def test_the_watchdog_waits_while_the_speech_library_learns():
+    """Its calls never pause: with 42 sentences the board was restarted in the middle of it (2026-12-29)."""
+    s = (paths.REPO / "hid_fi" / "mini_speech.cpp").read_text(encoding="utf-8")
+    for f in ("bool speech_begin", "int speech_list"):
+        assert re.search(r"\n    Patience \w;", s[s.index(f):].split("\n}\n")[0]), f
+    assert "trigger_panic = true" in s and "esp_task_wdt_deinit" not in s, "it stays, only with more patience"

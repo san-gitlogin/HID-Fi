@@ -279,6 +279,7 @@ struct Own {
     hm::Thing th[200], now[200];
     uint16_t ids[200], nowIds[200];
     int things = 0, nowThings = 0;
+    volatile uint32_t dirtyAt = 0;  // the last change of a name
     volatile bool ready = false, dirty = true, works = false;
     volatile int state = NOTHING;
     int node = 0;
@@ -807,6 +808,12 @@ struct Core {
     void ear() {
         static int16_t pcm[1024];
         const int n = speech_chunk();
+        // Names mostly come several at once (a new Mini with its things, the book from a computer): learned once, when they are
+        // all here
+        if (own.dirty && own.state == Own::NOTHING && millis() - own.dirtyAt < 1000) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            return;
+        }
         if (own.dirty && own.state == Own::NOTHING) {
             own.dirty = false;
             own.ready = false;
@@ -1207,6 +1214,7 @@ struct Core {
         }
         seen.nodes = live;
         seen.entries = book.n;
+        own.dirtyAt = millis();
         own.dirty = true;
     }
     bool readPlace(int k, uint32_t& count) {

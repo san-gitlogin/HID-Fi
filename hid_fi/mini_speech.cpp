@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_task_wdt.h>
 extern "C" {
 #include <esp_mn_iface.h>
 #include <esp_mn_models.h>
@@ -22,6 +23,20 @@ struct Inside {
 struct Outside {
     Outside() { heap_caps_malloc_extmem_enable(64); }
     ~Outside() { heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL); }
+};
+// Loading the model and learning the sentences are single calls that never pause, and take the longer the more sentences there
+// are: 26 of them 1 s, 35 of them 2 s, with 42 the watchdog took the board down after its 5 s (2026-12-29). The ear has the
+// lowest priority, so everything else goes on meanwhile, only the idle task gets no turn. The watchdog stays, with more patience.
+struct Patience {
+    static void set(uint32_t ms) {
+        esp_task_wdt_config_t c = {};
+        c.timeout_ms = ms;
+        c.idle_core_mask = 1;  // as the Arduino core sets it up: core 0
+        c.trigger_panic = true;
+        esp_task_wdt_reconfigure(&c);
+    }
+    Patience() { set(60000); }
+    ~Patience() { set(CONFIG_ESP_TASK_WDT_TIMEOUT_S * 1000); }
 };
 bool speech_crashed() {
     const esp_reset_reason_t r = esp_reset_reason();
@@ -54,6 +69,7 @@ volatile float speech_threshold = 0;
 bool speech_begin(const char* partition) {
     if (net) return true;
     Inside in;
+    Patience p;
     Outside out;
     srmodel_list_t* all = esp_srmodel_init(partition);
     speech_step = !all ? 1 : 100 + all->num;
@@ -70,6 +86,7 @@ bool speech_begin(const char* partition) {
 int speech_list(const char* const* s, int n) {
     if (!net) return 0;
     Inside in;
+    Patience w;
     Outside out;
 #ifdef HM_BENCH_KEY
     if (speech_threshold == -7) *(volatile int*)4 = 1;  // the test build only: as if the library had crashed

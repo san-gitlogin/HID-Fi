@@ -172,6 +172,8 @@ def test_a_house_with_all_the_minis_there_can_be(board, request):
         if core()["ear"] == 5:
             until("its own ear has all the sentences there is room for", lambda: core()["phrases"] >= 190, 120)
             assert core()["phrases_left"] > 0, "it says that others found no room"
+            print(f"{core()['phrases']} sentences learned in {core()['phrases_trouble'][3]} ms")
+            assert board.status()["reset_reason"] != "task_watchdog", "learning them took the board down"
         ip = board.cmd({"cmd": "wifi_status"}, "wifi_status")["sta_ip"]
         rounds = [(pings(ip, lambda n: (board.status(), time.sleep(.2)), 15),
                    pings(ip, lambda n: (core(cmd="mini_list", **{"from": 1 + 6 * (n % 8)}), time.sleep(.2)), 15)) for _ in range(3)]
