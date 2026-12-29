@@ -186,7 +186,6 @@ def test_a_house_with_all_the_minis_there_can_be(board, request):
             board.cmd({"cmd": "companion_unpair", "id": app.id}, "companion_unpair")
 
 
-@pytest.mark.crashes_on_purpose
 def erase(board, *sectors):
     """Over the COM cable. The port is not always free at once after it was closed; whatever happens, the board is open again afterwards."""
     board.close()
@@ -230,6 +229,7 @@ def test_a_hidfi_without_a_speech_model_gets_it_from_the_app(board, ports, tmp_p
         h.end()
 
 
+@pytest.mark.crashes_on_purpose
 def test_a_speech_library_that_crashes_does_it_once(board, ports):
     fresh(ports[:1])
     h = mb.Home(board, ports[0])
