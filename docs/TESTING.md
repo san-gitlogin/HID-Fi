@@ -970,4 +970,18 @@ The dashboard side (Screen tab, wall, watch mode) is in `tests/ui/bdd/features/s
 | The page on the dashboard | `python3 -m pytest tests/ui/bdd/test_minis.py`, and `tests/ui/responsive/test_minis_perf.py` for a slow phone |
 | Keys, the bench's key, the ear's library | `python3 -m pytest tests/static/test_mini_rules.py` |
 
-What only real boards can show is run before a release and written down with `tools/release_ready.py --record mini "..."` and `--record mini-update "..."`; without both there is no release.
+### With real Minis
+
+```sh
+python3 mini/mini.py build --bench
+python3 mini/mini.py flash <port> --bench        # an ESP32-C3; two of them for the updates
+python3 tests/run.py --tier board --board -- --mini-port <port> --second-mini-port <port>
+```
+
+| File | What it shows |
+|---|---|
+| `tests/board/test_minis_with_companion.py` | Pairing, names, speech, asking back, requests for the computer, muting, the button, a killed app, a second computer, a stolen HID-Fi, a network that stays, no word in any file |
+| `tests/board/test_minis_updates_and_limits.py` | A new program over the air (one that works, one that crashes, one that never speaks), a chip fresh from the shop, 47 Minis, a crashing speech library |
+
+Speech goes into the Mini over its cable, so nothing sounds in the room. The board must not belong to a home. `tools/release_ready.py` wants these
+passed on exactly the code that is released.

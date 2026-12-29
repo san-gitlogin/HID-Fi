@@ -39,6 +39,15 @@ MUST_PASS = (
     "test_perf.py::test_pointer_to_host_latency",
     "test_events_only_when_signed_in.py::test_an_event_goes_only_to_sockets_that_have_signed_in",   # D-64
     "test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught",
+    "test_minis_with_companion.py::test_what_is_said_is_done_and_nothing_else",
+    "test_minis_with_companion.py::test_what_needs_a_yes_is_asked_back",
+    "test_minis_with_companion.py::test_a_request_for_the_computer",
+    "test_minis_with_companion.py::test_muted_it_hears_nothing_also_after_a_restart",
+    "test_minis_with_companion.py::test_the_network_is_never_gone",                                  # D-65
+    "test_minis_with_companion.py::test_no_word_of_it_is_anywhere",
+    "test_minis_updates_and_limits.py::test_a_new_program_over_the_air",
+    "test_minis_updates_and_limits.py::test_a_new_chip_becomes_a_mini_with_one_click",
+    "test_minis_updates_and_limits.py::test_a_house_with_all_the_minis_there_can_be",
     "test_mini_build.py::test_packed_and_signed_it_passes_the_release_check_and_the_test_build_does_not",
 )
 # Run by other programs: their result is recorded by hand, with what was run (tools/release_ready.py --record).
@@ -48,12 +57,7 @@ RECORDED = {
     "lint-all-systems": "tools/lint_all_systems.sh /Volumes/HIDFi-Build",
     "linux": "tests/docker/run.sh, or GitHub's tests workflow (pinned)",
     "windows-vm": "companion/tests/windows/README.md with the .exe that ships",
-    "mini": "the Mini project's bench/s3/app.py voice ask tasks mute mini, with Desk and a Mini: ALL GOOD (2026-12-29: a HID-Fi that left its home "
-            "crashed; a Mini deaf on its cable)",
     "ci": "GitHub's tests workflow on exactly this commit, its job 'gate' green: tools/release_ready.py --ci asks GitHub and writes it down",
-    "mini-network": "bench/s3/gone_ab.py: a home and the app for an hour in all, and HID-Fi's network is never gone for more than 2.5 s (2026-12-29: gone "
-                    "every ten minutes for up to 80 s)",
-    "mini-update": "the same with ota=<version> on two Minis, and with a version that crashes and one that never speaks (bad): ALL GOOD, three times",
 }
 BAD = ("failed", "error", "fixed?")
 

@@ -42,6 +42,7 @@ def pytest_addoption(parser):
     g.addoption("--soak-minutes", type=float, default=2.0, help="duration of the perf soak test")
     g.addoption("--mini-port", default=os.environ.get("HIDFI_MINI_PORT"),
                 help="USB port of a HID-Fi Mini with its test build (python3 mini/mini.py build --bench): the tests with real Minis")
+    g.addoption("--second-mini-port", default=os.environ.get("HIDFI_SECOND_MINI_PORT"), help="another one, for updates over the air; it may be erased")
     g.addoption("--board-url", default=os.environ.get("HIDFI_BOARD_URL"),
                 help="the board's WebSocket, e.g. ws://192.168.4.1:81 - this machine must be on the board's network (or set HIDFI_BOARD_URL)")
     g.addoption("--board-pin", default=os.environ.get("HIDFI_PIN"),

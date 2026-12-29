@@ -13,12 +13,9 @@ import time
 import pytest
 
 from support import mini_bench as mb
-from support.mini_bench import WAKE, until
+from support.mini_bench import BEDROOM_LIGHT, DONE, DOOR, FAN, LIGHT, MIC, NOT_POSSIBLE, NOTHING, PUMP, SIGN, WAKE, WORKING, until
 
 pytestmark = [pytest.mark.board, pytest.mark.xdist_group("board")]
-TEST_NAME = "HID-Fi hardware test"
-LIGHT, BEDROOM_LIGHT, FAN, DOOR, PUMP, SIGN, MIC = 0, 1, 2, 5, 6, 8, 9            # the things of the test build (mini_things.h)
-NOTHING, WORKING, DONE, NOT_POSSIBLE, ASKS = range(5)                            # its light's language (sign.h)
 
 
 @pytest.fixture(scope="module")
@@ -30,79 +27,12 @@ def mini_port(request):
     return port
 
 
-class Home:
-    """The HID-Fi, a Mini and a computer, all of one home."""
-
-    def __init__(self, board, port):
-        import serial.tools.list_ports as lp
-        self.board, self.port, self.apps, self.cable = board, port, [], None
-        self.mac = next(p.serial_number.replace(":", "").upper() for p in lp.comports() if p.device == port)
-        self.board_mac = board.status()["mac"].replace(":", "").upper()
-
-    def core(self, **o):
-        cmd = {"cmd": "mini_status", **o}
-        return self.board.cmd(cmd, cmd["cmd"])
-
-    def listed(self):
-        return self.core(cmd="mini_list")["nodes"]
-
-    def computer(self, **k):
-        a = mb.App(self.board_mac, **k)
-        self.apps.append(a)
-        a.pair(self.board)
-        return a
-
-    def begin(self):
-        mb.build_app()
-        for c in self.board.cmd({"cmd": "companion_list"}, "companion_list").get("paired", []):       # of a run that was cut off
-            if c["name"] == TEST_NAME and not c.get("online"):
-                self.board.cmd({"cmd": "companion_unpair", "id": c["id"]}, "companion_unpair")
-        self.app = self.computer()
-        until("the HID-Fi is offered for the Minis", lambda: any(b["mac"] == self.board_mac for b in self.app.minis["boards"]), 30)
-        self.app.click("join", mac=self.board_mac, yes=False)
-        until("the HID-Fi is in the home, over WiFi", lambda: self.board_mac in self.app.cores, 25)
-        until("the Mini is seen on its cable", lambda: self.app.cable(self.mac).get("is") not in (None, "Asking"), 15)
-        if self.app.cable(self.mac)["is"] == "Others":
-            self.app.click("setup", mac=self.mac, name="Hall Mini", room="Hall", yes=False)
-            until("without a yes it is not taken from another home", lambda: "another home" in str(self.app.cable(self.mac)["note"]), 15)
-        self.app.click("setup", mac=self.mac, name="Hall Mini", room="Hall", yes=True)
-        until("the Mini is in the home", lambda: self.app.cable(self.mac)["is"].startswith("Ours") and not self.app.cable(self.mac)["busy"], 20)
-        until("the HID-Fi hears it over the air", lambda: self.core()["there"] == 1, 30)
-        until("and has written it down", lambda: not self.core()["unsaved"], 15)
-        self.node = self.listed()[0]["node"]
-        self.cable = mb.MiniCable(self.port)
-        self.cable.do("keen 0.42")
-        return self
-
-    def end(self):
-        if self.cable:
-            self.cable.close()
-        ids = [a.id for a in self.apps if a.id]
-        for a in self.apps:
-            a.throw_away()
-        left = self.board.cmd({"cmd": "mini_leave"}, "mini_leave")
-        for i in ids:
-            self.board.cmd({"cmd": "companion_unpair", "id": i}, "companion_unpair")
-        assert left["home"] is False
-
-    def says(self, text, voice="Samantha", after=1.0):
-        """Somebody says it to the Mini. -> its things afterwards"""
-        n = self.core()["errands"]
-        self.cable.hears(.4, mb.speech(WAKE, voice), .15, mb.speech(text, voice), after)
-        until(f"something became of {text!r}", lambda: self.core()["errands"] > n, 9)
-        time.sleep(.5)
-        return self.cable.things()
-
-    def sign(self, want, seconds):
-        until(f"the Mini's light says {want}", lambda: self.cable.things()[SIGN] == want, seconds, .2)
-
-
 @pytest.fixture(scope="module")
 def home(_board_holder, mini_port):
     board = _board_holder.get()
     if board.cmd({"cmd": "mini_status"}, "mini_status")["home"]:
         pytest.skip("this board is the Core of a home: not touched")
-    h = Home(board, mini_port)
+    h = mb.Home(board, mini_port)
     try:
         yield h.begin()
     finally:
@@ -283,7 +213,7 @@ def test_a_stolen_hidfi_is_worth_nothing_and_every_name_stays(home):
 
 def test_the_network_is_never_gone(home, request):
     """D-65: with a home and the app HID-Fi's WiFi carried nothing for up to 80 s, about every ten minutes."""
-    minutes = request.config.getoption("--soak-minutes")
+    minutes = max(12, request.config.getoption("--soak-minutes"))      # shorter says nothing: it was gone once in ten minutes
     ip = home.board.cmd({"cmd": "wifi_status"}, "wifi_status")["sta_ip"]
     p = subprocess.Popen(["ping", "-n", "-i", "0.5", ip], stdout=subprocess.PIPE, text=True)
     last, gaps, end = time.time(), [], time.time() + 60 * minutes
