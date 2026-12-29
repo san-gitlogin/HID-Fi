@@ -18,6 +18,7 @@ A Mini is an ESP32-C3 with a microphone, a button and a light that belongs to a 
 | `pair` `tunnel` | How a key gets to a Mini (cable) or a HID-Fi (paired connection) |
 | `things` `sign` `many` `roll` | What a Mini can do, what its light says, orders to many, who is there |
 | `book` `peers` `house` | The home: names, rooms, keys. How HID-Fis and computers keep the same one, also after a loss |
+| `stock` | The speech model on its way into the HID-Fi's flash |
 | `wander` | A Mini that is carried to another room: when it changes to the HID-Fi there |
 | `sound` `nearby` `ladder` `meaning` `phrases` | A voice from the Mini, which of two that heard it goes on, who understands it, and what a sentence does |
 | `update` `courier` `maker` | A new program over the air: signed, one Mini first, back by itself |
