@@ -1691,6 +1691,7 @@ fn an_empty_chip_from_the_shop_can_become_a_mini_and_holds_nobody_up() {
     let (d, f) = (dir(), Fake::default());
     with_home(d.path());
     f.0.lock().unwrap().empty.push(mac(2));
+    *f.2.lock().unwrap() = Some(program());
     let app = App::on(d.path(), &f);
     f.plug(2, &Default::default());
     f.plug(1, &mini(1));
