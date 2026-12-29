@@ -17,9 +17,14 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **HID-Fi Companion sets Minis up**: a new board becomes a Mini with a click, gets a name and a room, a mute, and new versions over the air.
   One Mini tries a new version first; one that does not work is thrown out by itself.
 - **The Minis on the dashboard**: an icon with how many are in reach opens their page: rooms, microphones, lamps, what the button presses.
+- **Two Minis in earshot, one answer:** the nearer one does it, and two people at two Minis both get what they asked for. A Mini that is carried to another
+  room changes to the HID-Fi that it reaches there.
+- **HID-Fi's own ear comes by itself:** the Companion brings the speech model (2.8 MB) over WiFi to a HID-Fi in your Minis' home that has none, only while nobody uses it.
 - **A home on two computers, a backup, and new keys** when a HID-Fi was lost or stolen; names, rooms and shortcuts stay.
 - **The board no longer drops off the network when many small packets arrive over a bad connection** (D-65): joined, a strong signal, and no answer for
   up to 80 seconds. In every version before; also without a Mini.
+- **A network that is in the air and lets nobody in no longer keeps the board from another saved one** (D-66), for example an extender that hangs. After three
+  joins in vain the other one gets its turn, and later the board comes back.
 - **Security: what happens on the board is told only to pages that have signed in** (D-64). With an access PIN set, a device on the same network that did
   not know it could read along, also what terminal tasks print. It could not do anything. In v5.1 and before: please update.
 - **The Companion's own speech model prints nothing**, and other ESP32 boards on the computer are no longer shown as HID-Fi.
