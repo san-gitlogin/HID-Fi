@@ -185,17 +185,31 @@ def test_a_house_with_all_the_minis_there_can_be(board, request):
 
 
 @pytest.mark.crashes_on_purpose
+def erase(board, *sectors):
+    """Over the COM cable. The port is not always free at once after it was closed; whatever happens, the board is open again afterwards."""
+    board.close()
+    try:
+        for at in sectors:
+            for left in (3, 2, 1, 0):
+                time.sleep(1)
+                r = subprocess.run([mini.esptool(), "--chip", "esp32s3", "--port", board.port, "erase-region", hex(at), "0x1000"],
+                                   capture_output=True, text=True)
+                if not r.returncode:
+                    break
+                assert left, f"esptool, four times: {(r.stdout + r.stderr)[-600:]}"
+    finally:
+        time.sleep(1)
+        board.open()
+        time.sleep(4)
+
+
 def test_a_hidfi_without_a_speech_model_gets_it_from_the_app(board, ports, tmp_path):
     """Nobody clicks anything. The power goes in the middle of it, and it begins again; then the board understands without a computer."""
     fresh(ports[:1])
     h = mb.Home(board, ports[0])
     try:
         h.begin(app=app_with("99.2.0", tmp_path))
-        board.close()
-        for at in ("0xcd0000", "0xf8f000"):                                     # the model's first sector and its sheet, in the "spare" partition
-            subprocess.run([mini.esptool(), "--chip", "esp32s3", "--port", board.port, "erase-region", at, "0x1000"], check=True, capture_output=True)
-        board.open()
-        time.sleep(4)
+        erase(board, 0xCD0000, 0xF8F000)             # the model's first sector and its sheet, in the "spare" partition
         until("it has none", lambda: h.core()["ear"] == 1, 60)
         until("it is coming", lambda: 5 < h.core()["model"] < 90, 90)
         board.ser.rts = True                                                   # its reset line: as if the power had gone
