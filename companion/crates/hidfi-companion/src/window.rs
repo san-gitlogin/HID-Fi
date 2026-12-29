@@ -837,11 +837,10 @@ fn minis_json(v: &View) -> Value {
         .boards
         .iter()
         .map(|b| {
-            let name = v
-                .boards
-                .iter()
-                .find(|x| x.mac == b.mac)
-                .map_or_else(|| b.mac.clone(), crate::service::board_label);
+            let name = v.boards.iter().find(|x| x.mac == b.mac).map_or_else(
+                || format!("HID-Fi {}", short_mac(&b.mac)),
+                crate::service::board_label,
+            );
             json!({"mac": b.mac, "name": name, "busy": b.busy, "ask": b.ask,
                 "note": b.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))})
         })

@@ -699,3 +699,16 @@ fn the_tray_shows_the_door_as_a_check_mark_and_not_twice() {
         assert!(!crate::menu::tray_actions(&m).any(|(l, _)| l.contains("other AI apps")));
     }
 }
+
+#[test]
+fn a_hidfi_for_the_minis_is_never_only_an_address() {
+    let mut v = view(vec![]); // it is found for the Minis, and has no card at this moment
+    v.minis.boards = vec![crate::minis::OnNet {
+        mac: A.into(),
+        busy: false,
+        note: None,
+        ask: false,
+    }];
+    let w = model(&v);
+    assert_eq!(w.json["minis"]["boards"][0]["name"], "HID-Fi 0A0BB8");
+}
