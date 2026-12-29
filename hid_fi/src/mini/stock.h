@@ -51,7 +51,7 @@ template <class Flash> struct Stock {
     uint8_t sheet[SHEET + SIG] = {}, first[SECTOR], b[SECTOR];
     uint32_t got = 0, kept = 0, checked = 0;  // came; is in the flash; was read back
     Taken state = C_NONE;
-    bool say = false;
+    bool say = false, cleared = false;  // cleared: what was there before is no model any more
     Sum sum;
     // It begins with how many parts it has
     static bool known(const uint8_t* m) { return Open::r32(m) >= 1 && Open::r32(m) <= 8; }
@@ -66,7 +66,7 @@ template <class Flash> struct Stock {
         got = kept = s.size;
         state = C_WHOLE;
     }
-    // -> true: a new one begins, and what was there is gone: whoever uses it has let go of it before
+    // -> true: a new one begins, and what was there goes with the next tick(): whoever uses it has let go of it before
     template <class P> bool offer(const uint8_t* x, P proven) {
         StockSheet n;
         if (!n.get(x)) return false;
@@ -78,9 +78,7 @@ template <class Flash> struct Stock {
         memcpy(sheet, x, SHEET + SIG);
         got = kept = checked = 0;
         state = C_TAKING;
-        if (HM_FAULT == 293) return f->erase(STOCK_SHEET);
-        if (f->erase(0) && f->erase(STOCK_SHEET)) return true;
-        state = C_BAD;
+        cleared = false;
         return true;
     }
     bool part(uint32_t at, const uint8_t* x, size_t n) {
@@ -104,6 +102,11 @@ template <class Flash> struct Stock {
     // often. still: nobody uses the board. One sector at most. -> true: there is a whole model, now
     bool tick(bool still) {
         if (state != C_TAKING || (!still && HM_FAULT != 294)) return false;
+        if (!cleared) {
+            if (!(HM_FAULT == 293 || f->erase(0)) || !f->erase(STOCK_SHEET)) return bad();
+            cleared = true;
+            return false;
+        }
         const uint32_t end = kept + SECTOR < s.size ? kept + SECTOR : s.size;
         if (kept < s.size) {
             if (got < end) return false;
@@ -152,7 +155,7 @@ struct StockGiver {  // on the computer. Slower than courier.h on purpose: one s
     uint32_t there = 0, sent = 0, movedAt = 0, offeredAt = 0;
     Taken state = C_NONE;
     int bad = 0;
-    bool mine = false, offered = false;
+    bool mine = false, offered = false, newer = false;  // newer: the board has a better one
     bool begin(const uint8_t* sheet_, const uint8_t* model) {
         *this = StockGiver();
         if (!s.get(sheet_)) return false;
@@ -169,7 +172,7 @@ struct StockGiver {  // on the computer. Slower than courier.h on purpose: one s
         if (!mine) {
             offered = offered && state != C_NONE;
             there = sent = 0;
-            if (v > s.version) offered = true, offeredAt = now;
+            newer = v > s.version;
             return;
         }
         if (state == C_BAD && was != C_BAD) {
@@ -185,6 +188,7 @@ struct StockGiver {  // on the computer. Slower than courier.h on purpose: one s
     }
     size_t next(uint32_t now, uint8_t* m) {
         if (!sheet) return 0;
+        if (newer) return 0;
         if (!mine || state == C_NONE || state == C_BAD) {
             if (offered && now - offeredAt < 4000u << (bad < 8 ? bad : 8)) return 0;
             offered = true;

@@ -79,7 +79,7 @@ int main(int c, char** argv) {
             auto bad = sheet;
             bad[SHEET] = 0;
             s.offer(bad.data(), maker);
-            if (d.erased) BROKEN("a stranger's sheet erases something");
+            if (d.erased || s.state == C_TAKING) BROKEN("it takes a model that is not from the maker");
             StockSheet t;
             t.version = 9, t.size = STOCK_ROOM + 1;
             auto big = sheet;
@@ -119,6 +119,7 @@ int main(int c, char** argv) {
                 for (int j = 0; j < 7; j++)
                     if (const size_t n = a[k].next(t, x); n && g() % 60) up.push_back({x, x + n});
             }
+            const long before = d.erased + d.wrote;
             for (int j = 0; j < 4 && up.size(); j++) {
                 const auto x = up.front();
                 up.pop_front();
@@ -127,7 +128,6 @@ int main(int c, char** argv) {
                 else
                     s.part(Open::r32(&x[1]), &x[5], x.size() - 5);
             }
-            const long before = d.erased + d.wrote;
             s.tick(still);
             if (!still && d.erased + d.wrote != before) BROKEN("it writes while somebody uses the board");
             if (s.say || t - saidAt > 1000) {

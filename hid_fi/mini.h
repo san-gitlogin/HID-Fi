@@ -35,6 +35,7 @@
 #include "src/mini/maker.h"
 #include "src/mini/sign.h"
 #include "src/mini/nearby.h"
+#include "src/mini/stock.h"
 
 namespace mini {
 constexpr int ENTRIES = hm::WHOLE_HOME;                         // Minis, their things, buttons
@@ -74,6 +75,7 @@ struct Seen {
     volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0,
                       stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0,
                       orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
+    volatile int model = 0;  // the speech model on its way here, in percent; 100: it has come
     volatile int earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0,
                  hearChunks = 0, surePct = 0, halves = 0, elsewhere = 0, earAt = 0, earSpoke = 0, earLetters = 0,
                  earMore = 0;  // this board's own ear
@@ -336,6 +338,57 @@ struct Core {
     size_t saveSize = 0;
     uint64_t savingSum = 0;
     bool on = false;
+
+    // ---- the speech model of this board's own ear (stock.h): a computer brings it, once. Only while no ear is at work with one
+    struct Model {
+        struct Flash {
+            bool erase(uint32_t at) { return esp_partition_erase_range(part(), at, SECTOR) == ESP_OK; }
+            bool write(uint32_t at, const uint8_t* x, size_t n) { return esp_partition_write(part(), at, x, n) == ESP_OK; }
+            bool read(uint32_t at, void* x, size_t n) { return esp_partition_read(part(), at, x, n) == ESP_OK; }
+        } flash;
+        hm::Stock<Flash>* s = nullptr;
+        uint32_t saidAt = 0;
+        static bool free() { return seen.earIs == 1 || seen.earIs == 3 || seen.earIs == 4; }  // no model, or none that works
+        void drop() {
+            heap_caps_free(s);
+            s = nullptr;
+        }
+        void offered(const uint8_t* x) {
+            if (!free()) return;
+            if (!s) {
+                void* m = heap_caps_malloc(sizeof *s, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                if (!m) return;
+                s = new (m) hm::Stock<Flash>();
+                s->begin(&flash);
+                if (s->state == hm::C_WHOLE) s->state = hm::C_NONE;  // whole, and the ear cannot use it: once more
+            }
+            s->offer(x, hm::fromMaker);
+        }
+        void part_(const uint8_t* x, size_t n) {
+            if (s) s->part(hm::Open::r32(x), x + 4, n - 4);
+        }
+        void tick(Core& c, bool still) {
+            for (auto& v : c.voice) still = still && !v.ear.open && !v.er.on;  // somebody speaks: that goes first
+            if (s && s->tick(still)) seen.earIs = 0;                           // the ear looks again
+            const uint32_t now = millis();
+            seen.model = !s                         ? 0
+                         : s->state == hm::C_TAKING ? 1 + (int)(98ull * s->kept / s->s.size)
+                         : s->state == hm::C_WHOLE  ? 100
+                                                    : 0;
+            if (!seen.lines || !((s && s->say) || now - saidAt > 2000)) return;
+            saidAt = now;
+            uint8_t m[10] = {'N', 0, 0, 0, 0, 0, 0, 0, 0, hm::C_NONE};
+            if (s) {
+                s->say = false;
+                s->tell(m);
+            } else if (!free()) {  // it has one, or has not looked yet: nothing is needed
+                hm::Open::w32(m + 1, 0xFFFFFFFF);
+                m[9] = hm::C_WHOLE;
+            }
+            c.all(m, sizeof m);
+            if (s && s->state == hm::C_WHOLE && seen.earIs == 5) drop();
+        }
+    } model;
 
     // ---- a new program for the Minis (link/courier.h, link/update.h): a computer brings it, it lies in PSRAM, one Mini tries
     // it, the others follow
@@ -1089,6 +1142,10 @@ struct Core {
             program.offered(x + 1);
         else if (x[0] == 'u' && xn > 5)
             program.part(x + 1, xn - 1);
+        else if (x[0] == 'M' && xn == 1 + hm::SHEET + hm::SIG)
+            model.offered(x + 1);
+        else if (x[0] == 'm' && xn > 5)
+            model.part_(x + 1, xn - 1);
         else if (x[0] == 'V' && xn == 2 && via) {
             via->ears = x[1] == 1;
             via->voice = millis();
@@ -1348,6 +1405,7 @@ struct Core {
         if (on) saveTick(still);
         seen.unsaved = book.changed || saveStep >= 0;
         if (on) program.tick(*this);
+        if (on) model.tick(*this, still);
         if (on && seen.lines && millis() - statesAt > 3000) {
             statesAt = millis();
             static uint8_t m[hm::PEER_MOST];
@@ -1418,6 +1476,7 @@ static void task(void*) {
     while (!stopNow) core->tick(isStill());
     for (int i = 0; i < 100 && !earGone; i++) vTaskDelay(pdMS_TO_TICKS(20));
     core->program.drop();
+    core->model.drop();
     core->net.shut();
     for (auto& v : core->voice) core->forget(v);
     if (seen.radio) esp_now_deinit();
