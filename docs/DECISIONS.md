@@ -1812,7 +1812,7 @@ as before.
 - `tests/static/test_events_only_when_signed_in.py::test_nothing_is_sent_to_every_open_socket`
 - `tests/static/test_events_only_when_signed_in.py::test_an_event_goes_only_to_sockets_that_have_signed_in`
 
-## D-65 · 2026-12-29 · Small messages to a HID-Fi go out together, and never again and again
+## D-65 · 2026-12-29 · The board has room for many small packets, and nobody sends it more of them than needed
 
 **What happened:** a board with a home of Minis and the Companion lost its network about every ten minutes, for 5 to 80 seconds: joined, a strong
 signal, the Minis' messages came in, and nothing else got through, until the link check (D-29) joined again.
@@ -1821,12 +1821,16 @@ signal, the Minis' messages came in, and nothing else got through, until the lin
 program got none. Just before, about 100 small packets had come from the computer within a second. The Companion says every four seconds that it listens;
 a time stamp that lay one millisecond ahead made it say so 64 times in a row, each in a packet of its own. The WiFi driver has 32 places for what comes
 in, whatever the size. One packet lost on the way, and the network layer keeps all that came after it, in just those places: the missing one
-finds none when it is sent again, and neither does anything else. In the precompiled core this cannot be configured.
+finds none when it is sent again, and neither does anything else.
+
+**On purpose**, with the same messages at the same pace: 64 packets of their own twice a second, gone for 73 of 120 s (v5.1: 37 of 60); all in one
+piece, never. With room for 160: never, also with 55,500 in 90 s, and 79 KB of memory left at the worst moment.
 
 **Decided:**
+- The board sets the WiFi driver up with 160 places instead of 32, before Arduino does. It has to stand this from anybody: a finger on the trackpad
+  over a bad connection sends many small packets too. Each place takes memory only while a packet waits in it.
 - A time to compare with later is made by `stamp()` (`seal.h`), never `now | 1`.
 - What the Companion has to say to a board at one moment goes out as one piece.
-- Nothing else is changed: the WiFi driver stays as Arduino sets it up.
 
 **Wrong at first:** sending without bundles (AMPDU) seemed to cure it, 30 minutes without a gap, and was this decision for an hour. It only made losses
 rarer: in the next 30 minutes the board was gone twice, once for 82 s, and every page would have loaded a fifth slower. Also not it: the size of the home's
@@ -1836,4 +1840,6 @@ book, the update check, power saving, the Minis' own rate, too many connections.
 - `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`
 - `tests/static/test_mini_rules.py::test_no_time_is_put_one_ahead`
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_line_over_tcp_carries_whole_messages_and_refuses_nonsense`
+- `tests/static/test_mini_rules.py::test_the_wifi_driver_has_room_for_many_small_packets`
+- `tests/board/test_many_small_packets_hw.py::test_many_small_packets_do_not_take_the_board_off_its_network`
 - `tests/board/test_minis_with_companion.py::test_the_network_is_never_gone`

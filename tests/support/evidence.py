@@ -43,6 +43,7 @@ MUST_PASS = (
     "test_minis_with_companion.py::test_what_needs_a_yes_is_asked_back",
     "test_minis_with_companion.py::test_a_request_for_the_computer",
     "test_minis_with_companion.py::test_muted_it_hears_nothing_also_after_a_restart",
+    "test_many_small_packets_hw.py::test_many_small_packets_do_not_take_the_board_off_its_network",   # D-65
     "test_minis_with_companion.py::test_the_network_is_never_gone",                                  # D-65
     "test_minis_with_companion.py::test_no_word_of_it_is_anywhere",
     "test_minis_updates_and_limits.py::test_a_new_program_over_the_air",

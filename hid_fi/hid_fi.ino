@@ -1906,7 +1906,27 @@ void setupWifi() {
     startMdns(String(suffix));
 }
 
+// How many packets may be on their way inside the board at one time. Arduino's 32 are not enough (D-65): when one of many small packets is
+// lost, the network layer keeps all that came after it in just these places. With 32 full the lost one finds no room when it is sent again, and
+// nothing else does either: joined, a strong signal, and no answer for up to 80 s. A computer's whole TCP window in its smallest packets has
+// to fit. Each takes only as much memory as it is long, and only while it waits. Set before Arduino sets the driver up; its own call then
+// finds it running and changes nothing. The other numbers are Arduino's (WiFiGeneric.cpp, wifiLowLevelInit).
+constexpr int WIFI_PLACES = 160;
+static void wifiRoomForManySmallPackets() {
+    if (!Network.begin()) return;
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    cfg.static_tx_buf_num = 0;
+    cfg.dynamic_tx_buf_num = 32;
+    cfg.tx_buf_type = 1;
+    cfg.cache_tx_buf_num = 4;
+    cfg.static_rx_buf_num = 4;
+    cfg.dynamic_rx_buf_num = WIFI_PLACES;
+    const esp_err_t e = esp_wifi_init(&cfg);
+    if (e != ESP_OK) COM_SERIAL.printf("[WIFI] set up the ordinary way (%s)\n", esp_err_to_name(e));
+}
+
 void startAP() {
+    wifiRoomForManySmallPackets();
     WiFi.mode(WIFI_AP_STA);  // Always AP+STA so we can scan and connect later
     // An IPv6 link-local address on the home network, so the .local name
     // answers the IPv6 (AAAA) question too. Without it macOS and iOS wait 5 s

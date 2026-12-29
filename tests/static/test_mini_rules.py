@@ -83,3 +83,15 @@ def test_no_time_is_put_one_ahead():
         for ln in f.read_text(encoding="utf-8").splitlines():
             if "HM_FAULT == 275" not in ln:
                 assert not re.search(r"\b(now|t|millis\(\))\s*\|\s*1\b", ln.split("//")[0]), f"{f.name}: {ln.strip()}"
+
+
+def test_the_wifi_driver_has_room_for_many_small_packets():
+    """D-65: a whole TCP window in the smallest packets has to fit, or one lost packet stops everything that comes in."""
+    s = re.sub(r"//.*", "", (FW / "hid_fi.ino").read_text(encoding="utf-8"))
+    assert int(re.search(r"WIFI_PLACES = (\d+)", s)[1]) >= 128
+    setup = s[s.index("static void wifiRoomForManySmallPackets() {"):]
+    setup = setup[:setup.index("\n}")]
+    assert "cfg.dynamic_rx_buf_num = WIFI_PLACES;" in setup and "esp_wifi_init(&cfg)" in setup
+    start = s[s.index("void startAP() {"):]
+    assert start.index("wifiRoomForManySmallPackets();") < start.index("WiFi.mode("), "Arduino would set the driver up first, with its 32"
+    assert "WIFI_OFF" not in s, "switched off and on, the driver is Arduino's again"
