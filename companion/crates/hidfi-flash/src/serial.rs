@@ -67,6 +67,8 @@ pub fn candidates() -> Vec<Candidate> {
 
 pub struct Serial {
     port: Box<dyn serialport::SerialPort>,
+    /// How long the other side has for taking what was written. `None`: as long as it needs.
+    patience: Option<Duration>,
 }
 
 impl Serial {
@@ -79,14 +81,58 @@ impl Serial {
             .open()
             .map_err(io::Error::other)?;
         let _ = port.write_request_to_send(false);
-        Ok(Serial { port })
+        Ok(Serial {
+            port,
+            patience: None,
+        })
+    }
+    /// For a board that may stop reading at any moment (a Mini, whose program can crash): nobody waits for it without an end. The system's own
+    /// waiting has none, and a program that waits like that cannot even be ended: the app hung for 14 minutes until the board was taken off the bus
+    /// (2026-12-29).
+    pub fn impatient(mut self) -> Serial {
+        self.patience = Some(Duration::from_secs(1));
+        self
+    }
+}
+
+impl Drop for Serial {
+    fn drop(&mut self) {
+        if self.patience.is_some() {
+            let _ = self.port.clear(serialport::ClearBuffer::Output);
+        }
     }
 }
 
 impl Port for Serial {
     fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
-        self.port.write_all(data)?;
-        self.port.flush()
+        let Some(patience) = self.patience else {
+            self.port.write_all(data)?;
+            return self.port.flush();
+        };
+        // Never more at a time than there is room for: the system's own write waits for room without an end
+        let room = |port: &dyn serialport::SerialPort, most: u32| {
+            let end = std::time::Instant::now() + patience;
+            while port.bytes_to_write().map_err(io::Error::other)? > most {
+                if std::time::Instant::now() > end {
+                    return Err(io::Error::from(io::ErrorKind::TimedOut));
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(())
+        };
+        let mut r = Ok(());
+        for piece in data.chunks(256) {
+            r = room(&*self.port, 256).and_then(|()| self.port.write_all(piece));
+            if r.is_err() {
+                break;
+            }
+        }
+        let r = r.and_then(|()| room(&*self.port, 0));
+        if r.is_err() {
+            // What it did not take must not wait for it either, not when the port is closed and not when this program ends
+            let _ = self.port.clear(serialport::ClearBuffer::Output);
+        }
+        r
     }
 
     fn read(&mut self, buf: &mut [u8], timeout_ms: u32) -> io::Result<usize> {
@@ -118,5 +164,60 @@ impl Port for Serial {
 
     fn sleep_ms(&mut self, ms: u32) {
         std::thread::sleep(Duration::from_millis(ms as u64));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod impatient_tests {
+    use super::*;
+    use std::time::Instant;
+
+    /// A board that takes nothing any more: the other end of a pair that nobody reads.
+    #[test]
+    fn a_board_that_stopped_reading_holds_nobody_up() {
+        let (silent, ours) = serialport::TTYPort::pair().unwrap();
+        let mut p = Serial {
+            port: Box::new(ours),
+            patience: None,
+        }
+        .impatient();
+        let t = Instant::now();
+        let mut failed = false;
+        for _ in 0..3 {
+            failed |= p.write_all(&[b'x'; 60_000]).is_err();
+        }
+        assert!(failed, "it says that nobody takes it");
+        drop(p);
+        assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
+        drop(silent);
+    }
+
+    #[test]
+    fn a_board_that_reads_gets_everything() {
+        let (mut there, ours) = serialport::TTYPort::pair().unwrap();
+        let reader = std::thread::spawn(move || {
+            let (mut got, mut b) = (Vec::<u8>::new(), [0u8; 1000]);
+            let end = Instant::now() + Duration::from_secs(5);
+            while got.len() < 20_000 && Instant::now() < end {
+                if let Ok(n) = there.read(&mut b) {
+                    got.extend(&b[..n]);
+                }
+            }
+            got
+        });
+        let mut p = Serial {
+            port: Box::new(ours),
+            patience: None,
+        }
+        .impatient();
+        for k in 0..20u8 {
+            p.write_all(&[k + 1; 1000]).unwrap();
+        }
+        let got = reader.join().unwrap();
+        assert_eq!(got.len(), 20_000);
+        assert!(got
+            .chunks(1000)
+            .zip(1..)
+            .all(|(c, k)| c.iter().all(|b| *b == k)));
     }
 }

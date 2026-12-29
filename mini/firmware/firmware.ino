@@ -29,8 +29,8 @@ extern "C" {
 using namespace hm;
 // The version: three numbers, 0 to 255. A test may build the same source as another one (MINI_AS=0.2.0 build.sh bench).
 #ifndef MINI_A
-#define MINI_A 0
-#define MINI_B 1
+#define MINI_A 1
+#define MINI_B 0
 #define MINI_C 0
 #endif
 #define MINI_TEXT_(x) #x

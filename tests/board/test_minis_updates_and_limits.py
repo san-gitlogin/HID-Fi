@@ -20,7 +20,10 @@ from support.mini_bench import until
 pytestmark = [pytest.mark.board, pytest.mark.xdist_group("board")]
 TOOL = [sys.executable, str(paths.REPO / "mini" / "mini.py")]
 ENV = {**os.environ, "HIDFI_MINI_BUILD": str(paths.CACHE / "mini")}
-OLD = "0.1.0"
+sys.path.insert(0, str(paths.REPO / "mini"))
+import mini  # noqa: E402
+
+OLD = mini.version(type("A", (), {"as_": None}))           # what the code is now; the tests' own are all newer
 
 
 @pytest.fixture(scope="module")
@@ -71,7 +74,7 @@ def serial_of(port):
 
 
 # 1: it crashes as soon as it has started; 3: it runs and never speaks (firmware.ino MINI_BAD)
-@pytest.mark.parametrize("version, bad, seconds", [("0.2.0", None, 240), ("0.3.1", 1, 200), ("0.3.3", 3, 420)])
+@pytest.mark.parametrize("version, bad, seconds", [("99.2.0", None, 240), ("99.3.1", 1, 200), ("99.3.3", 3, 420)])
 def test_a_new_program_over_the_air(board, ports, tmp_path, version, bad, seconds):
     fresh(ports)
     h = mb.Home(board, ports[0])
@@ -98,19 +101,20 @@ def test_a_new_program_over_the_air(board, ports, tmp_path, version, bad, second
 
 
 def test_a_new_chip_becomes_a_mini_with_one_click(board, ports, tmp_path):
-    """The second chip is emptied completely, as it comes from the shop."""
+    """The second chip is emptied completely, as it comes from the shop. It takes nothing and answers nothing: until 2026-12-29 all of the app's
+    Minis waited for it, and the app could not even be ended."""
     fresh(ports[:1])
     mac = serial_of(ports[1])
     esptool = firmware.esptool_path()
     subprocess.run([esptool, "--chip", "esp32c3", "--port", ports[1], "erase-flash"], check=True, capture_output=True)
     h = mb.Home(board, ports[0])
     try:
-        h.begin(app=app_with("0.1.1", tmp_path))
+        h.begin(app=app_with("99.1.1", tmp_path))
         until("the empty board is seen", lambda: h.app.cable(mac).get("is") not in (None, "Asking"), 40)
         h.app.click("make", mac=mac, keep=False)
         until("its program is being written", lambda: (h.app.cable(mac).get("making") or 0) > 20, 40)
         assert h.listed()[0].get("ago", 99) < 20, "the home goes on meanwhile"
-        until("it is a new Mini and says its version", lambda: h.app.cable(mac).get("is") == "New" and h.app.cable(mac).get("version") == "0.1.1", 90)
+        until("it is a new Mini and says its version", lambda: h.app.cable(mac).get("is") == "New" and h.app.cable(mac).get("version") == "99.1.1", 90)
         h.app.click("setup", mac=mac, name="Second Mini", room="Attic", yes=False)
         until("and belongs to the home", lambda: h.app.cable(mac).get("is", "").startswith("Ours"), 20)
         until("the HID-Fi hears both", lambda: h.core()["there"] == 2, 30)

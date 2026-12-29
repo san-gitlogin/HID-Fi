@@ -415,7 +415,7 @@ impl Cables for RealCables {
     }
     fn open(&self, path: &str) -> Result<Box<dyn Port + Send>, String> {
         match hidfi_flash::serial::Serial::open(path, 115_200) {
-            Ok(p) => Ok(Box::new(p)),
+            Ok(p) => Ok(Box::new(p.impatient())),
             Err(e) if cfg!(target_os = "linux") && e.to_string().to_lowercase().contains("permission") => Err(
                 "This computer does not let the Companion use USB serial ports. Add yourself to the 'dialout' group \
                  (sudo usermod -aG dialout $USER), log out and in, then plug the Mini in again."
