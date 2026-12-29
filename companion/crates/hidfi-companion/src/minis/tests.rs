@@ -979,7 +979,20 @@ fn a_line_over_tcp_carries_whole_messages_and_refuses_nonsense() {
     };
     let mut a = line::Tcp::to("http://127.0.0.1:8080/").unwrap();
     let (mut b, _) = door.accept().unwrap();
+    // D-65: 64 small packets at once stopped a HID-Fi's WiFi for up to 80 s. What there is to say goes out together
+    b.set_nonblocking(true).unwrap();
+    for _ in 0..200 {
+        a.send(&[7; 58]).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    let mut many = vec![0; 60_000];
+    assert!(b.read(&mut many).is_err(), "nothing leaves by itself");
+    a.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(b.read(&mut many).unwrap(), 200 * 60, "all of it in one go");
+    b.set_nonblocking(false).unwrap();
     a.send(&[1, 2, 3]).unwrap();
+    a.flush().unwrap();
     let mut got = [0u8; 5];
     b.read_exact(&mut got).unwrap();
     assert_eq!(got, [3, 0, 1, 2, 3]);
@@ -1666,27 +1679,4 @@ fn a_lost_hidfi_new_keys_and_the_same_names() {
     app.set_up(1, "Hall", true).unwrap();
     let v = app.until("ours again", |v| is(v, 1) == Some(OnCable::Ours(1)));
     assert!(v.list["nodes"][0].get("old").is_none());
-}
-
-/// D-65: 64 small packets at once stopped a HID-Fi's WiFi for up to 80 s.
-#[test]
-fn many_small_messages_go_out_together() {
-    use std::io::Read as _;
-    let l = std::net::TcpListener::bind("127.0.0.1:8786").unwrap();
-    let mut t = line::Tcp::to("http://127.0.0.1").unwrap();
-    let (mut there, _) = l.accept().unwrap();
-    there.set_nonblocking(true).unwrap();
-    use line::Wire as _;
-    for _ in 0..200 {
-        t.send(&[7; 58]).unwrap();
-    }
-    std::thread::sleep(Duration::from_millis(50));
-    let mut b = vec![0; 60_000];
-    assert!(
-        there.read(&mut b).is_err(),
-        "nothing leaves by itself, one after the other"
-    );
-    t.flush().unwrap();
-    std::thread::sleep(Duration::from_millis(50));
-    assert_eq!(there.read(&mut b).unwrap(), 200 * 60, "all of it in one go");
 }

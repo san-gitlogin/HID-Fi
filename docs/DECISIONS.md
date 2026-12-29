@@ -1835,5 +1835,5 @@ book, the update check, power saving, the Minis' own rate, too many connections.
 **Guarded by:**
 - `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`
 - `tests/static/test_mini_rules.py::test_no_time_is_put_one_ahead`
-- `companion/crates/hidfi-companion/src/minis/tests.rs::many_small_messages_go_out_together`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_line_over_tcp_carries_whole_messages_and_refuses_nonsense`
 - `tests/board/test_minis_with_companion.py::test_the_network_is_never_gone`
