@@ -67,4 +67,6 @@ def check():
 
 
 if __name__ == "__main__":
-    print(check() or "room to work")
+    why = check()
+    print(why or "room to work")
+    raise SystemExit(bool(why))     # so that `headroom.py && build` and a waiting loop stop too (until 2026-12-29 it always said 0)

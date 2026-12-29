@@ -1,5 +1,6 @@
 """Heavy agent work asks for room first: the Mac panicked out of memory and swap (2026-12-06)."""
 import os
+import subprocess
 import sys
 
 import pytest
@@ -68,3 +69,21 @@ def test_the_windows_vm_starts_only_with_room_for_it():
     qemu = src[src.index("qemu() {"):src.index("\n}\n", src.index("qemu() {"))]
     assert 'memory_room "${HIDFI_WIN_VM_RAM:-6144}"' in qemu
     assert "+ 3072" in src[src.index("memory_room() {"):]
+
+
+@pytest.mark.parametrize("why, code", [(None, 0), ("4.6 GB of swap in use (limit 4): memory is already short", 1)])
+def test_a_refusal_stops_the_next_command(monkeypatch, capsys, why, code):
+    """`headroom.py && build` went on building: the word was "no", the exit code 0 (2026-12-29)."""
+    import runpy
+    real = subprocess.run
+    swap = "total = 6144.00M  used = 4680.25M  free = 1463.75M" if why else "total = 0.00M  used = 0.00M  free = 0.00M"
+
+    def run(cmd, *a, **k):
+        out = {"vm_stat": VM, "sysctl": swap, "ps": ""}.get(cmd[0])
+        return real(cmd, *a, **k) if out is None else subprocess.CompletedProcess(cmd, 0, out, "")
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(os, "statvfs", lambda p: type("S", (), {"f_bavail": 100 * 2**18, "f_frsize": 4096})())
+    with pytest.raises(SystemExit) as e:
+        runpy.run_path(headroom.__file__, run_name="__main__")
+    assert int(e.value.code) == code
+    assert capsys.readouterr().out.strip() == (why or "room to work")
