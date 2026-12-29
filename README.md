@@ -19,18 +19,50 @@ Because it is a plain USB HID device, the host needs **no drivers, no agent and 
 admin rights**. It works on the lock screen, in the BIOS, and on machines you have
 no rights to install anything on.
 
-```
-     phone  ──WiFi──▶  ESP32-S3 N16R8  ──USB HID──▶  the PC
-  (dashboard)             (this repo)          (sees a keyboard and mouse)
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.png">
+    <img src="docs/assets/architecture-light.png" width="820" alt="Two HID-Fi Minis send what they hear to HID-Fi by their own encrypted radio, without a WiFi password or a cloud. A phone opens the dashboard in its browser. HID-Fi is plugged into the computer by USB, which sees just a keyboard and a mouse. HID-Fi Companion on the computer understands what was said, and asks your AI if you allow it.">
+  </picture>
+</p>
+<p align="center"><sub>Phone and HID-Fi are all you need. The Minis and HID-Fi Companion are extras.</sub></p>
 
 > [!IMPORTANT]
 > **This is an ESP32-S3 project, tested on one board: the YD-ESP32-S3 N16R8.**
 > Being a keyboard and mouse needs the S3's native USB peripheral, which the
 > original ESP32, the S2, C3, C6 and H2 either lack or expose differently.
 > Everything here is built and tested on an **ESP32-S3 N16R8** (16 MB flash,
-> 8 MB OPI PSRAM) and nothing else — no other chip has been tried, and no other
-> board has been verified.
+> 8 MB OPI PSRAM) and nothing else — no other chip has been tried for it, and no
+> other board has been verified. (A [HID-Fi Mini](docs/MINI.md), the optional extra
+> board with a microphone, is an ESP32-C3.)
+
+---
+
+## New in 6.0
+
+<img src="docs/assets/screens/26-minis.png" width="230" align="right" alt="The Minis page on the dashboard: rooms, microphones, lamps">
+
+**HID-Fi Mini: say it in any room, and your computer does it.** An inexpensive ESP32-C3 with a microphone, a button and a light.
+
+- **"Hi ESP, turn on the kitchen light."** Understood on your own computer. When that is off, HID-Fi itself still knows the simple sentences.
+- **Ask your computer's AI from the sofa,** if you allow it. What changes something waits for your yes, and "stop" stops it.
+- **One voice that two Minis hear is one request,** done by the nearer one. Two people at two Minis each get what they asked for, unless they begin in the very
+  same moment: then one of them may have to say it again.
+- **Private by design:** no sound leaves a Mini before its word, no recording is kept, and it needs no cloud and no account. Only what you ask your AI goes to that
+  AI, as when you type it.
+- **New versions over the air,** first to one Mini. A program that does not work throws itself out.
+
+And for everybody, also without a Mini:
+
+- **It stays on your network.** Many small packets over a bad connection could take the board away for up to 80 seconds; an extender that hangs could keep it
+  from another saved network. Both are cured.
+- **A security fix, please update:** with a PIN set, a device on the same network that had not signed in could read along what happens on the board.
+
+What it cannot do yet: English only, one word to call it, and a loud television or a soft voice across the room is often too much for it.
+**[Build your first Mini](docs/MINI.md)** &middot; **[Everything that is new](CHANGELOG.md)**
+
+<br clear="right">
 
 ---
 
@@ -57,6 +89,7 @@ tour of the dashboard.
 
 ## Contents
 
+- [New in 6.0](#new-in-60)
 - [See it in two minutes](#see-it-in-two-minutes)
 - [Watch the build](#watch-the-build)
 - [What it does](#what-it-does)

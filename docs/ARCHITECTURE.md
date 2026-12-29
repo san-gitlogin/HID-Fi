@@ -7,6 +7,16 @@ are the way they are.
 
 ## The shape of it
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.png">
+    <img src="assets/architecture-light.png" width="820" alt="Two HID-Fi Minis send what they hear to HID-Fi by their own encrypted radio, without a WiFi password or a cloud. A phone opens the dashboard in its browser. HID-Fi is plugged into the computer by USB, which sees just a keyboard and a mouse. HID-Fi Companion on the computer understands what was said, and asks your AI if you allow it.">
+  </picture>
+</p>
+
+The board itself, from the inside:
+
 ```
                          ┌──────────────────────────┐
   phone / laptop         │        ESP32-S3          │        the PC
