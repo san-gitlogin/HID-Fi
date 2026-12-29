@@ -125,7 +125,7 @@ struct Net {
     int door = -1; uint32_t triedAt = 0;
     void open(uint32_t now) {                                         // again and again: WiFi may come later
         if (door >= 0 || (triedAt && now - triedAt < 2000)) return;
-        triedAt = now | 1; door = mininet_door(hm::LINE);
+        triedAt = hm::stamp(now); door = mininet_door(hm::LINE);
     }
     void drop(One& o) { if (o.fd >= 0) mininet_close(o.fd); o.fd = -1; o.proven = o.ears = false; o.have = o.head = o.held = 0; heap_caps_free(o.out); o.out = nullptr; }
     void shut() { for (auto& o : c) drop(o); if (door >= 0) mininet_close(door); door = -1; }

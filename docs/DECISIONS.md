@@ -1812,20 +1812,28 @@ as before.
 - `tests/static/test_events_only_when_signed_in.py::test_nothing_is_sent_to_every_open_socket`
 - `tests/static/test_events_only_when_signed_in.py::test_an_event_goes_only_to_sockets_that_have_signed_in`
 
-## D-65 · 2026-12-29 · HID-Fi sends without bundles (AMPDU)
+## D-65 · 2026-12-29 · Small messages to a HID-Fi go out together, and never again and again
 
 **What happened:** a board with a home of Minis and the Companion lost its network about every ten minutes, for 5 to 80 seconds: joined, a strong
-signal, the Minis' messages came in, and nothing it sent got through, until the link check (D-29) joined again. Measured in turns, ten
-minutes each, the router pinged all the time and always there: gone in every block with the ordinary driver; also without bundles only on
-the way in (86 s); never without bundles on the way out.
+signal, the Minis' messages came in, and nothing else got through, until the link check (D-29) joined again.
 
-**Decided:** the WiFi driver is set up with `ampdu_tx_enable = 0`, before Arduino does it. For every board, with or without Minis: one way
-to test, and no hidden restart when a board joins a home.
+**The cause, seen on the air** (a second ESP32 listened to the headers): the router sent, and the board's radio confirmed every packet, but its
+program got none. Just before, about 100 small packets had come from the computer within a second. The Companion says every four seconds that it listens;
+a time stamp that lay one millisecond ahead made it say so 64 times in a row, each in a packet of its own. The WiFi driver has 32 places for what comes
+in, whatever the size. One packet lost on the way, and the network layer keeps all that came after it, in just those places: the missing one
+finds none when it is sent again, and neither does anything else. In the precompiled core this cannot be configured.
 
-**The price:** the first load of the dashboard takes about 1.5 s instead of 1.2 s (395 and 485 KB/s). Answers to single questions are as quick.
+**Decided:**
+- A time to compare with later is made by `stamp()` (`seal.h`), never `now | 1`.
+- What the Companion has to say to a board at one moment goes out as one piece.
+- Nothing else is changed: the WiFi driver stays as Arduino sets it up.
 
-**Tried, and not it:** the size of the home's book, the update check, power saving, the Minis' own rate, too many connections.
+**Wrong at first:** sending without bundles (AMPDU) seemed to cure it, 30 minutes without a gap, and was this decision for an hour. It only made losses
+rarer: in the next 30 minutes the board was gone twice, once for 82 s, and every page would have loaded a fifth slower. Also not it: the size of the home's
+book, the update check, power saving, the Minis' own rate, too many connections.
 
 **Guarded by:**
-- `tests/static/test_mini_rules.py::test_what_the_board_sends_is_not_bundled`
+- `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`
+- `tests/static/test_mini_rules.py::test_no_time_is_put_one_ahead`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::many_small_messages_go_out_together`
 - `tests/board/test_minis_with_companion.py::test_the_network_is_never_gone`

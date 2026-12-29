@@ -428,4 +428,4 @@ between. Details: `companion/DESIGN.md`.
 - **Nobody is the only one who knows.** Every HID-Fi and every computer of a home has the whole book; it is merged entry by entry, so that any of them can be away.
 - **Who understands a sentence** (`ladder.h`): the best helper that is there. If it falls silent or may not do it, the next one gets the same sentence from its
   beginning. After the first order nobody else gets it, or it would be done twice.
-- **WiFi and ESP-NOW share one radio**, so the board sends without AMPDU (D-65).
+- **A board takes 32 packets at once, however small** (D-65): whoever talks to it sends what there is to say as one piece, not as many.

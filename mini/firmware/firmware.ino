@@ -476,7 +476,7 @@ static void taken(const In& x) {
             !keyFor(plug.p.key, K_HUSH, o.core, S.session[o.core & 15], k) || !unseal(k, x.b, x.n, o, b) ||
             Open::r32(b) != S.start)
             return;
-        if (Open::r32(b + 12) == 1) sorryAt = millis() | 1;
+        if (Open::r32(b + 12) == 1) sorryAt = stamp(millis());
         xSemaphoreTake(lock, portMAX_DELAY);
         talk->hush(Open::r32(b + 4), Open::r32(b + 8), millis(), S.num + 1);
         xSemaphoreGive(lock);
@@ -573,7 +573,7 @@ static void sound() {
         p.pcm = pcm;
     }
     const bool on = talk->on;
-    if (was && !on && talk->end == Talk::NOBODY) sorryAt = now | 1;
+    if (was && !on && talk->end == Talk::NOBODY) sorryAt = stamp(now);
     xSemaphoreGive(lock);
     if (on && !was) misses = 0;
     was = on;

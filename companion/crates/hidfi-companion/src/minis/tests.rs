@@ -1667,3 +1667,26 @@ fn a_lost_hidfi_new_keys_and_the_same_names() {
     let v = app.until("ours again", |v| is(v, 1) == Some(OnCable::Ours(1)));
     assert!(v.list["nodes"][0].get("old").is_none());
 }
+
+/// D-65: 64 small packets at once stopped a HID-Fi's WiFi for up to 80 s.
+#[test]
+fn many_small_messages_go_out_together() {
+    use std::io::Read as _;
+    let l = std::net::TcpListener::bind("127.0.0.1:8786").unwrap();
+    let mut t = line::Tcp::to("http://127.0.0.1").unwrap();
+    let (mut there, _) = l.accept().unwrap();
+    there.set_nonblocking(true).unwrap();
+    use line::Wire as _;
+    for _ in 0..200 {
+        t.send(&[7; 58]).unwrap();
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    let mut b = vec![0; 60_000];
+    assert!(
+        there.read(&mut b).is_err(),
+        "nothing leaves by itself, one after the other"
+    );
+    t.flush().unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(there.read(&mut b).unwrap(), 200 * 60, "all of it in one go");
+}

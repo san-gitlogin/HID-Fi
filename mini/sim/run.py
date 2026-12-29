@@ -46,7 +46,7 @@ PARTS = {
     "roll": ("roll_sim.cpp", ["-O2", *UNDEFINED], (1500, 3000), f(161, 170)),
     "ladder": ("ladder_sim.cpp", ["-O2", *UNDEFINED], (4000, 4000), f(211, 220) + f(225, 226)),
     "phrases": ("phrases_test.cpp", ["-O2", *UNDEFINED], (600, 600), f(221, 224) + f(227, 229)),
-    "house": ("house_sim.cpp", ["-O2", *UNDEFINED], (400, 900), f(231, 240) + f(271, 274)),
+    "house": ("house_sim.cpp", ["-O2", *UNDEFINED], (400, 900), f(231, 240) + f(271, 275)),
     "tunnel": ("tunnel_test.cpp", ["-O1", *ADDRESS], (20000, 20000), f(241, 245)),
     "courier": ("courier_sim.cpp", ["-O1", *ADDRESS], (300, 300), f(261, 268)),
     "there": ("there_test.cpp", ["-O1", *ADDRESS], (), f(246, 247) + f(256)),

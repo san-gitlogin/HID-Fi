@@ -24,6 +24,10 @@ void hm_aes_ctr(const uint8_t key[16], const uint8_t iv[16], const uint8_t* in, 
 #define HM_FAULT 0
 #endif
 namespace hm {
+// A time to compare with later; 0 is kept for "never". It must not lie ahead of now, not even by one: now - at would be 49 days,
+// and whatever waits for it happens again at once. (`now | 1` did that at every even millisecond: 64 messages instead of one,
+// D-65.)
+inline uint32_t stamp(uint32_t now) { return now ? now : 0xFFFFFFFF; }
 constexpr size_t KEY = 48, TAG = 12, HEAD = 20, NONCE = 12;  // KEY: 16 to encrypt, 32 to sign - never one for both
 enum Kind : uint8_t {
     K_CMD = 1,

@@ -360,11 +360,11 @@ struct Spreader {
             to = q.to;
             what = q.what;
             if (what & T_TABLE)
-                sentTable[what & 7] = now | 1;
+                sentTable[what & 7] = stamp(now);
             else {
                 const int k = what;
                 if (now - sent[k] > U_SENT_MS) sentParts[k] = 0;
-                sent[k] = now | 1;
+                sent[k] = stamp(now);
                 sentParts[k] |= 1 << part;
                 lastTo[k] = to;
             }

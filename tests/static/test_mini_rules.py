@@ -75,12 +75,11 @@ def test_nothing_of_the_mini_names_a_computer_or_a_person():
         assert not re.search(r"/Users/|/Volumes/|usbmodem\d|([0-9A-F]{2}:){5}[0-9A-F]{2}", t), f
 
 
-def test_what_the_board_sends_is_not_bundled():
-    """D-65: beside ESP-NOW the driver's bundles (AMPDU) on the way out stop everything for up to 80 s, about every ten minutes."""
-    s = re.sub(r"//.*", "", (FW / "hid_fi.ino").read_text(encoding="utf-8"))
-    setup = s[s.index("static void wifiWithoutBundles() {"):]
-    setup = setup[:setup.index("\n}")]
-    assert "cfg.ampdu_tx_enable = 0;" in setup and "esp_wifi_init(&cfg)" in setup
-    start = s[s.index("void startAP() {"):]
-    assert start.index("wifiWithoutBundles();") < start.index("WiFi.mode("), "Arduino would set the driver up first, its own way"
-    assert s.index("WiFi.mode(") > s.index("wifiWithoutBundles() {") and "WIFI_OFF" not in s, "switched off and on, the driver is Arduino's again"
+def test_no_time_is_put_one_ahead():
+    """`now | 1` lies ahead of now at every even millisecond, and now - that is 49 days: seal.h stamp() instead (D-65)."""
+    files = [*MINI.glob("*.h"), *FW.glob("mini*"), *(paths.REPO / "mini" / "firmware").glob("*.*"), *(paths.REPO / "mini" / "sim").glob("*.cpp")]
+    assert len(files) > 40
+    for f in files:
+        for ln in f.read_text(encoding="utf-8").splitlines():
+            if "HM_FAULT == 275" not in ln:
+                assert not re.search(r"\b(now|t|millis\(\))\s*\|\s*1\b", ln.split("//")[0]), f"{f.name}: {ln.strip()}"

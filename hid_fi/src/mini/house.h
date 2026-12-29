@@ -17,6 +17,7 @@
 //  - 271 a HID-Fi that was lost holds every key of the home: after renew() none of them is good any more;      272 nor is one of
 //  the Minis' keys;
 //      273 names, rooms and shortcuts stay;      274 which Minis have to be plugged in once more is said;
+//  - 275 what is said again every few seconds is said once then, not as often as somebody asks whether there is anything to say;
 //  - 239 a board that answers nonsense, or nothing, ends in words and in time, never in waiting.
 #pragma once
 #include <cstdio>
@@ -671,13 +672,13 @@ struct CoreLine {
                     }
             } else {
                 giving = -1;
-                gaveAt = now | 1;
+                gaveAt = stamp(now);
                 sum(now);
             }
         } else if ((int32_t)(now - sumAt) >= 0)
             sum(now);
         else if (listens && friends && (!voiceAt || now - voiceAt > 4000)) {
-            voiceAt = now | 1;
+            voiceAt = HM_FAULT == 275 ? now | 1 : stamp(now);
             const uint8_t m[2] = {'V', 1};
             say(m, 2, now);
         }

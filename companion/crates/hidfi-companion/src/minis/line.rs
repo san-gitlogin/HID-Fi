@@ -32,6 +32,10 @@ const PATIENCE: Duration = Duration::from_secs(12);
 
 pub trait Wire: Send {
     fn send(&mut self, m: &[u8]) -> io::Result<()>;
+    /// All that was sent since the last time goes out now, together.
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
     /// The next whole message, if there is one. Never waits.
     fn recv(&mut self) -> io::Result<Option<Vec<u8>>>;
 }
@@ -76,8 +80,13 @@ impl Tcp {
 }
 impl Wire for Tcp {
     fn send(&mut self, m: &[u8]) -> io::Result<()> {
+        // Only kept until flush(): the HID-Fi's WiFi has 32 places for what comes in, whatever its size. More small packets than that on their
+        // way, one of them lost, and it takes nothing any more until it gives up waiting (D-65).
         self.out.extend((m.len() as u16).to_le_bytes());
         self.out.extend(m);
+        Ok(())
+    }
+    fn flush(&mut self) -> io::Result<()> {
         self.push()
     }
     fn recv(&mut self) -> io::Result<Option<Vec<u8>>> {
@@ -605,6 +614,7 @@ fn turn(o: &mut One, home: &mut Home, now: u32) -> io::Result<()> {
             None => break,
         }
     }
+    o.wire.flush()?;
     if home.state(o.line, now).dead {
         return Err(io::ErrorKind::TimedOut.into());
     }

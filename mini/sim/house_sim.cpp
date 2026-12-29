@@ -356,7 +356,7 @@ static std::string line() {
     uint64_t s;
     rnd((uint8_t*)&s, 8);
     C.start(3, h.key, s, t0);
-    CoreLine L(h, rnd, 15, false);
+    CoreLine L(h, rnd, 15, true);
     L.start(t0);
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> up, down;
     uint32_t upFree = t0, downFree = t0, dirty = 0, giveAt = 0;
@@ -376,13 +376,14 @@ static std::string line() {
         for (int i = 0; i < 8; i++) m[1 + i] = (uint8_t)(v >> (8 * i));
         send(m, 9, t);
     };
+    uint32_t listening = 0;
     for (uint32_t t = t0; t - t0 < 40000; t++) {
         std::vector<uint8_t> o;
         if ((int32_t)(upFree - t) <= 0 || HM_FAULT == 238)
             while (L.out(t, o)) {
                 upFree = ((int32_t)(upFree - t) > 0 ? upFree : t) + rate;
                 up.push_back({upFree, o});
-                if (HM_FAULT != 238) break;
+                if (HM_FAULT != 238 && (rate > 1 || up.size() > 63)) break;  // a quick line takes all there is, as the app does
             }
         while (!up.empty() && (int32_t)(t - up.front().first) >= 0) {
             auto m = std::move(up.front().second);
@@ -397,9 +398,14 @@ static std::string line() {
             }
             if (k == Peers::ASKED) sumAt = t + 40;
             if (k != Peers::NEWS) continue;
+            if (x[0] == 'V') {
+                if (listening && t - listening < 3000)
+                    return "\"I listen\" is said again and again: small messages fill the board's WiFi";
+                listening = stamp(t);
+            }
             if (x[0] == 'B') {
                 if (cb.merge(Book<600>::get(x + 1))) {
-                    dirty = t | 1;
+                    dirty = stamp(t);
                     onFlash = false;
                     sumAt = t + 60;
                 }
@@ -430,7 +436,7 @@ static std::string line() {
                 send(m, sizeof m, t);
             } else {
                 giving = -1;
-                giveAt = t | 1;
+                giveAt = stamp(t);
                 sumAt = t;
             }
         }
