@@ -146,8 +146,6 @@ its viewers at once; the other carries on.
 
 ## Your Minis
 
-> Not released yet: branch `mini`.
-
 HID-Fi Minis are small boards that listen and press for you, one in each room. The window sets them up, names them, mutes them, looks for
 one among many, brings them a new program, and says which are out of reach. The whole way, from the wires to the first sentence, is in
 [MINI.md](MINI.md). Without a Mini, nothing of it is in the window.

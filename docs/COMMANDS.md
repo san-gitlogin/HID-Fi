@@ -718,7 +718,7 @@ connected. A router that never answers ping never causes either. `{"cmd":"link_c
 `"fast":true` asks every 3 s (retries 1 s, back within 20 s), `"deaf_s":30` counts every answer as lost
 for 30 s.
 
-**HID-Fi Mini (branch `mini`, not released).** A board can be the Core of a home of small battery boards (Minis) that speak to it
+**HID-Fi Mini (from v6.0).** A board can be the Core of a home of small battery boards (Minis) that speak to it
 over ESP-NOW. The home's key and its book come over the USB cable, as `HFM ...` lines, never over WiFi. A board without a home
 starts nothing of it.
 

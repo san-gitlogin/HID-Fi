@@ -411,8 +411,6 @@ between. Details: `companion/DESIGN.md`.
 
 ## HID-Fi Mini: a home of small boards
 
-> Not released yet.
-
 ```
  Mini (ESP32-C3)  --ESP-NOW, sealed-->  HID-Fi (Core)  --TCP 8786, sealed-->  HID-Fi Companion
  microphone, button, light              book of the home, orders,             writes down what was said, decides what

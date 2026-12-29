@@ -456,8 +456,6 @@ link is still plain HTTP.
 
 ## HID-Fi Mini
 
-> Not released yet: branch `mini`.
-
 A home of Minis has a key of its own. It has nothing to do with the WiFi password or the access PIN.
 
 - **How a Mini joins:** over its USB cable, at a computer that is paired with the board. Nothing on the radio can add one, and a Mini of another
@@ -504,7 +502,7 @@ Being honest about the boundaries:
 ## Updates
 
 **Support.** Security fixes are released for the latest version. This is
-committed until at least <!--support-until-->2027-12-27<!--/support-until-->; the
+committed until at least <!--support-until-->2027-12-29<!--/support-until-->; the
 date moves with every release, and an end of support will be announced here
 first.
 

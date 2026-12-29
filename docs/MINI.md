@@ -3,8 +3,6 @@
 A small board for each room that belongs to your HID-Fi. Say "Hi ESP" and what you want, press its button, or let it switch a light.
 It needs no app, no WiFi password and no internet: it speaks only with your HID-Fi, over the air and encrypted.
 
-> Not released yet. This page describes the branch `mini`.
-
 ## What you need
 
 | | |

@@ -7,6 +7,23 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v6.0 - 2026-12-29
+
+- **HID-Fi Mini: one in every room.** A small ESP32-C3 board with a microphone, a button and a light that belongs to your HID-Fi. Say "Hi ESP, turn
+  on the kitchen light"; your own computer understands it, and HID-Fi knows the simple sentences when it is off. No WiFi password, no cloud. What to
+  buy, the wires, the first start and what it cannot do: [docs/MINI.md](docs/MINI.md).
+- **The AI on your computer, asked from any room** (off until you allow it): what changes something waits for your yes on the dashboard, which shows the question
+  wherever it is open; "stop" stops it, and the Mini's light says how it stands.
+- **HID-Fi Companion sets Minis up**: a new board becomes a Mini with a click, gets a name and a room, a mute, and new versions over the air.
+  One Mini tries a new version first; one that does not work is thrown out by itself.
+- **The Minis on the dashboard**: an icon with how many are in reach opens their page: rooms, microphones, lamps, what the button presses.
+- **A home on two computers, a backup, and new keys** when a HID-Fi was lost or stolen; names, rooms and shortcuts stay.
+- **The board no longer drops off the network when many small packets arrive over a bad connection** (D-65): joined, a strong signal, and no answer for
+  up to 80 seconds. In every version before; also without a Mini.
+- **Security: what happens on the board is told only to pages that have signed in** (D-64). With an access PIN set, a device on the same network that did
+  not know it could read along, also what terminal tasks print. It could not do anything. In v5.1 and before: please update.
+- **The Companion's own speech model prints nothing**, and other ESP32 boards on the computer are no longer shown as HID-Fi.
+
 ## v5.1 - 2026-12-27
 
 - **The board no longer gets stuck or restarts after a dropped connection**: when a server cut the connection during an update check

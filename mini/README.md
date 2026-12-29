@@ -3,8 +3,6 @@
 A Mini is an ESP32-C3 with a microphone, a button and a light that belongs to a home of HID-Fis. What a person needs to know is in
 [docs/MINI.md](../docs/MINI.md); this is for whoever changes it.
 
-> Not released yet.
-
 ## Where what is
 
 | | |

@@ -223,8 +223,6 @@ account, and nothing secret goes to the phone - each dashboard still asks for it
 
 ## HID-Fi Mini: one in every room
 
-> Not released yet: it comes with the next version.
-
 <img src="docs/assets/screens/26-minis.png" width="240" align="right" alt="The Minis page: rooms, microphones, lamps">
 
 A Mini is a small, inexpensive ESP32-C3 board with a microphone, a button and a light. It belongs to your HID-Fi and speaks only with it: no WiFi
@@ -414,7 +412,7 @@ by cable the boards that cannot update over WiFi (once, for boards from v4.0.4 a
 earlier). Details: [SECURITY.md](SECURITY.md#updates).
 
 Security fixes are released for the latest version. This is committed until at
-least <!--support-until-->2027-12-27<!--/support-until-->; the date moves with
+least <!--support-until-->2027-12-29<!--/support-until-->; the date moves with
 every release, and an end of support will be announced here first.
 
 ## Your board's password, PIN and recovery
@@ -692,7 +690,7 @@ More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | [docs/COMMANDS.md](docs/COMMANDS.md) | Every JSON command and WebSocket opcode |
 | [docs/LEGACY_DEVICES.md](docs/LEGACY_DEVICES.md) | Which phones, tablets and browsers work, the old-browser layer, input latency, testing a real device |
 | [docs/COMPANION.md](docs/COMPANION.md) | HID-Fi Companion: install it on macOS, Windows or Linux, pair, watch, fix problems |
-| [docs/MINI.md](docs/MINI.md) | HID-Fi Mini, a small board in each room that hears you and presses for you: parts, wires, first start (not released yet) |
+| [docs/MINI.md](docs/MINI.md) | HID-Fi Mini, a small board in each room that hears you and presses for you: parts, wires, first start |
 | [mini/README.md](mini/README.md) | The Mini's code: where what is, how a rule is changed, building and testing |
 | [docs/AGENT_CONTROL.md](docs/AGENT_CONTROL.md) | Driving a computer from an AI agent: actions, steps, MCP |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the firmware and dashboard fit together |
