@@ -147,7 +147,9 @@ def flash(a):
     if not image.is_file():
         stop("build it first: python3 mini/mini.py build" + (" --bench" if a.bench else ""))
     # --chip: esptool refuses any other chip, a HID-Fi (S3) too
-    call(esptool(), "--chip", "esp32c3", "--port", a.port, "--baud", "921600", "write-flash", "0x0", image, hex(EAR_AT), models)
+    # Two calls: the image is as large as the whole flash, and esptool refuses two pieces that overlap in one
+    for at, what, after in (("0x0", image, "no-reset"), (hex(EAR_AT), models, "hard-reset")):
+        call(esptool(), "--chip", "esp32c3", "--port", a.port, "--baud", "921600", "--after", after, "write-flash", at, what)
 
 
 def pack(a):
