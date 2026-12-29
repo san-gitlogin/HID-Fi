@@ -814,6 +814,7 @@ fn minis_json(v: &View) -> Value {
             "mic": things.iter().any(|t| t["kind"] == "mic"),
                 // What a HID-Fi hears from it now: "there", "silent", "away", or nothing known
                 "old": n["old"] == true,
+            "back": m.update.as_ref().is_some_and(|u| u.gave_up.iter().any(|g| n["node"] == *g)),
                 "is": known.map(|k| match k.seen { Seen::There => "there", Seen::Silent => "silent", Seen::Away => "away", Seen::Unknown => "" }),
                 "minutes": known.map(|k| k.minutes),
                 "listens": known.and_then(|k| k.mic),
@@ -826,7 +827,7 @@ fn minis_json(v: &View) -> Value {
     // What may need somebody comes first; within that, the home's own order.
     let mut nodes = nodes;
     nodes.sort_by_key(|n| match n["is"].as_str() {
-        _ if n["old"] == true => 0,
+        _ if n["old"] == true || n["back"] == true => 0,
         Some("away") => 0,
         Some("silent") => 1,
         _ => 2,

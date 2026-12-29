@@ -1004,6 +1004,8 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-update-one-back"
     Then the window reads "Updating your Minis: 1 of 3"
     And the window reads "Kitchen has tried it and gone back to the old program, which works as before."
+    And the first Mini is "Kitchen"
+    And the window reads "Its update did not work"
     When the app shows "minis-update-done"
     Then the window reads "All your Minis have version 0.2"
 
