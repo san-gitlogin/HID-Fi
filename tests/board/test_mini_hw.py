@@ -1,6 +1,6 @@
 """The board as a Core for HID-Fi Minis (hid_fi/mini.h), as far as it can be tested without a Mini.
 
-With real Minis: bench/s3/s3.py of the HID-Fi Mini project. Here: a board that belongs to no home runs nothing of it,
+With a real Mini: test_minis_with_companion.py. Here: a board that belongs to no home runs nothing of it,
 damaged and foreign lines on the cable change nothing, and an ordinary command still works right after them.
 """
 import pytest
