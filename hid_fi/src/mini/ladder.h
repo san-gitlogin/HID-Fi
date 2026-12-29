@@ -24,7 +24,9 @@
 #endif
 namespace hm {
 constexpr int HELPERS = 6;
-constexpr uint32_t SIGN_MS = 1500, LAST_MS = 9000, ORDER_MS = 3500, ERRAND_MS = 60000;
+// SIGN_MS: another computer takes over from one that is silent. ALONE_MS: where only the Core's own ear is left, which knows a
+// few sentences: one lost packet can keep a line silent for 1.5 s, and "stop" went to an ear that does not know it (E62).
+constexpr uint32_t SIGN_MS = 1500, ALONE_MS = 5000, LAST_MS = 9000, ORDER_MS = 3500, ERRAND_MS = 60000;
 enum Can : uint8_t { CANNOT = 0, PHRASES = 1, ALL_SPEECH = 2 };  // higher is better
 struct Helper {
     uint8_t can = CANNOT;
@@ -131,7 +133,10 @@ struct Errand {
     // often. h: who is there now
     void tick(uint32_t now, const Helper* h) {
         if (!on) return;
-        const bool gone = with < 0 || !h[with].there || (now - sign > SIGN_MS && HM_FAULT != 213);
+        bool other = with < 0 || h[with].can != ALL_SPEECH || given || HM_FAULT == 306;  // is there somebody as good as this one?
+        for (int i = 0; i < HELPERS && !other; i++)
+            other = i != with && h[i].there && h[i].can == ALL_SPEECH && !(tried >> i & 1);
+        const bool gone = with < 0 || !h[with].there || (now - sign > (other ? SIGN_MS : ALONE_MS) && HM_FAULT != 213);
         if (given) {  // nothing is passed on any more, only waited for
             const int told = done + bad + unsure;
             const bool whole = given == of;

@@ -29,6 +29,7 @@
 #include "ladder.h"
 #include "meaning.h"
 #include "pair.h"
+#include "pack.h"
 #include "peers.h"
 #include "stock.h"
 #include "courier.h"
@@ -685,8 +686,10 @@ struct CoreLine {
         }
         if (q.empty() && friends && giving < 0) {
             uint8_t m[PEER_MOST];
-            if (const size_t n = giver.next(now, m)) say(m, n, now);
-            else if (const size_t k = stock.next(now, m)) say(m, k, now);  // or the speech model for the HID-Fi itself
+            if (const size_t n = giver.next(now, m))
+                say(m, n, now);
+            else if (const size_t k = stock.next(now, m))
+                say(m, k, now);  // or the speech model for the HID-Fi itself
         }  // a new program for the Minis, when there is nothing else to say
         if (q.empty()) return false;
         w = std::move(q.front());
@@ -714,7 +717,7 @@ struct CoreLine {
         if (g != Peers::NEWS) return;
         heardAt = now;
         const uint8_t t = x[0];
-        if ((t == 'P' && xn == 13 + 640) || (t == 'E' && xn == 9)) {
+        if ((t == 'P' && xn == 13 + PACKED) || (t == 'E' && xn == 9)) {
             voice(t);
             return;
         }
@@ -871,7 +874,11 @@ private:
         if (place - c.next > (int)LONGEST_) return;
         for (; c.next < place; c.next++)
             if (hear) hear(node, call, c.next, nullptr);
-        if (hear) hear(node, call, place, (const int16_t*)(x + 13));
+        if (hear) {
+            int16_t pcm[SAMPLES];
+            unpack(x + 13, pcm);
+            hear(node, call, place, pcm);
+        }
         c.next = place + 1;
         if (ag && ag != c.again) {
             c.again = ag;

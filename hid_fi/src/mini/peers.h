@@ -14,7 +14,7 @@
 // On a line of WiFi between a computer and a Core (TCP, port LINE): one message after the other, each with its length before it
 // (2 bytes), and nothing else. There is no pairing on it and no way to ask for it. Its words: 'S' sum of the book, 'B' an entry,
 // 'K' kept in flash (book.h); from the computer 'V' (1: give me the sound; said again every few seconds), 'H' node 2, call 4,
-// again 4 (enough of this call); from the Core 'P' node 2, call 4, place 2, pre 2, again 2, 640 bytes of sound; 'E' node 2, call
+// again 4 (enough of this call); from the Core 'P' node 2, call 4, place 2, pre 2, again 2, 20 ms of sound (pack.h); 'E' node 2, call
 // 4, next 2 (it broke off). 'O' id 4, node 2, body 4 (things.h order), harmless 1: the computer wants a thing to do something;
 // 'D' id 4, node 2, result 1, told 1: what became of it, always (5: this sentence is not yours any more). Behind an 'O' that
 // comes from a voice: the Mini spoken to 2, its call 4, which order of how many 1, 1. 'W' node 2, call 4: I am still at it, every

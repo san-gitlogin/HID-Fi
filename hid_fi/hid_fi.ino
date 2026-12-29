@@ -68,6 +68,7 @@
 
 #include <ArduinoJson.h>
 #include <vector>
+#include "overload.h"
 #include "net_logic.h"      // which saved network to join (host-tested: tests/unit/test_net_logic.py)
 #include "link_check.h"     // D-29: rejoin a network that stopped carrying packets (tests/unit/test_link_check.py)
 #include "ping/ping_sock.h"
@@ -1454,6 +1455,7 @@ void resetRequestTick() {
 
 // ==================== SETUP ====================
 void setup() {
+    overload_begin();                   // a busy core 0 is no reason to restart (D-67)
     // The typing engine's state (~4.3 KB, mostly its text queue) lives in PSRAM when the
     // board has it - the N16R8 has 8 MB - and in internal RAM otherwise. First, before
     // anything that could type.

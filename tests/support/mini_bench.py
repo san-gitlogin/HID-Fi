@@ -140,6 +140,14 @@ class MiniCable:
         until("the last piece of sound", lambda: self.dots - first >= n, 5, .005)
 
 
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 class App:
     def __init__(self, board_mac, cables=True, ai=True, program=APP, home=None):
         self.program = program

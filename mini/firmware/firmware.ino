@@ -588,8 +588,7 @@ static void say(uint32_t now) {
         if (S.away(idOf((to + k) % plug.p.n), now)) return;  // off, on every channel: another one knows whose shortcut it is
 }
 static void sound() {
-    static int16_t pcm[SAMPLES];
-    static uint8_t body[S_BODY], raw[S_WIRE];
+    static uint8_t code[PACKED], body[S_BODY], raw[S_WIRE];
     static bool was = false;
     static int misses = 0;
     if (!talk) return;
@@ -598,8 +597,8 @@ static void sound() {
     const uint32_t now = millis();  // under the lock: the ears may just have begun a call
     const bool some = talk->piece(now, p);
     if (some) {
-        memcpy(pcm, p.pcm, sizeof pcm);
-        p.pcm = pcm;
+        memcpy(code, p.code, sizeof code);
+        p.code = code;
     }
     const bool on = talk->on;
     if (was && !on && talk->end == Talk::NOBODY) sorryAt = stamp(now);

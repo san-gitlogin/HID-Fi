@@ -21,20 +21,24 @@
 //    ends the old call and begins the new one: nobody has to say it a third time;
 //  - it ends by itself on both sides whatever happens: LONGEST_MS, LOST_MS without an answer, CUT_MS without sound.
 #pragma once
+#include "pack.h"
 #include "seal.h"
 namespace hm {
-constexpr int SAMPLES = 320, RING = 96, PRE = 50;  // 20 ms a piece; 1.9 s = 61 KB; one second before the call
-constexpr uint32_t LONGEST_MS = 15000, LOST_MS = 1500, CUT_MS = 2000, HUSH_AGAIN_MS = 60;
+constexpr int RING = 300, PRE = 50;  // 20 ms a piece; packed (pack.h) 6 s are 49 KB; one second before the call
+// A HID-Fi that has not answered in this call yet may not be there at all: FIRST_MS. One that has is waited for longer, the ring
+// holds it.
+constexpr uint32_t LONGEST_MS = 15000, FIRST_MS = 2000, LOST_MS = 3500, CUT_MS = 4000, HUSH_AGAIN_MS = 60;
 constexpr uint32_t LONGEST = LONGEST_MS / 20 + PRE + 5;
 static_assert(CUT_MS > LOST_MS, "the Core waits longer than the Mini tries");
+static_assert((RING - PRE) * 20 > LOST_MS, "what waits for an answer is still there when it comes");
 constexpr uint32_t S_FRESH_MS = 2000;
-constexpr size_t S_HEAD = 24, S_BODY = S_HEAD + SAMPLES * 2, S_WIRE = HEAD + S_BODY + TAG;
+constexpr size_t S_HEAD = 24, S_BODY = S_HEAD + PACKED, S_WIRE = HEAD + S_BODY + TAG;
 constexpr uint8_t F_LAST = 1;
 struct Piece {
     uint64_t session = 0;
     uint32_t when = 0, call = 0;
     uint16_t place = 0, pre = 0, have = 0, again = 0;
-    const int16_t* pcm = nullptr;
+    const uint8_t* code = nullptr;
 };  // place: from the first piece of this call; pre: how many of them lie before the call; have: the oldest place the Mini can
     // still give; again: where the word was heard again, 0: nowhere
 inline void put(const Piece& p, uint8_t* b) {
@@ -46,7 +50,7 @@ inline void put(const Piece& p, uint8_t* b) {
     Open::w32(b + 16, p.when);
     Open::w16(b + 20, p.have);
     Open::w16(b + 22, p.again);
-    memcpy(b + S_HEAD, p.pcm, SAMPLES * 2);
+    memcpy(b + S_HEAD, p.code, PACKED);
 }
 inline Piece get(const uint8_t* b) {
     Piece p;
@@ -57,21 +61,22 @@ inline Piece get(const uint8_t* b) {
     p.when = Open::r32(b + 16);
     p.have = Open::r16(b + 20);
     p.again = Open::r16(b + 22);
-    p.pcm = (const int16_t*)(b + S_HEAD);
+    p.code = b + S_HEAD;
     return p;
 }
 
 struct Talk {  // on the Mini
     enum End : uint8_t { NEVER, HUSHED, TOO_LONG, NOBODY, MUTED };
-    int16_t ring[RING][SAMPLES];
-    uint32_t at = 0, kept = 0;  // at: pieces since the start; kept: the oldest one that may still be used
-    bool on = false, muted = false;
+    uint8_t ring[RING][PACKED];
+    Packer packer;
+    uint32_t at = 0, kept = 0;                    // at: pieces since the start; kept: the oldest one that may still be used
+    bool on = false, muted = false, met = false;  // met: answered in this call
     uint32_t call = 0, from = 0, next = 0, pre = 0, since = 0, answered = 0, firstNum = 0, lost = 0, again = 0;
     uint64_t session = 0;
     End end = NEVER;
     void heard(const int16_t* x) {
         if (muted && HM_FAULT != 111) return;
-        memcpy(ring[at % RING], x, SAMPLES * 2);
+        packer.pack(x, ring[at % RING]);
         at++;
     }
     void mute(bool m) {
@@ -81,6 +86,7 @@ struct Talk {  // on the Mini
             end = MUTED;
             kept = at;
             memset(ring, 0, sizeof ring);
+            packer = Packer();
         }
     }
     uint32_t oldest() const {
@@ -101,6 +107,7 @@ struct Talk {  // on the Mini
         firstNum = num;
         lost = again = 0;
         end = NEVER;
+        met = false;
         return on = true;
     }
     bool light() const { return on; }
@@ -113,7 +120,7 @@ struct Talk {  // on the Mini
             end = TOO_LONG;
             return false;
         }
-        if (now - answered > LOST_MS && next < at && HM_FAULT != 115) {
+        if (now - answered > (met || HM_FAULT == 307 ? LOST_MS : FIRST_MS) && next < at && HM_FAULT != 115) {
             on = false;
             end = NOBODY;
             return false;
@@ -145,6 +152,7 @@ struct Talk {  // on the Mini
         if (ok || HM_FAULT == 117) {
             next++;
             answered = now;
+            met = HM_FAULT != 308;
         }
     }
     // "This is my session, this is my time", proven by key; num: which of my pieces it answers: that one was not taken, nor any
@@ -185,7 +193,7 @@ struct Ear {  // on the Core, one for every Mini
     };  // CLOSED: say hush (when due()); WHO: not my session, too late, or something is missing before it: say here, and `want`
     uint32_t start = 0, call = 0, next = 0, last = 0, said = 0, silence = 0, pre = 0, want = 0, again = 0;
     bool open = false, cut = false;
-    // out(const int16_t* or nullptr for a silent piece). o: opened and proven already. mine: this Core's session. fresh:
+    // out(the packed piece, or nullptr for a silent one). o: opened and proven already. mine: this Core's session. fresh:
     // Target::fresh(p.when, now, S_FRESH_MS).
     template <class F> Got take(const Open& o, const Piece& p, uint64_t mine, bool fresh, uint32_t now, F out) {
         want = 0;
@@ -218,11 +226,11 @@ struct Ear {  // on the Core, one for every Mini
         last = now;
         for (; next < p.place && HM_FAULT != 126; next++) {
             silence++;
-            out((const int16_t*)nullptr);
+            out((const uint8_t*)nullptr);
         }
         if (p.again > again && HM_FAULT != 134) again = p.again;
         next = p.place + 1;
-        out(p.pcm);
+        out(p.code);
         return TAKEN;
     }
     void close() {

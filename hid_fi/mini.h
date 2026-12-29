@@ -55,7 +55,7 @@ using Book = hm::Book<ENTRIES>;
 struct Air {
     uint8_t mac[6];
     uint16_t n;
-    uint8_t b[hm::S_WIRE];
+    uint8_t b[max(max(hm::S_WIRE, hm::ASK_WIRE), hm::WIRE)];
 };  // a press and its answers, or 20 ms of sound
 struct Key {
     uint32_t at;
@@ -302,6 +302,7 @@ struct Core {
         bool have = false;
         hm::Errand er;
         int16_t* tape = nullptr;
+        uint8_t* packed = nullptr;  // behind it, the same as it came (pack.h): so it goes on to a computer
         uint16_t from = 0, n = 0, sent = 0, pre = 0;
         hm::Loudness loud;   // of this call, to tell whether another Mini hears the same voice
         uint64_t apart = 0;  // compared with these already: not the same
@@ -952,7 +953,7 @@ struct Core {
                 continue;
             }
             Net::One* c = v.er.with > 0 ? &net.c[v.er.with - 1] : nullptr;
-            static uint8_t m[13 + hm::SAMPLES * 2], w[hm::PEER_WIRE];
+            static uint8_t m[13 + hm::PACKED], w[hm::PEER_WIRE];
             for (int k = 0; c && v.tape && v.sent < v.n && k < 6 && c->held < Net::OUT / 2;
                  k++, v.sent++) {  // a replay goes six times as fast as it was said
                 m[0] = 'P';
@@ -961,7 +962,7 @@ struct Core {
                 hm::Open::w16(m + 7, v.from + v.sent);
                 hm::Open::w16(m + 9, v.pre);
                 hm::Open::w16(m + 11, v.ear.again);
-                memcpy(m + 13, v.tape + v.sent * hm::SAMPLES, hm::SAMPLES * 2);
+                memcpy(m + 13, v.packed + v.sent * hm::PACKED, hm::PACKED);
                 net.put(*c, w, peers.say(m, sizeof m, now, w));
             }
         }
@@ -1017,7 +1018,7 @@ struct Core {
         }
         const uint32_t before = v.ear.call, beforeStart = v.ear.start;
         bool room = true;
-        const auto r = v.ear.take(o, p, target.session, fresh, now, [&](const int16_t* x) {
+        const auto r = v.ear.take(o, p, target.session, fresh, now, [&](const uint8_t* code) {
             if (v.ear.call != before || v.ear.start != beforeStart) {  // a new call: the errand begins, the last one is over
                 if (!v.er.on || v.er.call != p.call) {
                     forget(v);
@@ -1026,19 +1027,25 @@ struct Core {
                     v.loud.start();
                     v.apart = 0;
                     for (auto& o : voice) o.apart &= ~(1ull << o_node(v));
-                    if (tapes < TAPES &&
-                        (v.tape = (int16_t*)heap_caps_malloc((size_t)hm::LONGEST * hm::SAMPLES * 2, MALLOC_CAP_SPIRAM)))
+                    if (tapes < TAPES && (v.tape = (int16_t*)heap_caps_malloc(
+                                              (size_t)hm::LONGEST * (hm::SAMPLES * 2 + hm::PACKED), MALLOC_CAP_SPIRAM))) {
                         tapes++;
+                        v.packed = (uint8_t*)(v.tape + (size_t)hm::LONGEST * hm::SAMPLES);
+                    }
                     room = v.tape && v.er.begin(p.call, now, hs);
                 }
             }
             if (!v.tape || v.n >= hm::LONGEST) return;
-            v.loud.piece(x, hm::SAMPLES, v.n, now);
-            int16_t* t = v.tape + v.n++ * hm::SAMPLES;
-            if (x)
-                memcpy(t, x, hm::SAMPLES * 2);
-            else
+            int16_t* t = v.tape + v.n * hm::SAMPLES;
+            uint8_t* as = v.packed + v.n * hm::PACKED;
+            if (code) {
+                memcpy(as, code, hm::PACKED);
+                hm::unpack(code, t);
+            } else {
+                memset(as, 0, hm::PACKED);  // silence, packed
                 memset(t, 0, hm::SAMPLES * 2);
+            }
+            v.loud.piece(code ? t : nullptr, hm::SAMPLES, v.n++, now);
         });
         if (!room) {
             forget(v);

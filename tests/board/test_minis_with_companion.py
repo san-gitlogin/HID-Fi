@@ -77,14 +77,6 @@ def test_what_needs_a_yes_is_asked_back(home, answer, pump, light):
     assert (now[PUMP], now[SIGN]) == (pump, light)
 
 
-def alive(pid):
-    try:
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
-
-
 def test_a_request_for_the_computer(home):
     """Off until a person allows it; then the AI gets the words, the light says how it stands, and "stop" ends it."""
     home.says("Open the calculator.")
@@ -97,10 +89,10 @@ def test_a_request_for_the_computer(home):
     home.sign(WORKING, 5)
     assert home.core()["tasks"] > told, "the open dashboards are told, so that a question is seen"
     home.says("How much space is left?")
-    assert len(home.app.ais()) == 1 and alive(home.app.ais()[0]), "a second request does not end the first"
+    assert len(home.app.ais()) == 1 and mb.alive(home.app.ais()[0]), "a second request does not end the first"
     assert home.says("Turn on the kitchen light.")[LIGHT] == 100, "the home goes on meanwhile"
     home.says("Stop.")
-    assert not alive(home.app.ais()[0])
+    assert not mb.alive(home.app.ais()[0])
     home.sign(NOTHING, 5)
     home.says("Open the calculator.")
     os.kill(home.app.ais()[-1], 15)
@@ -183,7 +175,7 @@ def test_a_second_computer_opens_the_home_and_both_work(home):
         home.says("Open the calculator.")
         assert len(home.app.ais()) == n + 1 and not two.ais()
         home.says("Stop.")
-        assert not alive(home.app.ais()[-1])
+        assert not mb.alive(home.app.ais()[-1])
         home.app.click("tasks", on=False)
     finally:
         two.quit()

@@ -671,7 +671,9 @@ void otaStartWorker() {
     otaAutoSecurity = preferences.getBool("autosec", false);
     preferences.end();
     otaMux = xSemaphoreCreateMutex();
-    if (ota.twoSlot) xTaskCreatePinnedToCore(otaWorker, "ota", 12288, nullptr, 1, nullptr, 0);
+    // Priority 0, the same as the idle task: the arithmetic of a TLS connection takes seconds, and beside busy WiFi it left the idle task
+    // not one turn in 5 s: the watchdog restarted the board, up to v5.1 (D-67). At the same priority they take turns.
+    if (ota.twoSlot) xTaskCreatePinnedToCore(otaWorker, "ota", 12288, nullptr, 0, nullptr, 0);
 }
 
 static const char* otaStepStr() {

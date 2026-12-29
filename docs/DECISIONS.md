@@ -1862,3 +1862,45 @@ for good: only a refused *password* made a network rest, so the board would have
 - `tests/unit/test_net_logic.py::test_a_network_that_lets_nobody_in_rests_and_longer_each_time`
 - `tests/unit/test_net_logic.py::test_another_network_counts_only_when_it_is_really_there`
 - `tests/board/test_networks_rehearsed.py::test_the_preferred_network_lets_nobody_in_and_the_other_one_gets_its_turn`
+
+## D-67 · 2026-12-29 · A busy core is no reason to restart the board
+
+**What happened:** with 10 Mbit/s of other traffic on its way to the board, the update check after the start restarted it: the arithmetic of the TLS connection
+and the WiFi driver share core 0, its idle task got no turn for 5 s, and the system's watchdog took the board down. With 14 Mbit/s the driver alone did it,
+every 16 s for as long as it lasted. The same rule had already taken the board down when the speech library learned 42 sentences. In v5.1 and before too.
+Meanwhile the main loop on core 1, with the keyboard and the mouse, answered within 60 ms.
+
+**Decided:**
+- The watchdog looks every 5 s as before and writes who was at work, but restarts only after a minute without a single pause, or five minutes when it is mostly the
+  WiFi driver. A task that really hangs is still found.
+- The update check runs at the idle task's own priority: they take turns.
+- One place decides (`hid_fi/overload.*`); the exception for the speech library is gone.
+
+**What stays:** while a page is open or being closed in such a flood, the main loop can wait some seconds for the network, as in every version. Without one, 70 s at 16 Mbit/s:
+960 answers on the cable, the slowest after 0.07 s.
+
+**Guarded by:**
+- `tests/unit/test_overload.py::test_a_task_that_hangs_is_found_after_a_minute`
+- `tests/unit/test_overload.py::test_a_flood_from_the_network_may_last_five_minutes`
+- `tests/static/test_mini_rules.py::test_only_one_place_decides_when_a_busy_core_restarts_the_board`
+- `tests/static/test_mini_rules.py::test_the_update_check_leaves_the_idle_task_its_turns`
+- `tests/board/test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once`
+
+## D-68 · 2026-12-29 · Sound travels at a quarter of its size, and a silent line is waited for
+
+**What happened:** with the computer behind an extender, or beside other traffic, "stop" was heard 5 times in 8, and took up to 13 s. The words were right in a file
+every time; the way was too narrow. The sound was 35 KB a second, and the board's TCP has at most 5.7 KB on its way: with answers after 150 ms that is all it can
+carry, and each lost packet costs a second or more. After 1.5 s of silence the sentence went to the board's own ear, which does not know "stop".
+
+**Decided:**
+- 20 ms of sound are 164 bytes instead of 640 (`pack.h`, IMA ADPCM), from the Mini's memory to the computer. Every piece can be read alone. Measured with whisper base.en, 128
+  sentences at four loudnesses: 96 understood before, 95 packed.
+- The Mini keeps 6 s instead of 1.9 s, in less memory, and waits 3.5 s for a HID-Fi that has answered in this call (2 s for one that has not).
+- Where only the board's own ear is left, a computer that is silent gets 5 s instead of 1.5 s. Another computer still takes over after 1.5 s, and one whose line has
+  ended is not waited for at all.
+
+**Result:** 8 of 8 at the same traffic, 4.9 s each, as on a quiet network.
+
+**Guarded by:**
+- `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught` (parts pack, sound, ladder)
+- `tests/board/test_busy_air.py::test_what_is_said_gets_through_busy_wifi`

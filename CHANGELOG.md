@@ -7,7 +7,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## v6.0 - 2026-12-29
+## v6.0 - 2026-12-30
 
 - **HID-Fi Mini: one in every room.** A small ESP32-C3 board with a microphone, a button and a light that belongs to your HID-Fi. Say "Hi ESP, turn
   on the kitchen light"; your own computer understands it, and HID-Fi knows the simple sentences when it is off. No WiFi password, no cloud. What to
@@ -25,6 +25,9 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   up to 80 seconds. In every version before; also without a Mini.
 - **A network that is in the air and lets nobody in no longer keeps the board from another saved one** (D-66), for example an extender that hangs. After three
   joins in vain the other one gets its turn, and later the board comes back.
+- **Busy WiFi no longer restarts HID-Fi** (D-67). An update check beside a download, or a lot of traffic sent to the board, could restart it, and with it
+  the keyboard and the mouse, which were fine. In every version before.
+- **A Mini is understood in busy WiFi and behind an extender** (D-68): its sound travels at a quarter of the size, and a gap of three seconds costs no word.
 - **Security: what happens on the board is told only to pages that have signed in** (D-64). With an access PIN set, a device on the same network that did
   not know it could read along, also what terminal tasks print. It could not do anything. In v5.1 and before: please update.
 - **The Companion's own speech model prints nothing**, and other ESP32 boards on the computer are no longer shown as HID-Fi.

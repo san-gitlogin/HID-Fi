@@ -52,6 +52,9 @@ MUST_PASS = (
     "test_minis_updates_and_limits.py::test_a_new_program_over_the_air",
     "test_minis_updates_and_limits.py::test_a_new_chip_becomes_a_mini_with_one_click",
     "test_minis_updates_and_limits.py::test_a_house_with_all_the_minis_there_can_be",
+    "test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once",                       # D-67
+    "test_busy_air.py::test_what_is_said_gets_through_busy_wifi",                                    # D-68
+    "test_overload.py::test_a_task_that_hangs_is_found_after_a_minute",
     "test_mini_build.py::test_packed_and_signed_it_passes_the_release_check_and_the_test_build_does_not",
 )
 # Run by other programs: their result is recorded by hand, with what was run (tools/release_ready.py --record).

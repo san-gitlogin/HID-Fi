@@ -1,7 +1,10 @@
 // Many Minis calling through a bad radio: lost pieces, lost answers, outages, restarts of either side, a mute, and somebody who
-// plays recordings. Every sample carries its own place in time, so what comes out can be compared with what was said.
+// plays recordings. Every piece carries its own place in time, as three steps of loudness that survive the packing (pack.h), so
+// what comes out can be compared with what was said.
 #include "link.h"
 #include "sound.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -47,9 +50,12 @@ int main(int argc, char** argv) {
         std::vector<uint64_t> oldHereS;
         int busy = 0;
         uint32_t busyAt = now - 100000;
+        const bool slow = R(10) == 0;  // a radio that carries a third of what is said: the ring runs over, and what is lost has
+                                       // to be missing in its place
+        bool answered = false;         // in this call, as the radio told it
         const int loss = R(3) ? R(8) : 0, lostAnswer = R(3) ? R(8) : 0;
         uint32_t outSince = now, outUntil = now, outageAt = now + (R(2) ? R(20000) : 9999999),
-                 outageLong = R(4) ? 50 + R(1400) : 1500 + R(3000);
+                 outageLong = R(4) ? 50 + R(2900) : 3000 + R(3500);
         uint32_t nextPiece = now, nextCall = now + 300 + R(3000), stopAt = 0;
         bool stopWanted = false, coreOpen = false, disturbed = false, muted = false;
         std::vector<int64_t> got;
@@ -57,7 +63,17 @@ int main(int argc, char** argv) {
         uint32_t mutedAt = 0, hushed = 0, onSince = 0;
         int muteAt = R(5) == 0 ? 4000 + R(12000) : -1;
         int16_t x[SAMPLES];
-        auto val = [](const int16_t* p) { return (int64_t)(uint16_t)p[0] | (int64_t)(uint16_t)p[1] << 16; };
+        auto val = [](const uint8_t* code) {
+            int16_t p[SAMPLES];
+            unpack(code, p);
+            int64_t v = 0;
+            for (int d = 2; d >= 0; d--) {
+                long s = 0;
+                for (int i = 60; i < 100; i++) s += p[d * 106 + i];
+                v = v * 16 + std::lround(s / 40.0 / 1500 + 7.5);
+            }
+            return v;
+        };
         auto finish = [&](bool clean) -> const char* {  // one call as the Core heard it
             coreOpen = false;
             if (got.empty()) return "a call without sound";
@@ -87,7 +103,7 @@ int main(int argc, char** argv) {
             std::vector<int64_t> add;
             const uint32_t from_ = t->from;
             auto r = e.take(o, p, mine, T.fresh(p.when, now, S_FRESH_MS), now,
-                            [&](const int16_t* q) { add.push_back(q ? val(q) : -1); });
+                            [&](const uint8_t* q) { add.push_back(q ? val(q) : -1); });
             if (recording && r == Ear::TAKEN) return "a recording was heard as if it were said now";
             if (r == Ear::TAKEN && !recording && p.again) toldAgain = std::max<int64_t>(toldAgain, from_ + p.again);
             if (r == Ear::TAKEN) {
@@ -128,6 +144,7 @@ int main(int argc, char** argv) {
                     second++;
                     calledAt = againAt;
                     onSince = now;
+                    answered = false;
                     disturbed = true;
                     stopWanted = false;
                 }
@@ -137,9 +154,7 @@ int main(int argc, char** argv) {
         for (int ms = 0; ms < 40000; ms++, now++) {
             if ((int32_t)(now - nextPiece) >= 0) {
                 nextPiece += 20;
-                memset(x, 0, sizeof x);
-                x[0] = tick & 0xffff;
-                x[1] = tick >> 16;
+                for (int i = 0; i < SAMPLES; i++) x[i] = (int16_t)((((tick >> 4 * std::min(i / 106, 2)) & 15) - 7.5) * 1500);
                 const uint32_t before = t->at;
                 t->heard(x);
                 MUST(!muted || t->at == before, "muted, and it still keeps what it hears");
@@ -158,7 +173,8 @@ int main(int argc, char** argv) {
                 if (r) {
                     calledAt = tick;
                     onSince = now;
-                    disturbed = have < PRE || coreOpen;
+                    disturbed = have < PRE || coreOpen || slow;
+                    answered = false;
                     if (R(6) == 0 && (int32_t)(outUntil - now) <= 0) {
                         outageAt = now + R(120);
                         outageLong = 50 + R(1400);
@@ -171,7 +187,8 @@ int main(int argc, char** argv) {
                 outSince = now;
             }
             const bool out = (int32_t)(outUntil - now) > 0;
-            if (out && outageLong > 700) disturbed = true;
+            // Up to 2.9 s without the radio, and nothing of what was said may be missing; at the very beginning 1.4 s
+            if (out && (outageLong > 2900 || (!answered && outageLong > 1450))) disturbed = true;
             if (ms == muteAt) {
                 t->mute(true);
                 muted = true;
@@ -204,15 +221,17 @@ int main(int argc, char** argv) {
             }
             for (int k = 0; k < 3; k++) {  // up to three pieces a millisecond would be too much; one takes about 1.2 ms
                 Piece p;
-                if (ms % 2 || k) break;
+                if (ms % (slow ? 60 : 2) || k) break;
                 const bool was = t->on;
                 const bool r = t->piece(now, p);
                 if (was && !t->on) longest = std::max<long>(longest, now - onSince);
+                MUST(!(was && !t->on && t->end == Talk::NOBODY && answered && !disturbed),
+                     "it gave up although the radio came back within 2.9 s");
                 if (!r) break;
                 MUST(t->light(), "sound leaves and the light is off");
                 MUST(!muted, "sound leaves although muted");
-                MUST(now - onSince <= LONGEST_MS + 5, "it does not stop by itself");
-                MUST(val(p.pcm) >= calledAt - PRE, "sound from long before the call leaves the Mini");
+                MUST(now - onSince <= LONGEST_MS + (slow ? 65 : 5), "it does not stop by itself");
+                MUST(val(p.code) >= calledAt - PRE, "sound from long before the call leaves the Mini");
                 p.when = S.when(0, now);
                 Open o;
                 o.kind = K_SOUND;
@@ -240,6 +259,7 @@ int main(int argc, char** argv) {
                     const char* m = core(w, false);
                     MUST(!m || !*m, "%s", m);
                 }
+                answered |= ack;
                 t->sent(num, ack, now);
                 break;
             }
@@ -291,8 +311,9 @@ int main(int argc, char** argv) {
                 MUST(!m, "%s", m);
             }
             MUST(!e.open || now - e.last <= CUT_MS, "the Core waits for ever");
-            MUST(!t->on || now - onSince <= LONGEST_MS + 5, "the Mini talks for ever");
-            MUST(!(t->on && out && now - outSince > LOST_MS + 100 && now - onSince > LOST_MS + 100),
+            MUST(!t->on || now - onSince <= LONGEST_MS + (slow ? 65 : 5), "the Mini talks for ever");
+            MUST(!(t->on && out && now - outSince > (answered ? LOST_MS : FIRST_MS) + 100 &&
+                   now - onSince > (answered ? LOST_MS : FIRST_MS) + 100),
                  "nobody answers and the Mini does not notice");
         }
     }

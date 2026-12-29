@@ -72,7 +72,15 @@ static std::string round_(uint64_t seed, int wifi, int comps, int phrases, bool 
     bool ordered = false;
     int firstBy = -1, last = -1;
     bool answered = false;
+    // The only computer's line is silent for up to 4.5 s, as one with lost packets is, and then goes on: nothing may be missing
+    // of it
+    const bool pause = calm && comps == 1 && p(.3);
+    const uint32_t pauseAt = t + r(talk + 500), pauseMs = 1700 + r(2800);
     for (int k = 0; k < 90000 && !over; k += 5, t += 5) {
+        if (pause && (int32_t)(t - pauseAt) >= 0 && t - pauseAt < 5) {
+            b[1].hangs = true;
+            b[1].wakes = pauseAt + pauseMs;
+        }
         if (!calm) {
             if (p(.0004)) {
                 net = !net && wifi;
@@ -95,7 +103,7 @@ static std::string round_(uint64_t seed, int wifi, int comps, int phrases, bool 
             }
         see();
         for (int i = 0; i < HELPERS; i++)
-            if (h[i].can && (!h[i].there || b[i].hangs)) steady[i] = false;
+            if (h[i].can && (!h[i].there || (b[i].hangs && !pause))) steady[i] = false;
         if (t - t0 >= talk && !quietAt) {
             quietAt = t;
             e.quiet(t);
