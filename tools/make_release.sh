@@ -21,8 +21,9 @@ BUILD=hid_fi/build
 grep -q "hid_fi_$TAG" "$BUILD/hid_fi.ino.bin" 2>/dev/null \
     || { echo "the last build is not $TAG - run ./flash_esp.sh -c (or arduino-cli compile) first"; exit 1; }
 # The version alone is not enough: on 2026-12-23 the last build said v4.9 but was made before a dashboard fix.
-newer=$(find hid_fi/ -maxdepth 1 -type f \( -name '*.ino' -o -name '*.h' -o -name '*.cpp' -o -name 'partitions.csv' \) \
-    -newer "$BUILD/hid_fi.ino.bin")
+# hid_fi/src too: the Minis' rules lie there (2026-12-29), but not the build folder itself.
+newer=$(find hid_fi/ -path hid_fi/build -prune -o -type f \( -name '*.ino' -o -name '*.h' -o -name '*.cpp' -o -name 'partitions.csv' \) \
+    -newer "$BUILD/hid_fi.ino.bin" -print)
 [ -z "$newer" ] || { echo "the last build is older than its source - build again: $(echo $newer)"; exit 1; }
 CORE=$(python3 -c "import json;print(json.load(open('tests/deps.json'))['firmware']['esp32:esp32'])")
 # The Arduino data folder is ~/Library/Arduino15 on macOS, ~/.arduino15 on Linux;
@@ -59,6 +60,10 @@ if [ -n "${HIDFI_RELEASE_KEY:-}" ]; then
             [ -e "$d" ] || continue
             tools/sign_mac_release.sh --check "$d" || exit 1
         done
+    fi
+    # The Companion carries the Minis' program: only one that is signed, whole and not the test build.
+    if [ -d hid_fi/src/mini ]; then
+        python3 tools/mini_check.py "${HIDFI_MINI_DIR:?set HIDFI_MINI_DIR: the packed program of the Mini that the Companion was built with}" || exit 1
     fi
     IDF=$(python3 -c "import json;print(json.load(open('tools/release_history.json'))['cores'].get('$CORE',''))")
     [ -n "$IDF" ] || { echo "the IDF of core $CORE is not on record (tools/release_history.json)"; exit 1; }

@@ -24,6 +24,8 @@ def _repo(tmp, ready=0):
     (tmp / "tools" / "release_ready.py").write_text(f"print('asked');raise SystemExit({ready})\n", encoding="utf-8")
     (tmp / ".gitignore").write_text("hid_fi/build/\n", encoding="utf-8")
     (tmp / "hid_fi" / "web_ui.h").write_text("// page\n", encoding="utf-8")
+    (tmp / "hid_fi" / "src" / "mini").mkdir(parents=True)
+    (tmp / "hid_fi" / "src" / "mini" / "link.h").write_text("// rules\n", encoding="utf-8")
     (tmp / "hid_fi" / "build" / "hid_fi.ino.bin").write_text("hid_fi_v9.9", encoding="utf-8")
     git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp, check=True,
                                     capture_output=True, env=_env())
@@ -40,10 +42,16 @@ def _run(tmp):
 def test_a_build_older_than_its_source_is_refused_and_a_newer_one_is_not(tmp_path):
     tmp = _repo(tmp_path)
     page, image = tmp / "hid_fi" / "web_ui.h", tmp / "hid_fi" / "build" / "hid_fi.ino.bin"
+    rule = tmp / "hid_fi" / "src" / "mini" / "link.h"
+    os.utime(rule, (1000, 1000))
     os.utime(image, (1000, 1000)); os.utime(page, (2000, 2000))
     code, out = _run(tmp)
     assert code != 0 and "older than its source" in out and "web_ui.h" in out, out
     os.utime(image, (3000, 3000))
+    os.utime(rule, (4000, 4000))
+    code, out = _run(tmp)
+    assert code != 0 and "older than its source" in out and "link.h" in out, "a file in a folder of hid_fi: " + out      # 2026-12-29
+    os.utime(rule, (1000, 1000))
     code, out = _run(tmp)
     assert "older than its source" not in out, out      # stops later: this stand-in has no deps.json
 
