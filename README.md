@@ -227,7 +227,7 @@ account, and nothing secret goes to the phone - each dashboard still asks for it
 
 <img src="docs/assets/screens/26-minis.png" width="240" align="right" alt="The Minis page: rooms, microphones, lamps">
 
-A Mini is an ESP32-C3 for a few euros with a microphone, a button and a light. It belongs to your HID-Fi and speaks only with it: no WiFi
+A Mini is a small, inexpensive ESP32-C3 board with a microphone, a button and a light. It belongs to your HID-Fi and speaks only with it: no WiFi
 password, no cloud, no account.
 
 - **Say "Hi ESP, turn on the kitchen light."** Your own computer understands it. When it is off, HID-Fi still knows the simple sentences.
