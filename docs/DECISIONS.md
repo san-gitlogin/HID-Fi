@@ -1811,3 +1811,21 @@ as before.
 **Guarded by:**
 - `tests/static/test_events_only_when_signed_in.py::test_nothing_is_sent_to_every_open_socket`
 - `tests/static/test_events_only_when_signed_in.py::test_an_event_goes_only_to_sockets_that_have_signed_in`
+
+## D-65 · 2026-12-29 · HID-Fi sends without bundles (AMPDU)
+
+**What happened:** a board with a home of Minis and the Companion lost its network about every ten minutes, for 5 to 80 seconds: joined, a strong
+signal, the Minis' messages came in, and nothing it sent got through, until the link check (D-29) joined again. Measured in turns, ten
+minutes each, the router pinged all the time and always there: gone in every block with the ordinary driver; also without bundles only on
+the way in (86 s); never without bundles on the way out.
+
+**Decided:** the WiFi driver is set up with `ampdu_tx_enable = 0`, before Arduino does it. For every board, with or without Minis: one way
+to test, and no hidden restart when a board joins a home.
+
+**The price:** the first load of the dashboard takes about 1.5 s instead of 1.2 s (395 and 485 KB/s). Answers to single questions are as quick.
+
+**Tried, and not it:** the size of the home's book, the update check, power saving, the Minis' own rate, too many connections.
+
+**Guarded by:**
+- `tests/static/test_mini_rules.py::test_what_the_board_sends_is_not_bundled`
+- `tests/board/test_minis_with_companion.py::test_the_network_is_never_gone`
