@@ -31,7 +31,7 @@ FQBN = "esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashSize=4M"
 # Pinned: another engine is another ear, and was not measured.
 ESP_SR = ("https://github.com/espressif/esp-sr.git", "5233ce7")
 DL_FFT = "https://components-file.espressif.com/components/espressif/dl_fft/0.8.1/espressif__dl_fft-v0.8.1.zip"
-MODELS = ("wn9s_hiesp", "wn9s_alexa", "wn9s_hijason")
+MODELS = ("wn9s_hiesp",)              # the one word it knows; nothing else goes to people
 NOBODY = f"-ffile-prefix-map={Path.home()}=~"          # the core writes its own path into the program, and with it whose computer it was
 EAR_AT, SECTOR, STACK = 0x290000, 4096, 3000
 
@@ -47,7 +47,9 @@ def call(*a, **k):
 def ear(_=None):
     """The library as Arduino wants it, and the models in one file."""
     lib, models = OUT / "ear" / "lib" / "EspSrC3", OUT / "ear" / "models.bin"
-    if models.is_file() and (lib / "library.properties").is_file():
+    made = OUT / "ear" / "made-of"
+    what = " ".join((ESP_SR[1], DL_FFT, *MODELS))
+    if models.is_file() and (lib / "library.properties").is_file() and made.is_file() and made.read_text(encoding="utf-8") == what:
         return lib, models
     sr, fft = OUT / "ear" / "esp-sr", OUT / "ear" / "dl_fft"
     (OUT / "ear").mkdir(parents=True, exist_ok=True)
@@ -86,12 +88,13 @@ def ear(_=None):
             head += n.encode().ljust(32, b"\0") + struct.pack("<II", at + len(data), len(b))
             data += b
     models.write_bytes(head + data)
+    made.write_text(what, encoding="utf-8")
     return lib, models
 
 
 def sources():
     """The fingerprint of everything the program is made of: a packed one that is older than the code is noticed (tools/mini_check.py)."""
-    h = hashlib.sha256(FQBN.encode() + ESP_SR[1].encode() + DL_FFT.encode())
+    h = hashlib.sha256(" ".join((FQBN, ESP_SR[1], DL_FFT, *MODELS)).encode())
     for f in sorted([*RULES.glob("*.h"), *(f for f in SKETCH.iterdir() if f.suffix in (".ino", ".h", ".cpp", ".c"))]):
         h.update(f.name.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()
