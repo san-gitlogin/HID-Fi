@@ -191,8 +191,11 @@ def test_a_hidfi_without_a_speech_model_gets_it_from_the_app(board, ports, tmp_p
     h = mb.Home(board, ports[0])
     try:
         h.begin(app=app_with("99.2.0", tmp_path))
-        board.ser.write(b'{"cmd":"mini_status","ear_forget":true}\n')           # no answer: it restarts at once
-        time.sleep(6)
+        board.close()
+        for at in ("0xcd0000", "0xf8f000"):                                     # the model's first sector and its sheet, in the "spare" partition
+            subprocess.run([mini.esptool(), "--chip", "esp32s3", "--port", board.port, "erase-region", at, "0x1000"], check=True, capture_output=True)
+        board.open()
+        time.sleep(4)
         until("it has none", lambda: h.core()["ear"] == 1, 60)
         until("it is coming", lambda: 5 < h.core()["model"] < 90, 90)
         board.ser.rts = True                                                   # its reset line: as if the power had gone
