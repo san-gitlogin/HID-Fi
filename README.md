@@ -63,6 +63,7 @@ tour of the dashboard.
 - [The dashboard](#the-dashboard)
 - [See the computer's screen](#see-the-computers-screen)
 - [Your boards on your phone](#your-boards-on-your-phone)
+- [HID-Fi Mini: one in every room](#hid-fi-mini-one-in-every-room)
 - [What you need](#what-you-need) (and [a case you can print](#a-case-you-can-print-hid-fi-core))
 - [The two USB ports are not interchangeable](#the-two-usb-ports-are-not-interchangeable)
 - [Quick start](#quick-start)
@@ -217,6 +218,29 @@ account, and nothing secret goes to the phone - each dashboard still asks for it
 - **How it works and how it is tested:** [docs/POCKET.md](docs/POCKET.md).
 - **Board names:** name a board in the dashboard (Settings, This board) or in the Companion ("Use this computer's
   name" in one tap). Its WiFi name does not change.
+
+---
+
+## HID-Fi Mini: one in every room
+
+> Not released yet: it comes with the next version.
+
+<img src="docs/assets/screens/26-minis.png" width="240" align="right" alt="The Minis page: rooms, microphones, lamps">
+
+A Mini is an ESP32-C3 for a few euros with a microphone, a button and a light. It belongs to your HID-Fi and speaks only with it: no WiFi
+password, no cloud, no account.
+
+- **Say "Hi ESP, turn on the kitchen light."** Your own computer understands it. When it is off, HID-Fi still knows the simple sentences.
+- **"Hi ESP, how much space is left on this computer?"** goes to the AI on your computer, if you allow it. What changes something waits for your yes, and
+  "stop" stops it. The Mini's light says how it stands.
+- **One button**, any shortcut on your computer, in about ten milliseconds.
+- **Set up with a cable, once:** HID-Fi Companion puts the program on it and asks for a name and a room. New versions come over the air.
+- **Muted is muted**, also after a power cut. No sound leaves a Mini before its word, and nothing you say is kept.
+
+Up to 47 of them in one home, on one HID-Fi or several, with one computer or two. What to buy, the six wires, the first start and what it
+**cannot** do: **[docs/MINI.md](docs/MINI.md)**.
+
+<br clear="right">
 
 ---
 
