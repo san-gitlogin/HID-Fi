@@ -2345,8 +2345,15 @@ static bool staReasonIsPassword(uint8_t r) {
            r == WIFI_REASON_HANDSHAKE_TIMEOUT || r == WIFI_REASON_MIC_FAILURE;
 }
 
+// D-66: the network that does not let the board in, for whatever reason (net_logic.h netRest)
+String  staShut;                 // which one
+uint8_t staShutFails = 0, staShutRests = 0;
+bool    staOtherNear = false;    // another saved network was in range at the last look
+
 void staScheduleRetry() {
     if (!netCount) return;
+    if (staShut != staSavedSsid) { staShut = staSavedSsid; staShutFails = staShutRests = 0; }
+    if (staShutFails < 255) staShutFails++;
     if (staReasonIsPassword(staLastReason)) {
         if (staAuthFails < 255) staAuthFails++;
     } else {
@@ -2373,6 +2380,14 @@ void staScheduleRetry() {
         staError = "The router no longer accepts the saved password for " + staSavedSsid + ". If you changed it, enter it again in Settings.";
         staAuthFails = 0;
         gap = STA_RETRY_FIRST * 5;
+    } else if (const uint32_t rest = staProven && netCurrent >= 0 ? netRest(staShutFails, staShutRests, staOtherNear) : 0) {
+        netCoolUntil[netCurrent] = millis() + rest;
+        if (!netCoolUntil[netCurrent]) netCoolUntil[netCurrent] = 1;
+        staShutFails = 0;
+        if (staShutRests < 255) staShutRests++;
+        COM_SERIAL.printf("[STA] %s does not let the board in: another network for %lu min\n", staSavedSsid.c_str(), (unsigned long)(rest / 60000));
+        gap = STA_RETRY_FIRST;
+        staRetryGap = STA_RETRY_FIRST;
     } else {
         gap = staRetryGap;
         staRetryGap = min<uint32_t>(staRetryGap * 2 + 1000, STA_RETRY_MAX);
@@ -2402,6 +2417,7 @@ void staCameOnline(const String& ip) {
     // counts as using the board here. Found on 09F7C8: a Mac's mark from before a move
     // lived on for the 60 s it stays online and made "bring" ask about someone using it.
     for (auto& c : compPaired) c.onLink = false;
+    if (staShut == staSavedSsid) { staShut = ""; staShutFails = staShutRests = 0; }      // it lets the board in again
     staLinkLocalOnly();   // a reconnect may have brought router-given addresses back
     bool changed = staLastIp.length() && ip != staLastIp;
     if (changed) {
@@ -2710,6 +2726,7 @@ void staSuperviseScan() {
     netKnown(known);
     int why = NET_NONE;
     int best = netChoose(known, netCount, seen.data(), n, &why);
+    staOtherNear = best >= 0 && netOtherNear(known, netCount, best, seen.data(), n);
     netWhy = why;
     if (!staDownSince) staDownSince = millis();
     if (best < 0) {

@@ -9,6 +9,8 @@
 //   seed <known>                                                -> index 0
 //   roam <known> <seen> <cur> <curRssi> <ownerHereNow 0|1>      -> index 0
 //   look <known> <cur> <msHere> [curRssi]                      -> 1|0 0
+//   near <known> <seen> <cur>                                -> 1|0 0      another saved network to go to (D-66)
+//   rest <fails> <rests> <otherNear 0|1>                      -> ms          (D-66)
 //   netfor <ip> <current> <net/mask,...|->                      -> index (-1 none)   (D-14; dotted quads)
 // known: hexname:usable:net:used:anchor:tried[:refused[:gw]],...  (D-02, D-08, D-16 in docs/DECISIONS.md)
 #include <cstdio>
@@ -92,6 +94,12 @@ int main() {
             std::cout.flush();
             continue;
         }
+        if (op == "rest") {
+            int other = 0;
+            in >> other;
+            std::cout << netRest(std::atoi(a.c_str()), std::atoi(b.c_str()), other != 0) << "\n";
+            continue;
+        }
         if (op == "wol") {       // wol <12 hex MAC> -> the 102-byte packet as hex
             uint8_t mac[6], pkt[102];
             for (int i = 0; i < 6; i++) mac[i] = (uint8_t)std::stoul(a.substr(i * 2, 2), nullptr, 16);
@@ -151,7 +159,7 @@ int main() {
             std::cout << (netNeedsLook(known.data(), (int)known.size(), std::atoi(b.c_str()), (uint32_t)ms, (int)rssi) ? 1 : 0) << " 0\n";
             continue;
         }
-        if (op == "choose" || op == "move") {
+        if (op == "choose" || op == "move" || op == "near") {
             auto kv = parseKnown(a);
             auto sn = parse(b);
             std::vector<NetKnown> known;
@@ -160,7 +168,11 @@ int main() {
             std::vector<NetSeen> seen;
             for (auto& p : sn) seen.push_back({p.first.c_str(), p.second});
             int why = 0, i;
-            if (op == "choose") {
+            if (op == "near") {
+                long cur = 0;
+                in >> cur;
+                i = netOtherNear(known.data(), (int)known.size(), (int)cur, seen.data(), (int)seen.size());
+            } else if (op == "choose") {
                 i = netChoose(known.data(), (int)known.size(), seen.data(), (int)seen.size(), &why);
             } else {
                 long cur = 0, ms = 0, owner = 0;

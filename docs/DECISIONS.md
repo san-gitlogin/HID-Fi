@@ -1843,3 +1843,21 @@ book, the update check, power saving, the Minis' own rate, too many connections.
 - `tests/static/test_mini_rules.py::test_the_wifi_driver_has_room_for_many_small_packets`
 - `tests/board/test_many_small_packets_hw.py::test_many_small_packets_do_not_take_the_board_off_its_network`
 - `tests/board/test_minis_with_companion.py::test_the_network_is_never_gone`
+
+## D-66 · 2026-12-29 · A network that lets nobody in rests, whatever the reason
+
+**Refines D-02 and the rule for a changed password.**
+
+**What happened:** in a run of all board tests the board tried the preferred network, an extender, for almost three minutes without getting in ("unspecified",
+4 joins and more). Then it worked again: ten restarts, ten times back in 12 s. Reading the code showed what would have happened with an extender that hangs
+for good: only a refused *password* made a network rest, so the board would have tried that one for ever, with another saved network beside it.
+
+**Decided:**
+- After three joins in a row that came to nothing, whatever the reason, a network that has worked rests, and another saved one gets its turn.
+- Only when another one is in range and strong enough. Otherwise it is tried again and again, as before.
+- It rests for 5 minutes, then 10, 20, 40, and never longer than an hour; a join that works ends it. Otherwise the board would leave a network that works
+  every five minutes for one that does not.
+
+**Guarded by:**
+- `tests/unit/test_net_logic.py::test_a_network_that_lets_nobody_in_rests_and_longer_each_time`
+- `tests/unit/test_net_logic.py::test_another_network_counts_only_when_it_is_really_there`

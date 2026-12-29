@@ -67,6 +67,28 @@ def test_a_refused_or_resting_network_is_skipped_even_when_strongest(bench):
     assert pick(bench, [("Only", False)], [("Only", -30)]) == (None, None)
 
 
+def numbers(bench, line):
+    return [int(x) for x in subprocess.run([str(bench)], input=line + "\n", capture_output=True, text=True, timeout=30).stdout.split()]
+
+
+def test_a_network_that_lets_nobody_in_rests_and_longer_each_time(bench):
+    """D-66: an extender that hangs is still in the air. Three joins in vain, whatever the reason, and another saved one gets its turn."""
+    rest = lambda *a: numbers(bench, "rest %d %d %d" % a)[0] // 60000  # noqa: E731
+    assert [rest(f, 0, True) for f in (1, 2, 3, 9)] == [0, 0, 5, 5]
+    assert [rest(3, r, True) for r in range(7)] == [5, 10, 20, 40, 60, 60, 60]
+    assert rest(3, 255, True) == 60
+    assert [rest(f, 0, False) for f in (3, 200)] == [0, 0], "with nowhere else to go it is tried again and again"
+
+
+def test_another_network_counts_only_when_it_is_really_there(bench):
+    known = lambda *u: ",".join(f"{n.encode().hex()}:{x}:0:0:0:0" for n, x in zip(("EXT", "HOME"), u))  # noqa: E731
+    near = lambda k, seen, cur: numbers(bench, f"near {k} {spec(seen)} {cur}")[0]  # noqa: E731
+    assert near(known(1, 1), [("EXT", -45), ("HOME", -60)], 0) == 1
+    assert near(known(1, 1), [("EXT", -45)], 0) == 0, "out of range"
+    assert near(known(1, 1), [("EXT", -45), ("HOME", -90)], 0) == 0, "too weak to work with"
+    assert near(known(1, 0), [("EXT", -45), ("HOME", -60)], 0) == 0, "that one rests itself"
+
+
 def test_names_match_exactly(bench):
     """Not by prefix, not ignoring case: "ARVISANTU" is not "ARVISANTU EXT" or "arvisantu"."""
     assert pick(bench, [("ARVISANTU", True)], [("ARVISANTU EXT", -30), ("arvisantu", -30)]) == (None, None)

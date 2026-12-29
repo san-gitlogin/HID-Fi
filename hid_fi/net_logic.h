@@ -133,6 +133,27 @@ inline int netChoose(const NetKnown* k, int n, const NetSeen* seen, int nSeen, i
     return -1;
 }
 
+// D-66: a network that is in the air and does not let the board in (an extender that hangs) rests, and another one gets its turn.
+// fails: joins in a row that came to nothing, whatever the reason; rests: how often it had to rest since it last worked;
+// otherNear: another saved network is in range and workable. -> so long, or 0: try it again. Longer each time, or the board would
+// leave a network that works every five minutes for one that does not.
+constexpr uint32_t NET_REST_MS = 300000, NET_REST_MOST_MS = 3600000;
+inline uint32_t netRest(int fails, int rests, bool otherNear) {
+    if (fails < 3 || !otherNear) return 0;
+    uint32_t t = NET_REST_MS;
+    for (int i = 0; i < rests && t < NET_REST_MOST_MS; i++) t *= 2;
+    return t < NET_REST_MOST_MS ? t : NET_REST_MOST_MS;
+}
+// Is there a saved network to go to instead of `cur`?
+inline bool netOtherNear(const NetKnown* k, int n, int cur, const NetSeen* seen, int nSeen) {
+    for (int i = 0; i < n; i++) {
+        if (i == cur || !k[i].usable) continue;
+        for (int j = 0; j < nSeen; j++)
+            if (!strcmp(k[i].ssid, seen[j].ssid) && seen[j].rssi >= NET_WORKABLE) return true;
+    }
+    return false;
+}
+
 // On network cur: move, and where? -1 stays. Never away from an owner device using it
 // now. Coming home: the preferred network is workable and cur is not part of it.
 // Looking: nobody has ever used cur, nobody came for NET_LOOK_MS, and another saved
