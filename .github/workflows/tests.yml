@@ -118,7 +118,7 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends g++ libssl-dev
       - run: pip install -r tests/requirements.txt
       - name: The rules, and every planted fault caught
-        run: python mini/sim/run.py
+        run: python mini/sim/simulate.py
       - uses: arduino/setup-arduino-cli@v2
       - uses: actions/cache@v4
         with:

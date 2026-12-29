@@ -4,9 +4,9 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
-int mininet_door(uint16_t port);                         // -1: not now
-int mininet_visitor(int door);                           // -1: nobody
-int mininet_get(int fd, uint8_t* b, size_t n);           // > 0 so many; 0 nothing at the moment; -1 gone
-int mininet_put(int fd, const uint8_t* b, size_t n);     // the same
+int mininet_door(uint16_t port);                      // -1: not now
+int mininet_visitor(int door);                        // -1: nobody
+int mininet_get(int fd, uint8_t* b, size_t n);        // > 0 so many; 0 nothing at the moment; -1 gone
+int mininet_put(int fd, const uint8_t* b, size_t n);  // the same
 void mininet_close(int fd);
-void mininet_dump();                                     // the test build only: the WiFi driver's own numbers, onto the cable
+void mininet_dump();  // the test build only: the WiFi driver's own numbers, onto the cable

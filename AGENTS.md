@@ -60,7 +60,7 @@ docs/
 ```
 
 **A rule of the Minis is written once**, in `hid_fi/src/mini/`, and never again in Rust, JavaScript or the Mini's sketch. Each has a number and a planted
-fault; `python3 mini/sim/run.py` has to catch it. What goes over the air is read by boards with an older program too: add, never change in place.
+fault; `python3 mini/sim/simulate.py` has to catch it. What goes over the air is read by boards with an older program too: add, never change in place.
 
 **`web_ui.h` is the dashboard.** HTML, CSS, JavaScript and an SVG icon sprite, in
 one C raw string literal delimited `R"rawliteral( ... )rawliteral"`. It is

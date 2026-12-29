@@ -13,9 +13,16 @@ char* flite_g2p(const char* text, int map_phoneme);
 // survives a restart; it is set as long as the library is at work.
 RTC_NOINIT_ATTR static uint32_t inside;
 constexpr uint32_t INSIDE = 0x48464D31;
-struct Inside { Inside() { inside = INSIDE; } ~Inside() { inside = 0; } };
-// While the library builds things up, what it asks for goes into the large memory, not into the small fast one that WiFi and TLS live in.
-struct Outside { Outside() { heap_caps_malloc_extmem_enable(64); } ~Outside() { heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL); } };
+struct Inside {
+    Inside() { inside = INSIDE; }
+    ~Inside() { inside = 0; }
+};
+// While the library builds things up, what it asks for goes into the large memory, not into the small fast one that WiFi and TLS
+// live in.
+struct Outside {
+    Outside() { heap_caps_malloc_extmem_enable(64); }
+    ~Outside() { heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL); }
+};
 bool speech_crashed() {
     const esp_reset_reason_t r = esp_reset_reason();
     return inside == INSIDE && (r == ESP_RST_PANIC || r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT);
@@ -27,16 +34,27 @@ volatile int speech_trouble[4], speech_step;
 static int nowhere(void*, const char*, int n) { return n; }
 void speech_quiet(bool quiet) {
     static FILE *f = nullptr, *out = nullptr, *err = nullptr;
-    if (!quiet) { if (out) { stdout = out; stderr = err; out = nullptr; } return; }
-    if (!out) { out = stdout; err = stderr; }
+    if (!quiet) {
+        if (out) {
+            stdout = out;
+            stderr = err;
+            out = nullptr;
+        }
+        return;
+    }
+    if (!out) {
+        out = stdout;
+        err = stderr;
+    }
     if (!f) f = funopen(nullptr, nullptr, nowhere, nullptr, nullptr);
-    if (f) stdout = stderr = f;               // a task's own, in this system; everybody else prints as before
+    if (f) stdout = stderr = f;  // a task's own, in this system; everybody else prints as before
 }
 volatile float speech_threshold = 0;
 
 bool speech_begin(const char* partition) {
     if (net) return true;
-    Inside in; Outside out;
+    Inside in;
+    Outside out;
     srmodel_list_t* all = esp_srmodel_init(partition);
     speech_step = !all ? 1 : 100 + all->num;
     char* name = all ? esp_srmodel_filter(all, ESP_MN_PREFIX, ESP_MN_ENGLISH) : nullptr;
@@ -51,21 +69,36 @@ bool speech_begin(const char* partition) {
 }
 int speech_list(const char* const* s, int n) {
     if (!net) return 0;
-    Inside in; Outside out;
+    Inside in;
+    Outside out;
 #ifdef HM_BENCH_KEY
-    if (speech_threshold == -7) *(volatile int*)4 = 1;    // the test build only: as if the library had crashed
+    if (speech_threshold == -7) *(volatile int*)4 = 1;  // the test build only: as if the library had crashed
 #endif
-    if (!listed) { esp_mn_commands_alloc(mn, net); listed = true; } else esp_mn_commands_clear();
-    int good = 0, mute = 0, no = 0; const uint32_t t = millis();
+    if (!listed) {
+        esp_mn_commands_alloc(mn, net);
+        listed = true;
+    } else
+        esp_mn_commands_clear();
+    int good = 0, mute = 0, no = 0;
+    const uint32_t t = millis();
     for (int i = 0; i < n; i++) {
-        char* p = flite_g2p(s[i], 1);                    // how it sounds
-        if (!p) { mute++; continue; }
-        if (esp_mn_commands_phoneme_add(i + 1, s[i], p) == ESP_OK) good++; else no++;      // 0 is no number for a command
+        char* p = flite_g2p(s[i], 1);  // how it sounds
+        if (!p) {
+            mute++;
+            continue;
+        }
+        if (esp_mn_commands_phoneme_add(i + 1, s[i], p) == ESP_OK)
+            good++;
+        else
+            no++;  // 0 is no number for a command
         free(p);
         vTaskDelay(1);
     }
     esp_mn_error_t* e = esp_mn_commands_update();
-    speech_trouble[0] = mute; speech_trouble[1] = no; speech_trouble[2] = e ? e->num : 0; speech_trouble[3] = millis() - t;
+    speech_trouble[0] = mute;
+    speech_trouble[1] = no;
+    speech_trouble[2] = e ? e->num : 0;
+    speech_trouble[3] = millis() - t;
     return good - (e ? e->num : 0);
 }
 int speech_chunk() { return net ? mn->get_samp_chunksize(net) : 0; }

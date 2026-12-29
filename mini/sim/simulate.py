@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The rules of the Minis over many simulated homes, and every planted fault has to be caught.
 
-    python3 mini/sim/run.py                 all of it (two to three minutes)
-    python3 mini/sim/run.py ladder house    only these parts
-    python3 mini/sim/run.py --why ladder    also by which promise each fault was caught
-    python3 mini/sim/run.py --homes 20000 link
+    python3 mini/sim/simulate.py                 all of it (two to three minutes)
+    python3 mini/sim/simulate.py ladder house    only these parts
+    python3 mini/sim/simulate.py --why ladder    also by which promise each fault was caught
+    python3 mini/sim/simulate.py --homes 20000 link
 
 Each part is one program: the real rules (hid_fi/src/mini, the same files the Mini, the board and the Companion use) in a simulated
 world. It is built once as it is and must find nothing; then once for each planted fault (HM_FAULT, the numbers stand beside the rule

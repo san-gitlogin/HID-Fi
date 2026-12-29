@@ -15,7 +15,10 @@ int mininet_door(uint16_t port) {
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
     a.sin_addr.s_addr = htonl(INADDR_ANY);
-    if (bind(fd, (sockaddr*)&a, sizeof a) || listen(fd, 2)) { close(fd); return -1; }
+    if (bind(fd, (sockaddr*)&a, sizeof a) || listen(fd, 2)) {
+        close(fd);
+        return -1;
+    }
     return fd;
 }
 int mininet_visitor(int door) {
@@ -34,12 +37,26 @@ void mininet_close(int fd) { close(fd); }
 #include <esp_private/wifi.h>
 #include <esp_wifi.h>
 #include <lwip/stats.h>
-// The test build only: what the WiFi driver itself counts, onto the COM cable (E51: a network that carries nothing, though joined).
+// The test build only: what the WiFi driver itself counts, onto the COM cable (E51: a network that carries nothing, though
+// joined).
 void mininet_dump() {
-    esp_log_level_set("*", ESP_LOG_INFO); esp_log_level_set("wifi", ESP_LOG_INFO);
-    wifi_ps_type_t ps; esp_wifi_get_ps(&ps); uint8_t pri; wifi_second_chan_t sec; esp_wifi_get_channel(&pri, &sec); wifi_ap_record_t ap = {}; const esp_err_t joined = esp_wifi_sta_get_ap_info(&ap); bool pro = false; esp_wifi_get_promiscuous(&pro);
-    printf("[DUMP] ps %d channel %u/%d joined %d primary %u rssi %d phy b%d g%d n%d ax%d promiscuous %d\n", ps, pri, sec, joined, ap.primary, ap.rssi, ap.phy_11b, ap.phy_11g, ap.phy_11n, ap.phy_11ax, pro);
-    esp_wifi_internal_set_log_level(WIFI_LOG_DEBUG); esp_wifi_statis_dump(0xFFFFFFFF); vTaskDelay(pdMS_TO_TICKS(300)); esp_wifi_internal_set_log_level(WIFI_LOG_ERROR);
+    esp_log_level_set("*", ESP_LOG_INFO);
+    esp_log_level_set("wifi", ESP_LOG_INFO);
+    wifi_ps_type_t ps;
+    esp_wifi_get_ps(&ps);
+    uint8_t pri;
+    wifi_second_chan_t sec;
+    esp_wifi_get_channel(&pri, &sec);
+    wifi_ap_record_t ap = {};
+    const esp_err_t joined = esp_wifi_sta_get_ap_info(&ap);
+    bool pro = false;
+    esp_wifi_get_promiscuous(&pro);
+    printf("[DUMP] ps %d channel %u/%d joined %d primary %u rssi %d phy b%d g%d n%d ax%d promiscuous %d\n", ps, pri, sec, joined,
+           ap.primary, ap.rssi, ap.phy_11b, ap.phy_11g, ap.phy_11n, ap.phy_11ax, pro);
+    esp_wifi_internal_set_log_level(WIFI_LOG_DEBUG);
+    esp_wifi_statis_dump(0xFFFFFFFF);
+    vTaskDelay(pdMS_TO_TICKS(300));
+    esp_wifi_internal_set_log_level(WIFI_LOG_ERROR);
 }
 #else
 void mininet_dump() {}

@@ -27,8 +27,8 @@ A Mini is an ESP32-C3 with a microphone, a button and a light that belongs to a 
 
 1. Say it in the comment at the top of the file, with a number of its own.
 2. Plant the fault: `HM_FAULT == <number>` does the wrong thing.
-3. Let the simulation find it, and add the number in `mini/sim/run.py`.
-4. `python3 mini/sim/run.py <part>`: the whole one finds nothing, the fault is caught.
+3. Let the simulation find it, and add the number in `mini/sim/simulate.py`.
+4. `python3 mini/sim/simulate.py <part>`: the whole one finds nothing, the fault is caught.
 
 A fault nobody finds means that the simulation has a hole. Never remove the fault instead.
 

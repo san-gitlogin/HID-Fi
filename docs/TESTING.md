@@ -962,7 +962,7 @@ The dashboard side (Screen tab, wall, watch mode) is in `tests/ui/bdd/features/s
 
 | What | Command |
 |---|---|
-| The rules the Mini, the board and the Companion share: simulated homes, 228 planted faults | `python3 mini/sim/run.py`, or `pytest tests/unit/test_mini_sim.py` |
+| The rules the Mini, the board and the Companion share: simulated homes, 228 planted faults | `python3 mini/sim/simulate.py`, or `pytest tests/unit/test_mini_sim.py` |
 | The same rules as the Companion uses them | `cargo test -p hidfi-mini` in `companion/` |
 | The Mini's program: builds, fits, is packed and signed as a release needs it | `python3 -m pytest tests/compile/test_mini_build.py` |
 | Setting up, names, a second computer, requests, updates | `cargo test -p hidfi-companion --lib minis` in `companion/` |

@@ -1,4 +1,4 @@
-"""The Minis' rules in simulated homes, each planted fault caught (mini/sim/run.py): one test for each part."""
+"""The Minis' rules in simulated homes, each planted fault caught (mini/sim/simulate.py): one test for each part."""
 import os
 import sys
 
@@ -8,7 +8,7 @@ from support import paths
 
 pytestmark = pytest.mark.unit
 sys.path.insert(0, str(paths.REPO / "mini" / "sim"))
-import run as sim  # noqa: E402
+import simulate as sim  # noqa: E402
 
 needs = pytest.mark.skipif(os.name == "nt" or not sim.compiler(), reason="needs a C++ compiler and OpenSSL's headers (macOS, Linux)")
 
@@ -16,7 +16,7 @@ needs = pytest.mark.skipif(os.name == "nt" or not sim.compiler(), reason="needs 
 @needs
 @pytest.mark.parametrize("part", list(sim.PARTS))
 def test_the_rules_hold_and_every_planted_fault_is_caught(part):
-    assert not sim.run([part], workers=2)
+    assert not sim.run([part])
 
 
 def test_no_fault_number_is_used_twice_and_each_is_planted_somewhere():

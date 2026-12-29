@@ -318,7 +318,7 @@ def build_app(carries=None):
 def full_house(file):
     """A home with 47 Minis and 188 things, made by the same rules (full_house.cpp). Nobody has these keys."""
     sys.path.insert(0, str(paths.REPO / "mini" / "sim"))
-    import run as sim
+    import simulate as sim
     inc, lib = sim.openssl()
     made = paths.CACHE / "full_house"
     made.parent.mkdir(parents=True, exist_ok=True)
