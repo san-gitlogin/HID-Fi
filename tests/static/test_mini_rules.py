@@ -5,6 +5,7 @@
 - the ear's library prints nowhere, and gives that back before its task ends (2026-12-29: broken answers, then a crash);
 - the rules in src/mini know nothing of this board: they are the Mini's and the Companion's too.
 """
+import json
 import re
 
 import pytest
@@ -29,7 +30,9 @@ def test_a_mini_believes_the_keys_of_the_releases_and_no_other():
     people, bench = maker[i:maker.index("\n};", i)].split("#ifdef HM_BENCH_KEY")
     mine = [numbers(k) for k in re.findall(r"\{(.*?)\}", people, re.S)]
     assert mine == theirs and len(theirs) >= 1 and all(len(k) == 65 for k in mine)
-    assert len(re.findall(r"\{(.*?)\}", bench, re.S)) == 1, "one key for the tests, behind its switch"
+    test_key = json.loads((paths.TESTS / "vectors" / "ota_v1.json").read_text(encoding="utf-8"))["test_public_key"]
+    assert [numbers(k) for k in re.findall(r"\{(.*?)\}", bench, re.S)] == [list(bytes.fromhex(test_key))], "the public test key, behind its switch"
+    assert list(bytes.fromhex(test_key)) not in mine
 
 
 def test_nothing_that_builds_for_people_knows_the_benchs_key():

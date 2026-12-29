@@ -95,14 +95,20 @@ def esptool_path():
     return shutil.which("esptool") or shutil.which("esptool.py")
 
 
+def sources():
+    """Everything the firmware is compiled from. Until 2026-12-29 only the top folder's .ino, .h and .csv: a change in a .cpp or in
+    src/mini left the old build in place, and the board was tested with that."""
+    return sorted(p for p in INO.parent.rglob("*") if p.suffix in (".ino", ".h", ".hpp", ".c", ".cpp", ".csv")
+                  and p.relative_to(INO.parent).parts[0] != "build")
+
+
 def build_variant(name, defines=()):
     """Compile the firmware with extra -D flags (test builds such as
     HIDFI_TEST_SELFTEST_FAIL) into tests/.cache, reusing a build whose sources,
     flags and core have not changed. Returns the app image path."""
-    srcs = sorted(p for p in INO.parent.iterdir() if p.suffix in (".ino", ".h", ".csv"))
     h = hashlib.sha256()
-    for p in srcs:
-        h.update(p.name.encode()); h.update(p.read_bytes())
+    for p in sources():
+        h.update(p.relative_to(INO.parent).as_posix().encode()); h.update(p.read_bytes())
     h.update(" ".join(defines).encode()); h.update(fqbn().encode()); h.update((installed_core_version() or "").encode())
     out = CACHE / f"variant-{name}-{h.hexdigest()[:12]}"
     app = out / "hid_fi.ino.bin"
