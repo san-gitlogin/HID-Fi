@@ -26,7 +26,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            xvfb ibus ibus-gtk3 python3-gi gir1.2-gtk-3.0 python3-xlib x11-xkb-utils dbus-x11 g++
+            xvfb ibus ibus-gtk3 python3-gi gir1.2-gtk-3.0 python3-xlib x11-xkb-utils dbus-x11 g++ libssl-dev
 
       - name: Python test dependencies
         run: |
@@ -87,7 +87,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            xvfb ibus ibus-gtk3 python3-gi gir1.2-gtk-3.0 python3-xlib x11-xkb-utils dbus-x11 g++
+            xvfb ibus ibus-gtk3 python3-gi gir1.2-gtk-3.0 python3-xlib x11-xkb-utils dbus-x11 g++ libssl-dev
       - run: pip install -r tests/requirements.txt
       - uses: arduino/setup-arduino-cli@v2
       - name: LATEST core and libraries (not the pins)
@@ -106,7 +106,48 @@ jobs:
           name: latest-deps-reports
           path: tests/.reports/
 
+  # The Mini by itself, quickly: its rules in simulated homes with every planted fault, its program, and what is packed of it.
+  mini:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends g++ libssl-dev
+      - run: pip install -r tests/requirements.txt
+      - name: The rules, and every planted fault caught
+        run: python mini/sim/run.py
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino15-${{ hashFiles('tests/deps.json') }}
+      - name: The pinned ESP32 core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install "esp32:esp32@$(python -c "import json;print(json.load(open('tests/deps.json'))['firmware']['esp32:esp32'])")"
+      - name: The Mini's program builds, fits, and is packed as a release needs it
+        run: python -m pytest tests/compile/test_mini_build.py -q -p no:cacheprovider
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mini-program-unsigned
+          path: tests/.build/mini/program-build/firmware.ino.merged.bin
+
   # HID-Fi Companion on macOS, Windows and Linux (x86-64 and ARM).
   companion:
     uses: ./.github/workflows/companion.yml
 
+  # One answer: green only when everything above that stands for a release is. tools/release_ready.py asks for this one.
+  gate:
+    if: always()
+    needs: [pinned, windows-flasher, mini, companion]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Everything passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "pinned, windows-flasher, mini, companion: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

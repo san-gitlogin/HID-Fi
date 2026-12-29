@@ -22,7 +22,7 @@ import time
 
 from support import paths
 
-CODE = ("hid_fi", "companion", "android", "tests")
+CODE = ("hid_fi", "mini", "companion", "android", "tests")
 TIERS = ("static", "unit", "build", "ui", "board", "e2e", "perf")
 # Each of these stands for something that went wrong once. Skipped is not passed.
 MUST_PASS = (
@@ -37,6 +37,9 @@ MUST_PASS = (
     "test_perf.py::test_key_to_host_latency",
     "test_perf.py::test_typing_throughput",
     "test_perf.py::test_pointer_to_host_latency",
+    "test_events_only_when_signed_in.py::test_an_event_goes_only_to_sockets_that_have_signed_in",   # D-64
+    "test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught",
+    "test_mini_build.py::test_packed_and_signed_it_passes_the_release_check_and_the_test_build_does_not",
 )
 # Run by other programs: their result is recorded by hand, with what was run (tools/release_ready.py --record).
 RECORDED = {
@@ -47,6 +50,9 @@ RECORDED = {
     "windows-vm": "companion/tests/windows/README.md with the .exe that ships",
     "mini": "the Mini project's bench/s3/app.py voice ask tasks mute mini, with Desk and a Mini: ALL GOOD (2026-12-29: a HID-Fi that left its home "
             "crashed; a Mini deaf on its cable)",
+    "ci": "GitHub's tests workflow on exactly this commit, its job 'gate' green: tools/release_ready.py --ci asks GitHub and writes it down",
+    "mini-network": "bench/s3/gone_ab.py: a home and the app for an hour in all, and HID-Fi's network is never gone for more than 2.5 s (2026-12-29: gone "
+                    "every ten minutes for up to 80 s)",
     "mini-update": "the same with ota=<version> on two Minis, and with a version that crashes and one that never speaks (bad): ALL GOOD, three times",
 }
 BAD = ("failed", "error", "fixed?")
@@ -118,6 +124,20 @@ def record(commit, check, result):
     if check not in RECORDED:
         raise ValueError(f"{check} is not one of {', '.join(RECORDED)}")
     return _write(commit, "note", {"check": check, "result": result})
+
+
+def ci(commit, gh=None):
+    """What GitHub says about this commit: (is its gate green, in words). Never from another commit, never half of it."""
+    gh = gh or (lambda *a: json.loads(subprocess.run(["gh", *a], cwd=paths.TESTS.parent, capture_output=True, text=True, check=True).stdout))
+    runs = gh("run", "list", "--workflow", "tests.yml", "--commit", commit, "--json", "databaseId,status,url,headSha")
+    runs = [r for r in runs if r["headSha"] == commit]
+    if not runs:
+        return False, "no run on this commit: push it, then Actions > tests > Run workflow"
+    new = max(runs, key=lambda r: r["databaseId"])                  # the newest counts, also when an older one was green
+    if new["status"] != "completed":
+        return False, f"still running: {new['url']}"
+    gates = [j for j in gh("run", "view", str(new["databaseId"]), "--json", "jobs")["jobs"] if j["name"] == "gate"]
+    return bool(gates) and gates[0]["conclusion"] == "success", f"gate {gates[0]['conclusion'] if gates else 'missing'}: {new['url']}"
 
 
 def verdict(files):

@@ -20,7 +20,7 @@ set -euo pipefail
 
 APT_PACKAGES=(
     # the language runtimes and a compiler (unit tier)
-    python3 python3-pip python3-venv python3-dev gcc g++ nodejs rsync ca-certificates curl
+    python3 python3-pip python3-venv python3-dev gcc g++ libssl-dev nodejs rsync ca-certificates curl
     # the Linux input stack the hostsim tier types into - same as CI
     xvfb ibus ibus-gtk3 python3-gi gir1.2-gtk-3.0 python3-xlib x11-xkb-utils dbus-x11
 )

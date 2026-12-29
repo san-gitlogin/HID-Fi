@@ -1,9 +1,10 @@
 """The lock on a release (support/evidence.py): each reason to refuse, one at a time."""
 import copy
+import re
 
 import pytest
 
-from support import evidence as ev
+from support import evidence as ev, paths
 
 pytestmark = pytest.mark.unit
 
@@ -150,3 +151,29 @@ def test_a_changed_bench_runs_the_unit_tier_again_and_nothing_else():
     seen = {"commit": "old", "tiers": ["unit"], "whole": True, "tests": [{"id": "unit/test_u.py::test_u", "tier": "unit", "outcome": "passed"}]}
     out, again = b(seen)
     assert again == ["changed, and not run again: unit/test_u.py::test_u"] and len(ids(out)) == 4
+
+
+def _gh(runs, jobs=(("gate", "success"),)):
+    def gh(*a):
+        return runs if a[1] == "list" else {"jobs": [{"name": n, "conclusion": c} for n, c in jobs]}
+    return gh
+
+
+def _ran(n, sha="abc", status="completed"):
+    return {"databaseId": n, "status": status, "url": f"https://example.org/{n}", "headSha": sha}
+
+
+def test_githubs_gate_counts_only_for_this_commit_and_only_when_green():
+    assert ev.ci("abc", _gh([_ran(1)]))[0]
+    assert not ev.ci("abc", _gh([]))[0]
+    assert not ev.ci("abc", _gh([_ran(1, "other")]))[0]
+    assert "still running" in ev.ci("abc", _gh([_ran(1), _ran(2, status="in_progress")]))[1], "the newest counts"
+    for jobs in ((("gate", "failure"),), (("gate", "skipped"),), (("pinned", "success"),)):
+        assert not ev.ci("abc", _gh([_ran(1)], jobs))[0], jobs
+
+
+def test_the_gate_waits_for_every_job_that_stands_for_a_release():
+    s = (paths.REPO / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    jobs = set(re.findall(r"^  ([a-z-]+):$", s[s.index("\njobs:"):], re.M)) - {"gate", "latest-dependencies"}
+    needs = set(re.search(r"needs: \[(.*?)\]", s)[1].split(", "))
+    assert jobs == needs and "if: always()" in s[s.index("  gate:"):], "a job that nobody waits for"

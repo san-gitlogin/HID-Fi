@@ -70,3 +70,14 @@ def test_nothing_of_the_mini_names_a_computer_or_a_person():
     for f in files:
         t = f.read_text(encoding="utf-8")
         assert not re.search(r"/Users/|/Volumes/|usbmodem\d|([0-9A-F]{2}:){5}[0-9A-F]{2}", t), f
+
+
+def test_what_the_board_sends_is_not_bundled():
+    """D-65: beside ESP-NOW the driver's bundles (AMPDU) on the way out stop everything for up to 80 s, about every ten minutes."""
+    s = re.sub(r"//.*", "", (FW / "hid_fi.ino").read_text(encoding="utf-8"))
+    setup = s[s.index("static void wifiWithoutBundles() {"):]
+    setup = setup[:setup.index("\n}")]
+    assert "cfg.ampdu_tx_enable = 0;" in setup and "esp_wifi_init(&cfg)" in setup
+    start = s[s.index("void startAP() {"):]
+    assert start.index("wifiWithoutBundles();") < start.index("WiFi.mode("), "Arduino would set the driver up first, its own way"
+    assert s.index("WiFi.mode(") > s.index("wifiWithoutBundles() {") and "WIFI_OFF" not in s, "switched off and on, the driver is Arduino's again"
