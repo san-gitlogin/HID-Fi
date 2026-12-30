@@ -127,6 +127,7 @@ def test_a_new_test_file_has_to_run():
 def test_a_worker_group_is_not_part_of_a_tests_name():
     assert ev.plain("unit/test_a.py::test_x[1@2]@compile") == "unit/test_a.py::test_x[1@2]"
     assert ev.plain("unit/test_a.py::test_x[a@b]") == "unit/test_a.py::test_x[a@b]"
+    assert ev.plain("compile/test_a.py::test_x@compile_mini-build") == "compile/test_a.py::test_x"        # a group with a hyphen: passed, and the lock said "never ran"
 
 
 def test_a_later_skip_takes_no_pass_back_and_hides_no_failure():

@@ -195,7 +195,7 @@ def verdict(files):
 
 
 def plain(test_id):
-    return re.sub(r"@\w+$", "", test_id)
+    return re.sub(r"@[\w-]+$", "", test_id)
 
 
 def usable(files, now, tree=tree, text=_text):
