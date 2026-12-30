@@ -153,6 +153,22 @@ def test_a_changed_bench_runs_the_unit_tier_again_and_nothing_else():
     assert again == ["changed, and not run again: unit/test_u.py::test_u"] and len(ids(out)) == 4
 
 
+def test_a_rust_test_file_is_no_product_and_everything_else_of_the_companion_is(monkeypatch):
+    """Such a file goes into no program: a change of it says nothing about the board, and does not take 3 hours of its tests back (2026-12-30). What it
+    tests runs in the static tier, which counts only on the commit itself. Tests inside a source file, and the Companion's Python tests, stay product."""
+    def of(*paths_):
+        ev.tree.cache_clear()
+        monkeypatch.setattr(ev, "_git", lambda *a: "\n".join(f"100644 blob {h}\t{p}" for p, h in paths_))
+        return ev.tree("x")[0]
+    base = [("companion/crates/a/src/lib.rs", 1), ("companion/crates/a/tests/talk.rs", 1), ("companion/crates/a/src/minis/tests.rs", 1), ("companion/tests/system.py", 1),
+            ("companion/crates/a/examples/serve.rs", 1), ("companion/crates/a/Cargo.toml", 1)]
+    same = of(*base)
+    for i, (p, _) in enumerate(base):
+        changed = of(*base[:i], (p, 2), *base[i + 1:])
+        assert (changed == same) == (p == "companion/crates/a/tests/talk.rs"), p
+    ev.tree.cache_clear()
+
+
 def _gh(runs, jobs=(("gate", "success"),)):
     def gh(*a):
         return runs if a[1] == "list" else {"jobs": [{"name": n, "conclusion": c} for n, c in jobs]}

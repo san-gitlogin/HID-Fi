@@ -113,7 +113,8 @@ impl App {
             others: vec![],
         };
         p.say(json!({"t": "hello", "tn": self.tn, "vn": t["vn"], "ticket": t["ticket"]}));
-        assert_eq!(p.read()["t"], "ready");
+        let got = p.read();
+        assert_eq!(got["t"], "ready", "{got}");
         p.say(first);
         p
     }
@@ -380,6 +381,10 @@ fn a_task_is_remembered_kept_changed_run_meant_and_forgotten() {
     let mut other = a.phone(json!({"t": "task_since", "conv": 0, "from": 0}));
     assert_eq!(other.until(&["kept"])["id"], json!(id));
 
+    // Each hangs up when it is done: the app has room for six at a time, and a slow machine needs a moment to notice that one has gone. With five
+    // still on the line, two short questions behind each other were one too many, now and then ("busy", on GitHub's machines, 2026-12-30).
+    drop((p, other));
+
     // On its own socket, as the list in the tab is read.
     let list = a.phone(json!({"t": "recipes"})).other("recipes");
     assert_eq!(
@@ -404,6 +409,8 @@ fn a_task_is_remembered_kept_changed_run_meant_and_forgotten() {
         q.events[0]
     );
 
+    drop(q);
+
     // Words: which one is meant (nothing runs), and asked as a request (it runs).
     let m = a
         .phone(json!({"t": "recipe_meant", "text": "please say hello to Venus"}))
@@ -415,11 +422,13 @@ fn a_task_is_remembered_kept_changed_run_meant_and_forgotten() {
     assert!(m["meant"].is_null(), "{m}");
     let mut q = a.task("say hello to Venus");
     assert_eq!(q.said().trim(), "hello Venus");
+    drop(q);
     let mut q = a.phone(json!({"t": "task", "request": "say hello to Venus", "fresh": true}));
     assert!(
         q.said().contains("no such tool"),
         "the AI had it, not the remembered task"
     );
+    drop(q);
 
     // Changed: the same one, under a new name; and it is there after a restart of the app (the file).
     let mut n = list["list"][0].clone();

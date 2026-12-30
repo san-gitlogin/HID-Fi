@@ -7,6 +7,8 @@ What a run still says after another commit:
 - anything of the product (hid_fi/, companion/, android/) or of what tests share (support, golden files, vectors, conftest, run.py)
   changed: nothing. All of it runs again;
 - a program the unit tests build on the computer (tests/unit/firmware/) changed: nothing about the unit and hostsim tiers;
+- a Rust test file (companion/crates/*/tests/, in no program) changed: nothing about Rust's tests, which the static tier runs, on the very
+  commit that is released, and GitHub on four systems;
 - one test file changed: nothing about that file and the test files that import it. Those run again, every test in them;
 - the static tier reads the whole repository: it counts only on the very commit that is released.
 
@@ -79,6 +81,9 @@ def _git(*a):
 BENCH = "tests/unit/firmware/"               # built and run by the unit tests, and by hostsim through them
 
 
+RUST_TESTS = re.compile(r"companion/crates/[^/]+/tests/[^/]+\.rs")      # cargo builds each into a test program of its own, never into ours
+
+
 def _is_test(path):
     return re.fullmatch(r"tests/.*/test_\w+\.py", path) is not None
 
@@ -91,7 +96,7 @@ def tree(commit):
         what, path = line.split("\t", 1)
         if _is_test(path) or path.startswith(BENCH):
             tests[path[len("tests/"):]] = what.split()[2]
-        elif path != "tests/support/evidence.py":        # this file only keeps the books
+        elif path != "tests/support/evidence.py" and not RUST_TESTS.fullmatch(path):        # this file only keeps the books
             shared.append(line)
     return hashlib.sha256("\n".join(shared).encode()).hexdigest()[:16], tests
 
