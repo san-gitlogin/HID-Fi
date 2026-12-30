@@ -109,7 +109,7 @@ int main(int c, char** argv) {
     printf("one voice at two Minis: %d times, the nearer one goes on %d, the farther one %d; two people: %d times, one of them "
            "ended %d\n",
            same, near_, far_, both, lost);
-    if (near_ + far_ < same * .9) {
+    if (near_ + far_ < same * .99) {
         puts("BROKEN: one voice is two requests");
         return 1;
     }

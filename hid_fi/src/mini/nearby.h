@@ -13,7 +13,9 @@
 //  - 282 the one that hears the voice louder goes on, that is the nearer one, not the one that was first;
 //  - 283 set side by side by the time of hearing, not by the word: everybody says "Hi ESP" in much the same rhythm;
 //  - 284 not before there is enough to compare, and not for ever: what cannot be told after 2.4 s are two requests.
-//  - 299 the proportion of the two has to be steady;   300 also that of the high sounds alone
+//  - 299 the proportion of the two has to be steady;   300 also that of the high sounds alone;
+//  - 309 "not alike" is final only when there is no more to come. Said at the first look it was wrong for one voice in seven
+//  (E67).
 #pragma once
 #include <math.h>
 #include <stdint.h>
@@ -107,10 +109,14 @@ struct Nearby {
         if (apart > (int32_t)APART_MS || apart < -(int32_t)APART_MS) return BOTH;
         int at = 0;
         const float r = alike(a, b, at);
-        if (r < -1) return a.n >= Loudness::N && b.n >= Loudness::N ? BOTH : WAIT;
-        if (r < ALIKE && HM_FAULT != 281) return BOTH;
-        if (HM_FAULT != 281 && HM_FAULT != 299 && swing(a, a.v, b, b.v, at) > SWING) return BOTH;
-        if (HM_FAULT != 281 && HM_FAULT != 300 && swing(a, a.high, b, b.high, at) > SWING_HIGH) return BOTH;
+        // Not alike yet is no answer while more is coming: pieces that came late shift the one against the other, and the next
+        // look, a tenth of a second later, knows better. Nobody waits for it: until then both go on.
+        const bool all = a.n >= Loudness::N && b.n >= Loudness::N;
+        if (r < -1) return all ? BOTH : WAIT;
+        const What doubt = all || HM_FAULT == 309 ? BOTH : WAIT;
+        if (r < ALIKE && HM_FAULT != 281) return doubt;
+        if (HM_FAULT != 281 && HM_FAULT != 299 && swing(a, a.v, b, b.v, at) > SWING) return doubt;
+        if (HM_FAULT != 281 && HM_FAULT != 300 && swing(a, a.high, b, b.high, at) > SWING_HIGH) return doubt;
         return (HM_FAULT == 282 ? apart >= 0 : a.voice() >= b.voice()) ? FIRST : SECOND;
     }
 };

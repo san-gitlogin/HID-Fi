@@ -34,6 +34,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **A Mini is understood in busy WiFi and behind an extender** (D-68): its sound travels at little more than a third of the size, and a gap of three seconds costs no word.
 - **Security: what happens on the board is told only to pages that have signed in** (D-64). With an access PIN set, a device on the same network that did
   not know it could read along, also what terminal tasks print. It could not do anything. In v5.1 and before: please update.
+- **AI commands on Windows:** two odd ways of writing (a block behind a bracket and an option, a command glued to the end of a `do` loop) were read as harmless. Now HID-Fi asks
+  about them every time. In v5.1 and before too.
 - **The Companion's own speech model prints nothing**, and other ESP32 boards on the computer are no longer shown as HID-Fi.
 
 ## v5.1 - 2026-12-27

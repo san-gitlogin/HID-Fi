@@ -426,6 +426,24 @@ impl Reader {
                     _ => "",
                 };
                 let whole = whole && (opens.is_empty() || next.is_some_and(|c| opens.contains(*c)));
+                // The end of a `do { }`. Behind its bracket Windows begins a new command, without a separator: `until (1)-rm` runs `-rm`.
+                if whole
+                    && (word == "until"
+                        || word == "while" && self.of == "do" && matches!(after, Some('}')))
+                {
+                    self.i += n;
+                    self.of = "";
+                    self.blanks_and_lines()?;
+                    self.i += 1; // its (
+                    self.pipeline(')')?;
+                    self.blanks()?;
+                    return self
+                        .peek(0)
+                        .is_none_or(|c| {
+                            c.is_whitespace() || c.is_ascii_alphabetic() || ";|&})#>".contains(c)
+                        })
+                        .then_some(());
+                }
                 if whole && KEYWORDS.contains(&word.as_str()) {
                     self.i += n;
                     // What may follow its block. `else` and `finally` are the last.
@@ -925,6 +943,13 @@ impl Reader {
         Some(())
     }
 
+    /// Does an option begin in this word? Windows ends a word at a bracket or a quote, so `]-e` is one too.
+    fn option_in(&self, from: usize) -> bool {
+        self.text(from)
+            .split([')', ']', '"', '\''])
+            .any(|w| w.starts_with('-'))
+    }
+
     /// One argument or name, quotes and escapes resolved. At a blank or an end it is None.
     fn word(&mut self) -> Option<String> {
         let mut t = String::new();
@@ -935,12 +960,7 @@ impl Reader {
                 '(' | '{' if self.i > from => break,
                 // A word that starts with a quote ends with it: `& 'rm'-x` is rm with -x.
                 '\'' | '"' if self.i == from => return Some(self.value()?.1),
-                '$' if self.at("${")
-                    && self
-                        .text(from)
-                        .split([')', ']', '"', '\''])
-                        .any(|w| w.starts_with('-')) =>
-                {
+                '$' if self.at("${") && self.option_in(from) => {
                     return None;
                 } // `-e=${x}`: a block, not a variable
                 '\'' | '"' | '$' | '(' | '{' => t.push_str(&self.value()?.1),
@@ -964,7 +984,7 @@ impl Reader {
                         return None;
                     }
                     // `-e2>=${rm x}`: glued to an option, Windows reads on as one word, and a block in it is code.
-                    if t.starts_with('-') {
+                    if self.option_in(from) {
                         return None;
                     }
                     // `2>`, `*>`: the stream, not a word
@@ -1139,11 +1159,39 @@ mod tests {
             "ls | % -Process2>=${rm x}",
             "ls | % -e>=${rm x}",
             "ls -e>${x}",
+            // 2026-12-30: with a bracket in front
+            "ls ]-e#>=${x}",
+            "ls ]]-e#>=${x}",
+            "ls | % ]-Process2>=${x}",
         ] {
             assert!(read(c).is_none(), "{c}");
             assert!(judge(c).kind >= Danger, "{c}");
         }
         assert_eq!(judge("ls -Recurse > a.txt").kind, Change);
+    }
+
+    #[test]
+    fn behind_a_do_loop_a_new_command_begins() {
+        // Found by policy_parser.py against Windows' own parser, 2026-12-30.
+        for c in [
+            "do { 1 } until (1)=",
+            "do { 1 } until (1)-rm",
+            "do { 1 } while (1).rm",
+            "do { 1 } while (1)=(rm y)",
+        ] {
+            assert!(read(c).is_none(), "{c}");
+        }
+        for c in [
+            "do { ls } until (1)",
+            "do { ls } while ($x -gt 3); ls",
+            "do { ls } until (Test-Path a.txt)\nls",
+            "while (0) { ls }",
+        ] {
+            assert_eq!(judge(c).kind, Look, "{c}");
+        }
+        assert!(judge("do { 1 } until (1) rm x").kind >= Danger);
+        assert!(judge("do { rm x } until (1)").kind >= Danger);
+        assert!(judge("do { 1 } until (rm x)").kind >= Danger);
     }
 
     #[test]
