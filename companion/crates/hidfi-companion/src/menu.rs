@@ -898,75 +898,67 @@ fn steps_one(v: &View) -> Steps {
     ]
 }
 
-/// Whether the window should come forward on its own: the user has to do
-/// something they cannot see from the menu bar alone.
-pub fn needs_window(v: &View) -> bool {
+/// What a person has to do now and may not see from the menu bar: a name for each such thing. Only what somebody is waiting for at this
+/// moment. Not a board that is plugged in and does not answer: that passes by itself at every restart of it, and the menu bar shows it
+/// (until 2026-12-30 it brought the window in front of full-screen games).
+pub fn to_do(v: &View) -> Vec<String> {
+    let mut out = vec![];
     // Someone is trying to watch and Screen Recording stands in the way.
     if v.capture_refused && !v.capture_allowed {
-        return true;
+        out.push("screen-recording".into());
     }
-    if v.boards.len() > 1 {
-        return v.boards.iter().any(|b| {
-            needs_window(&View {
-                board: b.board.clone(),
-                session: b.session.clone(),
-                boards: vec![],
-                ..v.clone()
-            })
-        });
+    let mut add = |mac: &str, board: &BoardState, session: &Status| {
+        if matches!(board, BoardState::Found { .. }) {
+            match session {
+                Status::ShowCode(c) => out.push(format!("{mac}:code:{c}")),
+                Status::WaitingForApproval => out.push(format!("{mac}:approve")),
+                Status::NeedsPin => out.push(format!("{mac}:pin")),
+                _ => {}
+            }
+        }
+    };
+    if v.boards.is_empty() {
+        add("", &v.board, &v.session);
     }
-    matches!(
-        v.session,
-        Status::ShowCode(_) | Status::WaitingForApproval | Status::NeedsPin
-    ) && matches!(v.board, BoardState::Found { .. })
-        || matches!(v.board, BoardState::NotOnNetwork)
+    for b in &v.boards {
+        add(&b.mac, &b.board, &b.session);
+    }
+    out
+}
+pub fn needs_window(v: &View) -> bool {
+    !to_do(v).is_empty()
 }
 
-/// A name for "the thing the user is being asked to do now".
-pub fn episode(v: &View) -> String {
-    if v.capture_refused && !v.capture_allowed {
-        return "screen-recording".into();
-    }
-    if v.boards.len() > 1 {
-        return v
-            .boards
-            .iter()
-            .map(|b| format!("{}:{:?}|{:?}", b.mac, b.board, b.session))
-            .collect::<Vec<_>>()
-            .join(";");
-    }
-    format!("{:?}|{:?}", v.board, v.session)
-}
-
-/// When the window comes forward by itself: once for each new thing the user
-/// must do, and not for one they closed it on. Not again while it stays the
-/// same - it used to take focus twice a second while waiting for Pair, so
-/// nothing else on the computer could be used (seen live: "froze like hell").
+/// When the window comes forward by itself: once for each thing a person must do, whatever else changes on this or any other board, and
+/// whether it was closed or not. It takes the focus from what they are doing, so never twice for the same: first it did so twice a second while
+/// waiting for Pair, then at every change of any board. A board that has been online and asks again is a new thing.
 #[derive(Default)]
 pub struct AutoOpen {
-    shown_for: Option<String>,
-    dismissed: Option<String>,
+    said: std::collections::BTreeSet<String>,
 }
 
 impl AutoOpen {
     /// Whether to bring the window forward now. Call once per tick.
     pub fn tick(&mut self, v: &View) -> bool {
-        if !needs_window(v) {
-            self.shown_for = None;
-            return false;
+        let online = |mac: &str, s: &Status| (*s == Status::Online).then(|| format!("{mac}:"));
+        let done: Vec<String> = match v.boards.is_empty() {
+            true => online("", &v.session).into_iter().collect(),
+            false => v
+                .boards
+                .iter()
+                .filter_map(|b| online(&b.mac, &b.session))
+                .collect(),
+        };
+        self.said.retain(|k| !done.iter().any(|d| k.starts_with(d)));
+        let mut new = false;
+        for k in to_do(v) {
+            new |= self.said.insert(k);
         }
-        let ep = episode(v);
-        if self.dismissed.as_deref() == Some(ep.as_str())
-            || self.shown_for.as_deref() == Some(ep.as_str())
-        {
-            return false;
-        }
-        self.shown_for = Some(ep);
-        true
+        new
     }
-    /// The user closed the window on this: do not bring it back for it.
+    /// The user closed the window: do not bring it back for what it showed.
     pub fn dismissed(&mut self, v: &View) {
-        self.dismissed = Some(episode(v));
+        self.said.extend(to_do(v));
     }
 }
 
@@ -1031,6 +1023,58 @@ mod tests {
         assert!(!a.tick(&code), "closed on it: stays closed");
         assert!(!a.tick(&view(found(), Status::Online)), "nothing to do");
         assert!(a.tick(&waiting), "asked to pair again later: forward again");
+    }
+
+    /// The owner's morning of 2026-12-30: a board under test restarts again and again, another one is plugged in and never answers, a game is in
+    /// full screen. Until then the window came in front of it at every one of these changes.
+    #[test]
+    fn boards_that_come_and_go_never_bring_the_window_in_front() {
+        let mut v = crate::window::samples::all()
+            .into_iter()
+            .find(|(n, _)| *n == "two-boards")
+            .unwrap()
+            .1;
+        assert!(v.boards.len() > 1);
+        v.capture_allowed = true;
+        let mut a = AutoOpen::default();
+        let ways = [
+            (BoardState::NotOnNetwork, Status::Connecting),
+            (found(), Status::Connecting),
+            (found(), Status::Reconnecting),
+            (found(), Status::Online),
+            (BoardState::Looking, Status::Connecting),
+            (
+                BoardState::NotPluggedIn { elsewhere: 1 },
+                Status::Connecting,
+            ),
+        ];
+        for k in 0..600 {
+            let (n, m) = (k % ways.len(), k / 7 % ways.len());
+            (v.boards[0].board, v.boards[0].session) = ways[n].clone();
+            (v.boards[1].board, v.boards[1].session) = ways[m].clone();
+            (v.board, v.session) = ways[n].clone();
+            assert!(!a.tick(&v), "{:?} / {:?}", ways[n], ways[m]);
+        }
+        // One of them has never been paired: said once, whatever the other one does meanwhile
+        (v.boards[1].board, v.boards[1].session) = (found(), Status::WaitingForApproval);
+        let mut came = 0;
+        for k in 0..600 {
+            (v.boards[0].board, v.boards[0].session) = ways[k % ways.len()].clone();
+            // ... and it drops out itself now and then
+            v.boards[1].board = if k % 5 == 4 {
+                BoardState::NotOnNetwork
+            } else {
+                found()
+            };
+            came += usize::from(a.tick(&v));
+        }
+        assert_eq!(came, 1, "once, not at every change");
+        // Somebody taps Pair on a phone: the code is needed here, now
+        v.boards[1].board = found();
+        v.boards[1].session = Status::ShowCode("042117".into());
+        assert!(a.tick(&v) && !a.tick(&v));
+        v.boards[1].session = Status::ShowCode("553201".into());
+        assert!(a.tick(&v), "another code is another thing");
     }
 
     #[test]
@@ -1564,10 +1608,10 @@ mod tests {
             Status::ShowCode("123456".into())
         )));
         assert!(needs_window(&view(found(), Status::WaitingForApproval)));
-        assert!(needs_window(&view(
-            BoardState::NotOnNetwork,
-            Status::Connecting
-        )));
+        assert!(
+            !needs_window(&view(BoardState::NotOnNetwork, Status::Connecting)),
+            "the menu bar says it: this happens at every restart of a board"
+        );
         assert!(!needs_window(&view(found(), Status::Online)));
         assert!(!needs_window(&view(
             BoardState::NotPluggedIn { elsewhere: 0 },

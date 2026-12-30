@@ -203,7 +203,9 @@ mod impatient_tests {
                     got.extend(&b[..n]);
                 }
             }
-            got
+            // Open until everything is written: on Linux the side that is still looking whether all of it has left finds an error
+            // otherwise (1 of 200 on a busy machine, 2026-12-30)
+            (got, there)
         });
         let mut p = Serial {
             port: Box::new(ours),
@@ -213,7 +215,7 @@ mod impatient_tests {
         for k in 0..20u8 {
             p.write_all(&[k + 1; 1000]).unwrap();
         }
-        let got = reader.join().unwrap();
+        let (got, _there) = reader.join().unwrap();
         assert_eq!(got.len(), 20_000);
         assert!(got
             .chunks(1000)

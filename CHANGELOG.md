@@ -29,6 +29,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   the keyboard and the mouse, which were fine. In every version before.
 - **The keyboard and the mouse no longer wait for a phone that has gone** (D-69). When one left the WiFi while the page was loading, they stood still for ten seconds, and
   for a second at every load. In every version before.
+- **HID-Fi Companion's window no longer jumps in front of what you are doing** (D-70), for example a game in full screen, whenever a HID-Fi restarted or was out of reach for
+  a moment. By itself it comes only when you have to do something, such as typing a pairing code, and once.
 - **A Mini is understood in busy WiFi and behind an extender** (D-68): its sound travels at little more than a third of the size, and a gap of three seconds costs no word.
 - **Security: what happens on the board is told only to pages that have signed in** (D-64). With an access PIN set, a device on the same network that did
   not know it could read along, also what terminal tasks print. It could not do anything. In v5.1 and before: please update.

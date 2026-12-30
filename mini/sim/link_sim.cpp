@@ -311,7 +311,41 @@ static const char* clocks() {
     }
     return nullptr;
 }
+// The time in a command is that of the press, also when it had to be said anew: the way to the Core is asked for a second later,
+// somebody holds that command back, and plays it when the person has long given up. Among random homes this was met once in a
+// thousand (2026-12-30: found by one compiler's order of things, not by another's).
+static std::string heldBack() {
+    for (uint32_t t0 : {1000u, 777777u, 0xFFFFF800u})
+        for (uint32_t late : {200u, 700u, 1100u}) {
+            const uint64_t key = 0x1234567890ABCDEFull;
+            Target c;
+            Sender s;
+            c.start(2, 99, t0 - 60000);
+            c.pair(5, key);
+            s.id = 5;
+            s.key = key;
+            s.start = 1;
+            s.press(2, 7, t0);
+            Frame ask, f, a;
+            if (!s.send(t0, ask) || ask.type != HELLO) return "it did not ask for the way first";
+            s.take(c.here(ask, t0 + late), t0 + late);
+            if (!s.send(t0 + late, f) || f.type != CMD) return "the way was told, and it said nothing";
+            bool act = false;
+            Target now = c;
+            now.take(f, t0 + late + 5, act, a);
+            if (!act) return "said anew in time, and refused";
+            act = false;
+            c.take(f, t0 + FRESH_MS + 150, act, a);
+            if (act) return "held back and played after the person had given up, and it was done";
+        }
+    return "";
+}
+
 int main(int c, char** v) {
+    if (const std::string e = heldBack(); !e.empty()) {
+        printf("BROKEN: %s\n", e.c_str());
+        return 1;
+    }
     if (const char* e = clocks()) {
         printf("BROKEN: %s\n", e);
         return 1;

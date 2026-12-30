@@ -64,7 +64,7 @@ static std::string home(uint64_t seed) {
     for (uint32_t k = 0; k < 40000 && bad.empty(); k++) {
         const uint32_t t = now_ = t0 + k;
         auto give = [&](int i, int no, int v) {
-            uint32_t b, rep;
+            uint32_t b = 0, rep = 0;
             order(no, v, 0, b);
             const uint32_t id = M.give(atNode(i), b, true, rep);
             if (rep) {

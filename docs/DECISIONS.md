@@ -1924,3 +1924,20 @@ three phones for 20 s. Every ordinary load of the page held it for 1.1 s. Anybod
 - `tests/board/test_gone_phone.py::test_the_page_arrives_whole_and_the_keyboard_goes_on_meanwhile`
 - `tests/board/test_gone_phone.py::test_a_request_in_pieces_is_understood`
 - `tests/static/test_slow_client.py::test_nothing_is_sent_to_a_page_without_a_look`
+
+## D-70 · 2026-12-30 · The Companion's window comes by itself only for what a person must do now, once
+
+**What happened:** the window kept coming in front of full-screen games, and of the page the typing tests type into. It came by itself for a board that is plugged in and
+does not answer, which is so at every restart and every dropout; and with several boards the state of all of them together was "the thing to do", so any change of any
+board brought it back, also right after it had been closed.
+
+**Decided:**
+- By itself it comes for: a pairing code to type, a board that waits for its first yes, a PIN that is needed, and somebody who wants to watch while macOS has not allowed it.
+- Once for each of these, for each board, as long as the app runs, whether it was closed or not. Another code is another thing; so is a board that was online and asks again.
+- A board that does not answer is shown in the menu bar only.
+- As before it opens when a person asks: the first start, the menu, the app opened again.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/menu.rs::boards_that_come_and_go_never_bring_the_window_in_front`
+- `companion/crates/hidfi-companion/src/menu.rs::the_window_comes_forward_once_per_thing_to_do_not_every_tick`
+- `companion/crates/hidfi-companion/src/menu.rs::the_window_comes_forward_only_when_needed`

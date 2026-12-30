@@ -354,7 +354,7 @@ int main(int ac, char** av) {
             }
             need += cur->image.size() / double(PIECE) + 1;
             took.push_back(slowest);
-            if (sentPieces > 3 * (cur->image.size() / PIECE + 2)) {
+            if (sentPieces > 3 * (long)(cur->image.size() / PIECE + 2)) {
                 if (getenv("T")) printf("nodes %d, program %zu bytes, pieces sent %ld\n", nn, cur->image.size(), sentPieces);
                 broken("in a calm home the program went over the air more than three times");
             }
