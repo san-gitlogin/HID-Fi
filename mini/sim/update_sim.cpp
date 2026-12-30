@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <cstdlib>
+#include <deque>
 #include <map>
 #include <memory>
 #include <random>
@@ -208,6 +209,7 @@ int main(int ac, char** av) {
         uint32_t coreDown = t, quiet = t + 40000;
         const bool newer = !calm && p(.3);
         const uint32_t swap = t0 + 200 + r(3000), limit = t0 + 1500000;
+        std::deque<std::pair<uint32_t, int>> vain;
         long sentPieces = 0, asks = 0;
         uint32_t slowest = 0;
         int gone = 0;
@@ -225,14 +227,18 @@ int main(int ac, char** av) {
             const bool tb = what & T_TABLE;
             const Bytes& src = tb ? q.table : q.image;
             const size_t at = tb ? (what & 0xFF) * PIECE : what * SECTOR + part * PIECE;
-            if (at >= src.size()) return;
+            if (at >= src.size()) return false;
             const size_t len =
                 std::min<size_t>(PIECE, (tb ? src.size() : std::min<size_t>(src.size(), (what + 1) * SECTOR)) - at);
             Bytes b(src.begin() + at, src.begin() + at + len);
             if (forged) b[r(len)] ^= 1 + r(255);
+            bool taken = false;
             for (int i = 0; i < nn; i++)
-                if ((int32_t)(t - N[i]->off) >= 0 && !p(i == to ? loss[i] * loss[i] : loss[i]))
+                if ((int32_t)(t - N[i]->off) >= 0 && !p(i == to ? loss[i] * loss[i] : loss[i])) {
+                    taken |= i == to;
                     life(i, [&](Node& n) { n.u.piece(q.s.version, what, part, b.data(), len, t); });
+                }
+            return taken;
         };
         bool finished = false;
         while (t - t0 < limit - t0 && !finished) {
@@ -280,7 +286,16 @@ int main(int ac, char** av) {
             uint8_t part;
             if (up && S.next(t, to, what, part)) {
                 sentPieces++;
-                onAir(*cur, to, what, part, false);
+                const bool taken = onAir(*cur, to, what, part, false);
+                S.went(to, taken, t);
+                if (!taken && to < nn && (int32_t)(t - N[to]->off) < 0) {
+                    // It is off: the chip repeats the piece, and nobody else has the air meanwhile.
+                    t += 55;
+                    vain.push_back({t, to});
+                    while (t - vain.front().first > 1000) vain.pop_front();
+                    if (std::count_if(vain.begin(), vain.end(), [&](auto& v) { return v.second == to; }) > 3)
+                        broken("piece after piece to a node that is off: the Core's own WiFi starves");
+                }
                 busy = true;
             }
             finished = true;

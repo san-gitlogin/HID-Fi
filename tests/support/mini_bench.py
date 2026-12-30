@@ -72,9 +72,11 @@ class MiniCable:
         self.reader.start()
 
     def close(self):
-        self.open = False
-        self.reader.join(2)
-        os.close(self.fd)
+        """Twice does no harm: a test that broke off after closing it is cleaned up like any other."""
+        if self.open:
+            self.open = False
+            self.reader.join(2)
+            os.close(self.fd)
 
     def _read(self):
         b = b""

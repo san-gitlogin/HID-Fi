@@ -52,6 +52,7 @@ MUST_PASS = (
     "test_two_minis_at_once.py::test_one_voice_is_one_request_and_the_nearer_mini_does_it",
     "test_two_minis_at_once.py::test_two_people_at_two_minis_both_get_what_they_asked_for",
     "test_minis_updates_and_limits.py::test_a_new_program_over_the_air",
+    "test_minis_updates_and_limits.py::test_a_mini_that_goes_in_the_middle_keeps_nobody_waiting",
     "test_minis_updates_and_limits.py::test_a_new_chip_becomes_a_mini_with_one_click",
     "test_minis_updates_and_limits.py::test_a_house_with_all_the_minis_there_can_be",
     "test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once",                       # D-67

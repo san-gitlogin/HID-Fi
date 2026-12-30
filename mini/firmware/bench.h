@@ -31,8 +31,20 @@ static void feeder(void*) {
             n = Serial.read(b, n);
             xStreamBufferSend(usb, b, n, 0);
             toFeed = toFeed - n;
-        } else
+        } else {
+            // What cable() does for a line, for sound: the driver missed that something came, the bytes sit in the chip and
+            // nothing new fits in. cable() leaves the cable alone while sound is fed, so without this the Mini was deaf on it for
+            // good (board run of 2026-12-30: "0 of 201 pieces"). These bytes are the next ones: nothing is lost.
+            static uint32_t since = 0;
+            if (Serial.available() || !usb_serial_jtag_ll_rxfifo_data_available() || room < 64 || toFeed < 64)
+                since = millis();
+            else if (millis() - since > 30) {
+                n = usb_serial_jtag_ll_read_rxfifo(b, 64);
+                xStreamBufferSend(usb, b, n, 0);
+                toFeed = toFeed - n;
+            }
             vTaskDelay(1);
+        }
         while (dots != taken) {
             dots++;
             Serial.write('.');
@@ -67,6 +79,11 @@ static void order(const char* l) {
         Serial.print("\n{\"is\":[");
         for (int i = 0; i < home::HAVE; i++) Serial.printf("%s%ld", i ? "," : "", home::is[i]);
         Serial.println("]}");
+        return;
+    }
+    if (!strcmp(w, "gone")) {  // as if somebody had pulled the plug: its radio confirms nothing any more. "restart" ends it
+        Serial.println("\n{\"gone\":1}");
+        esp_wifi_stop();
         return;
     }
     if (!strcmp(w, "keen"))

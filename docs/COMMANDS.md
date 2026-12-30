@@ -726,7 +726,7 @@ starts nothing of it.
 in the book), `there` (heard lately), `entries`, `unsaved` (the book is not in flash yet: it waits until nobody types), `saves`, `acts`,
 `refused`, `keys` / `keys_late` / `keys_unknown` (shortcuts a Mini's button pressed, dropped after 3 s because a text was typing, refused
 because no such key exists) and some measurements. Counts only: never a key or a name. `lines` / `ears` are the computers on the WiFi line and those
-that take sound, `sound` / `sound_lost` / `nobody` pieces handed on, dropped, and calls nobody was there to hear.
+that take sound, `sound` / `sound_lost` / `nobody` pieces handed on, dropped, and calls nobody was there to hear. `sent_lost`: packets to Minis that nobody confirmed; `pieces` / `pieces_lost`: those of a new version (D-72).
 The Core of a home (only that) listens on TCP 8786 for a computer of the same home: the home's book and the Minis' voices, every
 message sealed with the home's key. Nobody can be paired over it; who proves nothing is sent away after 5 s. `{"cmd":"mini_leave"}` (USB only) makes the board belong to no
 home; a factory reset does the same. Shortcuts also know `F13` to `F24` now: no ordinary keyboard has them, so they are free.

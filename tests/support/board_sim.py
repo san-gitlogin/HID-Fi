@@ -1367,7 +1367,7 @@ class BoardSim:
         if c == "mini_status":
             # The Core of a home of Minis (hid_fi/mini.h). The model has no radio: a board without a home.
             return OK("mini_status", possible=True, running=False, home=False, core=-1, radio=False, channel=6, nodes=0,
-                      there=0, entries=0, unsaved=False, saves=0, acts=0, refused=0, radio_peers=0, cable_lost=0,
+                      there=0, entries=0, unsaved=False, saves=0, acts=0, refused=0, radio_peers=0, cable_lost=0, sent_lost=0, pieces=0, pieces_lost=0,
                       erase_ms_max=0, write_us_max=0, answer_us_max=0, stack_free=0, heap=160000)
         if c in ("mini_list", "mini_name", "mini_key", "mini_remove", "mini_set"):
             # The Minis of this home (hid_fi/mini.h). self.minis: None on a board without a home, else

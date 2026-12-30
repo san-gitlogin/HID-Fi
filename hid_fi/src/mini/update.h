@@ -21,6 +21,9 @@
 //  nothing;
 //  - 107 whoever has nothing to do still answers the news with how it stands (has it, gave it up): the others wait for exactly
 //  this;
+//  - 310 whoever does not take a piece gets no more until it asks again, and not at once then: the chip repeats a big piece
+//  dozens of times, 55 ms long, and with one after the other the Core's own WiFi has no air left (gone for 2 to 19 s,
+//  2026-12-30);
 //  - 101 what was just sent is not sent again because a second one asked;      102 a node that listens in and gets what it needs
 //  does not ask.
 #pragma once
@@ -290,6 +293,8 @@ struct Spreader {
         Report r;
         uint32_t at;
         bool known = false;
+        uint8_t lost = 0;  // pieces in a row it did not take
+        uint32_t notBefore = 0;
     } node[NODES];
     uint32_t sent[SECTORS] = {}, sentTable[8] = {}, wentAt = 0;
     uint8_t sentParts[SECTORS] = {};
@@ -322,6 +327,7 @@ struct Spreader {
         node[id].at = now;
         node[id].known = true;
         if (r.phase != U_LOADING || r.sheet != s.version) return;
+        if (node[id].lost && (int32_t)(now - node[id].notBefore) < 0) return;
         for (int i = 0; i < r.n && i < SLOTS; i++) {
             uint8_t parts = r.ask[i].parts;
             const uint16_t w = r.ask[i].what;
@@ -338,12 +344,27 @@ struct Spreader {
             for (int j = 0; j < count; j++) {
                 Job& q = job[(head + j) % 64];
                 if (q.what == w && !fault(101)) {
+                    if (node[q.to < NODES ? q.to : id].lost && !fault(311)) q.to = id;  // to the one that is there
                     q.parts |= parts;
                     in = true;
                 }
             }
             if (!in && count < 64) job[(head + count++) % 64] = {w, parts, id};
         }
+    }
+    // Did it take the piece? Not: nothing more for it, 0.2 s at first, 6.4 s at most, whatever it asks.
+    void went(uint16_t to, bool taken, uint32_t now) {
+        if (to >= NODES) return;
+        N& n = node[to];
+        if (taken) {
+            n.lost = 0;
+            return;
+        }
+        if (fault(310)) return;
+        n.notBefore = now + (200u << n.lost);
+        if (n.lost < 5) n.lost++;
+        for (int j = 0; j < count; j++)
+            if (job[(head + j) % 64].to == to) job[(head + j) % 64].parts = 0;
     }
     uint16_t lastTo[SECTORS] = {};
     bool next(uint32_t now, uint16_t& to, uint16_t& what, uint8_t& part) {  // the next piece to send

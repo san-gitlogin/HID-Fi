@@ -220,6 +220,16 @@ static std::string home(uint64_t seed) {
                     if (!x.on && t - x.offAt > GONE_MS + 4000 && t - up[c] > GONE_MS && s != AWAY)
                         return "off for long, and a Core shows it as there";
                     if (x.on && calm && t - x.onAt > 40000 && s != THERE) return "there, and a Core says " + std::to_string(s);
+                    if (x.on && nc == 1 && loss < .1 && !storm && !R[c].n[n + 1].t[ALIVE].have) {
+                        uint32_t lately = t0;
+                        int known = 0;
+                        for (int i = 0; i < 4; i++) {
+                            const auto& z = R[c].n[n + 1].t[i];
+                            known += z.have;
+                            if (z.have && (int32_t)(z.at - lately) > 0) lately = z.at;
+                        }
+                        if (known == 4 && t - lately > 6000) return "its things are known, and not which version it has";
+                    }
                     for (int i = 0; i < 4; i++) {
                         int32_t v;
                         if (!R[c].value(n + 1, i, v)) {

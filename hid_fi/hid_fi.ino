@@ -3244,6 +3244,7 @@ void handleMiniStatus() {
     d["home"] = m.home; d["core"] = m.core; d["radio"] = m.radio; d["channel"] = WiFi.channel();
     d["nodes"] = m.nodes; d["there"] = m.there; d["entries"] = m.entries; d["unsaved"] = m.unsaved; d["saves"] = m.saves;
     d["acts"] = m.acts; d["refused"] = m.refused; d["radio_peers"] = m.peers; d["cable_lost"] = m.cableLost;
+    d["sent_lost"] = m.sentLost; d["pieces"] = m.pieces; d["pieces_lost"] = m.piecesLost;
     d["erase_ms_max"] = m.eraseMaxMs; d["write_us_max"] = m.writeMaxUs; d["answer_us_max"] = m.answerMaxUs;
     d["keys"] = m.keys; d["keys_late"] = m.keysLate; d["keys_unknown"] = m.keysUnknown;
     d["lines"] = m.lines; d["ears"] = m.ears; d["sound"] = m.sound; d["sound_lost"] = m.soundLost; d["nobody"] = m.nobody; d["orders"] = m.orders; d["orders_done"] = m.ordersDone; d["passed_on"] = m.passedOn; d["not_yours"] = m.notYours; d["last_end"] = m.lastEnd; d["errands"] = m.errands; d["phrases"] = m.phrases; d["phrases_left"] = m.phrasesLeft; d["phrases_made"] = m.phrasesMade; d["ear"] = m.earIs; d["ear_things"] = m.earThings; d["ear_step"] = speech_step;

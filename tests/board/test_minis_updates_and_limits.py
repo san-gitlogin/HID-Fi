@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -97,6 +98,38 @@ def test_a_new_program_over_the_air(board, ports, tmp_path, version, bad, second
             assert [n["v"] for n in h.listed()] == [version, version]
             assert h.says("Turn on the kitchen light.")[mb.LIGHT] == 100, "and they work"
     finally:
+        h.end()
+
+
+def test_a_mini_that_goes_in_the_middle_keeps_nobody_waiting(board, ports, tmp_path):
+    """D-72: pieces went on to a Mini that had gone, 55 ms of the radio each, also what the other one asked for. Measured 2026-12-30: 7 pieces for one
+    that goes, 1 with the rule."""
+    fresh(ports)
+    h, second, p = mb.Home(board, ports[0]), None, None
+    try:
+        h.begin(app=app_with("99.4.0", tmp_path))
+        h.add(serial_of(ports[1]), "Second Mini", "Attic")
+        second = mb.MiniCable(ports[1])
+        until("the app knows that both are older", lambda: h.app.minis["old"] == 2, 60)
+        p = subprocess.Popen(["ping", "-n", "-i", "0.2", board.cmd({"cmd": "wifi_status"}, "wifi_status")["sta_ip"]], stdout=subprocess.PIPE, text=True)
+        came = []
+        threading.Thread(target=lambda: came.extend(time.time() for line in p.stdout if "bytes from" in line), daemon=True).start()
+        h.app.click("update_all", on=True)
+        until("it is taking the new one", lambda: 0 < second.do("stat")["left"] < 200, 150, .1)
+        second.do("gone")
+        gone, vain = time.time(), h.core()["pieces_lost"]
+        until("the other one has it all the same", lambda: any(n.get("v") == "99.4.0" for n in h.core(cmd="mini_list").get("nodes", [])), 150, 1)      # "busy" is asked again
+        time.sleep(5)
+        came = [t for t in list(came) if t > gone] + [time.time()]
+        gaps = [round(b - a, 1) for a, b in zip([gone, *came], came) if b - a > 1.5]
+        assert not gaps, f"HID-Fi's WiFi carried nothing for {gaps} s"
+        assert h.core()["pieces_lost"] - vain < 3, "piece after piece to a Mini that has gone"
+    finally:
+        if p:
+            p.terminate()
+        if second:
+            second.do("restart")
+            second.close()
         h.end()
 
 

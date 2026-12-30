@@ -72,9 +72,9 @@ struct Line {
 struct Seen {
     volatile bool running = false, home = false, unsaved = false, radio = false;
     volatile int core = -1, entries = 0, nodes = 0, there = 0, peers = 0;
-    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, eraseMaxMs = 0, writeMaxUs = 0, answerMaxUs = 0,
-                      stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0, soundLost = 0, nobody = 0, airFull = 0,
-                      orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
+    volatile uint32_t acts = 0, refused = 0, saves = 0, cableLost = 0, sentLost = 0, pieces = 0, piecesLost = 0, eraseMaxMs = 0,
+                      writeMaxUs = 0, answerMaxUs = 0, stackFree = 0, keys = 0, keysLate = 0, keysUnknown = 0, sound = 0,
+                      soundLost = 0, nobody = 0, airFull = 0, orders = 0, ordersDone = 0, passedOn = 0, notYours = 0, errands = 0;
     volatile int model = 0;  // the speech model on its way here, in percent; 100: it has come
     volatile int earIs = 0, earThings = 0, phrases = 0, phrasesMade = 0, phrasesLeft = 0, hearMsMax = 0, hearMsAll = 0,
                  hearChunks = 0, surePct = 0, halves = 0, elsewhere = 0, earAt = 0, earSpoke = 0, earLetters = 0,
@@ -143,7 +143,11 @@ static void onAir(const esp_now_recv_info_t* i, const uint8_t* d, int n) {
     memcpy(a.b, d, n);
     if (xQueueSend(airQ, &a, 0) != pdTRUE) seen.airFull++;
 }
-static void onSent(const esp_now_send_info_t*, esp_now_send_status_t) { xSemaphoreGive(sent); }
+static volatile bool took = false;  // the last one confirmed what was sent to it
+static void onSent(const esp_now_send_info_t*, esp_now_send_status_t s) {
+    took = s == ESP_NOW_SEND_SUCCESS;
+    xSemaphoreGive(sent);
+}
 
 // The WiFi line to a computer of this home (peers.h LINE): sealed messages between Core and computer, each with its length
 // before it, and nothing else: nobody is paired over it. Whoever connects and proves nothing is sent away after FIVE seconds.
@@ -530,7 +534,10 @@ struct Core {
             }
             hm::clearHead(frame, hm::K_PIECE, p, what, n, w->s.version);
             memcpy(frame + hm::PHEAD, from, n);
-            c.put(aim[to], frame, hm::PHEAD + n);
+            const bool taken = c.put(aim[to], frame, hm::PHEAD + n);
+            seen.pieces++;
+            if (!taken) seen.piecesLost++;
+            w->went(to, taken, millis());
         }
     } program;
 
@@ -542,7 +549,8 @@ struct Core {
         nMacs = oldest = 0;
         return seen.radio = true;
     }
-    void put(const uint8_t* mac, const uint8_t* b,
+    // true: whoever it was for confirmed it (to all: it went out)
+    bool put(const uint8_t* mac, const uint8_t* b,
              size_t size = hm::WIRE) {  // hm::WIRE long: a press, its answer, a hush. Longer: pieces of a program
         if (!esp_now_is_peer_exist(mac)) {
             uint8_t* place = nMacs < RADIO_PEERS ? macs[nMacs++] : macs[oldest];
@@ -562,7 +570,10 @@ struct Core {
             esp_now_set_peer_rate_config(mac, &r);
         }
         xSemaphoreTake(sent, 0);
-        if (esp_now_send(mac, b, size) == ESP_OK) xSemaphoreTake(sent, pdMS_TO_TICKS(60));
+        // A big piece nobody confirms takes the chip up to 61 ms. Waited for to the end: else the next one queues up behind it.
+        const bool ok = esp_now_send(mac, b, size) == ESP_OK && xSemaphoreTake(sent, pdMS_TO_TICKS(100)) == pdTRUE && took;
+        if (!ok) seen.sentLost++;  // told by mini_status: is the air bad for the Minis too, or only the WiFi?
+        return ok;
     }
     void heard(const Air& a) {
         const uint32_t t = micros();

@@ -1955,3 +1955,22 @@ Every start of the app restarted every Mini on a cable the same way (8 of 8). Fo
 **Guarded by:**
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_that_is_being_written_is_never_asked_whether_it_is_a_mini`
 - `tests/board/test_a_look_restarts_nothing.py::test_opening_a_minis_port_does_not_restart_it`
+
+## D-72 · 2026-12-30 · A Mini that has gone costs HID-Fi's WiFi nothing
+
+**What happened:** a Mini that goes in the middle of an update (it restarts, or its plug is pulled) confirms nothing, and the chip repeats each big piece dozens of times:
+55 ms of the radio for each. Sent to nobody on purpose, one after the other for minutes, HID-Fi's own WiFi was gone for 2 to 30 s at a time, and it joined its network again. In a real
+update with two Minis one that goes cost 7 such pieces, 0.4 s; what the other Mini asked for went to the one that had gone, too. Found before v6.0 was released.
+
+**Decided:**
+- Whoever does not confirm a piece gets nothing more until it asks again, and not before 0.2 s, twice as long each time, 6.4 s at most.
+- What somebody else asks for goes to them, not to the one that has gone.
+- A Mini tells its version right behind the state of its things: a HID-Fi that has just started knew for up to 15 s that it is there, and not which version it has.
+
+**Not explained:** in two of the board runs of that day HID-Fi was without its network for one to two minutes and restarted itself (D-29), once also with nothing sent to any Mini.
+The pieces above are too few to be the reason. Twelve updates measured afterwards: no packet lost. `mini_status` now counts what nobody took (`sent_lost`), to tell the next
+time whether the Minis' packets are lost as well.
+
+**Guarded by:**
+- `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught` (part update, faults 310 and 311; part roll, fault 312)
+- `tests/board/test_minis_updates_and_limits.py::test_a_mini_that_goes_in_the_middle_keeps_nobody_waiting`

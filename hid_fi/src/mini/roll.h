@@ -8,6 +8,7 @@
 //  - 162 a change that nobody took is kept and told later; only the last state, never a queue of old ones;       163 a change
 //  while the message is on its way is told again;
 //  - 164 a Core that has restarted has forgotten everything: the node tells it all once more;
+//  - 312 and what there is to know about the node itself comes right behind its things, not with the next sign of life;
 //  - 165 a Core that has only just started says "I do not know yet", never "gone";                                166 whoever is
 //  silent for GONE_MS is gone, on every Core;
 //  - 167 what comes from another Core is as old as that Core says it is, plus the way: passing on does not make it young;
@@ -27,7 +28,7 @@ struct Teller {  // on a node, for the Core it speaks to
     uint8_t at = 0, now_ = 0;
     uint32_t next = 0, fails = 0;
     uint64_t session = 0;
-    bool busy = false;
+    bool busy = false, known = false;  // known: this start of the Core has heard my ALIVE
     uint32_t state = 0;
     void start(uint16_t node, uint32_t now) {
         *this = Teller();
@@ -70,15 +71,17 @@ struct Teller {  // on a node, for the Core it speaks to
         }
         fails = 0;
         if (s != session && HM_FAULT != 164) dirty = have;
+        if (s != session && HM_FAULT != 312) known = false;
         session = s;  // another start of it, or another Core
         if (now_ < ALIVE && (v[now_] == sent || HM_FAULT == 163)) dirty &= ~(1u << now_);
-        next = now + (dirty ? NOT_MORE_MS : BEAT_MS - (now * 31 + at * 97) % 1500);
+        if (now_ == ALIVE || HM_FAULT == 312) known = true;
+        next = now + (dirty || !known ? NOT_MORE_MS : BEAT_MS - (now * 31 + at * 97) % 1500);
     }
 };
 struct Heard {
     uint16_t node;
     uint32_t start, num, body, age;
-};                                                     // what one Core tells the others; age: ms since the node said it
+};  // what one Core tells the others; age: ms since the node said it
 enum Seen : uint8_t { NOT_YET, THERE, SILENT, AWAY };  // NOT_YET: I have not been awake long enough to know
 struct Roll {                                          // on every Core
     struct One {
