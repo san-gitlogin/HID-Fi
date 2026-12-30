@@ -116,6 +116,15 @@ SCENARIOS = {
          "join 90000", "tick 100000 1", "res 1 100000", "tick 200000 0", "tick 300000 0"],
         ["ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL",
          "ok", "PROBE", "NONE", "NONE", "NONE"]),
+    "a_full_network_is_not_a_dead_one": (                   # D-73: 16 Mbit/s for a minute restarted the board
+        ["answered 7", "join 0 7", "tick 10000 1", "res 0 12000 2800 2000"] +
+        sum(([f"tick {17000 + i * 7000} 1", f"res 0 {19000 + i * 7000} 2800 2000"] for i in range(8)), []) + ["st",
+         "tick 73000 1", "res 0 75000 40 2000", "tick 80000 1", "res 0 82000 199 2000", "tick 87000 1", "res 0 89000 0 2000"],
+        ["1", "ok", "PROBE", "NONE"] + ["PROBE", "NONE"] * 8 + ["1 0 0 73000 0 0 0", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL"]),
+    "full_after_the_rejoin_is_no_restart": (
+        ["answered 7", "join 0 7", "tick 10000 1", "res 0 10000", "tick 15000 1", "res 0 15000", "tick 20000 1", "res 0 20000", "join 30000 7",
+         "tick 40000 1", "res 0 42000 200 2000", "tick 47000 1", "res 0 49000 200 2000", "tick 54000 1", "res 0 56000 200 2000", "st"],
+        ["1", "ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "HEAL", "ok", "PROBE", "NONE", "PROBE", "NONE", "PROBE", "NONE", "0 0 0 61000 1 1 0"]),
 }
 
 

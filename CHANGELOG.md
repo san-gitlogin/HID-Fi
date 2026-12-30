@@ -7,7 +7,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## v6.0 - 2026-12-30
+## v6.0 - 2026-12-31
 
 - **HID-Fi Mini: one in every room.** A small ESP32-C3 board with a microphone, a button and a light that belongs to your HID-Fi. Say "Hi ESP, turn
   on the kitchen light"; your own computer understands it, and when it is off, HID-Fi's own small ear still understands many of the simple sentences. No WiFi password, no cloud. What to
@@ -25,8 +25,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   up to 80 seconds. In every version before; also without a Mini.
 - **A network that is in the air and lets nobody in no longer keeps the board from another saved one** (D-66), for example an extender that hangs. After three
   joins in vain the other one gets its turn, and later the board comes back.
-- **Busy WiFi no longer restarts HID-Fi** (D-67). An update check beside a download, or a lot of traffic sent to the board, could restart it, and with it
-  the keyboard and the mouse, which were fine. In every version before.
+- **Busy WiFi no longer restarts HID-Fi** (D-67, D-73). An update check beside a download, or a lot of traffic sent to the board, could restart it, and with it
+  the keyboard and the mouse, which were fine; and a network too full to answer was taken for a dead one. In every version before.
 - **The keyboard and the mouse no longer wait for a phone that has gone** (D-69). When one left the WiFi while the page was loading, they stood still for ten seconds, and
   for a second at every load. In every version before.
 - **HID-Fi Companion's window no longer jumps in front of what you are doing** (D-70), for example a game in full screen, whenever a HID-Fi restarted or was out of reach for

@@ -22,7 +22,9 @@
 //     still not back on the network a minute later (2026-12-11: "Could not associate"
 //     over and over) - the board restarts - the driver itself is stuck, and a 3 s
 //     restart beats a board nobody can reach until it is unplugged. The sketch only
-//     restarts while no phone is connected; otherwise it asks again later.
+//     restarts while no phone is connected; otherwise it asks again later;
+//   - no answer while plenty comes in from the network (D-73): the radio works, the air is
+//     full. That is no miss: neither a rejoin nor a restart makes it emptier.
 #pragma once
 #include <stdint.h>
 
@@ -33,6 +35,7 @@ constexpr uint32_t EVERY_MS = 60000;
 constexpr uint32_t RETRY_MS = 5000;
 constexpr uint8_t  MISSES   = 3;
 constexpr uint32_t BACK_MS  = 60000;    // after a rejoin, the board must be back within this
+constexpr uint32_t PLENTY   = 100;      // packets a second from the network: some 1 Mbit/s. A driver that is stuck passes none on
 constexpr uint8_t  FORGET   = 3;        // useless restarts before a router stops counting as one that answers
 
 enum Act : uint8_t { NONE = 0, PROBE = 1, HEAL = 2, RESTART = 3 };
@@ -90,8 +93,11 @@ inline Act tick(State& s, uint32_t now, bool online) {
     return PROBE;
 }
 
-// The ping's outcome. HEAL: leave the network and join again.
-inline Act result(State& s, bool answered, uint32_t now) {
+// So many packets came in during so many ms: is that a busy network?
+inline bool busy(uint32_t packets, uint32_t ms) { return ms && (uint64_t)packets * 1000 / ms >= PLENTY; }
+
+// The ping's outcome, and what came in from the network while it was out. HEAL: leave the network and join again.
+inline Act result(State& s, bool answered, uint32_t now, bool full = false) {
     s.inFlight = false;
     if (answered) {
         s.armed = true;
@@ -99,6 +105,10 @@ inline Act result(State& s, bool answered, uint32_t now) {
         s.suspect = false;
         s.after = 0;
         s.nextAt = now + s.every;
+        return NONE;
+    }
+    if (full) {
+        s.nextAt = now + s.retry;
         return NONE;
     }
     if (!s.armed) {                     // never answered since the join: maybe it ignores ping

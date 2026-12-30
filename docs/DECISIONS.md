@@ -1969,8 +1969,25 @@ update with two Minis one that goes cost 7 such pieces, 0.4 s; what the other Mi
 
 **Not explained:** in two of the board runs of that day HID-Fi was without its network for one to two minutes and restarted itself (D-29), once also with nothing sent to any Mini.
 The pieces above are too few to be the reason. Twelve updates measured afterwards: no packet lost. `mini_status` now counts what nobody took (`sent_lost`), to tell the next
-time whether the Minis' packets are lost as well.
+time whether the Minis' packets are lost as well. It looks like the driver that gets stuck, which D-29 is
+about ("Could not associate" over and over, and a restart that helps); what sets it off here is not known.
 
 **Guarded by:**
 - `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught` (part update, faults 310 and 311; part roll, fault 312)
 - `tests/board/test_minis_updates_and_limits.py::test_a_mini_that_goes_in_the_middle_keeps_nobody_waiting`
+
+## D-73 · 2026-12-30 · A full network is not a dead one
+
+**What happened:** 16 Mbit/s sent to the board for 70 s, and it restarted itself: the check of D-29 got no answer from the router three times, joined the network again, got no
+answer three more times, and took the driver for stuck. Nothing was stuck: 1400 packets a second came in. The keyboard and the mouse went with it. In v4.7 to v5.1 too; found
+because one board run failed at a length that others had passed.
+
+**Decided:** the board counts what the home network hands to it. No answer while 100 packets a second and more come in (some 1 Mbit/s) is no miss: neither a rejoin nor a restart
+makes the air emptier. It asks again after 5 s. A driver that is stuck passes nothing on, so everything of D-29 and D-59 stays for it.
+
+**With it:** three times 130 s at 16 Mbit/s: up to three pings in a row without an answer, no rejoin, no restart, the slowest answer on the cable after 0.03 s.
+
+**Guarded by:**
+- `tests/unit/test_link_check.py::test_scenario`
+- `tests/unit/test_link_check.py::test_every_planted_bug_is_caught`
+- `tests/board/test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once`

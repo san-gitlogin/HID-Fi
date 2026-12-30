@@ -113,5 +113,20 @@
   "name": "saved at every ping",
   "find": "(m.router == router && !m.restarts)) return false;",
   "replace": "false) return false;"
+ },
+ {
+  "name": "a full network counts as a dead one",
+  "find": "    if (full) {",
+  "replace": "    if (false) {"
+ },
+ {
+  "name": "any packet makes it a busy network",
+  "find": "/ ms >= PLENTY;",
+  "replace": "/ ms >= 1;"
+ },
+ {
+  "name": "a full network clears the misses it had",
+  "find": "    if (full) {\n",
+  "replace": "    if (full) {\n        s.armed = false;\n"
  }
 ]

@@ -358,6 +358,7 @@ uint8_t  staBlindRound = 0;           // every few rounds, try a proven network 
 #define  STA_AWAY_GAP_LATE 120000     // ...and every 2 minutes once away for 10, to keep the AP smooth
 uint32_t staRetryAt   = 0;
 linkchk::State linkChk;               // D-29: the router check (link_check.h)
+static void linkCountOn();
 linkchk::Memory linkMem;              // D-59: the router that answers, over restarts (NVS wifi_cfg ping_rt, ping_rs)
 uint32_t staRetryGap  = STA_RETRY_FIRST;
 bool     staSupervised = false;   // the join in flight was started by the supervisor or at boot
@@ -2460,6 +2461,7 @@ void staCameOnline(const String& ip) {
         netPwRefused[netCurrent] = false;            // it took the password after all
         uint32_t sn = netSimSubnet(netSsid[netCurrent], (uint32_t)WiFi.localIP() & (uint32_t)WiFi.subnetMask());
         if (sn && sn != netNet[netCurrent]) { netNet[netCurrent] = sn; netRouter[netCurrent] = 0; netDirty = true; }
+        linkCountOn();
         netRouterDone = false; netRouterTries = 0; netRouterAt = millis() + 1500;   // D-16: learn its router
         linkchk::joined(linkChk, millis(), linkchk::answers(linkMem, netRouter[netCurrent]));   // D-29, D-59
         uint32_t sm = (uint32_t)WiFi.subnetMask();
@@ -3153,6 +3155,21 @@ bool linkPingBusy = false;            // a ping was started (it ends with linkPi
 volatile bool linkPingGot = false, linkPingEnded = false;
 uint32_t linkDeafUntil = 0;
 
+// D-73: how many packets the home network has given us. Counted where the WiFi task hands them to the network stack: one more instruction each.
+static volatile uint32_t linkIn = 0;
+static uint32_t linkInAt = 0, linkAskedAt = 0;
+static netif_input_fn linkInput = nullptr;
+static err_t linkCount(struct pbuf* p, struct netif* n) { linkIn = linkIn + 1; return linkInput(p, n); }
+static void linkCountOn() {                          // at every join: the driver may have set the interface up anew
+    esp_netif_t* e = WiFi.STA.netif();
+    struct netif* n = e ? (struct netif*)esp_netif_get_netif_impl(e) : nullptr;
+    if (!n || !n->input || n->input == linkCount) return;
+    LOCK_TCPIP_CORE();
+    linkInput = n->input;
+    n->input = linkCount;
+    UNLOCK_TCPIP_CORE();
+}
+
 static void linkPingOk(esp_ping_handle_t, void*)  { linkPingGot = true; }
 static void linkPingEnd(esp_ping_handle_t, void*) { linkPingEnded = true; }
 
@@ -3186,7 +3203,10 @@ void linkCheckTick() {
         if (!linkPingEnded) return;
         bool ok = linkPingGot && !(linkDeafUntil && (int32_t)(linkDeafUntil - now) > 0);
         if (linkDeafUntil && (int32_t)(linkDeafUntil - now) <= 0) linkDeafUntil = 0;
-        const linkchk::Act a = linkchk::result(linkChk, ok, now);
+        const uint32_t in = linkIn - linkInAt, took = now - linkAskedAt;
+        const bool full = linkchk::busy(in, took);
+        if (!ok && full) COM_SERIAL.printf("[NET] No answer from the router, but %lu packets a second from the network: it is busy, not gone\n", (unsigned long)((uint64_t)in * 1000 / took));
+        const linkchk::Act a = linkchk::result(linkChk, ok, now, full);
         if (ok && netCurrent >= 0 && linkchk::remember(linkMem, netRouter[netCurrent])) linkMemSave();   // only when it changed
         if (a == linkchk::HEAL && wifiConnected) {
             COM_SERIAL.print("[NET] The network stopped answering (3 pings to its router) - joining it again\n");
@@ -3230,6 +3250,8 @@ void linkCheckTick() {
     }
     linkPingGot = false;
     linkPingEnded = false;
+    linkInAt = linkIn;
+    linkAskedAt = now;
     linkPingBusy = linkPing && esp_ping_start(linkPing) == ESP_OK;
     if (!linkPingBusy) {
         linkChk.inFlight = false;                    // could not even ask: not a miss, ask later

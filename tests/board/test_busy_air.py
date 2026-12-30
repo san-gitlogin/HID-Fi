@@ -58,14 +58,15 @@ def address(board):
 
 
 def test_a_flood_never_restarts_it_and_it_answers_at_once(board):
-    """70 s, long enough for the update check after the start to fall into it: that check beside busy WiFi restarted v5.1 and before."""
+    """130 s, long enough for the update check after the start to fall into it: that check beside busy WiFi restarted v5.1 and before. And for three
+    pings to the router, a rejoin and three more: those took a busy network for a dead one and restarted the board (D-73; 70 s caught it only now and then)."""
     board.close()
     board.open()
     ip = address(board)
     time.sleep(3)                          # the look at port 80 is over: closing a page waits for the network, and that is what is flooded
     up, slow, torn = board.cmd({"cmd": "ping"}, "pong")["uptime"], [], 0
     with Traffic(ip, 16):
-        end = time.time() + 70
+        end = time.time() + 130
         while time.time() < end:
             t = time.time()
             try:
@@ -82,6 +83,7 @@ def test_a_flood_never_restarts_it_and_it_answers_at_once(board):
     print(f"{len(slow)} answers, the slowest after {max(slow):.2f} s, {torn} torn by the watchdog's own lines")
     assert sorted(slow)[int(len(slow) * .95)] < .15 and max(slow) < 4, f"the cable waited: {sorted(slow)[-5:]}"
     assert torn <= 4, f"{torn} answers were not to be read"
+    assert board.status()["link_heals"] == 0, "it took the busy network for a dead one, and joined it again"
     end = time.time() + 30
     while True:
         try:
