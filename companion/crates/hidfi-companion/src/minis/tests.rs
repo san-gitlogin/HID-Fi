@@ -495,6 +495,26 @@ fn five_at_once_are_never_mixed_up() {
     }
 }
 
+/// While somebody writes a HID-Fi over its COM cable, its other port shows a bare chip for that time. Opening that port restarted the chip in the
+/// middle of it, 5 times in 8 (2026-12-30).
+#[test]
+fn a_hidfi_that_is_being_written_is_never_asked_whether_it_is_a_mini() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    f.hidfi(d.path(), 20);
+    f.plug(20, &Arc::new(Mutex::new(None)));
+    f.plug(30, &mini(30));
+    let app = App::on(d.path(), &f);
+    app.until("the Mini beside it is noticed as always", |v| {
+        is(v, 30) == Some(OnCable::New)
+    });
+    std::thread::sleep(TURN * 4);
+    let k = f.0.lock().unwrap();
+    assert!(!k.opened.contains_key(&mac(20)), "its port is not touched");
+    drop(k);
+    assert_eq!(is(&app.view(), 20), None, "nor offered to become a Mini");
+}
+
 #[test]
 fn somebody_elses_board_is_asked_once_and_left_alone() {
     let (d, f) = (dir(), Fake::default());

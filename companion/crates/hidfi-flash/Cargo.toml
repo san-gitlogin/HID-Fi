@@ -29,3 +29,7 @@ required-features = ["serial"]
 [[example]]
 name = "loader_probe"
 required-features = ["serial"]
+
+[[example]]
+name = "look"
+required-features = ["serial"]

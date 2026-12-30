@@ -72,15 +72,16 @@ pub struct Serial {
 }
 
 impl Serial {
-    /// Opens with DTR and RTS released first (AGENTS.md: set them before the
-    /// open, or the open itself resets the board on some systems).
+    /// Opens without restarting the chip. The system raises both lines when a port is opened, which does nothing; RTS alone is the
+    /// chip's reset. So RTS is let go first, then DTR. The other way round (until 2026-12-30) every look at a chip on its own USB restarted it:
+    /// a Mini at every start of this app, and an ESP32 that another program was just writing, 5 times in 8.
     pub fn open(path: &str, baud: u32) -> io::Result<Serial> {
         let mut port = serialport::new(path, baud)
             .timeout(Duration::from_millis(50))
-            .dtr_on_open(false)
             .open()
             .map_err(io::Error::other)?;
         let _ = port.write_request_to_send(false);
+        let _ = port.write_data_terminal_ready(false);
         Ok(Serial {
             port,
             patience: None,

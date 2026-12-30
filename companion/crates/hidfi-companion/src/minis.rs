@@ -658,9 +658,17 @@ impl Run {
             .flatten()
             .filter_map(|n| Some(n["node"].as_i64()? as i32))
             .collect();
-        let near: Vec<String> = self
-            .boards
-            .list()
+        let boards = self.boards.list();
+        // A HID-Fi that is being written shows itself as a bare chip for that time. It is no Mini and is not asked, nor offered to become one.
+        let hidfi = |mac: &str| {
+            ours.iter().any(|c| c.1 == mac)
+                || boards.iter().any(|b| b.mac.eq_ignore_ascii_case(mac))
+                || hidfi_core::discovery::Mac::parse(mac)
+                    .is_some_and(|m| self.store.key_for(&m).is_some())
+        };
+        let mut chips = self.cables.list();
+        chips.retain(|c| !hidfi(&c.mac));
+        let near: Vec<String> = boards
             .into_iter()
             .filter(|b| {
                 hidfi_core::discovery::Mac::parse(&b.mac)
@@ -676,7 +684,6 @@ impl Run {
                 ..Default::default()
             });
         }
-        let chips = self.cables.list();
         self.made();
         // One that is being written goes away for a moment when it restarts
         self.seen

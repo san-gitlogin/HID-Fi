@@ -1941,3 +1941,17 @@ board brought it back, also right after it had been closed.
 - `companion/crates/hidfi-companion/src/menu.rs::boards_that_come_and_go_never_bring_the_window_in_front`
 - `companion/crates/hidfi-companion/src/menu.rs::the_window_comes_forward_once_per_thing_to_do_not_every_tick`
 - `companion/crates/hidfi-companion/src/menu.rs::the_window_comes_forward_only_when_needed`
+
+## D-71 · 2026-12-30 · A look at a chip on the cable restarts nothing, and a HID-Fi is never asked whether it is a Mini
+
+**What happened:** with the new Companion running, 5 of 8 attempts to read the board over its COM cable failed ("invalid head of packet 0x45", the E of ESP-ROM). While a
+board is being written its other USB port shows a bare chip; the Companion opened it to see whether it is a Mini, let go of DTR before RTS, and that is the chip's reset.
+Every start of the app restarted every Mini on a cable the same way (8 of 8). Found before v6.0 was released; v5.1 does not look for Minis.
+
+**Decided:**
+- Opening a port lets go of RTS first, then DTR: 0 of 8 restarts.
+- A HID-Fi that this computer is paired with, has in its home, or sees on the network is not asked, and not offered to become a Mini.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_that_is_being_written_is_never_asked_whether_it_is_a_mini`
+- `tests/board/test_a_look_restarts_nothing.py::test_opening_a_minis_port_does_not_restart_it`
