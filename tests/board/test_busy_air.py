@@ -8,6 +8,7 @@ import time
 import pytest
 
 from support import mini_bench as mb
+from support.board import BoardError
 
 pytestmark = pytest.mark.board
 
@@ -62,17 +63,25 @@ def test_a_flood_never_restarts_it_and_it_answers_at_once(board):
     board.open()
     ip = address(board)
     time.sleep(3)                          # the look at port 80 is over: closing a page waits for the network, and that is what is flooded
-    up, slow = board.cmd({"cmd": "ping"}, "pong")["uptime"], []
+    up, slow, torn = board.cmd({"cmd": "ping"}, "pong")["uptime"], [], 0
     with Traffic(ip, 16):
         end = time.time() + 70
         while time.time() < end:
             t = time.time()
-            now = board.cmd({"cmd": "ping"}, "pong", timeout=14)["uptime"]
+            try:
+                now = board.cmd({"cmd": "ping"}, "pong", timeout=4)["uptime"]
+            except BoardError:
+                # The system's watchdog writes who is at work onto the same cable, into the middle of a line, and that answer cannot be read. A loop that
+                # stands still answers the next question no sooner; one that goes round answers it at once.
+                torn, t = torn + 1, time.time()
+                now = board.cmd({"cmd": "ping"}, "pong", timeout=4)["uptime"]
             slow.append(time.time() - t)
             assert now >= up, f"it restarted: {board.status()['reset_reason']}"
             up = now
             time.sleep(.2)
+    print(f"{len(slow)} answers, the slowest after {max(slow):.2f} s, {torn} torn by the watchdog's own lines")
     assert sorted(slow)[int(len(slow) * .95)] < .15 and max(slow) < 4, f"the cable waited: {sorted(slow)[-5:]}"
+    assert torn <= 4, f"{torn} answers were not to be read"
     end = time.time() + 30
     while True:
         try:
