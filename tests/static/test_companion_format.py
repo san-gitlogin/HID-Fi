@@ -49,6 +49,9 @@ def test_companion_rust_tests_pass():
     out = r.stdout + r.stderr
     failed = sorted({ln.split()[0] for ln in out.splitlines() if ln.rstrip().endswith("FAILED") and "test result" not in ln})
     passed = sum(int(ln.split()[3]) for ln in out.splitlines() if ln.startswith("test result: "))
-    assert r.returncode == 0, f"cargo test fails in companion/ ({passed} passed): {failed[:15] or out[-1500:]}"
+    # What each of them said: without it a failure that only happens on one of GitHub's machines cannot be explained (2026-12-30)
+    lines = out.splitlines()
+    said = ["\n".join(lines[i:i + 6]) for i, ln in enumerate(lines) if "panicked at" in ln]
+    assert r.returncode == 0, f"cargo test fails in companion/ ({passed} passed): {failed[:15] or out[-1500:]}\n" + "\n".join(said[:5])[:3000]
     # 376 on macOS, 364 on Linux (some tests are macOS-only): a floor that catches dropped tests anywhere
     assert passed >= 350, f"only {passed} Companion tests ran - were tests dropped?"
