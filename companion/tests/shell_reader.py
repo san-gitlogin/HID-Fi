@@ -22,7 +22,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WRAPS = ["ls; {}", "echo $({})", "echo \"$({})\"", "X=$({}); echo $X", "if {}; then ls; fi", "for i in 1; do {}; done", "f() {{ {}; }}; f",
          "function f {{ {}; }}; f", "( {} )", "{{ {}; }}", "ls | {}", "ls && {}", "{} > a.txt", "echo `{}`", "cat <({})", "! {}", "while {}; do ls; done",
-         "echo ${{A:-$({})}}", "case a in a) {};; esac", "echo $(ls; {})", "[[ -n $({}) ]]", "echo $((1 + $({})))", "A=1 {}", "ls\n{}", "ls &\n{}"]
+         "echo ${{A:-$({})}}", "case a in a) {};; esac", "echo $(ls; {})", "[[ -n $({}) ]]", "echo $((1 + $({})))", "A=1 {}", "ls\n{}", "ls &\n{}",
+         "2>a case x in a | {}", "2>&1 if {}", "(>a case x in a | {})", "2>a {{ {}; }}", "2>&1 ! {}", "ls | 2>a while {}", "<a B=1 {}",
+         "(2>a case x in a | reboot); {}", "(2>&1 case x in a | reboot) | {}"]       # a keyword behind a redirection
 BITS = ["'", '"', "`", "$", "(", ")", "{", "}", ";", "|", "&", "#", "<", ">", "\n", " ", "=", "\\", "$(", "${", "((", "))", ";;", "&&", "||", "<(", "<<<", ">|",
         "2>", "&>", "case a in a) ", " esac", "if ", "then ", "fi", "do ", "done", "!", "rm x", "function f ", "[[ ", " ]]", "$'", "$\"", "\\\n", "*", "~", "[", "]"]
 
@@ -120,6 +122,9 @@ def main():
         for c in w:
             # `coproc 2>x cmd`: the 2 belongs to the redirection (bash's grammar), shfmt 3.8 takes it for the command.
             if c and c.isdigit() and re.search(rf"\bcoproc\s+{c}[<>]", o["t"]):
+                continue
+            # `coproc a=b`: sets a value, for the shells; for shfmt 3.15 a command named so.
+            if c and re.fullmatch(r"[A-Za-z_]\w*\+?=.*", c) and re.search(rf"\bcoproc\s+{re.escape(c)}", o["t"]):
                 continue
             if c in PASSED:          # passed over, and what follows is judged as the command: more careful, not less
                 continue

@@ -373,6 +373,8 @@ struct Reader {
     /// How long the word was when its first quote or backslash came.
     quoted: Option<usize>,
     into: Into,
+    /// This command has a redirection before the next word: no keyword and no `{` any more, `2>x case` runs a program named so.
+    redirected: bool,
     /// In a `case`, before a `)`: the words since this many commands are its pattern (`;; a|*)`), and start nothing.
     pattern: Option<usize>,
 }
@@ -386,6 +388,7 @@ fn read(cmd: &str) -> Option<Read> {
         word: None,
         quoted: None,
         into: Into::Word,
+        redirected: false,
         pattern: None,
     };
     r.all()?;
@@ -426,6 +429,7 @@ fn sum_of(t: &str) -> Option<Vec<String>> {
         word: None,
         quoted: None,
         into: Into::Word,
+        redirected: false,
         pattern: None,
     };
     let (mut rest, mut inner) = (String::new(), Vec::new());
@@ -480,7 +484,9 @@ impl Reader {
     fn end_word(&mut self) {
         let quoted = self.quoted.take();
         if let Some(mut w) = self.word.take() {
-            if self.into == Into::Word && quoted.is_some_and(|at| self.quoted_name(&w, at)) {
+            // Behind a redirection an assignment still is one; a keyword is not.
+            let odd = quoted.or(self.redirected.then_some(usize::MAX));
+            if self.into == Into::Word && odd.is_some_and(|at| self.quoted_name(&w, at)) {
                 w.insert(0, RUNTIME); // not certain what it is: asked about
             }
             match self.into {
@@ -493,6 +499,7 @@ impl Reader {
                     }
                 }
             }
+            self.redirected |= self.into != Into::Word;
             self.into = Into::Word;
         }
     }
@@ -502,6 +509,7 @@ impl Reader {
         if self.into != Into::Word {
             return None; // a redirection to nothing
         }
+        self.redirected = false;
         let c = std::mem::take(&mut self.cur);
         if !c.words.is_empty() || !c.reads.is_empty() || !c.writes.is_empty() {
             self.out.commands.push(c);
@@ -2329,6 +2337,36 @@ mod tests {
                     || ["Start-Process", "iwr", "ls", "cat", "echo", "1"].contains(&n)
             },
         );
+    }
+
+    /// `2>x case a in b | reboot)`: a program named "case", and its output goes to reboot, which runs (GitHub, 2026-12-30).
+    #[test]
+    fn behind_a_redirection_no_word_is_a_keyword() {
+        for cmd in [
+            "(2>echo case x in a | reboot)",
+            "(2>&1 case x in a | reboot)",
+            "(<a case x in a | reboot)",
+            "ls | 2>a case x in a | reboot",
+            "2>a if ls",
+            "2>&1 { ls",
+            ">/tmp/a while ls",
+            "2>&1 ! ls",
+        ] {
+            assert!(shell(cmd).kind >= Change, "{cmd}: {:?}", shell(cmd));
+        }
+        // What people write stays as it is.
+        for cmd in [
+            "2>/dev/null ls",
+            "ls 2>&1 | head",
+            "2>&1 A=1 ls",
+            "if ls 2>/dev/null; then ls; fi",
+            "for i in 1 2; do ls $i 2>/dev/null; done 2>&1 | head",
+            "case a in a | b) ls 2>&1;; esac",
+            "{ ls; } 2>&1; { ls; }",
+            "ls 2>&1\nif ls; then ls; fi",
+        ] {
+            assert_eq!(shell(cmd).kind, Look, "{cmd}: {:?}", shell(cmd));
+        }
     }
 
     #[test]
