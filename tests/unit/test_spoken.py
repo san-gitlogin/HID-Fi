@@ -15,10 +15,10 @@ pytestmark = [pytest.mark.unit, pytest.mark.skipif(sys.platform == "win32", reas
 def stand_in(tmp_path, monkeypatch, hangs):
     """A `say` that hangs the first `hangs` times, and counts its calls."""
     calls, me = tmp_path / "calls", tmp_path / "say"
-    me.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n[ $(wc -l < "{calls}") -le {hangs} ] && exec sleep 60\necho made\n')
+    me.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n[ $(wc -l < "{calls}") -le {hangs} ] && exec sleep 60\necho made\n', encoding="utf-8")
     me.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
-    return lambda: calls.read_text().splitlines()
+    return lambda: calls.read_text(encoding="utf-8").splitlines()
 
 
 def test_one_that_hangs_is_asked_again(tmp_path, monkeypatch):

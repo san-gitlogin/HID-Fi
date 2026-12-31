@@ -709,6 +709,7 @@ fn a_hidfi_for_the_minis_is_never_only_an_address() {
         busy: false,
         note: None,
         ask: false,
+        forgot: false,
     }];
     let w = model(&v);
     assert_eq!(w.json["minis"]["boards"][0]["name"], "HID-Fi 0A0BB8");

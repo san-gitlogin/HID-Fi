@@ -806,15 +806,16 @@ function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bar
 const MB={e:null,rows:new Map()};
 function miniBoards(m){
   if(!MB.e){const e=MB.e=el("article","mini");e.dataset.state="new";MB.h=el("h3");MB.h.id="mb-h";e.setAttribute("aria-labelledby","mb-h");MB.t=el("div","t");MB.l=el("div","mrows");e.append(MB.h,MB.t,MB.l);}
-  set(MB.h,m.ready?"Add another HID-Fi":"Choose a HID-Fi for your Minis");
-  set(MB.t,!m.boards.length?"None can be reached now. Plug a HID-Fi in, or pair one with this computer.":m.ready?"With a second one, your Minis reach further.":"It listens to your Minis and does what they ask. It has to stay powered.");
-  const seen=new Set(),want=m.boards.map(b=>{seen.add(b.mac);let r=MB.rows.get(b.mac);
+  const lost=m.boards.filter(b=>b.forgot),list=lost.length?lost:m.boards;   // first things first: the home's own one, before another
+  set(MB.h,lost.length?(lost.length===1?lost[0].name+" has":"Some of your HID-Fis have")+" forgotten your home":m.ready?"Add another HID-Fi":"Choose a HID-Fi for your Minis");
+  set(MB.t,lost.length?"This happens when a HID-Fi is reset. Connect it again: your Minis, their names and buttons stay as they are.":!m.boards.length?"None can be reached now. Plug a HID-Fi in, or pair one with this computer.":m.ready?"With a second one, your Minis reach further.":"It listens to your Minis and does what they ask. It has to stay powered.");
+  const seen=new Set(),want=list.map(b=>{seen.add(b.mac);let r=MB.rows.get(b.mac);
     if(!r){r={e:el("div","mrow"),n:el("span","t"),b:el("button","btn"),x:ROLE(el("button","btn","Cancel"),"minijoinstop"),s:el("div","n")};r.s.setAttribute("role","status");r.b.dataset.role="minijoin";r.e.append(r.n,r.b,r.x,r.s);MB.rows.set(b.mac,r);
       r.x.addEventListener("click",()=>miniSend({op:"stop",mac:r.d.mac}));
       r.b.addEventListener("click",()=>{const d=r.d,go=yes=>miniSend({op:"join",mac:d.mac,yes});
         if(d.ask)ask("Move "+d.name+" to your home?","It belongs to another home now. That home's Minis will stop working with it.","Move it",()=>go(true),r.b);else go(false);});}
-    r.d=b;set(r.n,b.name);r.x.hidden=!b.busy;set(r.b,b.busy?"Setting up…":b.ask?"Move to my home":"Use this one");r.b.setAttribute("aria-label",r.b.textContent+": "+b.name);r.b.disabled=m.boards.some(x=>x.busy);
-    r.b.classList.toggle("primary",!m.ready);set(r.s,b.note?b.note.text:"");r.s.hidden=!b.note;return r.e;});
+    r.d=b;set(r.n,b.name);r.x.hidden=!b.busy;set(r.b,b.busy?"Setting up…":b.ask?"Move to my home":b.forgot?"Connect again":"Use this one");r.b.setAttribute("aria-label",r.b.textContent+": "+b.name);r.b.disabled=m.boards.some(x=>x.busy);
+    r.b.classList.toggle("primary",!m.ready||b.forgot);set(r.s,b.note?b.note.text:"");r.s.hidden=!b.note;return r.e;});
   for(const [k,r] of MB.rows)if(!seen.has(k)){r.e.remove();MB.rows.delete(k);}
   const now=[...MB.l.children];if(now.length!==want.length||now.some((x,i)=>x!==want[i]))MB.l.replaceChildren(...want);
   return MB.e;}
@@ -823,7 +824,7 @@ function renderMinis(m){
   const all1=m.cores||[],names=all1.length>1?all1.slice(0,-1).join(", ")+" and "+all1[all1.length-1]:all1[0]||"";
   MI.to=!names?"":all1.length>1?"It joins your home with "+names+", and connects by itself to the one that reaches it best.":"It connects to "+names+". No WiFi password is needed.";
   set($("mhome"),names?"Connected through "+names:"");$("mhome").hidden=!names||!m.nodes.length;
-  const opens=miniHome(m);$("minis").hidden=!all&&!m.damaged&&!opens&&!m.home&&!m.hidden;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");$("mtask").classList.toggle("on",!!m.tasks);set($("mtasko"),m.tasks?"On":"Off");
+  const opens=miniHome(m);$("minis").hidden=!all&&!m.damaged&&!opens&&!m.home&&!m.hidden;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting||m.boards.some(b=>b.forgot);miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");$("mtask").classList.toggle("on",!!m.tasks);set($("mtasko"),m.tasks?"On":"Off");
   $("masks").hidden=!m.asks;if(m.asks)set($("maskt"),"\u201c"+m.asks+"\u201d was asked for something on this computer");
   set($("mtaskt"),m.tasks?"Say \u201cHi ESP\u201d, then what you want, like \u201copen Chrome\u201d. \u201cHi\u201d works better than \u201chey\u201d. Anyone near a Mini can ask. Before anything is changed, the dashboard asks you.":"Turn it on to say things like \u201cHi ESP, open Chrome\u201d. Now your Minis only work your home.");
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
@@ -832,7 +833,7 @@ function renderMinis(m){
   if(MI.of!==m){MI.of=m;const is=new Set(m.cables.map(d=>"c"+d.mac));for(const d of m.nodes)is.add("n"+d.mac);
     for(const [k,r] of MI.cards)if(!is.has(k)){r.e.remove();MI.cards.delete(k);}}
   // First of all when nothing works without it; last, and only if there is one, when it is an extra.
-  if(all&&!m.damaged){if(!m.ready)want.unshift(miniBoards(m));else if(m.boards.length&&!MI.left)want.push(miniBoards(m));}
+  if(all&&!m.damaged){if(!m.ready||m.boards.some(b=>b.forgot))want.unshift(miniBoards(m));else if(m.boards.length&&!MI.left)want.push(miniBoards(m));}
   const g=$("mgrid"),now=g.children;
   if(now.length!==want.length||want.some((x,i)=>x!==now[i])){const f=document.activeElement;
     if(now.length&&now.length<want.length&&[...now].every((x,i)=>x===want[i]))g.append(...want.slice(now.length));else g.replaceChildren(...want);

@@ -917,7 +917,7 @@ fn minis_json(v: &View) -> Value {
                 || format!("HID-Fi {}", short_mac(&b.mac)),
                 crate::service::board_label,
             );
-            json!({"mac": b.mac, "name": name, "busy": b.busy, "ask": b.ask,
+            json!({"mac": b.mac, "name": name, "busy": b.busy, "ask": b.ask, "forgot": b.forgot,
                 "note": b.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))})
         })
         .collect();

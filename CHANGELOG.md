@@ -20,6 +20,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   says which HID-Fi it will work with.
 - **A Mini whose microphone's L/R wire goes to pin 10 hears properly** (D-79, the Mini's program 1.0.2). Pin 10 was left open, the microphone changed sides all the time, and 72 % of
   the sound was missing: it rarely woke, and hardly ever understood. A loose L/R wire is noticed now.
+- **A HID-Fi that was reset finds its way back into your home** (D-83): the Companion says that it has forgotten the home and connects it again with one click. Before, it was still
+  counted as connected, the Minis did nothing, and nothing said why. Names, rooms and shortcuts stay.
 - **"Control this computer by voice"** has a place of its own above the Minis; before, it was a small switch with a name that said little.
 - **"Hi ESP" said quickly is recognised by the computer too**: it is written "IESP" or "ISP" then, and was thrown away. Of 25 voices through the air 24 are accepted instead of 22.
 - **A conversation at a Mini** (D-81): when the AI asks "Which folder?", say "Hi ESP, Downloads". "Hi ESP, no" stops a change, a yes stays a tap. "Hi ESP, and open it" goes on

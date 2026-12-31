@@ -2163,3 +2163,19 @@ done, and every sentence with "tomorrow", "minutes" or "second" in it was taken 
 - `companion/crates/hidfi-companion/src/minis/talks.rs::g1_a_question_on_the_computers_own_screen_is_said_everywhere`
 - `tests/ui/bdd/features/talk.feature: The computer itself asks something on its screen, and the phone says where to look`
 - `tests/board/test_talk_at_a_mini_hw.py::test_a_question_of_macos_on_the_screen_is_said_at_the_mini`
+
+## D-83 · 2026-12-31 · A HID-Fi that forgot the home is offered again, under its old number
+
+**What happened:** after tests a HID-Fi belonged to no home any more, but the computer's book still counted it as one of the home. The window said "Connected through Desk" and that the changes would come "by
+themselves". They never could, the Minis did nothing, and no button led back. A person gets there by resetting their HID-Fi.
+
+**Decided:**
+- A HID-Fi of the home that says of itself, for 30 s, that it has none is shown first of all: "Desk has forgotten your home", with "Connect again". The words about waiting changes are not shown then.
+- It is never put back by itself: the home's key goes to a board only when a person says so.
+- It gets the number it had. Its Minis know it by that number and their buttons' shortcuts are written under it; with a new one a Mini in another room would need the cable. No old radio message
+  is worth anything there: a HID-Fi's session is a new random number at every start.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_that_forgot_the_home_is_offered_again_and_gets_its_old_number`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_that_says_it_for_a_moment_only_is_not_offered`
+- `tests/ui/companion/features/window.feature: A HID-Fi that was reset is offered first, by its own words, and the way back is one click`

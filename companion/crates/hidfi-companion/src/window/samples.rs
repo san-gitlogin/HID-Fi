@@ -489,6 +489,7 @@ pub fn all() -> Vec<(&'static str, View)> {
             busy,
             note: note.map(|t| (false, t.into())),
             ask,
+            forgot: false,
         };
         let two = |m: crate::minis::MinisView| View {
             minis: m.into(),
@@ -527,7 +528,12 @@ pub fn all() -> Vec<(&'static str, View)> {
         );
         m.tasks = Some(true);
         m.boards = vec![near(bb, true, None, false)];
-        states.push(("minis-second-hidfi", two(m)));
+        states.push(("minis-second-hidfi", two(m.clone())));
+        // One of the home's own HID-Fis was reset; another one could join as well: first things first
+        m.waiting = true;
+        m.boards = vec![near(bb, false, None, false), near(a, false, None, false)];
+        m.boards[1].forgot = true;
+        states.push(("minis-hidfi-forgot", two(m)));
         let mut m = minis(
             true,
             serde_json::json!([node(

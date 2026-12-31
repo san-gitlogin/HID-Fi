@@ -77,6 +77,8 @@ Feature: The Companion's window - a card per board
       | mini-hidfi-elsewhere | 380 |
       | mini-hidfi-elsewhere | 880 |
       | minis-second-hidfi | 380 |
+      | minis-hidfi-forgot | 380 |
+      | minis-hidfi-forgot | 880 |
 
   Scenario Outline: The grid uses the width it has
     Given the window is <width> px wide
@@ -1021,6 +1023,15 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-second-hidfi"
     Then the Mini "Add another HID-Fi" shows "Setting up…"
     And the button for the second HID-Fi cannot be clicked
+
+  Scenario: A HID-Fi that was reset is offered first, by its own words, and the way back is one click
+    When the app shows "minis-hidfi-forgot"
+    Then the first Mini card is "HID-Fi 0A0BB8 has forgotten your home"
+    And the Mini "HID-Fi 0A0BB8 has forgotten your home" shows "your Minis, their names and buttons stay as they are"
+    And the window does not read "Add another HID-Fi"
+    And the window does not read "Your HID-Fi does not have the latest changes yet"
+    When I click "Connect again: HID-Fi 0A0BB8" on the Mini "HID-Fi 0A0BB8 has forgotten your home"
+    Then the app is asked about a Mini {"op": "join", "mac": "DCB4D90A0BB8", "yes": false}
 
   Scenario: A HID-Fi that is off does not know the latest changes, and the window says so
     When the app shows "minis-not-told-yet"

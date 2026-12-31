@@ -802,6 +802,7 @@ impl crate::minis::Boards for HomeBoards {
                 mac: r.mac.clone(),
                 base: r.url.clone()?.trim_end_matches('/').to_string(),
                 here: false,
+                homeless: false,
             })
         });
         v.boards
@@ -811,6 +812,7 @@ impl crate::minis::Boards for HomeBoards {
                     mac: b.mac.clone(),
                     base: url.clone(),
                     here: true,
+                    homeless: b.wifi.as_ref().is_some_and(|w| w.minis.is_none()),
                 }),
                 _ => None,
             })

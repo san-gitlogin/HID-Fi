@@ -42,6 +42,8 @@ const BLINK: Duration = Duration::from_millis(400);
 const RETRY: Duration = Duration::from_secs(20);
 /// How often the cables are looked at.
 const TURN: Duration = Duration::from_millis(700);
+/// So long a HID-Fi of this home has to say that it has none: longer than its last answer from before it joined is kept (service.rs).
+const FORGOT: Duration = Duration::from_millis(if cfg!(test) { 150 } else { 30_000 });
 /// How often the lines to the HID-Fis are looked at, while there is one.
 const STEP: Duration = Duration::from_millis(20);
 /// The same while nobody speaks: the first words wait in the HID-Fi so long, and nobody notices.
@@ -95,6 +97,8 @@ pub struct OnNet {
     pub note: Option<(bool, String)>,
     /// It asks for a yes: it belongs to another home.
     pub ask: bool,
+    /// It is a HID-Fi of this home and has forgotten it: reset, or a new chip's memory.
+    pub forgot: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MinisView {
@@ -420,6 +424,8 @@ pub struct Board {
     pub base: String,
     /// On this computer's USB.
     pub here: bool,
+    /// It says itself that it belongs to no home.
+    pub homeless: bool,
 }
 pub trait Boards: Send {
     /// Those this computer reaches now.
@@ -524,6 +530,7 @@ impl Worker {
                     blinks: BTreeMap::new(),
                     found: BTreeMap::new(),
                     near: BTreeMap::new(),
+                    homeless: BTreeMap::new(),
                     view,
                     changed: Box::new(changed),
                     house: None,
@@ -581,6 +588,8 @@ struct Run {
     /// For what is said at a Mini; `ready` once the speech model is there. Taken when the listening begins.
     engines: Option<Engines>,
     near: BTreeMap<String, OnNet>,
+    /// The home's own HID-Fis that say they belong to none, and since when.
+    homeless: BTreeMap<String, Instant>,
     view: Arc<Mutex<Arc<MinisView>>>,
     changed: Box<dyn Fn() + Send>,
     house: Option<Home>,
@@ -983,6 +992,17 @@ impl Run {
         };
         let mut chips = self.cables.list();
         chips.retain(|c| !hidfi(&c.mac));
+        let lost: Vec<&String> = boards
+            .iter()
+            .filter(|b| b.homeless)
+            .map(|b| &b.mac)
+            .collect();
+        self.homeless.retain(|m, _| lost.contains(&m));
+        for m in lost.into_iter().filter(|m| self.ours.contains(m)) {
+            self.homeless.entry(m.clone()).or_insert_with(Instant::now);
+        }
+        let homeless = &self.homeless;
+        let forgot = |m: &String| homeless.get(m).is_some_and(|t| t.elapsed() >= FORGOT);
         let near: Vec<String> = boards
             .into_iter()
             .filter(|b| {
@@ -990,14 +1010,16 @@ impl Run {
                     .is_some_and(|m| self.store.key_for(&m).is_some())
             })
             .map(|b| b.mac)
-            .filter(|m| !ours.iter().any(|c| c.1 == *m))
+            .filter(|m| !ours.iter().any(|c| c.1 == *m) || forgot(m))
             .collect();
         self.near.retain(|m, _| near.contains(m));
         for mac in near {
-            self.near.entry(mac.clone()).or_insert(OnNet {
+            let forgot = forgot(&mac);
+            let n = self.near.entry(mac.clone()).or_insert(OnNet {
                 mac,
                 ..Default::default()
             });
+            n.forgot = forgot;
         }
         self.made();
         // One that is being written, or has just been started again, goes away for a moment
@@ -1333,6 +1355,7 @@ impl Run {
         match r {
             Ok(s) if s.state == State::Good => {
                 self.near.remove(mac);
+                self.homeless.remove(mac);
                 Ok(())
             }
             r => {
@@ -1357,8 +1380,12 @@ impl Run {
             .and_then(|m| self.store.key_for(&m))
             .ok_or("This HID-Fi is not paired with this computer.")?;
         let used = self.cores();
-        let number = (0..8)
-            .find(|n| !used.iter().any(|c| c.0 == *n))
+        // One that has forgotten this home gets its old number: its Minis know it by that, and its buttons' shortcuts are written under it.
+        let number = used
+            .iter()
+            .find(|c| c.1 == mac)
+            .map(|c| c.0)
+            .or_else(|| (0..8).find(|n| !used.iter().any(|c| c.0 == *n)))
             .ok_or("This home is full: 8 HID-Fis.")?;
         if self.house.is_none() {
             // The first one begins the home. It stands on the disk before the board gets its key: a home that only the board knows is lost.

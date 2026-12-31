@@ -111,6 +111,8 @@ struct Net {
     bad: &'static str,
     count: usize,
     takes_line: bool,
+    /// Those that say they belong to no home.
+    homeless: Vec<String>,
     /// Its address now, and those the lines went to.
     at: u8,
     went: Vec<String>,
@@ -169,6 +171,7 @@ impl Boards for FakeNet {
                 mac: b.0.clone(),
                 base: format!("{}@{}", b.0, n.at),
                 here: n.at != 9,
+                homeless: n.homeless.contains(&b.0),
             })
             .collect()
     }
@@ -835,6 +838,69 @@ fn a_hidfi_of_another_home_needs_a_yes_and_one_of_ours_keeps_its_number() {
     );
     assert!(app.view().boards[0].ask && cores(&app.view()).is_empty());
     assert_eq!(join(&app, 100, true), Ok(()));
+}
+
+/// Found on 2026-12-31: a HID-Fi that was reset was still counted as part of the home, and nothing led back into it.
+#[test]
+fn a_hidfi_that_forgot_the_home_is_offered_again_and_gets_its_old_number() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    f.hidfi(d.path(), 120);
+    let app = App::on(d.path(), &f);
+    join(&app, 100, false).unwrap();
+    join(&app, 120, false).unwrap();
+    f.plug(1, &mini(1));
+    app.until("a new Mini", |v| is(v, 1) == Some(OnCable::New));
+    app.set_up(1, "Hall", false).unwrap();
+    // The numbers belong to their HID-Fis; in which order they stand means nothing
+    let book = || {
+        let v = app.view();
+        let mut c = cores(&v);
+        c.sort();
+        (c, v.list["nodes"].clone())
+    };
+    let before = book();
+    let reset = |no: u8| {
+        let mut n = f.1 .0.lock().unwrap();
+        n.homeless = vec![mac(no)];
+        n.boards.iter_mut().find(|b| b.0 == mac(no)).unwrap().1 = TestMini::new(no);
+    };
+    // The second one: not the first free number, but its own
+    for no in [120, 100] {
+        reset(no);
+        app.until("it is offered, as one that forgot", |v| {
+            v.boards.len() == 1 && v.boards[0].mac == mac(no) && v.boards[0].forgot
+        });
+        assert_eq!(cores(&app.view()).len(), 2, "it stays in the book");
+        assert_eq!(
+            app.act(Do::Join {
+                mac: mac(no),
+                yes: false
+            }),
+            Ok(())
+        );
+        // What it said before it joined is still told for a while: that is no reason to offer it again
+        assert!(app.view().boards.is_empty());
+        f.1 .0.lock().unwrap().homeless.clear();
+        std::thread::sleep(FORGOT * 2);
+        assert!(app.view().boards.is_empty());
+        assert_eq!(book(), before, "everything is as it was");
+    }
+}
+
+#[test]
+fn a_hidfi_that_says_it_for_a_moment_only_is_not_offered() {
+    let (d, f) = (dir(), Fake::default());
+    f.hidfi(d.path(), 100);
+    let app = App::on(d.path(), &f);
+    join(&app, 100, false).unwrap();
+    for _ in 0..6 {
+        f.1 .0.lock().unwrap().homeless = vec![mac(100)];
+        std::thread::sleep(FORGOT / 5);
+        assert!(app.view().boards.is_empty());
+        f.1 .0.lock().unwrap().homeless.clear();
+        std::thread::sleep(FORGOT / 3);
+    }
 }
 
 #[test]

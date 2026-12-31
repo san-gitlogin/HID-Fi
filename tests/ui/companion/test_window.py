@@ -972,6 +972,11 @@ def _mini_second(win):
     assert win.page.locator("#mgrid > .mini h3").all_inner_texts()[-1] == "Add another HID-Fi"
 
 
+@then(parsers.parse('the first Mini card is "{name}"'))
+def _mini_first(win, name):
+    assert win.page.locator("#mgrid > .mini h3").first.inner_text() == name
+
+
 @then(parsers.parse('the Minis stand in the order "{names}"'))
 def _mini_order(win, names):
     assert win.page.locator("#mgrid > .mini h3").all_inner_texts() == names.split(", ")
