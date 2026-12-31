@@ -150,6 +150,13 @@ def doctor():
     return 0
 
 
+def arguments(ap, argv):
+    """What follows "--" is pytest's, whatever it looks like: argparse took the first word of it for the command."""
+    at = argv.index("--") if "--" in argv else len(argv)
+    args, unknown = ap.parse_known_args(argv[:at])
+    return args, unknown + argv[at + 1:]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", choices=["run", "doctor", "install-hooks"], default="run")
@@ -169,8 +176,7 @@ def main():
     ap.add_argument("-x", dest="exitfirst", action="store_true", help="stop at the first failure")
     ap.add_argument("-v", dest="verbose", action="store_true")
     ap.add_argument("--serial", action="store_true", help="one process, even when pytest-xdist is installed")
-    args, passthrough = ap.parse_known_args()
-    passthrough = [a for a in passthrough if a != "--"]
+    args, passthrough = arguments(ap, sys.argv[1:])
 
     if args.command == "doctor":
         return doctor()

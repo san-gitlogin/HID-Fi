@@ -252,6 +252,34 @@ fn g1_a_question_on_the_computers_own_screen_is_said_everywhere() {
 }
 
 #[test]
+fn a6_a_remembered_task_by_its_name_needs_no_ai() {
+    let d = std::env::temp_dir().join(format!("hidfi-book-minis-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    hidfi_stream::recipe::keep_in(&d);
+    let task = serde_json::json!({"name": "Count the zebras", "says": ["count the zebras in africa"],
+        "params": [{"name": "WHERE", "ask": "Where?", "default": "africa"}],
+        "steps": [{"why": "count", "run": "echo \"7 zebras in $WHERE\"", "save": "OUT", "check": "[[ -n \"$OUT\" ]]"}]});
+    let book = hidfi_stream::recipe::book().expect("a book");
+    book.save(serde_json::from_value(task).unwrap()).unwrap();
+    // Its name, one of its ways of asking, and with something else in its blank; no AI is on this computer
+    for (said, got) in [
+        ("count the zebras", "7 zebras in africa"),
+        ("count the zebras in africa", "7 zebras in africa"),
+        ("count the zebras in the zoo", "zoo"),
+    ] {
+        let mut r = room_with(serde_json::json!([]), false);
+        assert_eq!(r.says(said), Some(Last::Begun), "{said:?}");
+        r.shines(How::Done);
+        assert!(r.answer().contains(got), "{said:?} -> {}", r.answer());
+        r.says("count the giraffes");
+        r.shines(How::Failed);
+        assert_eq!(r.lines.last[&1].0, Last::NoAi, "that needs one");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn b1_a_question_is_answered_with_one_word_at_the_mini() {
     let plan = serde_json::json!([[
         "clean",
@@ -427,6 +455,12 @@ fn d1_stop_ends_what_runs() {
     std::thread::sleep(Duration::from_millis(4500));
     assert!(!f.exists(), "the command went on");
     assert_eq!(r.event("ended").unwrap()["reason"], "stopped");
+    assert_eq!(
+        r.seen().last().unwrap()["t"],
+        "ended",
+        "the stopped command says nothing more"
+    );
+    assert_eq!(r.says("wait again"), Some(Last::Begun), "it is free");
 }
 
 #[test]

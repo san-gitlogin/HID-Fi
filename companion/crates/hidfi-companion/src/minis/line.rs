@@ -534,6 +534,7 @@ impl Lines {
                 if how != a.how {
                     let became = Some(match how {
                         How::Done => Last::Done,
+                        How::Failed if !t.able() => Last::NoAi, // more was wanted after a remembered task
                         How::Failed => Last::Failed,
                         How::Asks => Last::Asks,
                         How::OnScreen => Last::OnScreen,

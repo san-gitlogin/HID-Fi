@@ -901,6 +901,10 @@ fn choice(t: &str, choices: &Value) -> String {
         _ => t.trim().into(),
     }
 }
+/// Nothing comes after the end of a conversation.
+fn closed(log: &[Value]) -> bool {
+    log.last().is_some_and(|e| e["t"] == "ended")
+}
 /// So long a question of a task that was asked for aloud keeps the next one away.
 const ANSWER_ALOUD: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 30 });
 const FORGET: Duration = Duration::from_secs(900);
@@ -964,7 +968,10 @@ impl Live {
     /// Its question is settled, not on a dashboard: it goes away on those that are open, and nobody answers it twice.
     fn settled(&self, tag: u64, id: u32) {
         if let Some(k) = lock(&self.0).get(&tag) {
-            lock(&k.log).push(json!({"t": "answered", "id": id}));
+            let mut l = lock(&k.log);
+            if !closed(&l) {
+                l.push(json!({"t": "answered", "id": id}));
+            }
         }
     }
 
@@ -1086,6 +1093,9 @@ impl Live {
             // Which kind of thing, never what: a task that hangs can be understood afterwards
             log::info!("task: {}", json!(e)["t"].as_str().unwrap_or("?"));
             let mut l = lock(&l);
+            if closed(&l) {
+                return; // the command that was stopped reports its end: "busy" for 15 minutes after a "stop" (2026-12-31)
+            }
             *lock(&at) = Instant::now();
             // Past the limit only its end is kept: a phone must always learn that.
             if l.len() < LOG || matches!(e, Event::Ended { .. }) {
@@ -1110,7 +1120,10 @@ impl Live {
         if let Some(k) = lock(&self.0).get_mut(&tag) {
             k.seen = Instant::now();
             if let Tell::More { text } = &t {
-                lock(&k.log).push(json!({"t": "asked_for", "text": clip(text, MAX_REQUEST)}));
+                let mut l = lock(&k.log);
+                if !closed(&l) {
+                    l.push(json!({"t": "asked_for", "text": clip(text, MAX_REQUEST)}));
+                }
             }
             if let Some(task) = &k.task {
                 task.tell(t);

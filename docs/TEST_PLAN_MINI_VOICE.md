@@ -89,8 +89,8 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 | C13 | "And open it": the same conversation, up to 90 s | AUTO talks e2; BOARD |
 | C14 | A conversation begun on a phone is not for everybody in the room | AUTO talks e3 |
 | C15 | Not signed in, dies, a command that fails; the next request works | AUTO talks f1, f2; BOARD |
-| C16 | A remembered task by its name, without AI | BUILT (the dashboard's: talk.feature) |
-| C17 | A task that needs keys pressed, and no dashboard is open | GAP the AI is told that nobody can press |
+| C16 | A remembered task by its name, without AI | AUTO talks a6 |
+| C17 | A task that needs keys pressed, and no dashboard is open | AUTO task.rs with_no_dashboard: nothing is pressed, also not later, and the AI says that a dashboard has to be open |
 | C18 | The computer sleeps: it is woken, then does it | GAP at a Mini (the dashboard: talk.feature) |
 | C19 | The answer is heard: a Mini has no loudspeaker | GAP by design; the light and the dashboard |
 | C20 | "Open Chrome" with the real AI | AIR 3.9 s from the last word |
@@ -101,5 +101,5 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 
 ## Next
 
-C16 to C18, T6 in the middle of a task, and the BOARD suite with the questions of C4 to C9, which needs the two Minis and the HID-Fi out of their home for a while. H3, H7
+C18: a computer that sleeps has no line to its HID-Fi; the HID-Fi would have to wake it over USB, but not at every word of a television. H3, H7
 and H8 need another wake word model or real people.
