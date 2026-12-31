@@ -94,9 +94,12 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 | C18 | The computer sleeps: it is woken, then does it | GAP at a Mini (the dashboard: talk.feature) |
 | C19 | The answer is heard: a Mini has no loudspeaker | GAP by design; the light and the dashboard |
 | C20 | "Open Chrome" with the real AI | AIR 3.9 s from the last word |
+| C22 | A whole conversation with the real AI: a request, "and how much memory does it have?", its question, "the first one", "no" | AIR each step, 2 to 9 s after the last word |
+| C23 | A one-word answer is quick, and only while something is asked | AUTO minis tests a_one_word_answer |
+| C24 | macOS asks for a permission on the screen (the Documents folder): the command waits | GAP two minutes "working", then it goes on without; nobody says that the computer asks something |
 | C21 | No word of it in a file or a log | BOARD |
 
 ## Next
 
-C16 to C18, T6 in the middle of a task, and the BOARD suite with the questions of C4 to C9, which needs the two Minis and the HID-Fi out of their home for a while. H3, H7
+C24 first: it is met by anybody who asks for their documents. C16 to C18, T6 in the middle of a task, and the BOARD suite with the questions of C4 to C9, which needs the two Minis and the HID-Fi out of their home for a while. H3, H7
 and H8 need another wake word model or real people.

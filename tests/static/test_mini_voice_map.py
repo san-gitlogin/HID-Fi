@@ -17,7 +17,8 @@ def test_every_conversation_test_is_on_the_map_and_the_other_way_round():
 
 def test_what_the_map_names_exists():
     tests = (MINIS / "tests.rs").read_text(encoding="utf-8")
-    for name in ("one_voice_at_two_minis", "a_lamp_that_is_not_there", "half_a_sentence", "stop_is_quick"):
+    for name in ("one_voice_at_two_minis", "a_lamp_that_is_not_there", "half_a_sentence", "stop_is_quick",
+                 "a_one_word_answer"):
         assert name in MAP and f"fn {name}" in tests, name
     assert "a_voice_in_the_room" in MAP and "fn a_voice_in_the_room" in (
         paths.REPO / "companion/crates/hidfi-stream/src/task.rs").read_text(encoding="utf-8")
