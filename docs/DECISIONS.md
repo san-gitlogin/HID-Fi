@@ -1762,7 +1762,7 @@ in a room can speak to a Mini. A new task also ended the one going on.
 - `companion/crates/hidfi-companion/src/minis/tests.rs::tasks_for_the_computer_are_off_until_a_person_allows_them`
 - `companion/crates/hidfi-companion/src/minis/tests.rs::what_is_the_homes_and_what_is_the_computers`
 - `companion/crates/hidfi-stream/src/task.rs::a_voice_in_the_room_never_ends_what_a_person_has_going`
-- `tests/ui/companion/features/window.feature: Whether the Minis may ask this computer is a switch, and says what that means`
+- `tests/ui/companion/features/window.feature: Whether this computer may be controlled by voice is a switch, and says what that means`
 
 ## D-62 · 2026-12-29 · The Minis get their new program over the air: signed, one first, and back by itself
 
