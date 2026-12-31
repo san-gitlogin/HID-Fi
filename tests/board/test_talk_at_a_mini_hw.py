@@ -149,6 +149,6 @@ def test_the_app_ends_in_the_middle_of_a_task_and_nothing_stays_behind(talk):
     # The app asks each cable what is there and reads it meanwhile: only then the answers are the test's again
     until("the app has looked at the cable", lambda: talk.app.cable(talk.mac).get("is") not in (None, "Asking"), 30)
     time.sleep(1)
-    light(talk, NOTHING, 70)       # a Mini forgets "working" by itself after 65 s (sign.h)
+    until("the light goes out by itself", lambda: talk.cable.shows() == NOTHING, 70, .5)       # after 65 s (sign.h)
     talk.says("How much space is left on my disk?")
     light(talk, DONE, 12)

@@ -78,7 +78,7 @@ static void order(const char* l) {
     if (!strcmp(w, "home")) {
         Serial.print("\n{\"is\":[");
         for (int i = 0; i < home::HAVE; i++) Serial.printf("%s%ld", i ? "," : "", home::is[i]);
-        Serial.println("]}");
+        Serial.printf("],\"shows\":%d}\n", home::shown.is);  // the last order for the sign, and what is left of it now
         return;
     }
     if (!strcmp(w, "gone")) {  // as if somebody had pulled the plug: its radio confirms nothing any more. "restart" ends it

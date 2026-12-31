@@ -123,6 +123,10 @@ class MiniCable:
         """What each of its things is now, asked of the thing itself."""
         return self.do("home", "is")["is"]
 
+    def shows(self):
+        """What its light says now: "done" and "working" end by themselves, the order for them stays what it was."""
+        return self.do("home", "is")["shows"]
+
     def hears(self, *parts):
         """These sounds, one after the other in real time: seconds of quiet, or speech(). Returns when all of it was taken."""
         import numpy as np
