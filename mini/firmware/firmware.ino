@@ -18,6 +18,7 @@
 #include "pair.h"
 #include "roll.h"
 #include "wander.h"
+#include "level.h"
 #include "sound.h"
 #include "maker.h"
 #include "wire.h"
@@ -32,7 +33,7 @@ using namespace hm;
 #ifndef MINI_A
 #define MINI_A 1
 #define MINI_B 0
-#define MINI_C 0
+#define MINI_C 1
 #endif
 #define MINI_TEXT_(x) #x
 #define MINI_TEXT(x) MINI_TEXT_(x)
@@ -215,7 +216,8 @@ static bool isCall(const int16_t* p) {
 }
 static bool micRead(int16_t* p) {
     static int32_t r[SAMPLES];
-    static float dc = 0;
+    static float dc = 0, x[SAMPLES];
+    static Level level;
     if (mic.readBytes((char*)r, sizeof r) != sizeof r) {
         vTaskDelay(1);
         return false;
@@ -223,8 +225,9 @@ static bool micRead(int16_t* p) {
     for (int i = 0; i < SAMPLES; i++) {
         const float v = r[i] * (1.0f / 2048);
         dc += (v - dc) * 0.001f;
-        p[i] = constrain((int)(v - dc), -32768, 32767);
+        x[i] = v - dc;
     }
+    level.piece(x, p, SAMPLES);
     return true;
 }
 // Nothing soldered, or a wire that is off: every sample is the same. Then this Mini does not say that it has a microphone.

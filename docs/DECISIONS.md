@@ -2066,3 +2066,18 @@ said no. They also looked in vain for the HID-Fi that the Mini is connected to, 
 
 **Guarded by:**
 - `companion/crates/hidfi-companion/src/menu.rs::a_request_that_waits_for_a_yes_is_seen_at_once`
+
+## D-78 · 2026-12-31 · A Mini turns down what is too loud
+
+**What happened:** the owner shouted at a Mini again and again, and it woke rarely. The microphone's sound went on with one fixed loudness; from about a raised voice close by, its
+tops were cut off. Measured on a real ESP32-C3 with 25 voices given over the cable, "Hi ESP" / "hey ESP" of 25: quiet 19 / 13, normal 22 / 20, loud 24 / 20, cut off 17 / 14, badly
+cut off 14 / 9; that last sound turned down first: 23 / 21.
+
+**Decided:**
+- `level.h`: what fits goes on untouched, to the last bit. What does not is turned down at once, for that piece of 20 ms, and comes back over a few seconds.
+- Quiet sound is not made louder: that was tried (rumble cut and louder, 2026-12-27) and helped nothing.
+- The word stays "Hi ESP". The model knows "hey" less well, its threshold is at 0.42 and cannot go below 0.40: so the app says that "hi" works better.
+- Not measured: the real microphone with a person who shouts.
+
+**Guarded by:**
+- `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`

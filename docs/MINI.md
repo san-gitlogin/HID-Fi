@@ -41,6 +41,7 @@ Go by the names printed on the boards: the picture shows what belongs together, 
 ## Talking to it
 
 Say **"Hi ESP"**, then what you want, in one go or after a pause: *"Hi ESP, turn on the kitchen light."*
+**"Hi" wakes it more often than "hey"**, and a normal voice is enough: of 25 test voices, "Hi ESP" woke it 22 times and "hey ESP" 20 times; from far away or spoken softly 19 and 13.
 
 | The blue light | |
 |---|---|
