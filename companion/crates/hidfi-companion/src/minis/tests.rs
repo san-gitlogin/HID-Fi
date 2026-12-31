@@ -1170,6 +1170,13 @@ impl hidfi_mini::judge::Engine for Tones {
         format!("Hi ESP, {}", if high { self.1 } else { self.0 })
     }
 }
+/// How loud a syllable is, 0 to 1: by chance, the same each time (splitmix64).
+fn syllable(n: usize) -> f32 {
+    let mut z = (n as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+}
 /// What becomes of two calls, `apart` pieces of 20 ms one after the other, with the same rhythm or another.
 fn two_minis(low: &'static str, high: &'static str, same: bool, apart: u16) -> Vec<ear::Heard> {
     let e = ear::Ear::start(Box::new(move || Some(Box::new(Tones(low, high)))));
@@ -1178,7 +1185,7 @@ fn two_minis(low: &'static str, high: &'static str, same: bool, apart: u16) -> V
         for place in 0..260u16 {
             let i = place as usize;
             let loud = if (50..180).contains(&i) {
-                300.0 + 6000.0 * ((i * step * 7919 / 5) % 97) as f32 / 97.0
+                600.0 + 6000.0 * syllable(i / 4 + 1000 * step)
             } else {
                 2.0
             };

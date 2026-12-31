@@ -120,6 +120,10 @@ impl Rhythm {
 }
 /// Only the quick ups and downs, syllable by syllable. That somebody speaks at all, and stops, is much alike for any two people.
 fn fine(x: &[f32]) -> Vec<f32> {
+    let mut by = x.to_vec();
+    by.sort_by(f32::total_cmp);
+    let floor = by.get(by.len() * 95 / 100).copied().unwrap_or(0.0) - 15.0;
+    let x: Vec<f32> = x.iter().map(|v| v.max(floor)).collect();
     (0..x.len())
         .map(|i| {
             let near = &x[i.saturating_sub(8)..(i + 9).min(x.len())];
@@ -166,6 +170,8 @@ fn twins(a: At, x: &Rhythm, b: At, y: &Rhythm) -> bool {
     }
     let r = x.alike(y);
     log::info!("Minis {} and {}: {:.2} alike", a.1, b.1, r);
+    #[cfg(test)]
+    eprintln!("alike {r:.2}, {} and {} pieces", x.loud.len(), y.loud.len());
     r >= ONE_VOICE
 }
 
