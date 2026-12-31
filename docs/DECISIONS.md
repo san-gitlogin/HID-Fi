@@ -2094,6 +2094,10 @@ the first bench programs, which held that pin low. The Mini's own program did no
 - D-78 (too loud) stays right and was measured, but it was not the reason for what the owner met.
 - Before a release with a new Mini program, a sentence is said through the air to a real Mini (`tests/support/say_to_mini.py`), not only over the cable.
 
+**Guarded by:**
+- `tests/static/test_mini_microphone.py::test_the_microphones_side_is_held_before_it_is_listened_to`
+- `tests/static/test_mini_microphone.py::test_a_microphone_that_loses_sound_is_none`
+
 ## D-80 · 2026-12-31 · Two Minis in one room, and what people really say
 
 **What happened:** with two Minis on one desk and real sound (330 requests by 26 computer voices, seven speeds, five loudnesses): one sentence was now and then done twice, once by the
