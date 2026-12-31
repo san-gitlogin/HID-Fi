@@ -1077,6 +1077,8 @@ impl Live {
         let last = Arc::new(Mutex::new(Instant::now()));
         let (l, at) = (log.clone(), last.clone());
         let task = make(Arc::new(move |e| {
+            // Which kind of thing, never what: a task that hangs can be understood afterwards
+            log::info!("task: {}", json!(e)["t"].as_str().unwrap_or("?"));
             let mut l = lock(&l);
             *lock(&at) = Instant::now();
             // Past the limit only its end is kept: a phone must always learn that.
