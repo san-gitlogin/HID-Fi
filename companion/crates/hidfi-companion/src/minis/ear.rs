@@ -82,6 +82,31 @@ struct Rhythm {
     loud: Vec<f32>,
 }
 impl Rhythm {
+    /// Bench only (HIDFI_RHYTHM=1): how loud each 20 ms were, to measure how much alike one voice is at two Minis. No sound, no words.
+    fn tell(&self, at: At, h: &Heard) {
+        static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        if std::env::var_os("HIDFI_RHYTHM").is_none() {
+            return;
+        }
+        let ms = self
+            .since
+            .saturating_duration_since(*T0.get_or_init(Instant::now))
+            .as_millis();
+        let what = match h {
+            Heard::Nothing(_) => "nothing",
+            Heard::Orders(_, o) if o.is_empty() => "no-order",
+            Heard::Orders(..) => "order",
+            Heard::Task(..) => "task",
+            Heard::Stop(_) => "stop",
+            _ => "other",
+        };
+        let l: String = self
+            .loud
+            .iter()
+            .map(|v| format!("{:02x}", (v * 3.0).clamp(0.0, 255.0) as u8))
+            .collect();
+        log::info!("rhythm {} {ms} {} {what} {l}", at.1, self.word);
+    }
     fn piece(&mut self, place: u16, pcm: Option<&[i16]>) {
         let i = place as usize;
         if i > 1000 {
@@ -170,8 +195,6 @@ fn twins(a: At, x: &Rhythm, b: At, y: &Rhythm) -> bool {
     }
     let r = x.alike(y);
     log::info!("Minis {} and {}: {:.2} alike", a.1, b.1, r);
-    #[cfg(test)]
-    eprintln!("alike {r:.2}, {} and {} pieces", x.loud.len(), y.loud.len());
     r >= ONE_VOICE
 }
 
@@ -436,6 +459,7 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
                 }
             };
             let Some(c) = calls.remove(&at) else { continue };
+            c.rhythm.tell(at, &heard);
             let done = match &heard {
                 Heard::Orders(_, o) => !o.is_empty(),
                 Heard::Task(..) | Heard::Stop(_) => true,
