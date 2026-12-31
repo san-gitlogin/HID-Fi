@@ -59,7 +59,7 @@ def inventory():
     html = PAGE.read_text(encoding="utf-8")
     inv = {"card", "copy", "#bclear", "#dyes", "#dno"}
     inv |= {f"role:{r}" for r in re.findall(r'dataset\.role="(\w+)"', html)}
-    inv |= {f"role:{r}" for r in re.findall(r'[ (=;]ROLE\([^;]*?,"(\w+)"\)', html)}   # a Mini's buttons
+    inv |= {f"role:{r}" for r in re.findall(r'\bROLE\((?:el\([^()]*\)|[\w.]+),"(\w+)"\)', html)}   # a Mini's buttons
     inv |= {f"act:{a}" for a in ("blink", "blink-off")}
     inv |= {f"role:{r}" for r in re.findall(r'REC_ROLE\(r,"(\w+)"', html)}   # recovery mode's buttons
     inv |= {f"role:{r}" for r in re.findall(r'frBtn\("(\w+)"', html)}        # factory reset's dialog
