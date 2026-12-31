@@ -166,7 +166,11 @@ class App:
         if ai:      # a stand-in for Claude Code: notes that it was started and what it was told, and goes on until it is ended
             (self.folder / "bin").mkdir()
             f = self.folder / "bin" / "claude"
-            f.write_text(f"#!/bin/sh\necho start $$ >> {self.ai_log}\nexec cat >> {self.ai_log}\n", encoding="utf-8")
+            if ai is True:
+                f.write_text(f"#!/bin/sh\necho start $$ >> {self.ai_log}\nexec cat >> {self.ai_log}\n", encoding="utf-8")
+            else:   # or one that does what this plan says for a request, with the real hands (scripted_ai.py)
+                shutil.copy(paths.TESTS / "support" / "scripted_ai.py", f)
+                f.with_suffix(".json").write_text(json.dumps(ai), encoding="utf-8")
             f.chmod(0o755)
             self.env["PATH"] = f"{f.parent}:{os.environ['PATH']}"
         self.start()
@@ -228,6 +232,11 @@ class App:
         t = self.ai_log.read_text(encoding="utf-8") if self.ai_log.exists() else ""
         return [int(line.split()[1]) for line in t.splitlines() if line.startswith("start ")]
 
+    def told(self):
+        """What the AI of a plan was told, a line for each request."""
+        f = self.folder / "bin" / "claude.told"
+        return f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+
     def pair(self, board):
         until("the app asks to pair", lambda: "WaitingForApproval" in self.view.get("session", ""), 40)
         self.id = json.loads((self.folder / "state.json").read_text(encoding="utf-8"))["id"]
@@ -260,12 +269,12 @@ class Home:
         a.pair(self.board)
         return a
 
-    def begin(self, app=None):
+    def begin(self, app=None, ai=True):
         program = app or build_app()
         for c in self.board.cmd({"cmd": "companion_list"}, "companion_list").get("paired", []):       # of a run that was cut off
             if c["name"] == TEST_NAME and not c.get("online"):
                 self.board.cmd({"cmd": "companion_unpair", "id": c["id"]}, "companion_unpair")
-        self.app = self.computer(program=program)
+        self.app = self.computer(program=program, ai=ai)
         self.join()
         self.add(self.mac, "Hall Mini", "Hall")
         self.node = self.listed()[0]["node"]

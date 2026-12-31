@@ -187,8 +187,12 @@ pub enum Last {
     Begun,
     /// It asks something: the answer may be said at a Mini, a yes is given on a dashboard.
     Asks,
+    /// The computer itself asks something on its screen: macOS wants a permission.
+    OnScreen,
     /// The computer could not do it.
     Failed,
+    /// By a word at a Mini or a tap, or another request has its place.
+    Stopped,
     /// Something for this computer, which could not take it now.
     Busy,
     /// Something for this computer, and no AI is on it.
@@ -219,7 +223,7 @@ fn says(h: How) -> i32 {
         How::Working => 1,
         How::Done => 2,
         How::Failed => 3,
-        How::Asks => 4,
+        How::Asks | How::OnScreen => 4,
     }
 }
 /// The computer's own tasks (hidfi_stream::task), each with its questions on the dashboards of the HID-Fi `board`.
@@ -365,7 +369,14 @@ impl Lines {
             home.close(o.line);
             self.busy.retain(|at, _| at.0 != o.line);
             self.open.retain(|k, _| k.0 != o.line);
-            self.asked.retain(|a| a.line != o.line);
+            for a in self.asked.extract_if(.., |a| a.line == o.line) {
+                // Nobody hears any more when its question is settled
+                if let Some(l) = self.last.get_mut(&a.node) {
+                    if matches!(l.0, Last::Asks | Last::OnScreen) {
+                        l.0 = Last::Begun;
+                    }
+                }
+            }
             self.given.retain(|l| *l != o.line);
             self.modelled.retain(|l| *l != o.line);
         }
@@ -521,12 +532,14 @@ impl Lines {
             let how = t.how(&a.board, a.task);
             if how != a.how || a.said.elapsed() >= RENEW {
                 if how != a.how {
-                    let became = match how {
-                        How::Done => Some(Last::Done),
-                        How::Failed => Some(Last::Failed),
-                        How::Asks => Some(Last::Asks),
-                        How::Working | How::Over => None,
-                    };
+                    let became = Some(match how {
+                        How::Done => Last::Done,
+                        How::Failed => Last::Failed,
+                        How::Asks => Last::Asks,
+                        How::OnScreen => Last::OnScreen,
+                        How::Working => Last::Begun, // its question is settled
+                        How::Over => Last::Stopped,
+                    });
                     if let Some(l) = became {
                         log::info!("Mini {}: its task, {l:?}", a.node);
                         self.last.insert(a.node, (l, clock()));
@@ -536,7 +549,7 @@ impl Lines {
                 sign(home, a.line, a.node, how, now);
             }
             // Done is not the end of a conversation, but of what this Mini was asked
-            matches!(how, How::Working | How::Asks)
+            matches!(how, How::Working | How::Asks | How::OnScreen)
         });
     }
     /// As long as somebody works on what was said, its Mini hears so.

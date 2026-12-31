@@ -44,7 +44,7 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 | T3 | Two people at the same moment, different requests: both | AUTO the same; BOARD test_two_minis_at_once |
 | T4 | Two voices from one place less than a second apart | GAP one blur |
 | T5 | Each Mini has its own light | AUTO talks h1 |
-| T6 | The app is ended and started again, 1 to 40 s | BOARD. In the middle of a task: BUILT |
+| T6 | The app is ended and started again, 1 to 40 s | BOARD. In the middle of a task too |
 | T7 | Two computers: the one that may, whose USB it is | BOARD; AUTO talks a2, a3 |
 | T8 | No computer: the HID-Fi's own ear, simple sentences only | BOARD |
 
@@ -77,18 +77,18 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 | C1 | A request, its steps, the answer; light and dashboard say so | AUTO talks a1 |
 | C2 | Not allowed yet: said at once, and works after the switch | AUTO talks a2, window.feature |
 | C3 | No AI on the computer: said | AUTO talks a4 (it said "busy") |
-| C4 | The AI asks: one word, a sentence, "the second one", at either Mini | AUTO talks b1, b2, b3 (it was turned away as "busy") |
+| C4 | The AI asks: one word, a sentence, "the second one", at either Mini | AUTO talks b1, b2, b3; BOARD (it was turned away as "busy") |
 | C5 | Answered on the dashboard instead: the Mini goes on, a late answer does nothing | AUTO talks b4 |
 | C6 | Answered at the Mini: the question goes away on open dashboards | AUTO talks b1 |
-| C7 | A change waits for a tap; no voice can give the yes | AUTO talks c1 |
-| C8 | "No" may be said by anybody | AUTO talks c2 |
+| C7 | A change waits for a tap; no voice can give the yes | AUTO talks c1; BOARD |
+| C8 | "No" may be said by anybody | AUTO talks c2; BOARD |
 | C9 | A yes given before covers nothing that is said next | AUTO talks c3 |
 | C10 | Stop: what runs, a question, nothing going on, from the other Mini | AUTO talks d1, d2; BOARD |
 | C11 | A second request while one runs: turned away, the first goes on | AUTO talks e1; BOARD |
 | C12 | A forgotten question gives way after 30 s | AUTO task.rs a_voice_in_the_room |
-| C13 | "And open it": the same conversation, up to 90 s | AUTO talks e2 |
+| C13 | "And open it": the same conversation, up to 90 s | AUTO talks e2; BOARD |
 | C14 | A conversation begun on a phone is not for everybody in the room | AUTO talks e3 |
-| C15 | Not signed in, dies, a command that fails; the next request works | AUTO talks f1, f2 |
+| C15 | Not signed in, dies, a command that fails; the next request works | AUTO talks f1, f2; BOARD |
 | C16 | A remembered task by its name, without AI | BUILT (the dashboard's: talk.feature) |
 | C17 | A task that needs keys pressed, and no dashboard is open | GAP the AI is told that nobody can press |
 | C18 | The computer sleeps: it is woken, then does it | GAP at a Mini (the dashboard: talk.feature) |
@@ -96,10 +96,10 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 | C20 | "Open Chrome" with the real AI | AIR 3.9 s from the last word |
 | C22 | A whole conversation with the real AI: a request, "and how much memory does it have?", its question, "the first one", "no" | AIR each step, 2 to 9 s after the last word |
 | C23 | A one-word answer is quick, and only while something is asked | AUTO minis tests a_one_word_answer |
-| C24 | macOS asks for a permission on the screen (the Documents folder): the command waits | GAP two minutes "working", then it goes on without; nobody says that the computer asks something |
+| C24 | macOS asks for a permission on the screen (the Documents folder): the command waits, and the light, the Mini's card, the menu bar and the dashboard say where the question is | AUTO talks g1; the real window: question.rs a_real_question (by hand); BOARD |
 | C21 | No word of it in a file or a log | BOARD |
 
 ## Next
 
-C24 first: it is met by anybody who asks for their documents. C16 to C18, T6 in the middle of a task, and the BOARD suite with the questions of C4 to C9, which needs the two Minis and the HID-Fi out of their home for a while. H3, H7
+C16 to C18, T6 in the middle of a task, and the BOARD suite with the questions of C4 to C9, which needs the two Minis and the HID-Fi out of their home for a while. H3, H7
 and H8 need another wake word model or real people.

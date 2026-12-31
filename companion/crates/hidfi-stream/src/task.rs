@@ -77,6 +77,8 @@ pub enum Event {
         recipe: Option<Recipe>,
         problem: String,
     },
+    /// The computer itself asks something on its screen (question.rs), and the command waits for that. `open`: false, it is gone.
+    OnScreen { open: bool },
     /// A question was settled somewhere else than on a dashboard, or nobody could be asked.
     Answered { id: u32 },
     /// The answer to the request. The conversation stays open for more.
@@ -822,6 +824,8 @@ fn over(sh: &Shared, text: &str) {
 pub enum How {
     Working,
     Asks,
+    /// The computer itself asks something on its own screen: only somebody there can answer.
+    OnScreen,
     Done,
     Failed,
     Over,
@@ -1008,7 +1012,8 @@ impl Live {
             Some(k) => (k.conv, k.aloud),
             None => return false,
         };
-        since.is_some_and(|t| t.elapsed() >= ANSWER_ALOUD) && self.how(tag, conv) == How::Asks
+        since.is_some_and(|t| t.elapsed() >= ANSWER_ALOUD)
+            && matches!(self.how(tag, conv), How::Asks | How::OnScreen)
     }
 
     /// How that conversation stands, for whoever asked aloud and has no screen. Gone, stopped or replaced by another: `Over`.
@@ -1027,6 +1032,7 @@ impl Live {
             "ended" => How::Failed,
             // A person has to do something at a dashboard: say yes, answer, or have it open for the keys
             "need_allow" | "need_answer" | "press" => How::Asks,
+            "on_screen" if e["open"] == true => How::OnScreen,
             _ => How::Working,
         }
     }
@@ -1921,23 +1927,35 @@ fn execute(command: &str, sh: &Shared, vars: &BTreeMap<String, String>) -> (i32,
     };
     let out = read(child.stdout.take().map(|x| Box::new(x) as _));
     let err = read(child.stderr.take().map(|x| Box::new(x) as _));
-    let until = Instant::now() + RUN_LIMIT;
+    let mut on_screen = OnScreen::new(|| crate::question::open(command));
+    let begun = Instant::now();
     let code = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s.code().unwrap_or(-1)),
-            Ok(None) if Instant::now() < until && !sh.stop.load(Ordering::SeqCst) => {
+            // Whoever is asked by the computer may take their time, as with any other question
+            Ok(None)
+                if begun.elapsed() < RUN_LIMIT + on_screen.held.min(PATIENCE)
+                    && !sh.stop.load(Ordering::SeqCst) =>
+            {
+                on_screen.look(begun.elapsed(), &sh.out);
                 std::thread::sleep(Duration::from_millis(20))
             }
             _ => break None,
         }
     };
+    on_screen.over(&sh.out);
     if code.is_none() {
         end_group(pid);
         let _ = child.wait();
     }
     lock(&sh.running).retain(|p| *p != pid);
     if code.is_none() && !sh.stop.load(Ordering::SeqCst) {
-        return (-1, "did not finish in 2 minutes and was ended".into());
+        let why = if on_screen.ever {
+            format!("was ended. {ON_SCREEN}")
+        } else {
+            "did not finish in 2 minutes and was ended".into()
+        };
+        return (-1, why);
     }
     let (mut o, e) = if code.is_some() {
         (
@@ -1954,9 +1972,66 @@ fn execute(command: &str, sh: &Shared, vars: &BTreeMap<String, String>) -> (i32,
         o.push_str("[errors] ");
         o.push_str(&e);
     }
+    if on_screen.ever && code != Some(0) {
+        o.push_str(&format!("\n[{ON_SCREEN}]"));
+    }
     (code.unwrap_or(-1), o)
 }
 
+/// For the AI, when the command did not go well.
+const ON_SCREEN: &str = "The computer asked the person something on its own screen while this ran, most likely for permission. Without an Allow there it cannot do this: say so, and do not try it again unasked";
+/// So often it is looked whether the computer asks something. A look takes about a millisecond.
+const LOOK: Duration = Duration::from_millis(500);
+/// A question that was there before may be about another program: only a command that takes this long is held by it.
+const OLD_QUESTION: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 6 });
+
+/// Is a running command held by a question of the computer itself?
+struct OnScreen<Q> {
+    questions: Q,
+    before: Vec<u32>,
+    last: Duration,
+    open: bool,
+    /// There was one, and how long all of them were open.
+    ever: bool,
+    held: Duration,
+}
+impl<Q: Fn() -> Vec<u32>> OnScreen<Q> {
+    fn new(questions: Q) -> Self {
+        let before = questions();
+        OnScreen {
+            questions,
+            before,
+            last: Duration::ZERO,
+            open: false,
+            ever: false,
+            held: Duration::ZERO,
+        }
+    }
+    /// `at`: since the command began.
+    fn look(&mut self, at: Duration, out: &Out) {
+        let since = at.saturating_sub(self.last);
+        if since < LOOK {
+            return;
+        }
+        self.last = at;
+        if self.open {
+            self.held += since;
+        }
+        let now = (self.questions)();
+        let open =
+            now.iter().any(|w| !self.before.contains(w)) || (!now.is_empty() && at >= OLD_QUESTION);
+        if open != self.open {
+            self.open = open;
+            self.ever |= open;
+            out(Event::OnScreen { open });
+        }
+    }
+    fn over(&mut self, out: &Out) {
+        if std::mem::take(&mut self.open) {
+            out(Event::OnScreen { open: false });
+        }
+    }
+}
 // ---- a remembered task -------------------------------------------------------------------------------------------------
 
 /// How the steps of a remembered task went.
@@ -3461,6 +3536,8 @@ for line in sys.stdin:
             (json!({"t": "need_answer"}), How::Asks),
             (json!({"t": "step_done"}), How::Working),
             (json!({"t": "press"}), How::Asks),
+            (json!({"t": "on_screen", "open": true}), How::OnScreen),
+            (json!({"t": "on_screen", "open": false}), How::Working),
             (json!({"t": "said"}), How::Done),
             (json!({"t": "asked_for"}), How::Working),
             (json!({"t": "ended", "reason": "failed"}), How::Failed),
@@ -3477,6 +3554,73 @@ for line in sys.stdin:
         );
         lock(&l.0).remove(&tag);
         assert_eq!(l.how(tag, c), How::Over);
+    }
+
+    /// A question is open while there is a file of the name that follows "asks-on-screen:" in the command.
+    fn pretend_questions() {
+        crate::question::from(Box::new(|c| {
+            let f = c.split("asks-on-screen:").nth(1);
+            let f = f.and_then(|t| t.split_whitespace().next());
+            let there = f.is_some_and(|f| std::path::Path::new(f).exists());
+            there.then_some(7).into_iter().collect()
+        }));
+    }
+
+    #[test]
+    fn a_question_of_the_computer_itself_is_said_and_the_ai_hears_what_held_it() {
+        pretend_questions();
+        let f = std::env::temp_dir().join(format!("hidfi-on-screen-{}", std::process::id()));
+        std::fs::write(&f, "").unwrap();
+        // It was there before the command: only one that takes long is held by it
+        let r = start(&format!("run echo quick asks-on-screen:{}", f.display()));
+        assert!(r.said().contains("quick"));
+        assert!(
+            !r.rx.try_iter().any(|e| matches!(e, Event::OnScreen { .. })),
+            "a command that is done was not held"
+        );
+        r.t.tell(Tell::More {
+            text: format!("run sleep 5; cat /nowhere asks-on-screen:{}", f.display()),
+        });
+        loop {
+            match r.next() {
+                Event::OnScreen { open } => break assert!(open),
+                Event::StepDone { .. } => panic!("nobody was told"),
+                _ => {}
+            }
+        }
+        std::fs::remove_file(&f).unwrap();
+        assert_eq!(r.next(), Event::OnScreen { open: false }, "it was answered");
+        assert!(matches!(r.next(), Event::StepDone { code: 1, .. }));
+        let s = r.said();
+        assert!(s.contains("Without an Allow there"), "{s}");
+    }
+
+    #[test]
+    fn what_was_on_the_screen_before_is_not_about_this_command_at_first() {
+        let now = std::cell::RefCell::new(vec![1]);
+        let told = Arc::new(Mutex::new(vec![]));
+        let t = told.clone();
+        let out: Out = Arc::new(move |e| lock(&t).push(e));
+        let mut s = OnScreen::new(|| now.borrow().clone());
+        let ms = Duration::from_millis;
+        s.look(ms(600), &out);
+        assert!(lock(&told).is_empty(), "an old one");
+        now.borrow_mut().push(2);
+        s.look(ms(700), &out);
+        assert!(lock(&told).is_empty(), "not looked at so often");
+        s.look(ms(1200), &out);
+        assert_eq!(*lock(&told), [Event::OnScreen { open: true }], "a new one");
+        s.look(ms(1800), &out);
+        assert_eq!((lock(&told).len(), s.held), (1, ms(600)), "said once");
+        now.borrow_mut().pop();
+        s.look(ms(2400), &out);
+        assert_eq!(lock(&told).last(), Some(&Event::OnScreen { open: false }));
+        s.over(&out);
+        assert_eq!(lock(&told).len(), 2, "gone is said once");
+        s.look(OLD_QUESTION + ms(2400), &out);
+        assert_eq!(lock(&told).len(), 3, "held for long: also by an old one");
+        s.over(&out);
+        assert_eq!(lock(&told).len(), 4, "the command is over while it is open");
     }
 
     #[test]
@@ -3515,6 +3659,14 @@ for line in sys.stdin:
         lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "need_allow", "id": 1}));
         l.offer(tag, None, "something else");
         assert_ne!(l.conv(tag), first);
+        // Nor does a question of the computer itself, where nobody sits, keep everything away
+        l.put(tag, json!({"t": "asked_for", "text": "aloud"}), |_| None);
+        lock(&l.0).get_mut(&tag).unwrap().aloud = Some(Instant::now());
+        let held = l.conv(tag);
+        lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "on_screen", "open": true}));
+        assert!(!l.asks_aloud(tag), "no word at a Mini answers it");
+        l.offer(tag, None, "something else");
+        assert_ne!(l.conv(tag), held);
         lock(&l.0).remove(&tag);
     }
 

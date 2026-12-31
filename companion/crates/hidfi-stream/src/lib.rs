@@ -27,6 +27,7 @@ pub mod pattern;
 pub mod pipeline;
 #[cfg(target_os = "linux")]
 pub mod pulse;
+pub mod question;
 pub mod recipe;
 pub mod rtc;
 #[cfg(target_os = "macos")]

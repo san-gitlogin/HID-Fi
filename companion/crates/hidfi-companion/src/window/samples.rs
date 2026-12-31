@@ -586,7 +586,14 @@ pub fn all() -> Vec<(&'static str, View)> {
                 (5, (Last::Done, LAST_OK / 1000)),
             ]
             .into();
-            states.push(("minis-last-request", one(m)));
+            states.push(("minis-last-request", one(m.clone())));
+            m.tasks = Some(true);
+            m.last = [
+                (1, (Last::OnScreen, LAST_OK / 1000)),
+                (2, (Last::Stopped, LAST_OK / 1000)),
+            ]
+            .into();
+            states.push(("minis-question-on-screen", one(m)));
         }
         let mut m = minis(true, serde_json::json!([node(1, "0a0b0c000011", "Hall", "Upstairs", vec![thing("mic", "Microphone")])]), vec![
             ("0A0B0C000021", Else, false, None), ("0A0B0C000022", Else, true, None), ("0A0B0C000023", Else, false, Some((false, "This is an ESP32-S3, a HID-Fi's chip. A Mini needs an ESP32-C3. Nothing was changed."))), ("0A0B0C000011", Ours(1), false, None)]);

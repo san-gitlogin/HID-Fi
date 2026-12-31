@@ -133,6 +133,10 @@ pub struct MinisView {
     pub said: Said,
 }
 impl MinisView {
+    /// Something asked for at a Mini is held by a question that this computer itself shows on its screen.
+    pub fn on_screen(&self) -> bool {
+        self.last.values().any(|l| l.0 == line::Last::OnScreen)
+    }
     /// The Mini whose request for this computer waits for a person to allow such requests: its name.
     pub fn needs_ok(&self) -> Option<&str> {
         let (node, _) = self

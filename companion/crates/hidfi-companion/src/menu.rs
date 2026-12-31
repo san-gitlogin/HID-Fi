@@ -196,6 +196,7 @@ fn glance(v: &View) -> Vec<Glance> {
     if n > 0 {
         let (there, gone) = (heard(Seen::There), heard(Seen::Silent) + heard(Seen::Away));
         let (how, say) = match (there, gone) {
+            _ if v.minis.on_screen() => (How::Warn, "a question is on this screen".into()),
             _ if v.minis.needs_ok().is_some() => (How::Warn, "needs your OK".into()),
             (0, 0) => (How::None, "not heard yet".into()),
             (_, 0) if there >= n => (How::Near, "in reach".into()),

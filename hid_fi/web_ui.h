@@ -6147,7 +6147,7 @@ function talkOpen(pc,first,otherwise,still){
         TALK.pc=pc;TALK.ws=ws;TALK.puts=puts;TALK.putCb=null;TALK.tries=0;$('talkCard').hidden=false;
         if(first.t==='task'){$('taskAsk').value='';renderTasks();$('askOut').hidden=true;}
         if(first.t!=='task_since')$('talkCard').scrollIntoView({block:'nearest'});}     // asked from further down, too: the list of remembered tasks
-      if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=null;}
+      if(m.conv!==TALK.conv){TALK.conv=m.conv;TALK.ev=[];$('talkLog').textContent='';TALK.over=false;TALK.need=TALK.screen=null;}
       if(!TALK.ev.length)$('talkLog').textContent='';
       const follow=talkAtEnd();TALK.upto=m.upto;(m.events||[]).forEach(talkEvent);talkPaint();if(follow)talkFollow();
     };
@@ -6208,6 +6208,13 @@ function talkEvent(e){
     log.querySelectorAll('.tdot.run').forEach(i=>talkDot(i,'stop',true));
     log.appendChild(talkEl('p','tnote',TALK_END[e.reason]||('It could not go on'+(e.text?': '+e.text.slice(0,200):'.'))));
     TALK.busy=false;TALK.over=true;
+  }
+  // The computer itself asks something, for a permission say, and holds the command: only somebody at it can answer
+  if(TALK.screen&&e.reason!=='gone'){TALK.screen.remove();TALK.screen=null;}
+  if(e.t==='on_screen'&&e.open){
+    const c=TALK.screen=talkEl('div','tneed');c.setAttribute('role','status');
+    c.appendChild(talkEl('b','','A question is on the computer\'s screen'));
+    c.appendChild(talkEl('p','','The computer itself wants your permission for this. Choose there, then it goes on by itself.'));log.appendChild(c);buzz(20);
   }
   if(e.t!=='need_allow'&&e.t!=='need_answer'&&TALK.need)talkNeedOver('');   // answered, here or on another phone
 }
@@ -6401,13 +6408,13 @@ function talkStop(){
 function talkClose(){const w=TALK&&TALK.ws;TALK=null;if(w)try{w.close();}catch(e){}$('talkCard').hidden=true;$('talkLog').textContent='';talkBar();}
 function talkBar(){const b=$('talkBar');if(!b)return;const on=!!TALK&&!TALK.over&&(TALK.busy||TALK.need)&&curView!=='ai';
   if(b.hidden===on)b.hidden=!on;      // only when it changes: this runs in every tab switch, and a write costs a layout
-  if(on)$('talkBarText').textContent=TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
+  if(on)$('talkBarText').textContent=TALK.screen?'A question is on the computer\'s screen':TALK.need?aiName()+' needs an answer from you':aiName()+' is working on the computer';}
 function talkPaint(){
   if(!TALK)return;
   $('talkWho').textContent=TALK.waking?'HID-Fi':TALK.by?TALK.by:TALK.mine?'Remembered task':aiName();
   const st=$('talkState'),log=$('talkLog');let th=log.querySelector('.tthink');
-  const busy=TALK.busy&&!TALK.over,state=TALK.waking?'':!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need?'Needs you':busy?'Working\u2026':'';
-  st.textContent=state;st.className='talkstate'+(TALK.need?' need':busy?' busy':'');
+  const busy=TALK.busy&&!TALK.over,state=TALK.waking?'':!TALK.ws&&!TALK.over?'Reconnecting\u2026':TALK.need||TALK.screen?'Needs you':busy?'Working\u2026':'';
+  st.textContent=state;st.className='talkstate'+(TALK.need||TALK.screen?' need':busy?' busy':'');
   $('btnTalkStop').hidden=!busy;$('btnTalkClose').hidden=busy;$('talkCard').classList.toggle('live',busy);
   const think=busy&&!TALK.need&&!log.querySelector('.tdot.run');
   if(th&&!think)th.remove();

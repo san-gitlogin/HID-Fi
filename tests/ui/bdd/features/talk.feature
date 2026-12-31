@@ -49,6 +49,14 @@ Feature: A conversation with the computer's AI (docs/AI_NEXT.md)
     And I answer "Holiday plans"
     Then the computer is told {"t": "answer", "text": "Holiday plans"}
 
+  Scenario: The computer itself asks something on its screen, and the phone says where to look
+    When I ask the computer "how many documents do I have"
+    And a question comes up on the computer's own screen
+    Then the conversation reads "A question is on the computer's screen"
+    And "#talkState" reads "Needs you"
+    When the question on the computer's own screen is answered
+    Then the conversation does not read "A question is on the computer's screen"
+
   Scenario: Stop from any tab
     When I ask the computer "look at everything"
     And I open the "Media" tab

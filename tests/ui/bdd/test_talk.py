@@ -102,6 +102,18 @@ def asks(ctx, question, a, b):
     _until(ctx, lambda: question in _log(ctx), "the question is shown")
 
 
+@when("a question comes up on the computer's own screen")
+def on_screen(ctx):
+    _pc(ctx).happen({"t": "step", "n": _n(ctx), "why": "Look into the folder", "command": "ls", "kind": "look"}, {"t": "on_screen", "open": True})
+    ctx["ui"].idle(150)
+
+
+@when("the question on the computer's own screen is answered")
+def off_screen(ctx):
+    _pc(ctx).happen({"t": "on_screen", "open": False})
+    ctx["ui"].idle(150)
+
+
 @when(parsers.parse('I tap "{label}" in the conversation'))
 def tap_in(ctx, label):
     ctx["ui"].page.locator("#talkLog").get_by_role("button", name=label, exact=True).click()

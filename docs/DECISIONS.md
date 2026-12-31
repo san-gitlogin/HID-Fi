@@ -2143,3 +2143,23 @@ done, and every sentence with "tomorrow", "minutes" or "second" in it was taken 
 - `companion/crates/hidfi-companion/src/minis/talks.rs::c3_a_yes_given_before_does_not_cover_what_is_said_next`
 - `companion/crates/hidfi-companion/src/minis/talks.rs::e2_what_follows_belongs_to_the_conversation`
 - `companion/crates/hidfi-companion/src/minis/talks.rs::a5_a_time_in_it_does_not_make_it_the_homes`
+
+## D-82 · 2026-12-31 · A question on the computer's own screen is said where the person is
+
+**What happened:** "open my documents", said at a Mini, stood still for two minutes. macOS had asked on the screen whether HID-Fi may read that folder, and held the command. The Mini's light said
+"working", the dashboard too, the next requests were turned away as "busy", and nothing said where to look.
+
+**Decided:**
+- While a command runs, it is looked twice a second whether macOS shows a question of its own (question.rs: whose window it is, by where the program lies; never what is in it, and nothing is ever clicked).
+- Then the Mini's light asks, its card and the menu bar say that the question is on this screen, and the dashboard says "A question is on the computer's screen".
+- One that was open before the command counts only after 6 s: it may be about something else.
+- The time it is open is not the command's: the 2 minutes stand still meanwhile, 10 minutes at most. No word at a Mini answers it. After 30 s the next spoken request may have its place.
+- If the command fails after that, the AI is told why and that trying again does not help.
+- macOS only: neither Windows nor Linux holds a command this way.
+
+**Guarded by:**
+- `companion/crates/hidfi-stream/src/task.rs::a_question_of_the_computer_itself_is_said_and_the_ai_hears_what_held_it`
+- `companion/crates/hidfi-stream/src/task.rs::what_was_on_the_screen_before_is_not_about_this_command_at_first`
+- `companion/crates/hidfi-companion/src/minis/talks.rs::g1_a_question_on_the_computers_own_screen_is_said_everywhere`
+- `tests/ui/bdd/features/talk.feature: The computer itself asks something on its screen, and the phone says where to look`
+- `tests/board/test_talk_at_a_mini_hw.py::test_a_question_of_macos_on_the_screen_is_said_at_the_mini`

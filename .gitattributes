@@ -9,4 +9,5 @@ companion/crates/hidfi-stream/src/voice.html -text
 companion/crates/hidfi-mini/tests/vectors.txt -text
 companion/crates/hidfi-stt/models/** -text
 companion/mini-program/** -text
+tests/support/scripted_ai.py -text
 hid_fi/web_page.h linguist-generated -diff

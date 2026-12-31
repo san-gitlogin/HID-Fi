@@ -10,26 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Speaks to the hands as Claude Code does (task.rs). For each request: the first plan whose words are in it, its calls one after the
 /// other, then an answer with what came back. "Again: ..." are requests in the same conversation.
-const AI: &str = r#"#!/usr/bin/env python3
-import json, socket, sys, time
-a = sys.argv
-env = json.load(open(a[a.index("--mcp-config")+1]))["mcpServers"]["hidfi"]["env"]["HIDFI_HANDS"]
-port, tok = env.split(":")
-s = socket.create_connection(("127.0.0.1", int(port))); f = s.makefile("rw"); f.write(tok + "\n"); f.flush()
-open(a[0] + ".started", "a").write("x")
-for line in sys.stdin:
-    text = json.loads(line)["message"]["content"]
-    open(a[0] + ".told", "a").write(text + "\n")
-    said = []
-    plan = next((p for w, p in json.load(open(a[0] + ".json")) if w in text.lower()), [])
-    for name, *x in plan:
-        if name == "die": print("Please run /login", file=sys.stderr); sys.exit(1)
-        if name == "sleep": time.sleep(x[0]); continue
-        args = {"command": x[0], "why": "w"} if name == "run" else {"question": x[0], "choices": x[1]}
-        f.write(json.dumps({"id": 1, "name": name, "args": args}) + "\n"); f.flush()
-        said.append(json.loads(f.readline())["text"])
-    print(json.dumps({"type": "result", "is_error": False, "result": " | ".join(said) or "Done."}), flush=True)
-"#;
+const AI: &str = include_str!("../../../../../tests/support/scripted_ai.py");
 
 /// The words are what the test says they are.
 struct Written(Arc<Mutex<String>>);
@@ -230,6 +211,44 @@ fn a4_without_an_ai_it_is_said_and_not_silent() {
     let mut r = room_with(serde_json::json!([]), false);
     assert_eq!(r.says("open Chrome"), Some(Last::NoAi));
     assert_eq!(r.light(1), Some(How::Failed));
+}
+
+#[test]
+fn g1_a_question_on_the_computers_own_screen_is_said_everywhere() {
+    hidfi_stream::question::from(Box::new(|c| {
+        let f = c.split("asks-on-screen:").nth(1);
+        let f = f.and_then(|t| t.split_whitespace().next());
+        let there = f.is_some_and(|f| std::path::Path::new(f).exists());
+        there.then_some(7).into_iter().collect()
+    }));
+    let f = path("on-screen");
+    let _ = std::fs::remove_file(&f);
+    let run = format!(
+        "sleep 2; while test -e {0}; do sleep 0.1; done; echo 3 documents # asks-on-screen:{0}",
+        f.display()
+    );
+    let mut r = room(serde_json::json!([["documents", [["run", run]]]]));
+    r.says("how many documents do I have?");
+    r.until("it runs", |r| r.event("step").is_some());
+    // As macOS does it: the command causes the question, and stands still until somebody has chosen
+    std::fs::write(&f, "").unwrap();
+    r.shines(How::OnScreen);
+    assert_eq!(r.lines.last[&1].0, Last::OnScreen, "on its card");
+    let view = crate::minis::MinisView {
+        last: r.lines.last.clone(),
+        ..Default::default()
+    };
+    assert!(view.on_screen(), "and in the menu bar");
+    assert_eq!(r.event("on_screen").unwrap()["open"], true, "on a phone");
+    assert_eq!(
+        r.says("yes"),
+        Some(Last::NotUnderstood),
+        "no voice gives it"
+    );
+    std::fs::remove_file(&f).unwrap();
+    r.shines(How::Done);
+    assert_eq!(r.lines.last[&1].0, Last::Done);
+    assert!(r.answer().contains("3 documents"), "{}", r.answer());
 }
 
 #[test]
