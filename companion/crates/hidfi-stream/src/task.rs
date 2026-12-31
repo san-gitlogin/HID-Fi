@@ -3270,6 +3270,7 @@ for line in sys.stdin:
     }
 
     fn alone() -> (Arc<Shared>, std::sync::mpsc::Receiver<Event>) {
+        pretend_questions(); // this computer's own screen may have one: GitHub's Mac does (2027-01-01)
         let (tx, rx) = channel();
         let tx = Mutex::new(tx);
         let out: Out = Arc::new(move |e| {

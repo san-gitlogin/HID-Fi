@@ -1,5 +1,6 @@
 """A phone asks for the page and leaves the WiFi, or sends half a request: the keyboard and the mouse do not wait for it (D-69). Until v5.1 they
 stood still for 10 s and for 5 s, and for more than a second at every ordinary load. Nobody needs the PIN to ask for the page."""
+import gzip
 import hashlib
 import re
 import socket
@@ -67,7 +68,21 @@ def page(ip):
         got += b
     head, body = got.split(b"\r\n\r\n", 1)
     assert int(re.search(rb"Content-Length: (\d+)", head)[1]) == len(body), "it was cut off"
-    return body
+    assert b"Content-Encoding: gzip" in head         # compressed for everybody (D-74); every browser reads it
+    return gzip.decompress(body)
+
+
+def test_a_second_visit_fetches_nothing(board, ip):
+    k = ask(ip, 80, GET)
+    head = k.recv(400)
+    k.close()
+    mark = re.search(rb'ETag: ("\w+")', head)[1]
+    for m, code in ((mark, b"304"), (b'"another"', b"200")):
+        k = ask(ip, 80, b"GET / HTTP/1.1\r\nHost: x\r\nIf-None-Match: " + m + b"\r\n\r\n")
+        k.settimeout(10)
+        got = k.recv(4096)
+        k.close()
+        assert got.split()[1] == code and (code != b"304" or b"Content-Encoding" not in got), got[:200]
 
 
 def test_the_page_arrives_whole_and_the_keyboard_goes_on_meanwhile(board, ip):

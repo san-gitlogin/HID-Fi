@@ -568,6 +568,24 @@ def _timed_here(win):
         pytest.skip("WebKit's speed is judged on macOS, where the window runs in it")
 
 
+@given("the window counts the clocks it makes")
+def _count_clocks(win):
+    # The first one takes Windows 80 ms, and each toLocaleTimeString makes its own (GitHub's Windows, 2027-01-01)
+    win.open().evaluate("""() => { const D = Intl.DateTimeFormat; window.__clocks = 0; window.__own = 0;
+        Intl.DateTimeFormat = function (...a) { window.__clocks++; return new D(...a); };
+        const t = Date.prototype.toLocaleTimeString; window.__right = d => t.call(d, [], {hour: "2-digit", minute: "2-digit"});
+        for (const k of ["toLocaleTimeString", "toLocaleString", "toLocaleDateString"]) {
+            const was = Date.prototype[k]; Date.prototype[k] = function (...a) { window.__own++; return was.apply(this, a); }; } }""")
+
+
+@then("it has made 1 clock and the times are right")
+def _one_clock(win):
+    assert win.page.evaluate("[window.__clocks, window.__own]") == [1, 0]
+    at = next(n["last"]["at"] for n in win.states["minis-last-request"]["minis"]["nodes"] if n["last"])
+    right = win.page.evaluate("s => window.__right(new Date(s * 1000))", at)
+    assert right in win.page.evaluate("document.body.innerText + document.body.textContent"), right
+
+
 @then(parsers.parse("drawing took under {ms:d} ms"))
 def _draw_time(win, ms):
     _timed_here(win)

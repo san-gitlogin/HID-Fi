@@ -58,6 +58,13 @@ fn room(plan: Value) -> Room {
     room_with(plan, true)
 }
 fn room_with(plan: Value, has_ai: bool) -> Room {
+    // Never the real screen of this computer: it may have a question of its own
+    hidfi_stream::question::from(Box::new(|c| {
+        let f = c.split("asks-on-screen:").nth(1);
+        let f = f.and_then(|t| t.split_whitespace().next());
+        let there = f.is_some_and(|f| std::path::Path::new(f).exists());
+        there.then_some(7).into_iter().collect()
+    }));
     static N: AtomicU64 = AtomicU64::new(0xA11C_0000);
     let (d, f) = (dir(), Fake::default());
     with_home(d.path());
@@ -223,12 +230,6 @@ fn a4_without_an_ai_it_is_said_and_not_silent() {
 
 #[test]
 fn g1_a_question_on_the_computers_own_screen_is_said_everywhere() {
-    hidfi_stream::question::from(Box::new(|c| {
-        let f = c.split("asks-on-screen:").nth(1);
-        let f = f.and_then(|t| t.split_whitespace().next());
-        let there = f.is_some_and(|f| std::path::Path::new(f).exists());
-        there.then_some(7).into_iter().collect()
-    }));
     let f = path("on-screen");
     let _ = std::fs::remove_file(&f);
     let run = format!(

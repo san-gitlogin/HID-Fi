@@ -1062,6 +1062,12 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-there-or-not"
     Then the window does not read "was asked for something on this computer"
 
+  Scenario: The time of the last request is written with one clock, however many Minis there are
+    Given the window counts the clocks it makes
+    When the app shows "looking"
+    And the app shows "minis-last-request" 5 times with new round trips
+    Then it has made 1 clock and the times are right
+
   Scenario: Before a Mini is set up it is said which HID-Fi it will work with
     When the app shows "mini-new"
     And I click "Set it up"

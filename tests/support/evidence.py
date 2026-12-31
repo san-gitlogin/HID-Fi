@@ -60,6 +60,8 @@ MUST_PASS = (
     "test_a_look_restarts_nothing.py::test_opening_a_minis_port_does_not_restart_it",                # D-71
     "test_gone_phone.py::test_a_phone_that_is_gone_holds_nobody_up",                                 # D-69
     "test_gone_phone.py::test_the_page_arrives_whole_and_the_keyboard_goes_on_meanwhile",
+    "test_gone_phone.py::test_a_second_visit_fetches_nothing",                                       # D-74
+    "test_term_wrapper.py::test_no_single_wrong_key_gets_past_the_check",                            # D-84
     "test_overload.py::test_a_task_that_hangs_is_found_after_a_minute",
     "test_mini_build.py::test_packed_and_signed_it_passes_the_release_check_and_the_test_build_does_not",
 )
