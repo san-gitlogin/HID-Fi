@@ -185,6 +185,8 @@ pub enum Last {
     Begun,
     /// Something for this computer, which could not take it now.
     Busy,
+    /// Another Mini heard the same, and did it.
+    Twin,
     /// Something for a computer, and the HID-Fi's USB is not in this one.
     Elsewhere,
 }
@@ -361,6 +363,7 @@ impl Lines {
             | Heard::Task(at, _)
             | Heard::Stop(at)
             | Heard::Asks(at)
+            | Heard::Twin(at)
             | Heard::Refused(at)) = h;
             if let Heard::Asks(_) = h {
                 if self.busy.contains_key(&at) {
@@ -387,6 +390,12 @@ impl Lines {
                     self.last.insert(node, (Last::NoYes, clock()));
                     home.finish(line, node, 1, now);
                     sign(home, line, node, How::Failed, now);
+                    continue;
+                }
+                Heard::Twin(_) => {
+                    log::info!("Mini {node}: the same voice as at another Mini, which does it");
+                    self.last.insert(node, (Last::Twin, clock()));
+                    home.finish(line, node, 2, now); // its light goes out, and that is all
                     continue;
                 }
                 Heard::Nothing(_) => {

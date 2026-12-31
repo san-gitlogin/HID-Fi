@@ -829,9 +829,13 @@ struct Talk {
     seen: Instant,
     /// `seen` is a dashboard's look, not only its beginning.
     watched: bool,
+    /// Asked for aloud at a Mini, and when.
+    aloud: Option<Instant>,
 }
 
 /// Without anyone looking for this long, a conversation is over (Claude's process is not kept for nobody).
+/// So long a question of a task that was asked for aloud keeps the next one away.
+const ANSWER_ALOUD: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 30 });
 const FORGET: Duration = Duration::from_secs(900);
 /// How often that is looked at.
 const SWEEP: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 60_000 });
@@ -865,14 +869,25 @@ impl Live {
     /// `begin` otherwise, with the same questions. False: something is going on, or no AI is here.
     /// -> the conversation, for [`Live::how`].
     pub fn offer(&self, tag: u64, start: Option<Start>, request: &str) -> Option<u32> {
-        if self.busy(tag) {
+        if self.busy(tag) && !self.left(tag) {
             return None;
         }
         self.begin(tag, start, request, false);
-        let m = lock(&self.0);
-        let k = m.get(&tag)?;
+        let mut m = lock(&self.0);
+        let k = m.get_mut(&tag)?;
+        k.aloud = Some(Instant::now());
         let begun = lock(&k.log).last().is_none_or(|e| e["t"] != "ended");
         begun.then_some(k.conv)
+    }
+
+    /// Also asked for aloud, and it has waited a while for a yes that nobody gives: the next request may have its place. One
+    /// forgotten question had turned 47 requests away.
+    fn left(&self, tag: u64) -> bool {
+        let (conv, since) = match lock(&self.0).get(&tag) {
+            Some(k) => (k.conv, k.aloud),
+            None => return false,
+        };
+        since.is_some_and(|t| t.elapsed() >= ANSWER_ALOUD) && self.how(tag, conv) == How::Asks
     }
 
     /// How that conversation stands, for whoever asked aloud and has no screen. Gone, stopped or replaced by another: `Over`.
@@ -950,6 +965,7 @@ impl Live {
             tag,
             Talk {
                 conv: N.fetch_add(1, Ordering::SeqCst),
+                aloud: None,
                 task,
                 log,
                 seen: Instant::now(),
@@ -3354,11 +3370,25 @@ for line in sys.stdin:
         let mine = l.conv(tag);
         assert_eq!(l.offer(tag, None, "something else"), None);
         assert_eq!(l.conv(tag), mine, "the phone's goes on");
+        lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "need_allow", "id": 1}));
+        assert_eq!(
+            l.offer(tag, None, "something else"),
+            None,
+            "also while it asks"
+        );
         assert!(l.halt(tag), "and it can be stopped by voice");
         lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "said", "text": "done"}));
         assert!(!l.halt(tag), "over: nothing to stop");
         l.offer(tag, None, "something else");
         assert_ne!(l.conv(tag), mine, "after its answer the next one may come");
+        // Asked for aloud, and a question of it that nobody answers: the next one has its place
+        l.put(tag, json!({"t": "asked_for", "text": "aloud"}), |_| None);
+        lock(&l.0).get_mut(&tag).unwrap().aloud = Some(Instant::now());
+        let first = l.conv(tag);
+        assert_eq!(l.offer(tag, None, "something else"), None, "it works");
+        lock(&lock(&l.0).get(&tag).unwrap().log).push(json!({"t": "need_allow", "id": 1}));
+        l.offer(tag, None, "something else");
+        assert_ne!(l.conv(tag), first);
         lock(&l.0).remove(&tag);
     }
 

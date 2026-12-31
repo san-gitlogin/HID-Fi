@@ -38,6 +38,8 @@ fn enough(s: &Stop) -> bool {
 const UNPLUGGED: &str = "The Mini was unplugged.";
 /// A chip without a program is away from the bus for less than this.
 const BLINK: Duration = Duration::from_millis(400);
+/// An empty chip starts again and again; it is asked no more often than this.
+const RETRY: Duration = Duration::from_secs(20);
 /// How often the cables are looked at.
 const TURN: Duration = Duration::from_millis(700);
 /// How often the lines to the HID-Fis are looked at, while there is one.
@@ -523,6 +525,7 @@ impl Worker {
                     house: None,
                     lines: Default::default(),
                     looked: None,
+                    asked: BTreeMap::new(),
                     saved: None,
                     not_opened: None,
                     ours: vec![],
@@ -579,6 +582,8 @@ struct Run {
     house: Option<Home>,
     lines: line::Lines,
     looked: Option<Instant>,
+    /// When each cable was asked last who is there.
+    asked: BTreeMap<String, Instant>,
     /// The addresses of the home's HID-Fis, as of the last look: the lines ask twenty times a second.
     saved: Option<(String, String)>,
     not_opened: Option<String>,
@@ -743,6 +748,7 @@ impl Run {
     fn ask(&mut self, c: &Chip) {
         let (tx, rx) = channel();
         self.asking.insert(c.mac.clone(), rx);
+        self.asked.insert(c.mac.clone(), Instant::now());
         let mac = c.mac.clone();
         let (cables, c, t0) = (self.cables.clone(), c.clone(), self.t0);
         let plain = self.house.as_mut().map(|h| h.house().plain());
@@ -1018,7 +1024,15 @@ impl Run {
                 && !self.asking.contains_key(&c.mac);
             match self.seen.get(&c.mac) {
                 // Plugged in again: it is asked anew, and its card stays meanwhile. Not the empty ones, that come and go all the time
-                Some(e) if back.contains(&c.mac) && idle && e.is != OnCable::Else => self.ask(&c),
+                // so often: those only after a while. (A board that got its program from elsewhere stayed "without a program" for ever.)
+                Some(e)
+                    if back.contains(&c.mac)
+                        && idle
+                        && (e.is != OnCable::Else
+                            || self.asked.get(&c.mac).is_none_or(|t| t.elapsed() >= RETRY)) =>
+                {
+                    self.ask(&c)
+                }
                 Some(_) => {}
                 None => {
                     // Not shown while it is asked: most boards on a desk are not Minis.
@@ -1595,7 +1609,17 @@ impl Run {
             None
         };
         match d {
-            Do::Rename { node, name, room } => h.house().rename(node, name.trim(), room.trim()),
+            Do::Rename { node, name, room } => {
+                // What was said about it has its old name
+                for c in self
+                    .seen
+                    .values_mut()
+                    .filter(|c| c.is == OnCable::Ours(node))
+                {
+                    c.note = None;
+                }
+                h.house().rename(node, name.trim(), room.trim())
+            }
             Do::Shortcut {
                 node,
                 button,

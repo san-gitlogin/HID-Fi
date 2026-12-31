@@ -1154,6 +1154,99 @@ fn without_a_speech_model_a_call_is_let_go_at_once() {
     );
 }
 
+/// Two Minis in one room (D-80). Each voice is a tone that gets louder and softer; the high one is written down as `.1`, the low one as `.0`.
+struct Tones(&'static str, &'static str);
+impl hidfi_mini::judge::Engine for Tones {
+    fn spoken(&mut self, x: &[f32]) -> Vec<(f32, f32)> {
+        let end = x.iter().rposition(|v| v.abs() > 0.05).unwrap_or(0);
+        vec![(0.2, end as f32 / 16e3)]
+    }
+    fn write(&mut self, x: &[f32], _: &str) -> String {
+        let turns = x
+            .windows(2)
+            .filter(|w| w[0].signum() != w[1].signum())
+            .count();
+        let high = turns as f32 / (x.len() as f32 / 16e3) > 900.0;
+        format!("Hi ESP, {}", if high { self.1 } else { self.0 })
+    }
+}
+/// What becomes of two calls, `apart` pieces of 20 ms one after the other, with the same rhythm or another.
+fn two_minis(low: &'static str, high: &'static str, same: bool, apart: u16) -> Vec<ear::Heard> {
+    let e = ear::Ear::start(Box::new(move || Some(Box::new(Tones(low, high)))));
+    let (a, b) = ((0, 1, 7), (0, 2, 9));
+    let sound = |at, tone: f32, step: usize| {
+        for place in 0..260u16 {
+            let i = place as usize;
+            let loud = if (50..180).contains(&i) {
+                300.0 + 6000.0 * ((i * step * 7919 / 5) % 97) as f32 / 97.0
+            } else {
+                2.0
+            };
+            let of = |k| ((i * 320 + k) as f32 * tone * std::f32::consts::TAU / 16e3).sin();
+            let pcm = Some((0..320).map(|k| (loud * of(k)) as i16).collect());
+            e.tx.send(ear::In::Sound { at, place, pcm }).unwrap();
+        }
+    };
+    e.tx.send(ear::In::Open { at: a, word: 70 }).unwrap();
+    std::thread::sleep(Duration::from_millis(20 * apart as u64));
+    e.tx.send(ear::In::Open { at: b, word: 70 }).unwrap();
+    sound(a, 200.0, 1);
+    sound(b, 1000.0, if same { 1 } else { 3 });
+    let mut out: Vec<_> = (0..2)
+        .map(|_| {
+            e.rx.recv_timeout(Duration::from_secs(20))
+                .expect("both end")
+        })
+        .collect();
+    out.sort_by_key(|h| format!("{h:?}"));
+    out
+}
+#[test]
+fn one_voice_at_two_minis_is_one_request_and_two_voices_are_two() {
+    use ear::Heard::*;
+    let n = |h: &[ear::Heard]| {
+        let tasks = h.iter().filter(|x| matches!(x, Task(..))).count();
+        (tasks, h.iter().filter(|x| matches!(x, Twin(..))).count())
+    };
+    let r = two_minis("open Chrome", "open Chrome", true, 0);
+    assert_eq!(n(&r), (1, 1), "{r:?}");
+    let r = two_minis("open Chrome", "open crumb", true, 2);
+    assert_eq!(n(&r), (1, 1), "misheard at one of them: {r:?}");
+    let r = two_minis("open Chrome", "how late is it", false, 0);
+    assert_eq!(n(&r), (2, 0), "two people at once: {r:?}");
+    // The one Mini did not understand it: then the other one does it
+    let r = two_minis("", "open Chrome", true, 0);
+    assert_eq!(n(&r), (1, 0), "{r:?}");
+}
+#[test]
+fn a_lamp_that_is_not_there_is_no_work_for_the_computer() {
+    let at = (0, 1, 7);
+    let no = [serde_json::json!({"is": "unknown"})];
+    for t in [
+        "turn on the kitchen light",
+        "Please switch off the fan.",
+        "close the curtains",
+    ] {
+        assert_eq!(
+            ear::meant(at, t, &no, None),
+            ear::Heard::Orders(at, vec![]),
+            "{t}"
+        );
+    }
+    for t in [
+        "open Chrome",
+        "turn on the light app",
+        "close this window",
+        "play some music",
+        "open the lamp page",
+    ] {
+        assert!(
+            matches!(ear::meant(at, t, &no, None), ear::Heard::Task(..)),
+            "{t}"
+        );
+    }
+}
+
 #[test]
 fn what_is_the_homes_and_what_is_the_computers() {
     let at = (0, 1, 7);

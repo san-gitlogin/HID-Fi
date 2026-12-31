@@ -790,6 +790,7 @@ fn became(l: crate::minis::line::Last) -> &'static str {
         Begun => "begun",
         Busy => "busy",
         Elsewhere => "elsewhere",
+        Twin => "twin",
     }
 }
 
