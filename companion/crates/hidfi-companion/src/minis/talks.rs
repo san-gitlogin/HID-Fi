@@ -106,15 +106,7 @@ impl Room {
     fn says_at(&mut self, node: i32, text: &str) -> Option<Last> {
         *self.words.lock().unwrap() = text.into();
         self.calls += 1;
-        let before = self.told().len();
-        let last = self.lines.call(&mut self.home, node, self.calls, self.t0);
-        // On a busy computer a quick AI is done, or asks, before this looks: it had begun all the same
-        // (what it was told since may be the request of the other Mini)
-        let words = text.trim_end_matches(['.', '?', '!']);
-        if last.is_some() && self.told().iter().skip(before).any(|t| t.contains(words)) {
-            return Some(Last::Begun);
-        }
-        last
+        self.lines.call(&mut self.home, node, self.calls, self.t0)
     }
     fn light(&self, node: i32) -> Option<How> {
         LIGHTS.with(|l| l.borrow().iter().rev().find(|x| x.0 == node).map(|x| x.1))

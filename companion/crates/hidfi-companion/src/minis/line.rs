@@ -468,6 +468,8 @@ impl Lines {
                     // Not allowed here, or not this computer's HID-Fi: another computer may
                     home.finish(line, node, taken(task.is_some(), mine), now);
                     if let Some(task) = task {
+                        #[cfg(test)]
+                        BEGAN.with(|b| b.borrow_mut().push(node));
                         self.asked.retain(|a| (a.line, a.node) != (line, node));
                         sign(home, line, node, How::Working, now);
                         self.asked.push(Asked {
@@ -689,6 +691,8 @@ impl Lines {
 thread_local! {
     /// What the Minis' lights were told, for tests: Mini, what.
     pub static LIGHTS: std::cell::RefCell<Vec<(i32, How)>> = const { std::cell::RefCell::new(vec![]) };
+    /// The Minis whose request, answer or "and ..." went to this computer's AI.
+    static BEGAN: std::cell::RefCell<Vec<i32>> = const { std::cell::RefCell::new(vec![]) };
 }
 /// Lines without a HID-Fi at the other end: what was heard goes in, and what becomes of it can be looked at (minis/talks.rs).
 #[cfg(test)]
@@ -734,6 +738,10 @@ impl Lines {
         let end = Instant::now() + Duration::from_secs(60);
         while self.busy.contains_key(&at) && Instant::now() < end {
             self.pump(home, t0);
+        }
+        // A quick AI is done, or asks, before this looks (a busy computer, 2027-01-01): it had begun all the same
+        if BEGAN.with(|b| b.borrow_mut().drain(..).any(|n| n == node)) {
+            return Some(Last::Begun);
         }
         self.last.get(&node).map(|l| l.0)
     }
