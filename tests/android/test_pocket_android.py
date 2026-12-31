@@ -189,7 +189,7 @@ def launch(uri=None):
     time.sleep(1)
 
 
-def link(computer="Santhu’s MacBook", ai="Claude", boards=(("68EE8F4C39EC", "Desk"), ("DCB4D909F7C8", "Studio & <Lab>"))):
+def link(computer="Jordan’s MacBook", ai="Claude", boards=(("68EE8F4C39EC", "Desk"), ("DCB4D909F7C8", "Studio & <Lab>"))):
     """The hand-off the Companion's setup page makes (pocket::android_link), as hidfi://add."""
     q = [("v", "1"), ("c", computer)] + ([("ai", ai)] if ai else [])
     q += [("b", f"{m}|{label}|esp-hid-{m[6:].lower()}.local") for m, label in boards]
@@ -205,7 +205,7 @@ def test_with_no_boards_it_says_how_to_add_them(fresh):
 
 def test_the_companions_link_adds_the_boards_after_saying_what_it_adds(fresh):
     launch(link())
-    wait_for("Add 2 boards from Santhu’s MacBook?")
+    wait_for("Add 2 boards from Jordan’s MacBook?")
     wait_for("Studio & <Lab>")                      # a name is text, shown as given
     wait_for("No PIN or password comes to this phone")
     tap("Add")

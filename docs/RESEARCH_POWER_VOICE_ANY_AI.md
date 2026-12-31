@@ -76,7 +76,7 @@ types it into a terminal. Installed on this Mac: `claude`; `ollama` (unused - th
 are installed (`command -v`) and signed in (a no-cost `--version`/status check, never a paid prompt). Ask builds the
 same request for whichever is chosen; the answer is parsed the same way (the CLIs' JSON where available). What each
 AI may do stays as today: it proposes commands, the person taps to run them; read-only steps can run without asking
-only when the person switched that on. The dashboard says which AI answered ("Gemini on SANTHOSH's MacBook Pro").
+only when the person switched that on. The dashboard says which AI answered ("Gemini on JONATHAN's MacBook Pro").
 
 **Update 2026-12-16 - Gemini CLI is retired for personal accounts.** Signing in said "This client is no longer
 supported for Gemini Code Assist for individuals ... migrate to the Antigravity suite". Google stopped serving Gemini

@@ -502,7 +502,7 @@ Being honest about the boundaries:
 ## Updates
 
 **Support.** Security fixes are released for the latest version. This is
-committed until at least <!--support-until-->2027-12-28<!--/support-until-->; the
+committed until at least <!--support-until-->2028-01-01<!--/support-until-->; the
 date moves with every release, and an end of support will be announced here
 first.
 

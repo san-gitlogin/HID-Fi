@@ -599,7 +599,7 @@ mod tests {
         for c in [
             "CTRL+GUI+Q",
             "Apple > Shut Down…",
-            "Apple > Log Out Santhosh…",
+            "Apple > Log Out Jonathan…",
         ] {
             assert!(
                 super::quit_guard(c, "Finder", Some(since + 50.0), since).is_some(),

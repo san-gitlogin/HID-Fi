@@ -32,7 +32,7 @@ designer would, against HID-Fi's own look (the `:root` tokens and the SVG sprite
 | 1 | Everywhere | Green and red filled buttons beside blue ones: Unlock / Lock / Unlock, Start / End, Start / Stop, Set PIN / Turn off, Save, Send, Type, Open, Run | 1 | fixed |
 | 2 | Every tab, Settings most | 106 help paragraphs, some 10+ lines; Settings is 8 screens on a phone | 2 | fixed |
 | 3 | Settings > Computer | "Signals seen: string reads x10 (re-reads x5) - SET_IDLE x1 - ... indices 0,0,0,..." | 3 | fixed |
-| 4 | Session > Saved PCs; AI > Terminal; Settings | "Office PC (Win...", "SANTHOSH's Ma...", "Recommended: choose your own pass...", "switching is inst...", placeholder "Name, as the computer's sear..." | 4 | fixed |
+| 4 | Session > Saved PCs; AI > Terminal; Settings | "Office PC (Win...", "JONATHAN's Ma...", "Recommended: choose your own pass...", "switching is inst...", placeholder "Name, as the computer's sear..." | 4 | fixed |
 | 5 | Keyboard | F1-F12 as 7 + 5; a full-width green Enter louder than the keyboard | 1, 5 | fixed |
 | 6 | Keys > shortcuts | Combos split mid-way ("Cmd + Shift +" / "G"); chips sit high in one tile, low in the next | 5 | fixed |
 | 7 | Trackpad | "...wants to share its screen" sits over the header for seconds, with a success tick | 6 | fixed |

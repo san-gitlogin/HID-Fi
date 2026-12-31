@@ -26,7 +26,7 @@ pub type Recognise = Arc<dyn Fn(&[u8]) -> Result<String, String> + Send + Sync>;
 pub struct Voice {
     pub tls: Arc<rustls::ServerConfig>,
     pub recognise: Recognise,
-    /// This computer's name, shown on the page ("Voice on SANTHOSH's MacBook Pro").
+    /// This computer's name, shown on the page ("Voice on JONATHAN's MacBook Pro").
     pub name: String,
 }
 

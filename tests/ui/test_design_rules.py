@@ -99,7 +99,7 @@ def test_a_notice_has_no_coloured_edge_and_room_to_breathe(browser):
     try:
         for kind in ("ok", "bad", "info", "warn"):
             got = page.evaluate("""k => { document.getElementById('toasts').innerHTML = '';
-              toast('SANTHOSH\\u2019s MacBook Pro wants to share its screen with this phone now', k);
+              toast('JONATHAN\\u2019s MacBook Pro wants to share its screen with this phone now', k);
               const t = document.querySelector('.toast'), c = getComputedStyle(t), s = t.querySelector('span'),
                     b = t.getBoundingClientRect(), x = s.getBoundingClientRect(), i = t.querySelector('.seal').getBoundingClientRect();
               return {edges: new Set(['Left','Right','Top','Bottom'].map(e => c['border'+e+'Width'] + c['border'+e+'Color'])).size,

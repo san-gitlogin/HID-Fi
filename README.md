@@ -39,7 +39,16 @@ no rights to install anything on.
 
 ---
 
-## New in 6.0
+## New in 6.1
+
+- **A safety fix, please update.** When HID-Fi types a command into a terminal, your computer now runs it only if every letter arrived right. Until 6.0 it
+  only checked the length.
+- **The dashboard opens about three times as fast,** and at once on the second visit.
+- **The Companion's window is new:** every HID-Fi and every Mini as it looks, with how it is at a glance. "Blink" shows which one it is, and Cancel is everywhere.
+- **Minis hear better,** also when you speak loudly or close to them, and you can have a conversation: "Which folder?" "Hi ESP, Downloads".
+- **When something does not work, it says why:** a request your settings do not allow, a question that macOS shows on the computer's screen, a HID-Fi that was reset.
+
+### New in 6.0: HID-Fi Mini
 
 <img src="docs/assets/screens/26-minis.png" width="230" align="right" alt="The Minis page on the dashboard: rooms, microphones, lamps">
 
@@ -89,7 +98,7 @@ tour of the dashboard.
 
 ## Contents
 
-- [New in 6.0](#new-in-60)
+- [New in 6.1](#new-in-61)
 - [See it in two minutes](#see-it-in-two-minutes)
 - [Watch the build](#watch-the-build)
 - [What it does](#what-it-does)
@@ -445,7 +454,7 @@ by cable the boards that cannot update over WiFi (once, for boards from v4.0.4 a
 earlier). Details: [SECURITY.md](SECURITY.md#updates).
 
 Security fixes are released for the latest version. This is committed until at
-least <!--support-until-->2027-12-28<!--/support-until-->; the date moves with
+least <!--support-until-->2028-01-01<!--/support-until-->; the date moves with
 every release, and an end of support will be announced here first.
 
 ## Your board's password, PIN and recovery

@@ -279,7 +279,7 @@ pub fn menu_items(st: &Setup) -> Vec<String> {
     if let Some(ai) = &st.ai {
         for b in &st.boards {
             // One board: just "Ask Claude" - the question names the computer; a phone's menu cut
-            // "Ask Claude on SANTHOSH'..." (seen on the iPhone, 2026-12-19).
+            // "Ask Claude on JONATHAN'..." (seen on the iPhone, 2026-12-19).
             v.push(if st.boards.len() == 1 {
                 format!("Ask {ai}")
             } else {
@@ -988,7 +988,7 @@ mod tests {
                     firmware: "v4.8.1".into(),
                 })
                 .collect(),
-            computer: "Santhu\u{2019}s MacBook".into(),
+            computer: "Jordan\u{2019}s MacBook".into(),
             ai: ai.then(|| "Claude".into()),
         }
     }
@@ -997,7 +997,7 @@ mod tests {
     fn the_android_link_carries_each_board_exactly_and_nothing_else() {
         let l = android_link(&setup(true, 2));
         assert!(
-            l.starts_with("intent://add?v=1&c=Santhu%E2%80%99s%20MacBook&ai=Claude&b="),
+            l.starts_with("intent://add?v=1&c=Jordan%E2%80%99s%20MacBook&ai=Claude&b="),
             "{l}"
         );
         // "Studio & <Desk>" survives as one value: & and | are encoded inside it.

@@ -913,7 +913,7 @@ happening, make going back to the dashboard easy; the Companion updated too; a t
   button (and Escape) back; steps Ready / Listening / Understanding / Sent with a level meter and timer; hold to talk OR
   tap to start / tap to stop (30 s cap); "You said" with Use it / Say again; Recent (last five); "Go back to the dashboard
   by itself" on by default - the dashboard closes the tab it opened (Safari will not let a tab close itself); errors say
-  what to do; names the computer ("on SANTHOSH's MacBook Pro"). A phone on its side keeps the button and the status line
+  what to do; names the computer ("on JONATHAN's MacBook Pro"). A phone on its side keeps the button and the status line
   above the fold. When the browser blocks the tab, the dashboard offers one tap ("Open voice") and still holds the tab.
 - **Companion window (aec0e86):** the computer's card says "Voice is ready" / "getting ready: downloading the speech
   model once (148 MB)" / "not available: why"; two new golden window states.

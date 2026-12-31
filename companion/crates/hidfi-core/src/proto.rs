@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn names_are_bounded_and_printable() {
-        assert_eq!(clean_name("  Santhu's MacBook\n"), "Santhu's MacBook");
+        assert_eq!(clean_name("  Jordan's MacBook\n"), "Jordan's MacBook");
         assert_eq!(clean_name(""), "Computer");
         assert_eq!(clean_name("\u{7}\u{8}"), "Computer");
         let long = "é".repeat(40);

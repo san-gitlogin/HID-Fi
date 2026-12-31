@@ -7,7 +7,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## v6.1 - not released yet
+## v6.1 - 2027-01-01
 
 - **The dashboard opens quickly, also on a busy WiFi** (D-74). It goes out compressed, 192 KB instead of 628 KB, and a browser that has it only asks whether it is
   still the same. Before, every visit fetched all of it: up to 29 seconds on a full network, or not at all. HID-Fi's program is 14 % smaller with it, and updates shorter.
@@ -21,7 +21,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **A Mini whose microphone's L/R wire goes to pin 10 hears properly** (D-79, the Mini's program 1.0.2). Pin 10 was left open, the microphone changed sides all the time, and 72 % of
   the sound was missing: it rarely woke, and hardly ever understood. A loose L/R wire is noticed now.
 - **A command that HID-Fi types and that arrives with a wrong letter never runs** (D-84). The computer only checked how long it was, so some changed commands were run.
-  Now a checksum decides, and the command is typed again.
+  Now a checksum decides, and the command is typed again. Every version from v4.7 to v6.0 had this: please update.
 - **A HID-Fi that was reset finds its way back into your home** (D-83): the Companion says that it has forgotten the home and connects it again with one click. Before, it was still
   counted as connected, the Minis did nothing, and nothing said why. Names, rooms and shortcuts stay.
 - **"Control this computer by voice"** has a place of its own above the Minis; before, it was a small switch with a name that said little.
@@ -38,6 +38,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **A HID-Fi that lies in a drawer no longer costs the home network a search every five minutes for ever**: the searches get rarer, up to one an hour.
 - **HID-Fi's logo in the menu bar and the taskbar** can be seen on any background, and a light at its corner says how things are, with a colour and a shape for each state. The menu begins with a summary: each HID-Fi, and the
   Minis together, with a picture and how they are.
+- **On Linux**, a message from another program could stop the Companion's tray (zbus and zvariant, three security notices): updated.
 
 ## v6.0 - 2026-12-31
 

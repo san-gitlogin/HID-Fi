@@ -85,9 +85,9 @@ PAGE_STATES = [(f"tab {v}", f"go('{v}')", "") for v in VIEWS] + [
      "$('talkCard').hidden=false;$('talkLog').textContent='';[{t:'asked_for',text:'find lofi beats in Spotify'},"
      "{t:'need_allow',id:7,why:'Search for it',command:'press CTRL+L\\ntype \"https://www.youtube.com/results?search_query=lofi+beats+to+study\"\\npress ENTER',once:true,what:'press'}]"
      ".forEach(talkEvent);talkPaint()", "talkClose()"),
-    ("ai waking", "go('ai');wakeThen({id:'x',name:'SANTHOSH\\'s MacBook Pro',wake:false},false,'turn on my pc and play the latest live stream of THE NBX',null)", "talkClose()"),
+    ("ai waking", "go('ai');wakeThen({id:'x',name:'JONATHAN\\'s MacBook Pro',wake:false},false,'turn on my pc and play the latest live stream of THE NBX',null)", "talkClose()"),
     ("ai asleep tasks", "go('ai');$('mineBox').hidden=false;$('mineAsleep').hidden=false;"
-     "$('mineAsleepText').textContent='SANTHOSH\\'s MacBook Pro is asleep. Your remembered tasks are kept there.'", "$('mineAsleep').hidden=true;$('mineBox').hidden=true"),
+     "$('mineAsleepText').textContent='JONATHAN\\'s MacBook Pro is asleep. Your remembered tasks are kept there.'", "$('mineAsleep').hidden=true;$('mineBox').hidden=true"),
     ("ai question", "go('ai');TALK={conv:1,upto:9,ev:[],need:null,busy:true,over:false,tries:0,ws:{send(){},close(){}},pc:{}};"
      "$('talkCard').hidden=false;$('talkLog').textContent='';[{t:'asked_for',text:'remove the old one'},"
      "{t:'need_answer',id:1,question:'There are two older links. Which one should go?',choices:['The one from Monday','The one from last week','Both of them']}]"
@@ -108,10 +108,10 @@ SHEET_STATES = [
     ("sheet voice heard", "go('pad');VOICE_FROM='pad';voiceHeard('show me my IP address and disk space')"),
     ("sheet voice heard none", "go('screen');VOICE_FROM='screen';voiceHeard('rename my holiday photos by the date taken')"),
     ("sheet voice heard running", "go('pad');VOICE_FROM='pad';taskBanner('Disk space');voiceHeard('empty the trash')"),
-    ("sheet which computer", "asleep=cb=>cb({pcs:[{id:'a',name:'SANTHOSH\\'s MacBook Pro',wake:true},{id:'b',name:'Living room PC',wake:true}],usb:false});"
+    ("sheet which computer", "asleep=cb=>cb({pcs:[{id:'a',name:'JONATHAN\\'s MacBook Pro',wake:true},{id:'b',name:'Living room PC',wake:true}],usb:false});"
      "wakeOr('x',null,()=>{})"),
     ("sheet voice shown", "go('pad');VOICE_FROM='pad';voiceShow('play the newest stream of my favourite channel')"),
-    ("sheet voice needs update", "voiceNeedsUpdate('SANTHOSH\\'s MacBook Pro')"),
+    ("sheet voice needs update", "voiceNeedsUpdate('JONATHAN\\'s MacBook Pro')"),
     ("sheet action", "quickEditor(0)"),
     ("sheet macro", "macroEditor(0)"),
     ("sheet text shortcut", "textEditor(-1,{n:'',i:'keycap',t:'text',v:''})"),

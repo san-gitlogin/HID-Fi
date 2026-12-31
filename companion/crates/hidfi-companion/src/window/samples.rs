@@ -48,7 +48,7 @@ pub fn view(boards: Vec<BoardView>) -> View {
         capture_allowed: true,
         capture_refused: false,
         port: Some(47800),
-        name: "SANTHOSH\u{2019}s MacBook Pro".into(),
+        name: "JONATHAN\u{2019}s MacBook Pro".into(),
         pocket: None,
         problem: None,
         other_ai: None,

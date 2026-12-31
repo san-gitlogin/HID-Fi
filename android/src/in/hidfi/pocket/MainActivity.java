@@ -309,7 +309,7 @@ public class MainActivity extends Activity {
         return h;
     }
 
-    /** " · Santhu's MacBook" when every board came from one computer; else nothing (each card names its own). */
+    /** " · Jordan's MacBook" when every board came from one computer; else nothing (each card names its own). */
     private String computers() {
         String c = boards.get(0).computer;
         for (Boards.Board b : boards) if (!b.computer.equals(c)) return "";

@@ -4,8 +4,8 @@ Feature: An AI using the board is never hidden (D-25)
 
   Scenario: An AI at work shows on the phone, by the computer's name
     Given the dashboard is open
-    When the AI on "Santhosh's MacBook" uses the board
-    Then the AI banner reads "An AI on Santhosh's MacBook is using the board right now."
+    When the AI on "Jonathan's MacBook" uses the board
+    Then the AI banner reads "An AI on Jonathan's MacBook is using the board right now."
 
   Scenario: Pausing the AI from the phone, and letting it continue
     Given the dashboard is open

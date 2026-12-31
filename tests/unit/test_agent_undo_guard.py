@@ -92,7 +92,7 @@ def test_quitting_an_app_this_session_started_is_allowed():
     assert shell.quit_guard("TextEdit > Quit TextEdit", "TextEdit", SINCE + 50, SINCE) is None
 
 
-@pytest.mark.parametrize("combo", ["CTRL+GUI+Q", "SHIFT+GUI+Q", "Apple > Log Out Santhosh…", "Apple > Restart…",
+@pytest.mark.parametrize("combo", ["CTRL+GUI+Q", "SHIFT+GUI+Q", "Apple > Log Out Jonathan…", "Apple > Restart…",
                                    "Apple > Shut Down…", "Apple > Lock Screen"])
 def test_locking_logging_out_or_shutting_down_is_never_the_agents(combo):
     assert shell.quit_guard(combo, "Finder", SINCE + 50, SINCE).startswith("refused")

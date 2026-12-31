@@ -126,7 +126,7 @@ def slot_empty(ctx, n):
 
 @given(parsers.parse('the board has a macro "{name}" in slot {n:d}'))
 def has_macro(ctx, name, n):
-    ctx["sim"].macros[n] = {"name": name, "steps": ["text Regards,", "key ENTER", "text Santhosh"]}
+    ctx["sim"].macros[n] = {"name": name, "steps": ["text Regards,", "key ENTER", "text Jonathan"]}
 
 
 @given("the board has macros in every slot")
