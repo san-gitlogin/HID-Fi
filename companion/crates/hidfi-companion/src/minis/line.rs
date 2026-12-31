@@ -183,8 +183,14 @@ pub enum Last {
     NeedsOk,
     /// Something for this computer: it has it.
     Begun,
+    /// It asks something: the answer may be said at a Mini, a yes is given on a dashboard.
+    Asks,
+    /// The computer could not do it.
+    Failed,
     /// Something for this computer, which could not take it now.
     Busy,
+    /// Something for this computer, and no AI is on it.
+    NoAi,
     /// Another Mini heard the same, and did it.
     Twin,
     /// Something for a computer, and the HID-Fi's USB is not in this one.
@@ -220,6 +226,14 @@ pub trait Tasks: Send + Sync {
     fn begin(&self, board: &str, text: &str) -> Option<u32>;
     fn how(&self, board: &str, task: u32) -> How;
     fn stop(&self, board: &str) -> bool;
+    /// It waits for an answer that may be said at a Mini: then one word is enough.
+    fn asks(&self, _board: &str) -> bool {
+        false
+    }
+    /// There is an AI on this computer.
+    fn able(&self) -> bool {
+        true
+    }
 }
 /// How often a Mini hears that somebody is still at it: after 1.5 s without a word its HID-Fi asks another computer (ladder.h).
 const ALIVE: Duration = Duration::from_millis(400);
@@ -407,6 +421,13 @@ impl Lines {
                 Heard::Task(_, text) => {
                     let board = board.to_string();
                     let mine = self.tasks.is_some() && self.here.contains(&board);
+                    let asks = self.tasks.as_ref().is_some_and(|t| t.asks(&board));
+                    if super::ear::short(&text) && !(mine && asks) {
+                        log::info!("Mini {node}: heard, not understood");
+                        self.last.insert(node, (Last::NotUnderstood, clock()));
+                        home.finish(line, node, 1, now);
+                        continue;
+                    }
                     let task = self
                         .tasks
                         .as_ref()
@@ -422,9 +443,14 @@ impl Lines {
                         Last::Elsewhere
                     } else if self.tasks.is_none() {
                         Last::NeedsOk
+                    } else if self.tasks.as_ref().is_some_and(|t| !t.able()) {
+                        Last::NoAi
                     } else {
                         Last::Busy
                     };
+                    if became == Last::NoAi {
+                        sign(home, line, node, How::Failed, now);
+                    }
                     self.last.insert(node, (became, clock()));
                     // Not allowed here, or not this computer's HID-Fi: another computer may
                     home.finish(line, node, taken(task.is_some(), mine), now);
@@ -485,6 +511,18 @@ impl Lines {
         self.asked.retain_mut(|a| {
             let how = t.how(&a.board, a.task);
             if how != a.how || a.said.elapsed() >= RENEW {
+                if how != a.how {
+                    let became = match how {
+                        How::Done => Some(Last::Done),
+                        How::Failed => Some(Last::Failed),
+                        How::Asks => Some(Last::Asks),
+                        How::Working | How::Over => None,
+                    };
+                    if let Some(l) = became {
+                        log::info!("Mini {}: its task, {l:?}", a.node);
+                        self.last.insert(a.node, (l, clock()));
+                    }
+                }
                 (a.how, a.said) = (how, Instant::now());
                 sign(home, a.line, a.node, how, now);
             }
@@ -624,8 +662,67 @@ impl Lines {
         self.behind.is_some_and(|t| t.elapsed() > PATIENCE)
     }
 }
+#[cfg(test)]
+thread_local! {
+    /// What the Minis' lights were told, for tests: Mini, what.
+    pub static LIGHTS: std::cell::RefCell<Vec<(i32, How)>> = const { std::cell::RefCell::new(vec![]) };
+}
+/// Lines without a HID-Fi at the other end: what was heard goes in, and what becomes of it can be looked at (minis/talks.rs).
+#[cfg(test)]
+impl Lines {
+    pub fn bench(home: &mut Home, ear: Ear, board: &str, tasks: Arc<dyn Tasks>) -> Lines {
+        struct Nobody;
+        impl Wire for Nobody {
+            fn send(&mut self, _: &[u8]) -> io::Result<()> {
+                Ok(())
+            }
+            fn recv(&mut self) -> io::Result<Option<Vec<u8>>> {
+                Ok(None)
+            }
+        }
+        let line = home.open(9, true, 0);
+        let mut l = Lines {
+            ear: Some(ear),
+            tasks: Some(tasks.clone()),
+            stops: Some(tasks),
+            ..Default::default()
+        };
+        l.here.insert(board.into());
+        let one = One {
+            line,
+            base: String::new(),
+            wire: Box::new(Nobody),
+        };
+        l.on.insert(board.into(), one);
+        l.told(home);
+        l
+    }
+    /// A Mini opens a call and sends six seconds of sound; -> what became of it.
+    pub fn call(&mut self, home: &mut Home, node: i32, call: u32, t0: Instant) -> Option<Last> {
+        let at = (0, node, call);
+        self.busy.insert(at, Instant::now());
+        self.last.remove(&node);
+        let tx = self.ear.as_ref().expect("an ear").tx.clone();
+        let _ = tx.send(In::Open { at, word: 50 });
+        for place in 0..300 {
+            let pcm = Some(vec![100; 320]);
+            let _ = tx.send(In::Sound { at, place, pcm });
+        }
+        let end = Instant::now() + Duration::from_secs(12);
+        while self.busy.contains_key(&at) && Instant::now() < end {
+            self.pump(home, t0);
+        }
+        self.last.get(&node).map(|l| l.0)
+    }
+    pub fn pump(&mut self, home: &mut Home, t0: Instant) {
+        self.answers(home, t0.elapsed().as_millis() as u32);
+        std::thread::sleep(Duration::from_millis(4));
+    }
+}
 /// To the Mini's light. One without a sign is told nothing.
 fn sign(home: &mut Home, line: usize, node: i32, how: How, now: u32) -> bool {
+    #[cfg(test)]
+    LIGHTS.with(|l| l.borrow_mut().push((node, how)));
     let l = home.house().list();
     let no = l["nodes"]
         .as_array()

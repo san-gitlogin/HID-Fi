@@ -1042,6 +1042,9 @@ fn a_line_over_tcp_carries_whole_messages_and_refuses_nonsense() {
     assert!(next(&mut a).is_err(), "no message is that long");
 }
 
+#[cfg(unix)]
+mod talks;
+
 // ---- what is said at a Mini (ear.rs) ----
 struct Says(&'static str);
 impl hidfi_mini::judge::Engine for Says {
@@ -1297,8 +1300,8 @@ fn what_is_the_homes_and_what_is_the_computers() {
         );
     }
     assert!(
-        !task("", &[]) && !task("calculator", &[]),
-        "one word is no request"
+        !task("", &[]) && ear::short("calculator") && !ear::short("open it"),
+        "one word is no request: only an answer, when something is asked (talks.rs)"
     );
     for t in ["Stop.", "stop it!", "Cancel that", "Never mind."] {
         assert_eq!(

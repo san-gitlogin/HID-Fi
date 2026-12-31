@@ -162,6 +162,12 @@ pub fn for_minis(dir: &Path) -> crate::minis::Engines {
         fn stop(&self, board: &str) -> bool {
             tag(board).is_some_and(|t| hidfi_stream::task::live().halt(t))
         }
+        fn able(&self) -> bool {
+            hidfi_stream::task::Start::here().is_some()
+        }
+        fn asks(&self, board: &str) -> bool {
+            tag(board).is_some_and(|t| hidfi_stream::task::live().asks_aloud(t))
+        }
     }
     /// As the screen's tickets name a board: its MAC as a number.
     fn tag(board: &str) -> Option<u64> {

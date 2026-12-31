@@ -2120,3 +2120,26 @@ opened Apple's Home; "turn everything off" was never understood.
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_lamp_that_is_not_there_is_no_work_for_the_computer`
 - `companion/crates/hidfi-stream/src/task.rs::a_voice_in_the_room_never_ends_what_a_person_has_going`
 - `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`
+
+## D-81 · 2026-12-31 · A whole conversation at a Mini
+
+**What happened:** the owner asked whether the complete way had been tested by voice, as the dashboard's was. It had not: the AI in the Mini's tests only noted that it was started.
+Held against the dashboard's cases, a question of the AI could not be answered at a Mini (one word was "no request", a sentence was "busy"), nothing could be added to what was just
+done, and every sentence with "tomorrow", "minutes" or "second" in it was taken for the home's and lost.
+
+**Decided:**
+- While a conversation that began at a Mini asks something, what is said at any Mini of the home is the answer: a choice by its words or its place, or the words as they are. One that
+  a person began on a dashboard is not answered by whoever is in the room.
+- "No" may be said by anybody. A yes to a change is a tap on a dashboard, as before (D-61), and a yes that was given covers nothing that is said afterwards.
+- Up to 90 s after its answer the next sentence belongs to the conversation. After that, or when it is a remembered task, it is a new one.
+- A time makes a sentence the home's only if the rest of it is.
+- The Mini's card says how its request ended, also that no AI is installed; before, that was "busy".
+- `docs/TEST_PLAN_MINI_VOICE.md` is the map of the whole way, with what is not handled.
+
+**Guarded by:**
+- `tests/static/test_mini_voice_map.py::test_every_conversation_test_is_on_the_map_and_the_other_way_round`
+- `companion/crates/hidfi-companion/src/minis/talks.rs::b1_a_question_is_answered_with_one_word_at_the_mini`
+- `companion/crates/hidfi-companion/src/minis/talks.rs::c1_a_change_waits_for_a_tap_and_no_voice_can_give_it`
+- `companion/crates/hidfi-companion/src/minis/talks.rs::c3_a_yes_given_before_does_not_cover_what_is_said_next`
+- `companion/crates/hidfi-companion/src/minis/talks.rs::e2_what_follows_belongs_to_the_conversation`
+- `companion/crates/hidfi-companion/src/minis/talks.rs::a5_a_time_in_it_does_not_make_it_the_homes`

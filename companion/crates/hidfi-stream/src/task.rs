@@ -465,6 +465,14 @@ impl Shared {
     }
 }
 
+impl Task {
+    /// What comes now may be said by somebody else: a yes that was given covers none of it.
+    fn strangers(&self) {
+        self.sh.changes_ok.store(false, Ordering::SeqCst);
+        self.sh.see_ok.store(false, Ordering::SeqCst);
+    }
+}
+
 impl Drop for Task {
     fn drop(&mut self) {
         self.stop();
@@ -831,9 +839,64 @@ struct Talk {
     watched: bool,
     /// Asked for aloud at a Mini, and when.
     aloud: Option<Instant>,
+    /// When something was last added to its log.
+    last: Arc<Mutex<Instant>>,
 }
 
 /// Without anyone looking for this long, a conversation is over (Claude's process is not kept for nobody).
+/// So long after its answer a sentence at a Mini belongs to the conversation: "and open it".
+const FOLLOW: Duration = Duration::from_secs(90);
+fn said_words(t: &str) -> Vec<String> {
+    let l = t.to_lowercase();
+    let w = l
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty());
+    w.map(str::to_string).collect()
+}
+fn no(t: &str) -> bool {
+    let w = said_words(t);
+    let first = w.first().map(String::as_str);
+    matches!(first, Some("no" | "nope" | "dont" | "deny" | "never"))
+        || w.starts_with(&["don".into(), "t".into()])
+}
+fn yes(t: &str) -> bool {
+    matches!(
+        said_words(t).first().map(String::as_str),
+        Some("yes" | "yeah" | "yep" | "ok" | "okay" | "allow" | "sure")
+    )
+}
+/// Which of the choices was said: the one all of whose words are in it, or its place ("the second one"). None fits: the words as they are.
+fn choice(t: &str, choices: &Value) -> String {
+    let said = said_words(t);
+    let all: Vec<&str> = choices
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let fits = |c: &&str| {
+        let w = said_words(c);
+        !w.is_empty() && w.iter().all(|x| said.contains(x))
+    };
+    let mut hit: Vec<&str> = all.iter().copied().filter(|c| fits(c)).collect();
+    // "Old downloads", when there is "downloads" and "old downloads": the one that says more
+    hit.sort_by_key(|c| std::cmp::Reverse(said_words(c).len()));
+    if let [a, b, ..] = hit[..] {
+        if said_words(a).len() == said_words(b).len() {
+            return t.trim().into(); // both of them: the AI hears it as it was said
+        }
+    }
+    if let Some(c) = hit.first() {
+        return (*c).into();
+    }
+    let place = ["first", "second", "third", "fourth"]
+        .iter()
+        .position(|n| said.iter().any(|w| w == n));
+    match place.and_then(|i| all.get(i)) {
+        Some(c) if said.len() <= 4 => (*c).into(),
+        _ => t.trim().into(),
+    }
+}
 /// So long a question of a task that was asked for aloud keeps the next one away.
 const ANSWER_ALOUD: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 30 });
 const FORGET: Duration = Duration::from_secs(900);
@@ -869,6 +932,9 @@ impl Live {
     /// `begin` otherwise, with the same questions. False: something is going on, or no AI is here.
     /// -> the conversation, for [`Live::how`].
     pub fn offer(&self, tag: u64, start: Option<Start>, request: &str) -> Option<u32> {
+        if let Some(conv) = self.heard(tag, request) {
+            return Some(conv);
+        }
         if self.busy(tag) && !self.left(tag) {
             return None;
         }
@@ -878,6 +944,61 @@ impl Live {
         k.aloud = Some(Instant::now());
         let begun = lock(&k.log).last().is_none_or(|e| e["t"] != "ended");
         begun.then_some(k.conv)
+    }
+
+    /// It waits for a word that anybody in the room may say: an answer, or a no.
+    pub fn asks_aloud(&self, tag: u64) -> bool {
+        let m = lock(&self.0);
+        let Some(k) = m.get(&tag).filter(|k| k.aloud.is_some()) else {
+            return false;
+        };
+        let l = lock(&k.log);
+        let t = l.last().and_then(|e| e["t"].as_str());
+        matches!(t, Some("need_answer" | "need_allow"))
+    }
+
+    /// Its question is settled, not on a dashboard: it goes away on those that are open, and nobody answers it twice.
+    fn settled(&self, tag: u64, id: u32) {
+        if let Some(k) = lock(&self.0).get(&tag) {
+            lock(&k.log).push(json!({"t": "answered", "id": id}));
+        }
+    }
+
+    /// Said at a Mini while a conversation that began at one is open: the answer to its question, a no, or more of the same. A yes to
+    /// a change is a tap on a dashboard: everybody in the room can speak (D-61). -> the conversation; None: that is a request of its own.
+    fn heard(&self, tag: u64, text: &str) -> Option<u32> {
+        let (conv, last, quiet) = {
+            let m = lock(&self.0);
+            let k = m.get(&tag).filter(|k| k.aloud.is_some())?;
+            let last = lock(&k.log).last().cloned()?;
+            let quiet = lock(&k.last).elapsed();
+            (k.conv, last, quiet)
+        };
+        let id = last["id"].as_u64().and_then(|n| u32::try_from(n).ok());
+        match (last["t"].as_str()?, id) {
+            ("need_answer", Some(id)) => {
+                let text = choice(text, &last["choices"]);
+                self.settled(tag, id);
+                self.tell(tag, Tell::Answer { id, text });
+            }
+            ("need_allow", Some(id)) if no(text) => {
+                self.settled(tag, id);
+                self.tell(tag, Tell::Allow { id, yes: false });
+            }
+            ("need_allow", _) if yes(text) => {} // its light goes on asking: the question is on the dashboard
+            ("said", _)
+                if quiet < FOLLOW && recipe::book().and_then(|b| b.meant(text)).is_none() =>
+            {
+                let mut m = lock(&self.0);
+                let k = m.get_mut(&tag).filter(|k| k.conv == conv)?;
+                k.task.as_ref()?.strangers();
+                k.aloud = Some(Instant::now());
+                drop(m);
+                self.tell(tag, Tell::More { text: text.into() });
+            }
+            _ => return None,
+        }
+        Some(conv)
     }
 
     /// Also asked for aloud, and it has waited a while for a yes that nobody gives: the next request may have its place. One
@@ -953,9 +1074,11 @@ impl Live {
         let old = lock(&self.0).remove(&tag);
         drop(old); // stops it, outside the lock
         let log: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(vec![first]));
-        let l = log.clone();
+        let last = Arc::new(Mutex::new(Instant::now()));
+        let (l, at) = (log.clone(), last.clone());
         let task = make(Arc::new(move |e| {
             let mut l = lock(&l);
+            *lock(&at) = Instant::now();
             // Past the limit only its end is kept: a phone must always learn that.
             if l.len() < LOG || matches!(e, Event::Ended { .. }) {
                 l.push(json!(e));
@@ -966,6 +1089,7 @@ impl Live {
             Talk {
                 conv: N.fetch_add(1, Ordering::SeqCst),
                 aloud: None,
+                last,
                 task,
                 log,
                 seen: Instant::now(),

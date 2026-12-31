@@ -22,6 +22,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   the sound was missing: it rarely woke, and hardly ever understood. A loose L/R wire is noticed now.
 - **"Control this computer by voice"** has a place of its own above the Minis; before, it was a small switch with a name that said little.
 - **"Hi ESP" said quickly is recognised by the computer too**: it is written "IESP" or "ISP" then, and was thrown away. Of 25 voices through the air 24 are accepted instead of 22.
+- **A conversation at a Mini** (D-81): when the AI asks "Which folder?", say "Hi ESP, Downloads". "Hi ESP, no" stops a change, a yes stays a tap. "Hi ESP, and open it" goes on
+  with what was just done. Requests with a time in them ("the weather tomorrow", "a timer for ten minutes") reach the computer; they were lost. The Mini's card says how it ended.
 - **Two Minis that hear the same voice do it once** (D-80): the other one falls silent, and helps only when the first could not. "Turn everything off" works. A question of the AI that
   nobody answers no longer blocks the next request, and a lamp you do not have is not passed on to the AI. The names of your programs are known when you ask for one.
 - **Speak loudly, or close to a Mini, and it still understands** (D-78, the Mini's program 1.0.1): what was too loud was cut off and became another word. It turns the sound down by itself.

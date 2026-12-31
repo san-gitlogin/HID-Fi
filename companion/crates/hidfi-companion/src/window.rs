@@ -788,9 +788,12 @@ fn became(l: crate::minis::line::Last) -> &'static str {
         NoYes => "no-yes",
         NeedsOk => "needs-ok",
         Begun => "begun",
+        Asks => "asks",
+        Failed => "failed",
         Busy => "busy",
         Elsewhere => "elsewhere",
         Twin => "twin",
+        NoAi => "no-ai",
     }
 }
 

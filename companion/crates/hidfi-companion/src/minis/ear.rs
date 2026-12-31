@@ -245,8 +245,32 @@ struct Names<'a> {
     house: Option<&'a mut House>,
     room: String,
 }
+/// The words that make the home say "later", which it cannot (meaning.h).
+const WHEN: [&str; 27] = [
+    "if", "when", "until", "till", "after", "before", "later", "while", "once", "every", "minute",
+    "minutes", "second", "seconds", "hour", "hours", "tomorrow", "tonight", "morning", "evening",
+    "oclock", "am", "pm", "soon", "for", "in", "at",
+];
 impl Names<'_> {
+    /// What a sentence means here. One with a time in it is the home's only if the rest of it is: "turn on the lamp in ten minutes" is, and
+    /// stays undone; "what is the weather tomorrow" is the computer's. Before, each word like that made it the home's.
     fn acts(&mut self, t: &str) -> Vec<serde_json::Value> {
+        let a = self.means(t);
+        if !a.iter().any(|x| x["is"] == "later") {
+            return a;
+        }
+        let rest: Vec<String> = plain(t)
+            .into_iter()
+            .filter(|w| !WHEN.contains(&w.as_str()))
+            .collect();
+        let b = self.means(&rest.join(" "));
+        if b.iter().all(|x| x["is"] == "unknown") {
+            b
+        } else {
+            a
+        }
+    }
+    fn means(&mut self, t: &str) -> Vec<serde_json::Value> {
         let one_line = t.split_whitespace().collect::<Vec<_>>().join(" ");
         let v = self
             .house
@@ -385,6 +409,10 @@ fn for_a_home(text: &str) -> bool {
     let has = |l: &[&str]| w.iter().any(|x| l.contains(&x.as_str()));
     w.iter().take(3).any(|x| DO.contains(&x.as_str())) && has(&WHAT) && !has(&ELSE)
 }
+/// One word is no request, but it may be an answer.
+pub fn short(text: &str) -> bool {
+    plain(text).len() < 2
+}
 fn is_stop(text: &str) -> bool {
     matches!(
         plain(text).join(" ").as_str(),
@@ -400,7 +428,7 @@ pub fn meant(at: At, text: &str, acts: &[serde_json::Value], yes: Option<bool>) 
     if is_stop(text) {
         return Heard::Stop(at);
     }
-    if plain(text).len() >= 2 && acts.iter().all(|a| a["is"] == "unknown") && !for_a_home(text) {
+    if !plain(text).is_empty() && acts.iter().all(|a| a["is"] == "unknown") && !for_a_home(text) {
         return Heard::Task(at, text.to_string());
     }
     Heard::Orders(at, orders(acts, yes == Some(true)))
