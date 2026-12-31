@@ -15,9 +15,12 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   a cable through its chip's own loader, whatever program it has; nothing on it is changed.
 - **The Companion's window, clearer** (D-75): HID-Fis (wide, the logo and two USB-C ports) and Minis (small, one port) are drawn as they look, a badge says how each one is by its shape as well as its colour, and Details have the
   MAC address, the program's version, when it was last heard and what is on it.
-- **A Mini that was heard and did nothing says why.** "Open Chrome" at a Mini did nothing while "Minis may ask this computer" was off, and nobody said so. Now the menu bar, the
+- **A Mini that was heard and did nothing says why.** "Open Chrome" at a Mini did nothing while "Control this computer by voice" was off, and nobody said so. Now the menu bar, the
   menu and the window do, with a button to allow it. Each Mini shows the HID-Fi it is connected to and what became of its last request (never what was said), and setting one up
   says which HID-Fi it will work with.
+- **A Mini whose microphone's L/R wire goes to pin 10 hears properly** (D-79, the Mini's program 1.0.2). Pin 10 was left open, the microphone changed sides all the time, and 72 % of
+  the sound was missing: it rarely woke, and hardly ever understood. A loose L/R wire is noticed now.
+- **"Control this computer by voice"** has a place of its own above the Minis; before, it was a small switch with a name that said little.
 - **Speak loudly, or close to a Mini, and it still understands** (D-78, the Mini's program 1.0.1): what was too loud was cut off and became another word. It turns the sound down by itself.
 - **Cancel, everywhere**: setting up a Mini or a HID-Fi can be left before and while it runs; a board hidden by mistake can be shown again.
 - **The Companion starts in under 0.1 s** instead of 0.8 s, asks ten boards on a hub as quickly as one, and draws a list of thousands as quickly as one of fifty.

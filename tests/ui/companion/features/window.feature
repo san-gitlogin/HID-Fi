@@ -1028,17 +1028,17 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-many"
     Then the window does not read "Your HID-Fi does not have the latest changes yet"
 
-  Scenario: Whether the Minis may ask this computer is a switch, and says what that means
+  Scenario: Whether this computer may be controlled by voice is a switch, and says what that means
     When the app shows "minis-not-told-yet"
-    Then the switch "Minis may ask this computer" is off
-    And the window reads "Off: what you say to a Mini only works your home."
-    When I click the switch "Minis may ask this computer"
+    Then the switch "Control this computer by voice" is off
+    And the window reads "Now your Minis only work your home."
+    When I click the switch "Control this computer by voice"
     Then the app is asked about a Mini {"op": "tasks", "on": true}
     When the app shows "minis-second-hidfi"
-    Then the switch "Minis may ask this computer" is on
+    Then the switch "Control this computer by voice" is on
     And the window reads "Before anything is changed, the dashboard asks you."
     When the app shows "minis-many"
-    Then the window does not read "Minis may ask this computer"
+    Then the window does not read "Control this computer by voice"
 
   Scenario: A Mini was asked for something on this computer, which is not allowed yet: the window says so and offers it
     When the app shows "minis-last-request"

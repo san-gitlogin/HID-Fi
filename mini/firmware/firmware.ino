@@ -33,14 +33,14 @@ using namespace hm;
 #ifndef MINI_A
 #define MINI_A 1
 #define MINI_B 0
-#define MINI_C 1
+#define MINI_C 2
 #endif
 #define MINI_TEXT_(x) #x
 #define MINI_TEXT(x) MINI_TEXT_(x)
 #define MINI_VERSION MINI_TEXT(MINI_A) "." MINI_TEXT(MINI_B) "." MINI_TEXT(MINI_C)
 #define MINI_NUMBER (MINI_A << 16 | MINI_B << 8 | MINI_C)
 
-constexpr int LED = 8, KEY_PIN = 9, SCK_PIN = 5, WS_PIN = 6, SD_PIN = 7;
+constexpr int LED = 8, KEY_PIN = 9, SCK_PIN = 5, WS_PIN = 6, SD_PIN = 7, SIDE_PIN = 10;
 constexpr uint32_t HELD_MS = 2000, BOUNCE_MS = 25;
 constexpr float KEEN = 0.42f;  // how easily "Hi ESP" wakes it (E13 to E16); the computer looks a second time
 constexpr size_t H_BODY = 24, H_WIRE = HEAD + H_BODY + TAG;
@@ -231,19 +231,26 @@ static bool micRead(int16_t* p) {
     return true;
 }
 // Nothing soldered, or a wire that is off: every sample is the same. Then this Mini does not say that it has a microphone.
+// L/R says which half of the time the microphone speaks in. Where that wire goes to pin 10 instead of G, the pin is its ground; left
+// open, the microphone changed sides all the time, and 72 of 100 samples were nothing (D-79). The same with an L/R that is off.
 static bool micThere() {
+    pinMode(SIDE_PIN, OUTPUT);
+    digitalWrite(SIDE_PIN, LOW);
     mic.setPins(SCK_PIN, WS_PIN, -1, SD_PIN);
     if (!mic.begin(I2S_MODE_STD, 16000, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) return false;
     gpio_pulldown_en((gpio_num_t)SD_PIN);  // a wire in the air picks up noise, and would pass for a microphone
     static int32_t r[SAMPLES];
     int32_t lo = INT32_MAX, hi = INT32_MIN;
+    int all = 0, nothing = 0;
     for (int k = 0; k < 25; k++)
         if (mic.readBytes((char*)r, sizeof r) == sizeof r && k > 5)
             for (int32_t v : r) {
                 lo = min(lo, v);
                 hi = max(hi, v);
+                all++;
+                nothing += !v;
             }
-    return hi > lo;
+    return hi > lo && nothing * 10 < all;
 }
 static void ears(void*) {
     static int16_t p[SAMPLES];

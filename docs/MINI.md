@@ -22,7 +22,7 @@ It needs no app, no WiFi password and no internet: it speaks only with your HID-
 |---|---|---|
 | VDD | 3.3 | never to 5V: that breaks the microphone |
 | GND | G | |
-| L/R | G | the same G as GND |
+| L/R | G | the same G as GND. Pin 10 is as good: the Mini holds it at ground. Never leave it open |
 | SCK | 5 | |
 | WS | 6 | |
 | SD | 7 | |
@@ -56,7 +56,7 @@ Say **"Hi ESP"**, then what you want, in one go or after a pause: *"Hi ESP, turn
   program can mute it, but only a hand lets it listen again.
 - **Two Minis in earshot:** the nearer one does it, the light of the other goes out. Two people at two Minis both get what they asked for.
 - **Stop:** "Hi ESP, stop" ends a task on your computer.
-- **Tasks for your computer** ("open the calculator") are off until you switch on **Minis may ask this computer**. Anyone near a Mini can
+- **Tasks for your computer** ("open the calculator") are off until you switch on **Control this computer by voice**. Anyone near a Mini can
   speak to it. What changes something always waits for your yes on the dashboard.
 
 ## The button
@@ -72,7 +72,7 @@ Your home lives on the computer where you set it up, and on your HID-Fi. For ano
 3. On the other computer, pair the Companion with your HID-Fi. The window says that this HID-Fi has Minis: choose the file and type the code.
 
 Both computers then work with the same home at the same time, and a name changed on one is changed on the other. A request for the
-computer goes to one where **Minis may ask this computer** is on and whose USB the HID-Fi is plugged into. Keep a backup: without the
+computer goes to one where **Control this computer by voice** is on and whose USB the HID-Fi is plugged into. Keep a backup: without the
 file, the code and the first computer, every Mini has to be set up again by cable.
 
 ## A HID-Fi was lost or stolen

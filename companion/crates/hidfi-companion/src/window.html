@@ -226,7 +226,9 @@ dd span{min-width:0}
 /* ---- Minis ---- */
 #minis{display:flex;flex-direction:column;gap:var(--gap)}
 #mfind{min-height:var(--btn-h);padding:0 12px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--fg);font:inherit;width:220px;max-width:100%}
-#mtask p{color:var(--fg3);font-size:.88em;max-width:72ch}
+#mtask{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:12px var(--pad);border:1px solid var(--line2);border-radius:var(--r);background:var(--surface)}
+#mtask>.ic{width:22px;height:22px;color:var(--fg2)}#mtask.on{border-color:rgba(34,211,154,.35)}#mtask.on>.ic{color:var(--ok)}
+#mtask .tx{flex:1 1 260px;min-width:0}#mtask p{color:var(--fg2);font-size:.88em;max-width:72ch;margin-top:2px}
 #mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,272px),1fr));gap:var(--gap)}
 .mini{display:flex;flex-direction:column;gap:12px;padding:var(--pad);border-radius:var(--r);border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.03));min-width:0}
 .mini:hover{border-color:var(--line2)}.mini .hd{flex:1;min-width:0}.mini>.acts{margin-top:auto}.mini .danger-zone{margin-top:14px}
@@ -340,8 +342,8 @@ dd span{min-width:0}
     <div class="banner warn" id="mdam" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b>The list of your Minis cannot be read</b><p>Its file on this computer is damaged. Nothing was changed, and your Minis keep working.</p></div></div>
     <div class="banner warn" id="masks" role="status" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b id="maskt"></b><p>It was heard and understood, but your Minis may not ask this computer yet, so nothing was done. Once you allow it, anyone near a Mini can ask. What changes something still waits for your yes.</p><div class="acts"><button class="btn primary" id="maskyes" data-role="minitaskyes">Allow it</button><button class="btn" id="maskno" data-role="minitaskno">Not now</button></div></div></div>
     <div class="banner info" id="mupd" role="status" hidden><svg class="ic"><use href="#i-down"/></svg><div class="body"><b id="mupt"></b><p id="mupx"></p><div class="progress" id="mupb" role="progressbar" aria-labelledby="mupt"><i></i></div><div class="acts"><button class="btn primary" id="mupgo" data-role="miniupdall">Update</button><button class="btn" id="mupno" data-role="miniupdstop">Stop</button></div></div></div>
-    <div id="mtask" hidden><button class="switch" role="switch" id="mtasks" data-role="minitasks" aria-describedby="mtaskt"><span class="track"></span><span>Minis may ask this computer</span></button>
-      <p id="mtaskt"></p></div>
+    <div id="mtask" hidden><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><div class="tx"><b id="mtaskh">Control this computer by voice</b><p id="mtaskt"></p></div>
+      <button class="switch" role="switch" id="mtasks" data-role="minitasks" aria-labelledby="mtaskh" aria-describedby="mtaskt"><span class="track"></span><span id="mtasko" aria-hidden="true"></span></button></div>
     <div class="vnote" id="mwait" role="status" hidden><svg class="ic"><use href="#i-info"/></svg><span>Your HID-Fi does not have the latest changes yet. It gets them by itself as soon as it is on and in reach.</span></div>
     <div id="mgrid"></div><div id="mmore" aria-hidden="true"></div>
     <div class="nomatch" id="mnone" role="status" hidden></div>
@@ -821,9 +823,9 @@ function renderMinis(m){
   const all1=m.cores||[],names=all1.length>1?all1.slice(0,-1).join(", ")+" and "+all1[all1.length-1]:all1[0]||"";
   MI.to=!names?"":all1.length>1?"It joins your home with "+names+", and connects by itself to the one that reaches it best.":"It connects to "+names+". No WiFi password is needed.";
   set($("mhome"),names?"Connected through "+names:"");$("mhome").hidden=!names||!m.nodes.length;
-  const opens=miniHome(m);$("minis").hidden=!all&&!m.damaged&&!opens&&!m.home&&!m.hidden;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");
+  const opens=miniHome(m);$("minis").hidden=!all&&!m.damaged&&!opens&&!m.home&&!m.hidden;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");$("mtask").classList.toggle("on",!!m.tasks);set($("mtasko"),m.tasks?"On":"Off");
   $("masks").hidden=!m.asks;if(m.asks)set($("maskt"),"\u201c"+m.asks+"\u201d was asked for something on this computer");
-  set($("mtaskt"),m.tasks?"Say \u201cHi ESP\u201d, then what you want, like \u201copen the calculator\u201d. \u201cHi\u201d works better than \u201chey\u201d. Anyone near a Mini can ask. Before anything is changed, the dashboard asks you.":"Off: what you say to a Mini only works your home.");
+  set($("mtaskt"),m.tasks?"Say \u201cHi ESP\u201d, then what you want, like \u201copen Chrome\u201d. \u201cHi\u201d works better than \u201chey\u201d. Anyone near a Mini can ask. Before anything is changed, the dashboard asks you.":"Turn it on to say things like \u201cHi ESP, open Chrome\u201d. Now your Minis only work your home.");
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
   const card=(k,d)=>{let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}if(r.d!==d)miniPatch(r,d);return r.e;};
   const want=m.cables.map(d=>card("c"+d.mac,d)).concat(shown.map(d=>card("n"+d.mac,d)));

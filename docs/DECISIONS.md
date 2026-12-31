@@ -2081,3 +2081,15 @@ cut off 14 / 9; that last sound turned down first: 23 / 21.
 
 **Guarded by:**
 - `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`
+
+## D-79 · 2026-12-31 · The microphone's side is held, not hoped for
+
+**What happened:** the owner called a Mini all morning and it rarely woke; what it did hear was not understood. Both of their boards have the microphone's L/R wire at pin 10, as in
+the first bench programs, which held that pin low. The Mini's own program did not. Measured on such a board: 72 % of the samples were zero, speech 9 dB above the room instead of
+17; with the pin low none were zero. The tests on real boards gave their sound over the cable, so none of them had ever used the microphone.
+
+**Decided:**
+- Pin 10 is held at ground. Where L/R goes to G, nothing is at pin 10 and nothing changes.
+- A microphone of whose samples a tenth or more are exactly zero is not one that works: then the Mini says that it has none, and docs/MINI.md says to look at the wires.
+- D-78 (too loud) stays right and was measured, but it was not the reason for what the owner met.
+- Before a release with a new Mini program, a sentence is said through the air to a real Mini (`tests/support/say_to_mini.py`), not only over the cable.
