@@ -59,10 +59,11 @@ pub enum Out {
 }
 
 /// -> what was said after the call, or `None`: it was no call. Up to two short words before it may be misheard ("Lie, ESP"), and its
-/// last letter when it was spelled out ("I-E-S-T"). "Dei ESP", said fast, is written DSP or DESP.
+/// last letter when it was spelled out ("I-E-S-T"). "Dei ESP", said fast, is written DSP or DESP,
+/// and "Hi ESP" IESP, ISP or HESP (5 of 25 calls through the air, 2026-12-31).
 pub fn called(t: &str) -> Option<String> {
     static R: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)^\W*(?:[a-z']{1,5}\W+|\d\W+){0,2}?(?:(?:[ad]e?|e)\W?s\W?p|e[-. ]+s[-. ]+[a-z])\b\W*(.*)$").expect("a pattern")
+        Regex::new(r"(?is)^\W*(?:(?:[a-z']{1,5}\W+|\d\W+){0,2}?(?:(?:[ad]e?|e)\W?s\W?p|e[-. ]+s[-. ]+[a-z])|(?:h?ie?|hey?e?)sp)\b\W*(.*)$").expect("a pattern")
     });
     R.captures(t.trim()).map(|c| c[1].trim().to_string())
 }

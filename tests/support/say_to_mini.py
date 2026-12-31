@@ -1,4 +1,6 @@
-"""speak.py <volume> <seconds after> "<voice>|<text>" ... : says it, and what the Companion made of it. Volume is always put back."""
+"""A sentence through the air to the Mini of this computer's own home (D-79): before a release with a new Mini program, by hand.
+
+say_to_mini.py <volume> <seconds after> "<voice>|<text>" ... : says it, and what the Companion made of it. Volume is always put back."""
 import subprocess,sys,time,signal,os,re
 osa=lambda c:subprocess.run(["osascript","-e",c],capture_output=True,text=True).stdout.strip()
 LOG=os.path.expanduser("~/Library/Application Support/HID-Fi Companion/companion.log")

@@ -21,6 +21,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **A Mini whose microphone's L/R wire goes to pin 10 hears properly** (D-79, the Mini's program 1.0.2). Pin 10 was left open, the microphone changed sides all the time, and 72 % of
   the sound was missing: it rarely woke, and hardly ever understood. A loose L/R wire is noticed now.
 - **"Control this computer by voice"** has a place of its own above the Minis; before, it was a small switch with a name that said little.
+- **"Hi ESP" said quickly is recognised by the computer too**: it is written "IESP" or "ISP" then, and was thrown away. Of 25 voices through the air 24 are accepted instead of 22.
 - **Speak loudly, or close to a Mini, and it still understands** (D-78, the Mini's program 1.0.1): what was too loud was cut off and became another word. It turns the sound down by itself.
 - **Cancel, everywhere**: setting up a Mini or a HID-Fi can be left before and while it runs; a board hidden by mistake can be shown again.
 - **The Companion starts in under 0.1 s** instead of 0.8 s, asks ten boards on a hub as quickly as one, and draws a list of thousands as quickly as one of fifty.

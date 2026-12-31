@@ -17,6 +17,9 @@ impl Engine for Real {
         let t = Instant::now();
         let r = self.0.hear(x, hint).unwrap_or_default();
         self.2 = self.2.max(t.elapsed().as_secs_f32());
+        if std::env::var_os("SAY_ALL").is_some() {
+            eprintln!("   {:.1} s, hint {:.12}: {r}", x.len() as f32 / 16e3, hint);
+        }
         r
     }
 }
