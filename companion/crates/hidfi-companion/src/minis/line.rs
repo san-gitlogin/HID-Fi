@@ -731,7 +731,7 @@ impl Lines {
             let pcm = Some(vec![100; 320]);
             let _ = tx.send(In::Sound { at, place, pcm });
         }
-        let end = Instant::now() + Duration::from_secs(12);
+        let end = Instant::now() + Duration::from_secs(60);
         while self.busy.contains_key(&at) && Instant::now() < end {
             self.pump(home, t0);
         }

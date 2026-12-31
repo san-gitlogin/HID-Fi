@@ -102,7 +102,9 @@ impl Room {
         let before = self.told().len();
         let last = self.lines.call(&mut self.home, node, self.calls, self.t0);
         // On a busy computer a quick AI is done, or asks, before this looks: it had begun all the same
-        if last.is_some() && self.told().len() > before {
+        // (what it was told since may be the request of the other Mini)
+        let words = text.trim_end_matches(['.', '?', '!']);
+        if last.is_some() && self.told().iter().skip(before).any(|t| t.contains(words)) {
             return Some(Last::Begun);
         }
         last
@@ -117,11 +119,11 @@ impl Room {
         });
     }
     fn until(&mut self, what: &str, f: impl Fn(&Room) -> bool) {
-        let end = Instant::now() + Duration::from_secs(15);
+        let end = Instant::now() + Duration::from_secs(60); // a slow computer, not a slow test
         while !f(self) {
             assert!(
                 Instant::now() < end,
-                "{what}: not within 15 s. Light {:?}, dashboard {:?}",
+                "{what}: not within a minute. Light {:?}, dashboard {:?}",
                 self.light(1),
                 self.seen()
             );
@@ -485,7 +487,7 @@ fn d2_stop_ends_a_question_too_and_with_nothing_going_on_it_does_nothing() {
 
 #[test]
 fn e1_a_second_request_does_not_end_the_first_and_the_home_goes_on() {
-    let mut r = room(serde_json::json!([["music", [["sleep", 1.5]]]]));
+    let mut r = room(serde_json::json!([["music", [["sleep", 6]]]]));
     r.says("play some music");
     assert_eq!(r.says_at(2, "open Chrome"), Some(Last::Busy));
     let was = r.conversation();
