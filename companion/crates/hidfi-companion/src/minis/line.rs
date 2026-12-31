@@ -145,6 +145,8 @@ pub struct Lines {
     /// What this computer itself can be asked for. `tasks` only while a person has allowed it; stopping is always allowed.
     pub tasks: Option<Arc<dyn Tasks>>,
     pub stops: Option<Arc<dyn Tasks>>,
+    /// By Mini: what became of its last request, and when (seconds since 1970).
+    pub last: BTreeMap<i32, (Last, u64)>,
     /// The tasks asked for at a Mini: its light says how they stand (sign.h).
     asked: Vec<Asked>,
     /// Another computer has this one's number.
@@ -165,6 +167,30 @@ pub struct Known {
     /// How long it has been quiet.
     pub minutes: u16,
     pub version: Option<u32>,
+    /// The HID-Fi that hears it best: its address as a number.
+    pub via: Option<u64>,
+}
+/// What became of the last thing somebody asked for at a Mini. Never what was said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Last {
+    Done,
+    /// Heard, but it was no request that is known.
+    NotUnderstood,
+    NotPossible,
+    /// It wanted a yes and got none.
+    NoYes,
+    /// Something for this computer, which a person has not allowed yet.
+    NeedsOk,
+    /// Something for this computer: it has it.
+    Begun,
+    /// Something for this computer, which could not take it now.
+    Busy,
+    /// Something for a computer, and the HID-Fi's USB is not in this one.
+    Elsewhere,
+}
+fn clock() -> u64 {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    t.map_or(0, |d| d.as_secs())
 }
 struct Asked {
     line: usize,
@@ -358,11 +384,14 @@ impl Lines {
                 Heard::Asks(_) => continue,
                 Heard::Refused(_) => {
                     log::info!("Mini {node}: no yes, nothing done");
+                    self.last.insert(node, (Last::NoYes, clock()));
                     home.finish(line, node, 1, now);
                     sign(home, line, node, How::Failed, now);
                     continue;
                 }
                 Heard::Nothing(_) => {
+                    log::info!("Mini {node}: heard, not understood");
+                    self.last.insert(node, (Last::NotUnderstood, clock()));
                     home.finish(line, node, 2, now);
                     continue;
                 }
@@ -378,6 +407,16 @@ impl Lines {
                         "Mini {node}: something for this computer, {}",
                         if task.is_some() { "begun" } else { "not now" }
                     );
+                    let became = if task.is_some() {
+                        Last::Begun
+                    } else if !self.here.contains(&board) {
+                        Last::Elsewhere
+                    } else if self.tasks.is_none() {
+                        Last::NeedsOk
+                    } else {
+                        Last::Busy
+                    };
+                    self.last.insert(node, (became, clock()));
                     // Not allowed here, or not this computer's HID-Fi: another computer may
                     home.finish(line, node, taken(task.is_some(), mine), now);
                     if let Some(task) = task {
@@ -420,6 +459,8 @@ impl Lines {
                 orders.len(),
                 if all { "given" } else { "not possible" }
             );
+            let became = if all { Last::Done } else { Last::NotPossible };
+            self.last.insert(node, (became, clock()));
             if orders.iter().any(|o| o.yes) {
                 sign(
                     home,
@@ -461,10 +502,13 @@ impl Lines {
         };
         let mut out = BTreeMap::new();
         for n in nodes {
-            let all = self.on.values().map(|o| home.there(o.line, *n, now));
-            if let Some(t) = all
-                .max_by_key(|t| (rank(t.seen), t.mic.is_some()))
-                .filter(|t| t.seen != Seen::Unknown)
+            let all = self
+                .on
+                .iter()
+                .map(|(mac, o)| (mac, home.there(o.line, *n, now)));
+            if let Some((mac, t)) = all
+                .max_by_key(|(_, t)| (rank(t.seen), t.mic.is_some()))
+                .filter(|(_, t)| t.seen != Seen::Unknown)
             {
                 let quiet = if t.seen == Seen::There {
                     0
@@ -478,6 +522,9 @@ impl Lines {
                         mic: t.mic,
                         minutes: quiet,
                         version: t.version,
+                        via: (t.seen == Seen::There)
+                            .then(|| u64::from_str_radix(mac, 16).ok())
+                            .flatten(),
                     },
                 );
             }

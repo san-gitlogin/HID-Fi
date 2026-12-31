@@ -126,7 +126,21 @@ pub struct MinisView {
     pub not_opened: Option<String>,
     /// What a HID-Fi of the home hears from them now, by number; a Mini that is missing here is not known.
     pub there: BTreeMap<i32, line::Known>,
+    /// What became of the last request at each, and when.
+    pub last: BTreeMap<i32, (line::Last, u64)>,
     pub said: Said,
+}
+impl MinisView {
+    /// The Mini whose request for this computer waits for a person to allow such requests: its name.
+    pub fn needs_ok(&self) -> Option<&str> {
+        let (node, _) = self
+            .last
+            .iter()
+            .filter(|(_, l)| l.0 == line::Last::NeedsOk)
+            .max_by_key(|(_, l)| l.1)?;
+        let nodes = self.list["nodes"].as_array()?;
+        nodes.iter().find(|n| n["node"] == *node)?["name"].as_str()
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Do {
@@ -691,6 +705,7 @@ impl Run {
             old: self.old(),
             update: self.lines.update(&self.there),
             there: self.there.clone(),
+            last: self.lines.last.clone(),
             tasks: self
                 .lines
                 .stops
@@ -1252,7 +1267,11 @@ impl Run {
         if news {
             let _ = self.save(false); // it is in the log; the HID-Fi still has it, and gives it again after the next start
         }
-        if news || moved || was != self.lines.waiting() {
+        let heard = {
+            let v = self.view.lock().unwrap_or_else(|e| e.into_inner());
+            v.last != self.lines.last
+        };
+        if news || moved || heard || was != self.lines.waiting() {
             self.show();
         }
     }
@@ -1562,6 +1581,8 @@ impl Run {
                 .set_mini_tasks(on)
                 .map_err(|_| "This could not be saved: nothing was changed.")?;
             self.lines.tasks = on.then_some(t);
+            // Answered, either way
+            self.lines.last.retain(|_, l| l.0 != line::Last::NeedsOk);
             return Ok(());
         }
         let h = self

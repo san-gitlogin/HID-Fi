@@ -2052,3 +2052,17 @@ in it, not the logo, and a Mini was a microphone, though it may be any sensor or
 - `tests/static/test_companion_icons.py::test_the_drawings_have_no_colours_of_their_own`
 - `tests/static/test_companion_icons.py::test_every_state_has_a_colour_and_a_shape_of_its_own`
 - `companion/crates/hidfi-companion/src/menu.rs::the_menu_begins_with_how_everything_is`
+
+## D-77 · 2026-12-31 · A Mini belongs to the home, and the window says through which HID-Fi
+
+**What happened:** the owner set a Mini up, said "open Chrome", and nothing happened: tasks for the computer are off until a person allows them (D-61), but only the Mini's light
+said no. They also looked in vain for the HID-Fi that the Mini is connected to, and for a way to connect it to one.
+
+**Decided:**
+- A Mini is set up for the home, not for one HID-Fi: it connects by itself to the one that it hears best, and changes when it is carried away. The window says so where a Mini is
+  set up, and shows the HID-Fi on each Mini.
+- A request that only waits for a person's permission is shown at once: the light in the menu bar, a line in the menu, and a question in the window. "Not now" is an answer.
+- What became of the last request is shown for each Mini, and when. What was said is neither shown nor kept.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/menu.rs::a_request_that_waits_for_a_yes_is_seen_at_once`

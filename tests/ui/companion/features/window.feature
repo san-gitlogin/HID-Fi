@@ -1040,6 +1040,27 @@ Feature: The Companion's window - a card per board
     When the app shows "minis-many"
     Then the window does not read "Minis may ask this computer"
 
+  Scenario: A Mini was asked for something on this computer, which is not allowed yet: the window says so and offers it
+    When the app shows "minis-last-request"
+    Then the window reads "“Hall” was asked for something on this computer"
+    And the window reads "nothing was done"
+    And the Mini "Hall" shows "In reach of HID-Fi 0A0BB8"
+    And the Mini "Kitchen" shows "did not understand"
+    When I click "Allow it"
+    Then the app is asked about a Mini {"op": "tasks", "on": true}
+    When the app shows "minis-there-or-not"
+    Then the window does not read "was asked for something on this computer"
+
+  Scenario: Before a Mini is set up it is said which HID-Fi it will work with
+    When the app shows "mini-new"
+    And I click "Set it up"
+    Then the window reads "It connects to"
+
+  Scenario: Not now is an answer, too
+    When the app shows "minis-last-request"
+    And I click "Not now"
+    Then the app is asked about a Mini {"op": "tasks", "on": false}
+
   Scenario: Is each Mini there, and whose microphone is on; what may need me comes first
     When the app shows "minis-there-or-not"
     Then the Minis stand in the order "Garden, Attic, Hall, Kitchen, Buttons"

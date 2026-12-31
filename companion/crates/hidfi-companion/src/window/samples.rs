@@ -551,6 +551,7 @@ pub fn all() -> Vec<(&'static str, View)> {
                 mic,
                 minutes,
                 version: Some(0x000100),
+                via: (seen == Seen::There).then_some(0xDCB4_D90A_0BB8),
             };
             let mut m = minis(
                 true,
@@ -576,7 +577,16 @@ pub fn all() -> Vec<(&'static str, View)> {
                 (4, known(Seen::Silent, None, 0)),
             ]
             .into();
-            states.push(("minis-there-or-not", one(m)));
+            states.push(("minis-there-or-not", one(m.clone())));
+            use crate::minis::line::Last;
+            m.tasks = Some(false);
+            m.last = [
+                (1, (Last::NeedsOk, LAST_OK / 1000)),
+                (2, (Last::NotUnderstood, LAST_OK / 1000)),
+                (5, (Last::Done, LAST_OK / 1000)),
+            ]
+            .into();
+            states.push(("minis-last-request", one(m)));
         }
         let mut m = minis(true, serde_json::json!([node(1, "0a0b0c000011", "Hall", "Upstairs", vec![thing("mic", "Microphone")])]), vec![
             ("0A0B0C000021", Else, false, None), ("0A0B0C000022", Else, true, None), ("0A0B0C000023", Else, false, Some((false, "This is an ESP32-S3, a HID-Fi's chip. A Mini needs an ESP32-C3. Nothing was changed."))), ("0A0B0C000011", Ours(1), false, None)]);
@@ -672,6 +682,7 @@ pub fn all() -> Vec<(&'static str, View)> {
                             seen: if i == 30 { Seen::Away } else { Seen::There },
                             mic: Some(i != 8),
                             minutes: 7,
+                            via: Some(0x68EE_8F00_0001),
                             version: Some(0x000100),
                         },
                     )

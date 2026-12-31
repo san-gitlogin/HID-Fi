@@ -778,6 +778,21 @@ pub fn model_without_minis(v: &View) -> Window {
     }
 }
 
+/// Window.html has the words.
+fn became(l: crate::minis::line::Last) -> &'static str {
+    use crate::minis::line::Last::*;
+    match l {
+        Done => "done",
+        NotUnderstood => "not-understood",
+        NotPossible => "not-possible",
+        NoYes => "no-yes",
+        NeedsOk => "needs-ok",
+        Begun => "begun",
+        Busy => "busy",
+        Elsewhere => "elsewhere",
+    }
+}
+
 /// The Minis: those on a cable that are not ours yet, then the home's own. Empty: the page shows no such part.
 fn minis_json(v: &View) -> Value {
     let m = &v.minis;
@@ -846,6 +861,14 @@ fn minis_json(v: &View) -> Value {
             )
         })
         .collect();
+    // A HID-Fi by the name people gave it
+    let via = |mac: u64| {
+        let mac = format!("{mac:012X}");
+        v.boards.iter().find(|b| b.mac == mac).map_or_else(
+            || format!("HID-Fi {}", short_mac(&mac)),
+            crate::service::board_label,
+        )
+    };
     let none = Vec::new();
     let nodes: Vec<Value> = m.list["nodes"].as_array().unwrap_or(&none).iter()// One card for each: this one is on the cable, and gets its new key there
         .filter(|n| n["old"] != true || !ready || !m.cables.iter().any(|c| c.is == OnCable::Others && old(&c.mac) == Some(*n)))
@@ -860,6 +883,8 @@ fn minis_json(v: &View) -> Value {
             "back": m.update.as_ref().is_some_and(|u| u.gave_up.iter().any(|g| n["node"] == *g)),
                 "is": known.map(|k| match k.seen { Seen::There => "there", Seen::Silent => "silent", Seen::Away => "away", Seen::Unknown => "" }),
                 "minutes": known.map(|k| k.minutes),
+                "via": known.and_then(|k| k.via).map(via),
+                "last": n["node"].as_i64().and_then(|k| m.last.get(&(k as i32))).map(|(l, at)| json!({"at": at, "how": became(*l)})),
                 "listens": known.and_then(|k| k.mic),
                 "mutes": things.iter().any(|t| t["kind"] == "mic" && t["set"] == true),
             "things": things.iter().filter(|t| t["kind"] != "mic" && t["kind"] != "sign").map(|t| t["name"].clone()).collect::<Vec<_>>(),
@@ -890,7 +915,15 @@ fn minis_json(v: &View) -> Value {
                 "note": b.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))})
         })
         .collect();
-    json!({"boards": boards, "ready": ready,
+    // The home's own HID-Fis: a Mini works with whichever of them reaches it
+    let cores: Vec<String> = m.list["cores"]
+        .as_array()
+        .unwrap_or(&none)
+        .iter()
+        .filter_map(|c| u64::from_str_radix(&c["mac"].as_str()?.replace(':', ""), 16).ok())
+        .map(via)
+        .collect();
+    json!({"boards": boards, "ready": ready, "cores": cores,
         // This computer has no home, and a HID-Fi it knows has one: the home can be opened here
         "home": m.home, "elsewhere": if m.home { vec![] } else { v.boards.iter().filter(|b| b.wifi.as_ref().is_some_and(|w| w.minis.is_some())).map(crate::service::board_label).collect::<Vec<_>>() },
         "saved": m.saved.as_ref().map(|(path, code)| json!({"path": path, "code": code})),
@@ -899,6 +932,7 @@ fn minis_json(v: &View) -> Value {
         "hidden": m.hidden, "old": m.old, "program": m.program, "news": m.news,
         "update": m.update.as_ref().map(|u| json!({"percent": u.percent, "done": u.done, "of": u.of,
             "gave_up": u.gave_up.iter().filter_map(|n| m.list["nodes"].as_array()?.iter().find(|x| x["node"] == *n)?["name"].as_str().map(str::to_string)).collect::<Vec<_>>()})),
+        "asks": m.needs_ok(),
         "tasks": if nodes.is_empty() { None } else { m.tasks }, "waiting": m.waiting && !nodes.is_empty(), "damaged": m.damaged, "cables": cables, "nodes": nodes,
         "said": {"no": m.said.no, "good": m.said.good, "text": m.said.text}})
 }

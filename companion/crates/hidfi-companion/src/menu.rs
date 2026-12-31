@@ -196,6 +196,7 @@ fn glance(v: &View) -> Vec<Glance> {
     if n > 0 {
         let (there, gone) = (heard(Seen::There), heard(Seen::Silent) + heard(Seen::Away));
         let (how, say) = match (there, gone) {
+            _ if v.minis.needs_ok().is_some() => (How::Warn, "needs your OK".into()),
             (0, 0) => (How::None, "not heard yet".into()),
             (_, 0) if there >= n => (How::Near, "in reach".into()),
             (_, 0) => (How::Near, format!("{there} in reach")),
@@ -240,6 +241,14 @@ fn code_spaced(c: &str) -> String {
 pub fn model(v: &View) -> Model {
     let mut m = model_boards(v);
     m.glance = glance(v);
+    if let Some(mini) = v.minis.needs_ok() {
+        m.lines.push(format!(
+            "The Mini \u{201c}{mini}\u{201d} was asked for something on this computer: allow it in the window"
+        ));
+        if !matches!(m.icon, Icon::Live | Icon::Problem) {
+            m.icon = Icon::Attention;
+        }
+    }
     sound(&v.sound, &mut m.lines, &mut m.actions);
     m.actions.push((
         if v.other_ai.is_some() {
@@ -1092,6 +1101,29 @@ mod tests {
     }
 
     use super::*;
+
+    /// Somebody spoke to a Mini and nothing happened: the icon, the menu and the window say why.
+    #[test]
+    fn a_request_that_waits_for_a_yes_is_seen_at_once() {
+        use crate::minis::line::Last;
+        let all = crate::window::samples::all();
+        let (_, mut v) = all
+            .into_iter()
+            .find(|s| s.0 == "minis-last-request")
+            .unwrap();
+        let m = model(&v);
+        assert_eq!(m.icon, Icon::Attention);
+        assert!(m
+            .lines
+            .iter()
+            .any(|l| l.contains("Hall") && l.contains("allow it")));
+        assert!(m.glance.iter().any(|g| g.text.ends_with("needs your OK")));
+        let minis = std::sync::Arc::make_mut(&mut v.minis);
+        minis.last.retain(|_, l| l.0 != Last::NeedsOk);
+        let m = model(&v);
+        assert_ne!(m.icon, Icon::Attention);
+        assert!(!m.lines.iter().any(|l| l.contains("allow it")));
+    }
 
     /// The top of the menu: a line for each HID-Fi, in the words of its card, and one for all Minis however many.
     #[test]

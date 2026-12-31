@@ -33,6 +33,7 @@ fn many(n: usize) -> View {
                 },
                 mic: Some(i % 7 != 0),
                 minutes: (i % 50) as u16,
+                via: Some(0x68EE_8F00_0001),
                 version: Some(0x010000),
             };
             (i, k)
