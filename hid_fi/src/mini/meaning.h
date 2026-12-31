@@ -426,6 +426,15 @@ struct Meaning {
             add(Act::UNKNOWN);
             return true;
         }
+        if (everything) {
+            // "Turn everything off": every lamp and switch that does no harm. Not on, and nothing that asks for a yes (316, 317)
+            int n = 0;
+            for (int j = 0; j < things && off && !k && !num && !ask; j++)
+                if ((t[j].what == LIGHT || t[j].what == SWITCH) && t[j].does & SET && !t[j].from && (t[j].danger < 2 || HM_FAULT == 316))
+                    add(Act::SET, j, HM_FAULT == 317 ? t[j].to : 0), n++;
+            if (!n) add(Act::UNKNOWN);
+            return true;
+        }
         if (said && !k) torn = true;
         const char v = num ? '=' : on ? '+' : off ? '-' : said ? 0 : verb;
         if (!ask && !v) {
@@ -434,15 +443,6 @@ struct Meaning {
                 return true;
             }
             return false;
-        }
-        if (everything) {
-            // "Turn everything off": every lamp and switch that does no harm. Not on, and nothing that asks for a yes (316, 317)
-            int n = 0;
-            for (int j = 0; j < things && off && !k && !num && !ask; j++)
-                if ((t[j].what == LIGHT || t[j].what == SWITCH) && t[j].does & SET && !t[j].from && (!t[j].danger || HM_FAULT == 316))
-                    add(Act::SET, j, HM_FAULT == 317 ? t[j].to : 0), n++;
-            if (!n) add(Act::UNKNOWN);
-            return true;
         }
         int fit[HOME], f = 0, exact = -1, ex = 0;
         const bool known = k > 0 && things <= HOME;
