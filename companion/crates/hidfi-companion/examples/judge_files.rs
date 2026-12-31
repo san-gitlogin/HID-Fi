@@ -26,8 +26,10 @@ impl Engine for Real {
 struct Home;
 impl Sense for Home {
     fn names(&mut self) -> String {
-        "Hi ESP, what time is it? Commands for a home: lights, curtains, temperature, kitchen."
-            .into()
+        std::env::var("NAMES").unwrap_or_else(|_| {
+            "Hi ESP, what time is it? Commands for a home: lights, curtains, temperature, kitchen."
+                .into()
+        })
     }
     fn ready(&mut self, t: &str) -> f32 {
         over(t, true)

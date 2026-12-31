@@ -1224,6 +1224,28 @@ fn one_voice_at_two_minis_is_one_request_and_two_voices_are_two() {
     // The one Mini did not understand it: then the other one does it
     let r = two_minis("", "open Chrome", true, 0);
     assert_eq!(n(&r), (1, 0), "{r:?}");
+    // Two people a moment after one another
+    let r = two_minis("open Chrome", "how late is it", false, 35);
+    assert_eq!(n(&r), (2, 0), "{r:?}");
+}
+#[test]
+fn the_programs_of_this_computer_are_named_as_people_say_them() {
+    let d = dir();
+    for n in [
+        "Visual Studio Code.app",
+        "zoom.us.app",
+        "Notes.app",
+        "A Very Long Name Here.app",
+        "readme.txt",
+        "VLC.app",
+    ] {
+        std::fs::create_dir(d.path().join(n)).unwrap();
+    }
+    assert_eq!(
+        ear::programs(d.path()),
+        ["Notes", "VLC", "Visual Studio Code"]
+    );
+    assert!(ear::programs(&d.path().join("none")).is_empty());
 }
 #[test]
 fn a_lamp_that_is_not_there_is_no_work_for_the_computer() {

@@ -336,7 +336,7 @@ struct Meaning {
     // one request. verb: goes over to the next ("the light and the fan"): + on, - off, = to a number. false: no command at all
     bool clause(int i, int to, const Thing* t, int things, const char* room, uint8_t percent, uint8_t celsius, char& verb) {
         const bool ask = in(w[i], "is are what whats how");
-        bool said = false, all = false, on = false, off = false, num = false, pct = false, deg = false;
+        bool said = false, all = false, everything = false, on = false, off = false, num = false, pct = false, deg = false;
         int32_t x = 0;
         const char* o[WORDS];
         int k = 0;
@@ -373,6 +373,11 @@ struct Meaning {
             }
             if (!strcmp(q, "off")) {
                 off = begun = true;
+                i++;
+                continue;
+            }
+            if (!strcmp(q, "everything")) {
+                everything = begun = true;
                 i++;
                 continue;
             }
@@ -429,6 +434,15 @@ struct Meaning {
                 return true;
             }
             return false;
+        }
+        if (everything) {
+            // "Turn everything off": every lamp and switch that does no harm. Not on, and nothing that asks for a yes (316, 317)
+            int n = 0;
+            for (int j = 0; j < things && off && !k && !num && !ask; j++)
+                if ((t[j].what == LIGHT || t[j].what == SWITCH) && t[j].does & SET && !t[j].from && (!t[j].danger || HM_FAULT == 316))
+                    add(Act::SET, j, HM_FAULT == 317 ? t[j].to : 0), n++;
+            if (!n) add(Act::UNKNOWN);
+            return true;
         }
         int fit[HOME], f = 0, exact = -1, ex = 0;
         const bool known = k > 0 && things <= HOME;

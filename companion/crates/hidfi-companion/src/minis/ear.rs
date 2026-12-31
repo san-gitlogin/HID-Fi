@@ -156,9 +156,9 @@ fn fine(x: &[f32]) -> Vec<f32> {
         })
         .collect()
 }
-/// The correlation; less than a second and a half says nothing.
+/// The correlation; less than a second says nothing.
 fn together(x: &[(f32, f32)]) -> f32 {
-    if x.len() < 75 {
+    if x.len() < 50 {
         return -1.0;
     }
     let n = x.len() as f32;
@@ -173,29 +173,65 @@ fn together(x: &[(f32, f32)]) -> f32 {
     }
     ab / (aa * bb).sqrt()
 }
-/// From here on it is one voice. Measured in a room with two Minis (D-80).
-const ONE_VOICE: f32 = 0.75;
+/// One voice comes to both at the same moment: their words were 46 to 197 ms apart in a room with two Minis (D-80). Within this it is one
+/// voice if anything else speaks for it, too; the rhythm of one voice was 0.42 to 0.94 alike, that of others 0.2, one in twenty over 0.40.
+const SAME_MOMENT: Duration = Duration::from_millis(400);
+const MAYBE: f32 = 0.40;
+/// Not at the same moment (one of the two noticed only the second call): the rhythm alone has to be beyond doubt.
+const NEARBY: Duration = Duration::from_millis(1500);
+const SURE: f32 = 0.65;
 /// So long a request for the computer waits for the other Mini's, that may be understood better.
 const TWIN: Duration = Duration::from_millis(2500);
-struct Over {
+/// A request, for comparing: its Mini, its sound, its words. The words are forgotten with it, after seconds.
+#[derive(Clone)]
+struct Said {
     at: At,
     rhythm: Rhythm,
+    words: Vec<String>,
+}
+impl Said {
+    fn new(at: At, rhythm: Rhythm, h: &Heard, text: &str) -> Said {
+        let words = if matches!(h, Heard::Nothing(_)) {
+            vec![]
+        } else {
+            plain(text)
+        };
+        Said { at, rhythm, words }
+    }
+    fn apart(&self, o: &Rhythm) -> Duration {
+        let (a, b) = (self.rhythm.since, o.since);
+        a.saturating_duration_since(b)
+            .max(b.saturating_duration_since(a))
+    }
+    /// The same person said this to both Minis.
+    fn twin(&self, o: &Said) -> bool {
+        if self.at.1 == o.at.1 || self.apart(&o.rhythm) > NEARBY {
+            return false;
+        }
+        let alike = self.rhythm.alike(&o.rhythm);
+        if self.apart(&o.rhythm) > SAME_MOMENT {
+            return alike >= SURE;
+        }
+        alike >= MAYBE || shared(&self.words, &o.words) >= 0.5
+    }
+}
+/// How much of the shorter sentence is in the other one, too, 0 to 1.
+fn shared(a: &[String], b: &[String]) -> f32 {
+    let (a, b) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if a.is_empty() {
+        return 0.0;
+    }
+    a.iter().filter(|w| b.contains(w)).count() as f32 / a.len() as f32
+}
+struct Over {
+    said: Said,
     done: bool,
     when: Instant,
 }
 struct Held {
     heard: Heard,
-    at: At,
-    rhythm: Rhythm,
+    said: Said,
     until: Instant,
-}
-fn twins(a: At, x: &Rhythm, b: At, y: &Rhythm) -> bool {
-    if a.1 == b.1 {
-        return false;
-    }
-    let r = x.alike(y);
-    log::info!("Minis {} and {}: {:.2} alike", a.1, b.1, r);
-    r >= ONE_VOICE
 }
 
 struct Call {
@@ -222,7 +258,9 @@ impl Names<'_> {
 }
 impl Sense for Names<'_> {
     fn names(&mut self) -> String {
-        self.house.as_mut().map(|h| h.names()).unwrap_or_default()
+        // The home's own names last: a speech model minds the end of a long hint
+        let home = self.house.as_mut().map(|h| h.names()).unwrap_or_default();
+        format!("{} {home}", computer_words())
     }
     fn ready(&mut self, t: &str) -> f32 {
         let a = self.acts(t);
@@ -234,6 +272,42 @@ impl Sense for Names<'_> {
         let may = a.iter().all(|x| x["is"] == "set" || x["is"] == "confirm");
         (may && a.iter().any(|x| x["is"] == "confirm")).then(|| "?".to_string())
     }
+}
+/// What people ask a computer for, and the names of the programs here: without them "open Chrome" was written "open front". No verbs:
+/// a whole request in the hint would look like the model repeating its hint (judge.rs `echo`).
+fn computer_words() -> &'static str {
+    static W: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    W.get_or_init(|| {
+        let mut apps: Vec<String> = ["Chrome", "Safari", "Firefox", "Mail", "Spotify", "WhatsApp", "YouTube"]
+            .map(String::from)
+            .to_vec();
+        for n in programs(std::path::Path::new("/Applications")) {
+            if !apps.iter().any(|a| n.contains(a.as_str())) {
+                apps.push(n);
+            }
+        }
+        apps.truncate(24);
+        format!(
+            "On the computer: {}, calculator, music, volume, screenshot, downloads folder, note, timer, weather, recipe, battery.",
+            apps.join(", ")
+        )
+    })
+}
+/// The programs in a folder, by names that can be said: letters, at most three words. None where there is no such folder.
+pub(super) fn programs(dir: &std::path::Path) -> Vec<String> {
+    let mut l: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".app")?.to_string()))
+        .filter(|n| {
+            n.len() > 2
+                && n.split(' ').count() <= 3
+                && n.chars().all(|c| c.is_ascii_alphabetic() || c == ' ')
+        })
+        .collect();
+    l.sort();
+    l
 }
 /// The orders of a sentence. One part that is not a plain order, and none of it is done: half a request is another one.
 pub fn orders(acts: &[serde_json::Value], yes: bool) -> Vec<Order> {
@@ -276,7 +350,7 @@ fn for_a_home(text: &str) -> bool {
     const DO: [&str; 8] = [
         "turn", "switch", "dim", "set", "close", "open", "raise", "lower",
     ];
-    const WHAT: [&str; 24] = [
+    const WHAT: [&str; 25] = [
         "light",
         "lights",
         "lamp",
@@ -301,6 +375,7 @@ fn for_a_home(text: &str) -> bool {
         "chandelier",
         "lantern",
         "awning",
+        "everything",
     ];
     const ELSE: [&str; 12] = [
         "app", "tab", "window", "page", "file", "folder", "photo", "video", "document", "website",
@@ -390,27 +465,27 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
         }
         overs.retain(|o| o.when.elapsed() < Duration::from_secs(8));
         // A request for the computer that waited for its twin: done there, or it is this one's turn now
+        let open = |calls: &BTreeMap<At, Call>, s: &Said| {
+            calls
+                .iter()
+                .any(|(at, c)| at.1 != s.at.1 && s.apart(&c.rhythm) <= SAME_MOMENT)
+        };
         for h in std::mem::take(&mut held) {
-            let done = overs
-                .iter()
-                .any(|o| o.done && twins(h.at, &h.rhythm, o.at, &o.rhythm));
-            let open = calls
-                .iter()
-                .any(|(at, c)| twins(h.at, &h.rhythm, *at, &c.rhythm));
-            let heard = if done {
-                Heard::Twin(h.at)
-            } else if open && Instant::now() < h.until {
+            if open(&calls, &h.said) && Instant::now() < h.until {
                 held.push(h);
                 continue;
+            }
+            let twin = overs.iter().any(|o| o.done && o.said.twin(&h.said));
+            let heard = if twin {
+                Heard::Twin(h.said.at)
             } else {
-                overs.push(Over {
-                    at: h.at,
-                    rhythm: h.rhythm,
-                    done: true,
-                    when: Instant::now(),
-                });
                 h.heard
             };
+            overs.push(Over {
+                said: h.said,
+                done: !twin,
+                when: Instant::now(),
+            });
             if tx.send(heard).is_err() {
                 return;
             }
@@ -446,6 +521,7 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
             ) else {
                 continue;
             };
+            let mut words = String::new();
             let heard = match out {
                 Out::NoCall { .. } => Heard::Nothing(at),
                 Out::Ask(_) => {
@@ -455,7 +531,9 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
                 }
                 Out::Done { text, yes, .. } => {
                     let acts = names.acts(&text);
-                    meant(at, &text, &acts, yes)
+                    let h = meant(at, &text, &acts, yes);
+                    words = text;
+                    h
                 }
             };
             let Some(c) = calls.remove(&at) else { continue };
@@ -465,28 +543,19 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
                 Heard::Task(..) | Heard::Stop(_) => true,
                 _ => false,
             };
-            let twin = done
-                && overs
-                    .iter()
-                    .any(|o| o.done && twins(at, &c.rhythm, o.at, &o.rhythm));
-            if !twin
-                && matches!(heard, Heard::Task(..))
-                && calls
-                    .iter()
-                    .any(|(b, d)| twins(at, &c.rhythm, *b, &d.rhythm))
-            {
+            let said = Said::new(at, c.rhythm, &heard, &words);
+            let twin = done && overs.iter().any(|o| o.done && o.said.twin(&said));
+            if !twin && matches!(heard, Heard::Task(..)) && open(&calls, &said) {
                 held.push(Held {
                     heard,
-                    at,
-                    rhythm: c.rhythm,
+                    said,
                     until: Instant::now() + TWIN,
                 });
                 continue;
             }
             overs.push(Over {
-                at,
-                rhythm: c.rhythm,
-                done,
+                said,
+                done: done && !twin,
                 when: Instant::now(),
             });
             if tx.send(if twin { Heard::Twin(at) } else { heard }).is_err() {

@@ -2093,3 +2093,26 @@ the first bench programs, which held that pin low. The Mini's own program did no
 - A microphone of whose samples a tenth or more are exactly zero is not one that works: then the Mini says that it has none, and docs/MINI.md says to look at the wires.
 - D-78 (too loud) stays right and was measured, but it was not the reason for what the owner met.
 - Before a release with a new Mini program, a sentence is said through the air to a real Mini (`tests/support/say_to_mini.py`), not only over the cable.
+
+## D-80 · 2026-12-31 · Two Minis in one room, and what people really say
+
+**What happened:** with two Minis on one desk and real sound (330 requests by 26 computer voices, seven speeds, five loudnesses): one sentence was now and then done twice, once by the
+AI because the second Mini had misheard it; one unanswered question of the AI turned 47 later requests away; "turn on the kitchen light" in a home without one went to the AI, which
+opened Apple's Home; "turn everything off" was never understood.
+
+**Decided:**
+- Nearly all of it is settled by the HID-Fi while the person speaks (nearby.h: the nearer one goes on). What is left the computer settles when it has both sentences: heard within
+  0.4 s (one voice: 46 to 197 ms) and alike in rhythm or in words, they are one request. The first that is understood does it; the other falls silent, and does it when the first one
+  could not. A request for the computer waits up to 2.5 s for its twin. Two people at the same moment who say different things are both served.
+- A task asked for aloud that has waited 30 s for a yes gives way to the next one asked for aloud. One that a person began on a dashboard never does (D-61).
+- Lamps, fans and curtains that this home does not have are no work for the computer. "Turn everything off" is every lamp and switch that does no harm, never "on".
+- The speech model is told the names of the programs on this computer: "open Chrome" was written "open front". The larger model (488 MB) got 82 instead of 76 of 200 noisy sentences
+  right in twice the time: not taken.
+- **Known limits, measured:** at a normal or slow pace 82 % woke it, at 260 words a minute 8 of 25, faster almost none: that is the wake word model. Two voices from one place less
+  than a second apart are one blur. One of 33 sentences of plain talk switched a lamp.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::one_voice_at_two_minis_is_one_request_and_two_voices_are_two`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::a_lamp_that_is_not_there_is_no_work_for_the_computer`
+- `companion/crates/hidfi-stream/src/task.rs::a_voice_in_the_room_never_ends_what_a_person_has_going`
+- `tests/unit/test_mini_sim.py::test_the_rules_hold_and_every_planted_fault_is_caught`
