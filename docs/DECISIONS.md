@@ -2033,14 +2033,22 @@ worst): the page, 628 KB as it is, took 2.7, 14.2 and 17.0 s, and 29 s at worst,
 in it, not the logo, and a Mini was a microphone, though it may be any sensor or switch.
 
 **Decided:**
-- The app is always the logo, read from `docs/assets/logo.svg` and never drawn again. Its light sits in the corner the logo leaves free, and covers nothing of it.
-- A HID-Fi and a Mini are drawn in oblique projection: the end with the USB-C ports faces the person undistorted, the body runs back. Four things tell them apart, so that no
-  single one has to: length, two ports or one, the mark on top, the colour of the tile (cyan, violet; neither is a colour of a state).
-- A Mini's mark is the logo's dial round a dot: the same family, no pointer, and nothing about what it senses or does.
+- The app is always the logo, read from `docs/assets/logo.svg` and never drawn again. Its light sits at the lower right, in the gap behind the
+  pointer, and covers nothing of it.
+- A HID-Fi and a Mini are line drawings from the angle the owner sketched: the end with the USB-C ports faces the person undistorted, the body runs
+  back to the left. The logo is on that front, beside the ports: on the top it would be bent out of shape. Three things tell the two apart: the size,
+  two ports or one, and the mark. A Mini's mark is the logo's dial round a dot: the same family, no pointer, and nothing about what it senses or does.
+- They have one colour, that of the text around them. A first draft had gradient tiles, cyan and violet; the owner: "clearly AI slop". Colour is kept for how
+  a thing is (the light at its corner), so that it means something.
+- In the menu the logo would be a smudge: there it is the body and its ports only.
+- One colour and one shape for each state, the same in the window, the menu and the menu bar: online a green dot, a Mini in reach a blue dot in a ring,
+  shown on a dashboard a violet play sign, on its way a yellow half, needs you an orange triangle, a problem a red "!", nothing known a grey ring.
 - The menu begins with a summary in the words of the cards. One line for all Minis: a home may be large, a menu may not.
 
 **Guarded by:**
 - `tests/static/test_companion_icons.py::test_the_window_has_the_scripts_drawings`
 - `tests/static/test_companion_icons.py::test_the_logo_is_the_brands_own`
 - `tests/static/test_companion_icons.py::test_a_hidfi_and_a_mini_differ_by_more_than_colour`
+- `tests/static/test_companion_icons.py::test_the_drawings_have_no_colours_of_their_own`
+- `tests/static/test_companion_icons.py::test_every_state_has_a_colour_and_a_shape_of_its_own`
 - `companion/crates/hidfi-companion/src/menu.rs::the_menu_begins_with_how_everything_is`

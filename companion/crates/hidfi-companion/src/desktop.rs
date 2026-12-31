@@ -20,32 +20,60 @@ fn icon(kind: Icon) -> tray_icon::Icon {
 /// The icon in the menu bar. macOS picks light or dark for each menu bar by what lies behind it, and may change its mind: so the
 /// image is no picture but a way to draw one: the logo in the text colour of the moment, its light in its own colours on top.
 #[cfg(target_os = "macos")]
-fn show_icon(t: &TrayIcon, kind: Icon) {
-    use objc2::{runtime::Bool, AnyThread, MainThreadMarker};
+fn drawn(
+    (body, light): (&'static [u8], &'static [u8]),
+    wide: f64,
+    high: f64,
+) -> Option<objc2::rc::Retained<objc2_app_kit::NSImage>> {
+    use objc2::{runtime::Bool, AnyThread};
     use objc2_app_kit::{NSColor, NSCompositingOperation as Op, NSImage, NSRectFill};
     use objc2_foundation::{NSData, NSRect, NSSize};
-    let made = MainThreadMarker::new().and_then(|mtm| {
+    let load = |b: &[u8]| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(b));
+    let (body, light) = (load(body)?, load(light)?);
+    let draw = block2::RcBlock::new(move |r: NSRect| {
+        NSColor::labelColor().set();
+        NSRectFill(r);
+        let all = NSRect::default();
+        body.drawInRect_fromRect_operation_fraction(r, all, Op::DestinationIn, 1.0);
+        light.drawInRect_fromRect_operation_fraction(r, all, Op::SourceOver, 1.0);
+        Bool::YES
+    });
+    let size = NSSize::new(wide, high);
+    Some(NSImage::imageWithSize_flipped_drawingHandler(
+        size, false, &draw,
+    ))
+}
+
+#[cfg(target_os = "macos")]
+fn show_icon(t: &TrayIcon, kind: Icon) {
+    let made = objc2::MainThreadMarker::new().and_then(|mtm| {
         let button = t.ns_status_item()?.button(mtm)?;
-        let (body, badge) = icons::mac(kind);
-        let load = |b: &[u8]| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(b));
-        let (body, badge) = (load(body)?, load(badge)?);
-        let draw = block2::RcBlock::new(move |r: NSRect| {
-            NSColor::labelColor().set();
-            NSRectFill(r);
-            let all = NSRect::default();
-            body.drawInRect_fromRect_operation_fraction(r, all, Op::DestinationIn, 1.0);
-            badge.drawInRect_fromRect_operation_fraction(r, all, Op::SourceOver, 1.0);
-            Bool::YES
-        });
-        let image =
-            NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(22.0, 22.0), false, &draw);
-        button.setImage(Some(&image));
+        button.setImage(Some(&*drawn(icons::mac(kind), 22.0, 22.0)?));
         Some(())
     });
     if made.is_none() {
         let _ = t.set_icon(Some(icon(kind)));
     }
 }
+
+/// The pictures of the summary's lines, which are the menu's first ones, in the colour of its text.
+#[cfg(target_os = "macos")]
+fn picture(menu: &Menu, glance: &[menu::Glance]) {
+    use tray_icon::menu::ContextMenu;
+    // SAFETY: muda's own NSMenu, alive as long as `menu`; menus are built on the main thread only.
+    let Some(ns) = (unsafe { menu.ns_menu().cast::<objc2_app_kit::NSMenu>().as_ref() }) else {
+        return;
+    };
+    for (i, g) in glance.iter().enumerate() {
+        if let (Some(it), Some(p)) = (
+            ns.itemAtIndex(i as isize),
+            drawn(icons::mac_device(g), 27.0, 18.0),
+        ) {
+            it.setImage(Some(&p));
+        }
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 fn show_icon(t: &TrayIcon, kind: Icon) {
     let _ = t.set_icon(Some(icon(kind)));
@@ -76,6 +104,8 @@ fn build(m: &menu::Model, start_at_login: bool) -> Built {
         let _ = menu.append(&it);
         glance.push(it);
     }
+    #[cfg(target_os = "macos")]
+    picture(&menu, &m.glance);
     if glance.is_empty() {
         let _ = menu.append(&MenuItem::new("HID-Fi Companion", false, None));
     }

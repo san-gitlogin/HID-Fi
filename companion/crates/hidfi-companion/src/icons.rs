@@ -22,7 +22,9 @@ pub fn rgba(kind: Icon) -> Pixels {
         Icon::Idle => include_bytes!("../assets/color-idle-64.png"),
         Icon::Ready => include_bytes!("../assets/color-ready-64.png"),
         Icon::Live => include_bytes!("../assets/color-live-64.png"),
+        Icon::Busy => include_bytes!("../assets/color-busy-64.png"),
         Icon::Attention => include_bytes!("../assets/color-attention-64.png"),
+        Icon::Problem => include_bytes!("../assets/color-problem-64.png"),
     })
 }
 
@@ -33,12 +35,45 @@ pub fn mac(kind: Icon) -> (&'static [u8], &'static [u8]) {
         Icon::Idle => include_bytes!("../assets/mac-idle-light-44.png"),
         Icon::Ready => include_bytes!("../assets/mac-ready-light-44.png"),
         Icon::Live => include_bytes!("../assets/mac-live-light-44.png"),
+        Icon::Busy => include_bytes!("../assets/mac-busy-light-44.png"),
         Icon::Attention => include_bytes!("../assets/mac-attention-light-44.png"),
+        Icon::Problem => include_bytes!("../assets/mac-problem-light-44.png"),
     };
     (include_bytes!("../assets/mac-logo-44.png"), light)
 }
 
-/// A line of the menu's summary: what it is and how it is, as PNG.
+/// macOS: the same for a line of the menu's summary.
+#[cfg(target_os = "macos")]
+pub fn mac_device(g: &Glance) -> (&'static [u8], &'static [u8]) {
+    macro_rules! png {
+        ($n:literal) => {
+            include_bytes!(concat!("../assets/mac-menu-", $n, ".png"))
+        };
+    }
+    let body: &[u8] = match g.thing {
+        Thing::Core => png!("core"),
+        Thing::Mini => png!("mini"),
+    };
+    let light: &[u8] = match (g.thing, g.how) {
+        (Thing::Core, How::Ok) => png!("core-ok"),
+        (Thing::Core, How::Near) => png!("core-near"),
+        (Thing::Core, How::Live) => png!("core-live"),
+        (Thing::Core, How::Busy) => png!("core-busy"),
+        (Thing::Core, How::Warn) => png!("core-warn"),
+        (Thing::Core, How::Bad) => png!("core-bad"),
+        (Thing::Core, How::None) => png!("core-none"),
+        (Thing::Mini, How::Ok) => png!("mini-ok"),
+        (Thing::Mini, How::Near) => png!("mini-near"),
+        (Thing::Mini, How::Live) => png!("mini-live"),
+        (Thing::Mini, How::Busy) => png!("mini-busy"),
+        (Thing::Mini, How::Warn) => png!("mini-warn"),
+        (Thing::Mini, How::Bad) => png!("mini-bad"),
+        (Thing::Mini, How::None) => png!("mini-none"),
+    };
+    (body, light)
+}
+
+/// Windows and Linux: a line of the menu's summary, what it is and how it is, as PNG.
 pub fn device(g: &Glance) -> &'static [u8] {
     macro_rules! png {
         ($n:literal) => {
@@ -47,12 +82,14 @@ pub fn device(g: &Glance) -> &'static [u8] {
     }
     match (g.thing, g.how) {
         (Thing::Core, How::Ok) => png!("core-ok"),
+        (Thing::Core, How::Near) => png!("core-near"),
         (Thing::Core, How::Live) => png!("core-live"),
         (Thing::Core, How::Busy) => png!("core-busy"),
         (Thing::Core, How::Warn) => png!("core-warn"),
         (Thing::Core, How::Bad) => png!("core-bad"),
         (Thing::Core, How::None) => png!("core-none"),
         (Thing::Mini, How::Ok) => png!("mini-ok"),
+        (Thing::Mini, How::Near) => png!("mini-near"),
         (Thing::Mini, How::Live) => png!("mini-live"),
         (Thing::Mini, How::Busy) => png!("mini-busy"),
         (Thing::Mini, How::Warn) => png!("mini-warn"),
@@ -73,7 +110,14 @@ mod tests {
 
     #[test]
     fn every_icon_decodes_to_rgba() {
-        for k in [Icon::Idle, Icon::Ready, Icon::Live, Icon::Attention] {
+        for k in [
+            Icon::Idle,
+            Icon::Busy,
+            Icon::Ready,
+            Icon::Live,
+            Icon::Attention,
+            Icon::Problem,
+        ] {
             let (px, w, h) = rgba(k);
             assert_eq!(px.len(), (w * h * 4) as usize);
             assert!(w >= 22 && w == h);
@@ -81,6 +125,7 @@ mod tests {
         for thing in [Thing::Core, Thing::Mini] {
             for how in [
                 How::Ok,
+                How::Near,
                 How::Live,
                 How::Busy,
                 How::Warn,

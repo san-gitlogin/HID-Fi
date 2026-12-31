@@ -60,7 +60,7 @@ wry = "0.57"
 objc2 = "0.6"
 block2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSGeometry"] }
-objc2-app-kit = { version = "0.3", features = ["NSButton", "NSColor", "NSControl", "NSGraphics", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "block2"] }
+objc2-app-kit = { version = "0.3", features = ["NSButton", "NSColor", "NSControl", "NSGraphics", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "block2"] }
 
 # Linux: pure Rust over D-Bus - the freedesktop tray (StatusNotifierItem) and
 # notifications - so it builds without GTK and runs on any desktop that has them.

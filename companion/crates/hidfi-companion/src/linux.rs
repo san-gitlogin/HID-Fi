@@ -59,7 +59,7 @@ impl ksni::Tray for Tray {
         vec![pixmap(self.model.icon)]
     }
     fn status(&self) -> ksni::Status {
-        if self.model.icon == menu::Icon::Attention {
+        if matches!(self.model.icon, menu::Icon::Attention | menu::Icon::Problem) {
             ksni::Status::NeedsAttention
         } else {
             ksni::Status::Active

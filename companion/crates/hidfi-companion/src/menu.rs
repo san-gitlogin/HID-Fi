@@ -22,8 +22,12 @@ pub enum Icon {
     Ready,
     /// Someone is watching this screen right now.
     Live,
+    /// On its way: connecting, or connecting again.
+    Busy,
     /// The user needs to do something.
     Attention,
+    /// Something does not work.
+    Problem,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +148,8 @@ pub enum Thing {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum How {
     Ok,
+    /// A Mini in reach of a HID-Fi.
+    Near,
     Live,
     Busy,
     Warn,
@@ -191,8 +197,8 @@ fn glance(v: &View) -> Vec<Glance> {
         let (there, gone) = (heard(Seen::There), heard(Seen::Silent) + heard(Seen::Away));
         let (how, say) = match (there, gone) {
             (0, 0) => (How::None, "not heard yet".into()),
-            (_, 0) if there >= n => (How::Ok, "in reach".into()),
-            (_, 0) => (How::Ok, format!("{there} in reach")),
+            (_, 0) if there >= n => (How::Near, "in reach".into()),
+            (_, 0) => (How::Near, format!("{there} in reach")),
             _ => (How::Warn, format!("{gone} not heard from")),
         };
         all.push(line(
@@ -353,8 +359,10 @@ fn model_boards(v: &View) -> Model {
     // digits of its MAC (what its WiFi and dashboard are called), and its
     // actions for it alone. The icon is the most urgent of them.
     let rank = |i: Icon| match i {
-        Icon::Attention => 3,
-        Icon::Live => 2,
+        Icon::Problem => 5,
+        Icon::Attention => 4,
+        Icon::Live => 3,
+        Icon::Busy => 2,
         Icon::Ready => 1,
         Icon::Idle => 0,
     };
@@ -501,6 +509,7 @@ pub(crate) fn model_one(v: &View, mac: Option<&str>) -> Model {
         BoardState::Found { url, .. } => {
             match &v.session {
                 Status::Connecting | Status::Reconnecting => {
+                    icon = Icon::Busy;
                     lines.push(format!("Connecting to HID-Fi at {}…", short_url(url)));
                 }
                 Status::NeedsPin => {
@@ -578,7 +587,7 @@ pub(crate) fn model_one(v: &View, mac: Option<&str>) -> Model {
                     }
                 }
                 Status::Problem(p) => {
-                    icon = Icon::Attention;
+                    icon = Icon::Problem;
                     lines.push(p.clone());
                 }
             }
@@ -595,7 +604,7 @@ pub(crate) fn model_one(v: &View, mac: Option<&str>) -> Model {
         }
     }
     if !v.capture_allowed {
-        if icon != Icon::Live {
+        if !matches!(icon, Icon::Live | Icon::Problem) {
             icon = Icon::Attention;
         }
         lines.push("Screen Recording is not allowed for this app yet".into());
@@ -612,14 +621,15 @@ pub(crate) fn model_one(v: &View, mac: Option<&str>) -> Model {
         );
     }
     if let Some(p) = &v.problem {
-        icon = Icon::Attention;
+        icon = Icon::Problem;
         lines.push(p.clone());
     }
     let board_mac = mac
         .map(str::to_string)
         .or_else(|| v.boards.first().map(|b| b.mac.clone()));
     if let Some(u) = board_mac.as_deref().and_then(|m| v.updates.board(m)) {
-        if board_update(u, &mut lines, &mut actions) && icon != Icon::Live {
+        if board_update(u, &mut lines, &mut actions) && !matches!(icon, Icon::Live | Icon::Problem)
+        {
             icon = Icon::Attention;
         }
     }
@@ -1121,11 +1131,11 @@ mod tests {
         );
         assert_eq!(
             home(&[Seen::There], 1),
-            says(How::Ok, "1 Mini  \u{b7}  in reach")
+            says(How::Near, "1 Mini  \u{b7}  in reach")
         );
         assert_eq!(
             home(&[Seen::There, Seen::Unknown], 2),
-            says(How::Ok, "2 Minis  \u{b7}  1 in reach")
+            says(How::Near, "2 Minis  \u{b7}  1 in reach")
         );
         assert_eq!(
             home(&[Seen::There, Seen::Away, Seen::Silent], 3),

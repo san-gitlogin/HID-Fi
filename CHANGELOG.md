@@ -13,12 +13,12 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   still the same. Before, every visit fetched all of it: up to 29 seconds on a full network, or not at all. HID-Fi's program is 14 % smaller with it, and updates shorter.
 - **"Blink": which one is this?** A button on every HID-Fi and every Mini in the Companion lets its light blink. A Mini in reach is told over the air, any other ESP32-C3 on
   a cable through its chip's own loader, whatever program it has; nothing on it is changed.
-- **The Companion's window, clearer** (D-75): HID-Fis (long, two USB-C ports, the logo on top) and Minis (small, one port) are drawn as they lie on a desk, a badge says how each one is by its shape as well as its colour, and Details have the
+- **The Companion's window, clearer** (D-75): HID-Fis (wide, the logo and two USB-C ports) and Minis (small, one port) are drawn as they look, a badge says how each one is by its shape as well as its colour, and Details have the
   MAC address, the program's version, when it was last heard and what is on it.
 - **Cancel, everywhere**: setting up a Mini or a HID-Fi can be left before and while it runs; a board hidden by mistake can be shown again.
 - **The Companion starts in under 0.1 s** instead of 0.8 s, asks ten boards on a hub as quickly as one, and draws a list of thousands as quickly as one of fifty.
 - **A HID-Fi that lies in a drawer no longer costs the home network a search every five minutes for ever**: the searches get rarer, up to one an hour.
-- **HID-Fi's logo in the menu bar and the taskbar** can be seen on any background, and a light beside it says how things are. The menu begins with a summary: each HID-Fi, and the
+- **HID-Fi's logo in the menu bar and the taskbar** can be seen on any background, and a light at its corner says how things are, with a colour and a shape for each state. The menu begins with a summary: each HID-Fi, and the
   Minis together, with a picture and how they are.
 
 ## v6.0 - 2026-12-31
