@@ -1377,6 +1377,45 @@ fn tasks_for_the_computer_are_off_until_a_person_allows_them() {
     start(true).until("and off again", |v| v.tasks == Some(false));
 }
 
+/// A speech model that hears `0` and then silence for as long as the sound goes on.
+struct Short(&'static str);
+impl hidfi_mini::judge::Engine for Short {
+    fn spoken(&mut self, _: &[f32]) -> Vec<(f32, f32)> {
+        vec![(0.0, 1.6)]
+    }
+    fn write(&mut self, _: &[f32], _: &str) -> String {
+        self.0.into()
+    }
+}
+#[test]
+fn a_one_word_answer_is_quick_and_only_when_something_is_asked() {
+    // -> after how many seconds of sound it was over
+    let over = |asks: bool| {
+        let e = ear::Ear::start(Box::new(|| Some(Box::new(Short("Hi ESP, documents.")))));
+        let at = (0, 1, 7);
+        e.tx.send(ear::In::Asks(asks)).unwrap();
+        e.tx.send(ear::In::Open { at, word: 50 }).unwrap();
+        for place in 0..400u16 {
+            e.tx.send(ear::In::Sound {
+                at,
+                place,
+                pcm: Some(vec![100; 320]),
+            })
+            .unwrap();
+            std::thread::sleep(Duration::from_millis(4));
+            if e.rx.try_recv().is_ok() {
+                return place as f32 * 0.02;
+            }
+        }
+        9.0
+    };
+    let (quick, slow) = (over(true), over(false));
+    assert!(quick < 3.4, "{quick} s");
+    assert!(
+        slow > 4.2,
+        "nothing asks: it may be the beginning of a sentence: {slow} s"
+    );
+}
 #[test]
 fn stop_is_quick_and_half_an_order_has_time() {
     let (set, no) = (

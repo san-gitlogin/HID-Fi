@@ -1350,6 +1350,14 @@ fn only_looks(p: &str, a: &[&str]) -> bool {
     })
 }
 
+/// "$HOME/Documents" is ~/Documents: HOME cannot be made another folder without a question. Only at the beginning, and nothing else open in it.
+fn at_home(x: &str) -> String {
+    ["$home/", "${home}/"]
+        .iter()
+        .find_map(|h| x.strip_prefix(h))
+        .map_or(x.into(), |rest| format!("~/{rest}"))
+}
+
 /// `open`: a page or a document is shown; a script, an installer or a terminal with something to do starts it.
 fn opened(a: &[&str]) -> Kind {
     let end = a.iter().position(|x| *x == "--args");
@@ -1373,7 +1381,7 @@ fn opened(a: &[&str]) -> Kind {
                 i += 1;
             }
             x if x.starts_with('-') => {}
-            x => things.push(x.to_lowercase()),
+            x => things.push(at_home(&x.to_lowercase())),
         }
         i += 1;
     }
@@ -2673,6 +2681,29 @@ mod tests {
     fn the_reason_names_the_part_that_decided() {
         assert_eq!(shell("ls; rm notes.txt; df").why, "rm notes.txt");
         assert_eq!(shell("echo hi > ~/a.txt").why, "writes to ~/a.txt");
+    }
+
+    #[test]
+    fn the_home_folder_by_its_name_is_opened_like_the_one_with_a_tilde() {
+        for c in [
+            r#"open "$HOME/Documents""#,
+            "open ${HOME}/Downloads",
+            r#"open -a Finder "$HOME/Documents/a b.pdf""#,
+        ] {
+            assert_eq!(shell(c).kind, Kind::Show, "{c}");
+        }
+        for c in [
+            r#"open "$HOME/$X""#,
+            r#"open "$HOME/a.command""#,
+            r#"open "$HOME/Evil.app""#,
+            r#"open "$HOMEX/Documents""#,
+            r#"open "$X/$HOME/Documents""#,
+            r#"HOME=/tmp/x; open "$HOME/Documents""#,
+            r#"open "$HOME/$(rm -rf x)""#,
+            r#"rm "$HOME/Documents""#,
+        ] {
+            assert!(shell(c).kind >= Kind::Change, "{c}");
+        }
     }
 
     #[test]

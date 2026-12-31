@@ -147,6 +147,8 @@ pub struct Lines {
     pub stops: Option<Arc<dyn Tasks>>,
     /// By Mini: what became of its last request, and when (seconds since 1970).
     pub last: BTreeMap<i32, (Last, u64)>,
+    /// The ear was told that something is asked.
+    waits: bool,
     /// The tasks asked for at a Mini: its light says how they stand (sign.h).
     asked: Vec<Asked>,
     /// Another computer has this one's number.
@@ -508,6 +510,13 @@ impl Lines {
             home.finish(line, node, u8::from(!all), now);
         }
         let Some(t) = self.stops.clone() else { return };
+        let asks = self.asked.iter().any(|a| a.how == How::Asks);
+        if asks != self.waits {
+            self.waits = asks;
+            if let Some(e) = &self.ear {
+                let _ = e.tx.send(In::Asks(asks));
+            }
+        }
         self.asked.retain_mut(|a| {
             let how = t.how(&a.board, a.task);
             if how != a.how || a.said.elapsed() >= RENEW {

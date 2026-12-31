@@ -15,6 +15,8 @@ pub type At = (usize, i32, u32);
 pub enum In {
     /// The home as it is now.
     Home(Zeroizing<Vec<u8>>),
+    /// The computer waits for an answer, or no longer: then one word is a whole sentence.
+    Asks(bool),
     Open {
         at: At,
         word: u16,
@@ -243,6 +245,8 @@ struct Call {
 }
 struct Names<'a> {
     house: Option<&'a mut House>,
+    /// Something was asked: a short answer is whole.
+    asks: bool,
     room: String,
 }
 /// The words that make the home say "later", which it cannot (meaning.h).
@@ -287,6 +291,9 @@ impl Sense for Names<'_> {
         format!("{} {home}", computer_words())
     }
     fn ready(&mut self, t: &str) -> f32 {
+        if self.asks && !plain(t).is_empty() && plain(t).len() <= 3 {
+            return QUIET;
+        }
         let a = self.acts(t);
         patience(t, &a)
     }
@@ -437,6 +444,7 @@ pub fn meant(at: At, text: &str, acts: &[serde_json::Value], yes: Option<bool>) 
 fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
     let mut engine: Option<Box<dyn Engine>> = None;
     let mut house: Option<House> = None;
+    let mut asks = false;
     let mut calls: BTreeMap<At, Call> = BTreeMap::new();
     let (mut overs, mut held): (Vec<Over>, Vec<Held>) = (vec![], vec![]);
     loop {
@@ -454,6 +462,7 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
         while let Some(m) = next {
             match m {
                 In::Home(b) => house = House::read(&b),
+                In::Asks(a) => asks = a,
                 In::Open { at, word } => {
                     // The same Mini called again: what it said before is over
                     calls.retain(|k, _| (k.0, k.1) != (at.0, at.1));
@@ -538,6 +547,7 @@ fn run(engines: Engines, rx: Receiver<In>, tx: Sender<Heard>) {
                 .unwrap_or_default();
             let mut names = Names {
                 house: house.as_mut(),
+                asks,
                 room,
             };
             let Some(out) = c.judge.step(
