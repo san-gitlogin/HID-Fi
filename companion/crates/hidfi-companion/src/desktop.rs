@@ -9,7 +9,7 @@ use hidfi_companion::window;
 use std::time::{Duration, Instant};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, IconMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{TrayIcon, TrayIconBuilder};
 
 fn icon(kind: Icon) -> tray_icon::Icon {
@@ -18,7 +18,7 @@ fn icon(kind: Icon) -> tray_icon::Icon {
 }
 
 /// The icon in the menu bar. macOS picks light or dark for each menu bar by what lies behind it, and may change its mind: so the
-/// image is no picture but a way to draw one, in the text colour of the moment, with the badge in its own colours on top.
+/// image is no picture but a way to draw one: the logo in the text colour of the moment, its light in its own colours on top.
 #[cfg(target_os = "macos")]
 fn show_icon(t: &TrayIcon, kind: Icon) {
     use objc2::{runtime::Bool, AnyThread, MainThreadMarker};
@@ -56,6 +56,8 @@ struct Built {
     menu: Menu,
     actions: Vec<(tray_icon::menu::MenuId, Action)>,
     window: MenuItem,
+    /// The summary's lines: each opens the window, too.
+    glance: Vec<IconMenuItem>,
     login: CheckMenuItem,
     /// The sound switches, when this build can share sound.
     sound: Option<(CheckMenuItem, CheckMenuItem)>,
@@ -65,7 +67,18 @@ struct Built {
 
 fn build(m: &menu::Model, start_at_login: bool) -> Built {
     let menu = Menu::new();
-    let _ = menu.append(&MenuItem::new("HID-Fi Companion", false, None));
+    let mut glance = Vec::new();
+    for g in &m.glance {
+        let (px, w, h) = icons::device_rgba(g);
+        let picture = tray_icon::menu::Icon::from_rgba(px, w, h).ok();
+        // A name with "&" in it: one alone would mark a key
+        let it = IconMenuItem::new(g.text.replace('&', "&&"), true, picture, None);
+        let _ = menu.append(&it);
+        glance.push(it);
+    }
+    if glance.is_empty() {
+        let _ = menu.append(&MenuItem::new("HID-Fi Companion", false, None));
+    }
     let _ = menu.append(&PredefinedMenuItem::separator());
     for l in &m.lines {
         let _ = menu.append(&MenuItem::new(l, false, None));
@@ -106,6 +119,7 @@ fn build(m: &menu::Model, start_at_login: bool) -> Built {
         menu,
         actions,
         window,
+        glance,
         login,
         sound,
         other_ai,
@@ -257,7 +271,7 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                 *flow = ControlFlow::Exit;
                 return;
             }
-            if ev.id == *b.window.id() {
+            if ev.id == *b.window.id() || b.glance.iter().any(|g| ev.id == *g.id()) {
                 want_open = true;
                 continue;
             }

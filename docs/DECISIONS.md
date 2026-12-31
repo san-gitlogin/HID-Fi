@@ -2012,7 +2012,7 @@ worst): the page, 628 KB as it is, took 2.7, 14.2 and 17.0 s, and 29 s at worst,
 **What happened:** the owner, with the first Minis on the desk: which ESP is which cannot be seen, there is no address, "Add to my home" has no way back, and the app feels slower.
 
 **Decided:**
-- Every device has a shape (HID-Fi: a stick; Mini: a round microphone) and a badge whose shape alone says how it is. The menu bar icon is the same drawing.
+- Every device has a shape (HID-Fi: a stick; Mini: a round microphone) and a badge whose shape alone says how it is. (The drawings: replaced by D-76.)
 - "Blink" on each. In reach: over the air (`sign.h` ASKS). On a cable: the ESP32-C3's own loader switches GPIO8 (`mini.rs` `blink`), three register writes looked up in Espressif's
   header and fixed in `SafeWrite`; the board starts again afterwards. A HID-Fi: `blink` in `/api/companion`, sealed like a rename; the RGB light, and the TX light for boards
   whose RGB pad is not bridged.
@@ -2026,3 +2026,21 @@ worst): the page, 628 KB as it is, took 2.7, 14.2 and 17.0 s, and 29 s at worst,
 - `companion/crates/hidfi-companion/src/minis/tests.rs::setting_up_can_be_cancelled_and_begun_again`
 - `companion/crates/hidfi-companion/src/minis/tests.rs::ten_on_a_hub_are_asked_together`
 - `companion/crates/hidfi-flash/src/mini.rs::a_light_blinks_and_nothing_is_written`
+
+## D-76 · 2026-12-31 · The logo stays the logo, and a device looks like itself
+
+**What happened:** D-75 had put a new drawing into the menu bar. The owner: the old one is HID-Fi's logo, and that is what they want to see. The HID-Fi's drawing had only a pointer
+in it, not the logo, and a Mini was a microphone, though it may be any sensor or switch.
+
+**Decided:**
+- The app is always the logo, read from `docs/assets/logo.svg` and never drawn again. Its light sits in the corner the logo leaves free, and covers nothing of it.
+- A HID-Fi and a Mini are drawn in oblique projection: the end with the USB-C ports faces the person undistorted, the body runs back. Four things tell them apart, so that no
+  single one has to: length, two ports or one, the mark on top, the colour of the tile (cyan, violet; neither is a colour of a state).
+- A Mini's mark is the logo's dial round a dot: the same family, no pointer, and nothing about what it senses or does.
+- The menu begins with a summary in the words of the cards. One line for all Minis: a home may be large, a menu may not.
+
+**Guarded by:**
+- `tests/static/test_companion_icons.py::test_the_window_has_the_scripts_drawings`
+- `tests/static/test_companion_icons.py::test_the_logo_is_the_brands_own`
+- `tests/static/test_companion_icons.py::test_a_hidfi_and_a_mini_differ_by_more_than_colour`
+- `companion/crates/hidfi-companion/src/menu.rs::the_menu_begins_with_how_everything_is`

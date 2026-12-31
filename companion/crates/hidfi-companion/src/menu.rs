@@ -12,6 +12,7 @@ use crate::updates::{Job, Offer};
 use hidfi_agent::session::Bring;
 use hidfi_agent::session::Status;
 use hidfi_core::proto::NetFacts;
+use hidfi_mini::home::Seen;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
@@ -132,8 +133,87 @@ pub fn net_hint() -> Option<&'static str> {
     }
 }
 
+/// What a line of the summary is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Thing {
+    Core,
+    Mini,
+}
+
+/// How it is: the window's badges, by the same names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    Ok,
+    Live,
+    Busy,
+    Warn,
+    Bad,
+    None,
+}
+
+/// One line at the top of the menu: a HID-Fi, or all the Minis together (a home may be large, a menu may not).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Glance {
+    pub thing: Thing,
+    pub how: How,
+    pub text: String,
+}
+
+/// The summary, in the words the window has for the same state.
+fn glance(v: &View) -> Vec<Glance> {
+    let line = |thing, how, text| Glance { thing, how, text };
+    let mut all: Vec<Glance> = v
+        .boards
+        .iter()
+        .map(|b| {
+            let (state, label) = crate::window::state_now(v, b);
+            let how = match state {
+                "online" => How::Ok,
+                "live" => How::Live,
+                "connecting" => How::Busy,
+                "offline" => How::Bad,
+                _ => How::Warn,
+            };
+            let name = crate::service::board_label(b);
+            line(Thing::Core, how, format!("{name}  \u{b7}  {label}"))
+        })
+        .collect();
+    let n = v.minis.list["nodes"].as_array().map_or(0, Vec::len);
+    let heard = |s: Seen| v.minis.there.values().filter(|k| k.seen == s).count();
+    let minis = |n: usize| {
+        if n == 1 {
+            "1 Mini".into()
+        } else {
+            format!("{n} Minis")
+        }
+    };
+    if n > 0 {
+        let (there, gone) = (heard(Seen::There), heard(Seen::Silent) + heard(Seen::Away));
+        let (how, say) = match (there, gone) {
+            (0, 0) => (How::None, "not heard yet".into()),
+            (_, 0) if there >= n => (How::Ok, "in reach".into()),
+            (_, 0) => (How::Ok, format!("{there} in reach")),
+            _ => (How::Warn, format!("{gone} not heard from")),
+        };
+        all.push(line(
+            Thing::Mini,
+            how,
+            format!("{}  \u{b7}  {say}", minis(n)),
+        ));
+    }
+    let new = |c: &&crate::minis::Cable| c.is == crate::minis::OnCable::New;
+    let new = v.minis.cables.iter().filter(new).count();
+    if new > 0 {
+        let text = format!("{}  \u{b7}  new, ready to set up", minis(new));
+        all.push(line(Thing::Mini, How::None, text));
+    }
+    all
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Model {
+    /// How everything is, at a glance: the top of the menu.
+    pub glance: Vec<Glance>,
     pub icon: Icon,
     /// Shown beside the icon (macOS menu bar). Only for the pairing code.
     pub title: Option<String>,
@@ -153,6 +233,7 @@ fn code_spaced(c: &str) -> String {
 
 pub fn model(v: &View) -> Model {
     let mut m = model_boards(v);
+    m.glance = glance(v);
     sound(&v.sound, &mut m.lines, &mut m.actions);
     m.actions.push((
         if v.other_ai.is_some() {
@@ -278,6 +359,7 @@ fn model_boards(v: &View) -> Model {
         Icon::Idle => 0,
     };
     let mut out = Model {
+        glance: Vec::new(),
         icon: Icon::Idle,
         title: None,
         tooltip: String::new(),
@@ -546,6 +628,7 @@ pub(crate) fn model_one(v: &View, mac: Option<&str>) -> Model {
         lines.first().cloned().unwrap_or_default()
     );
     Model {
+        glance: Vec::new(),
         icon,
         title,
         tooltip,
@@ -999,6 +1082,56 @@ mod tests {
     }
 
     use super::*;
+
+    /// The top of the menu: a line for each HID-Fi, in the words of its card, and one for all Minis however many.
+    #[test]
+    fn the_menu_begins_with_how_everything_is() {
+        for (name, v) in crate::window::samples::all() {
+            let m = model(&v);
+            let cards = crate::window::model(&v).json["boards"].clone();
+            let cores: Vec<_> = m.glance.iter().filter(|g| g.thing == Thing::Core).collect();
+            assert_eq!(cores.len(), v.boards.len(), "{name}");
+            for (g, b) in cores.iter().zip(&v.boards) {
+                let card = cards.as_array().unwrap().iter().find(|c| c["mac"] == b.mac);
+                let label = card.unwrap()["label"].as_str().unwrap();
+                assert!(g.text.ends_with(label), "{name}: {} / {label}", g.text);
+            }
+            assert!(m.glance.len() <= v.boards.len() + 2, "{name}");
+        }
+        let home = |seen: &[Seen], of: usize| {
+            let mut v = crate::window::samples::all().remove(0).1;
+            v.boards.clear();
+            let m = std::sync::Arc::make_mut(&mut v.minis);
+            m.list = serde_json::json!({"nodes": vec![serde_json::json!({}); of], "cores": []});
+            for (i, s) in seen.iter().enumerate() {
+                let known = crate::minis::line::Known {
+                    seen: *s,
+                    ..Default::default()
+                };
+                m.there.insert(i as i32 + 1, known);
+            }
+            let g = model(&v).glance;
+            (g.len(), g.first().map(|g| (g.how, g.text.clone())))
+        };
+        let says = |how, t: &str| (1, Some((how, t.to_string())));
+        assert_eq!(home(&[], 0), (0, None));
+        assert_eq!(
+            home(&[], 2),
+            says(How::None, "2 Minis  \u{b7}  not heard yet")
+        );
+        assert_eq!(
+            home(&[Seen::There], 1),
+            says(How::Ok, "1 Mini  \u{b7}  in reach")
+        );
+        assert_eq!(
+            home(&[Seen::There, Seen::Unknown], 2),
+            says(How::Ok, "2 Minis  \u{b7}  1 in reach")
+        );
+        assert_eq!(
+            home(&[Seen::There, Seen::Away, Seen::Silent], 3),
+            says(How::Warn, "3 Minis  \u{b7}  2 not heard from")
+        );
+    }
 
     #[test]
     fn not_reachable_names_this_os_own_cause_and_opens_its_settings() {

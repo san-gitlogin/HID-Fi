@@ -1,30 +1,13 @@
-//! The tray icons (assets/, made by package/make-tray-icons.py): a HID-Fi with a badge whose shape says how it is. macOS: body and
-//! badge apart, the body in the menu bar's own colour; elsewhere on a cyan tile.
+//! The app in the menu bar and the taskbar, and the devices in its list (assets/, all made by package/make-tray-icons.py): HID-Fi's
+//! logo with a light whose shape says how things are. macOS: logo and light apart, the logo in the menu bar's own colour; elsewhere on
+//! its cyan tile.
 
-use hidfi_companion::menu::Icon;
+use hidfi_companion::menu::{Glance, How, Icon, Thing};
 
 /// RGBA pixels, width, height.
-pub fn rgba(kind: Icon) -> (Vec<u8>, u32, u32) {
-    let name = match kind {
-        Icon::Idle => "idle",
-        Icon::Ready => "ready",
-        Icon::Live => "live",
-        Icon::Attention => "attention",
-    };
-    #[cfg(target_os = "macos")]
-    let bytes: &[u8] = match name {
-        "idle" => include_bytes!("../assets/mac-idle-44.png"),
-        "ready" => include_bytes!("../assets/mac-ready-44.png"),
-        "live" => include_bytes!("../assets/mac-live-44.png"),
-        _ => include_bytes!("../assets/mac-attention-44.png"),
-    };
-    #[cfg(not(target_os = "macos"))]
-    let bytes: &[u8] = match name {
-        "idle" => include_bytes!("../assets/color-idle-64.png"),
-        "ready" => include_bytes!("../assets/color-ready-64.png"),
-        "live" => include_bytes!("../assets/color-live-64.png"),
-        _ => include_bytes!("../assets/color-attention-64.png"),
-    };
+pub type Pixels = (Vec<u8>, u32, u32);
+
+fn pixels(bytes: &[u8]) -> Pixels {
     let dec = png::Decoder::new(std::io::Cursor::new(bytes));
     let mut r = dec.read_info().expect("bundled icon");
     let mut buf = vec![0; r.output_buffer_size().expect("icon size")];
@@ -33,27 +16,55 @@ pub fn rgba(kind: Icon) -> (Vec<u8>, u32, u32) {
     (buf, info.width, info.height)
 }
 
-/// macOS: the body (its shape only) and the badge, as PNG.
+/// The app's icon on its tile.
+pub fn rgba(kind: Icon) -> Pixels {
+    pixels(match kind {
+        Icon::Idle => include_bytes!("../assets/color-idle-64.png"),
+        Icon::Ready => include_bytes!("../assets/color-ready-64.png"),
+        Icon::Live => include_bytes!("../assets/color-live-64.png"),
+        Icon::Attention => include_bytes!("../assets/color-attention-64.png"),
+    })
+}
+
+/// macOS: the logo (its shape only) and its light, as PNG.
 #[cfg(target_os = "macos")]
 pub fn mac(kind: Icon) -> (&'static [u8], &'static [u8]) {
-    match kind {
-        Icon::Idle => (
-            include_bytes!("../assets/mac-idle-44.png"),
-            include_bytes!("../assets/mac-idle-badge-44.png"),
-        ),
-        Icon::Ready => (
-            include_bytes!("../assets/mac-ready-44.png"),
-            include_bytes!("../assets/mac-ready-badge-44.png"),
-        ),
-        Icon::Live => (
-            include_bytes!("../assets/mac-live-44.png"),
-            include_bytes!("../assets/mac-live-badge-44.png"),
-        ),
-        Icon::Attention => (
-            include_bytes!("../assets/mac-attention-44.png"),
-            include_bytes!("../assets/mac-attention-badge-44.png"),
-        ),
+    let light: &[u8] = match kind {
+        Icon::Idle => include_bytes!("../assets/mac-idle-light-44.png"),
+        Icon::Ready => include_bytes!("../assets/mac-ready-light-44.png"),
+        Icon::Live => include_bytes!("../assets/mac-live-light-44.png"),
+        Icon::Attention => include_bytes!("../assets/mac-attention-light-44.png"),
+    };
+    (include_bytes!("../assets/mac-logo-44.png"), light)
+}
+
+/// A line of the menu's summary: what it is and how it is, as PNG.
+pub fn device(g: &Glance) -> &'static [u8] {
+    macro_rules! png {
+        ($n:literal) => {
+            include_bytes!(concat!("../assets/menu-", $n, "-36.png"))
+        };
     }
+    match (g.thing, g.how) {
+        (Thing::Core, How::Ok) => png!("core-ok"),
+        (Thing::Core, How::Live) => png!("core-live"),
+        (Thing::Core, How::Busy) => png!("core-busy"),
+        (Thing::Core, How::Warn) => png!("core-warn"),
+        (Thing::Core, How::Bad) => png!("core-bad"),
+        (Thing::Core, How::None) => png!("core-none"),
+        (Thing::Mini, How::Ok) => png!("mini-ok"),
+        (Thing::Mini, How::Live) => png!("mini-live"),
+        (Thing::Mini, How::Busy) => png!("mini-busy"),
+        (Thing::Mini, How::Warn) => png!("mini-warn"),
+        (Thing::Mini, How::Bad) => png!("mini-bad"),
+        (Thing::Mini, How::None) => png!("mini-none"),
+    }
+}
+
+/// The same as pixels, for the menus of macOS and Windows.
+#[cfg(any(target_os = "macos", windows))]
+pub fn device_rgba(g: &Glance) -> Pixels {
+    pixels(device(g))
 }
 
 #[cfg(test)]
@@ -66,6 +77,20 @@ mod tests {
             let (px, w, h) = rgba(k);
             assert_eq!(px.len(), (w * h * 4) as usize);
             assert!(w >= 22 && w == h);
+        }
+        for thing in [Thing::Core, Thing::Mini] {
+            for how in [
+                How::Ok,
+                How::Live,
+                How::Busy,
+                How::Warn,
+                How::Bad,
+                How::None,
+            ] {
+                let text = String::new();
+                let (px, w, h) = pixels(device(&Glance { thing, how, text }));
+                assert_eq!((px.len(), w, h), (36 * 36 * 4, 36, 36));
+            }
         }
     }
 

@@ -184,6 +184,21 @@ fn state_of(b: &BoardView) -> (&'static str, &'static str) {
     }
 }
 
+/// The state on its card and in the menu. A board in recovery mode, or being factory reset, says so first of all: which
+/// board it is must be clear at a glance among many.
+pub(crate) fn state_now(v: &View, b: &BoardView) -> (&'static str, &'static str) {
+    let is = |mac: &String| *mac == b.mac;
+    if v.factory.iter().any(|r| is(&r.mac) && r.result.is_none()) {
+        ("recovery", "Factory reset")
+    } else if v.recovery.iter().any(|r| is(&r.mac) && r.info.is_some()) {
+        // Only once the board said so: a link that has not answered yet (a board still
+        // starting) is not recovery mode - the owner saw two boards labelled so (v4.7).
+        ("recovery", "Recovery mode")
+    } else {
+        state_of(b)
+    }
+}
+
 /// Order on screen: what needs the person first, then live, online,
 /// connecting, offline; not plugged in last.
 fn rank(state: &str) -> u8 {
@@ -425,26 +440,7 @@ pub fn model_without_minis(v: &View) -> Window {
         } else {
             lines.remove(0)
         };
-        let (state, label) = state_of(b);
-        // A board in recovery mode, or being factory reset, says so on its card
-        // and comes first: which board it is must be clear at a glance among many.
-        let (state, label) = if v
-            .factory
-            .iter()
-            .any(|r| r.mac == b.mac && r.result.is_none())
-        {
-            ("recovery", "Factory reset")
-        } else if v
-            .recovery
-            .iter()
-            .any(|r| r.mac == b.mac && r.info.is_some())
-        {
-            // Only once the board said so: a link that has not answered yet (a board still
-            // starting) is not recovery mode - the owner saw two boards labelled so (v4.7).
-            ("recovery", "Recovery mode")
-        } else {
-            (state, label)
-        };
+        let (state, label) = state_now(v, b);
         // The card's buttons: the next steps; the update's own in its panel;
         // forgetting, rarely wanted and not undone, under Details.
         let (mut buttons, mut upd_buttons, mut forget) = (Vec::new(), Vec::new(), None);

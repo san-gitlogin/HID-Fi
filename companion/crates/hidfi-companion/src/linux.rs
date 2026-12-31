@@ -75,6 +75,22 @@ impl ksni::Tray for Tray {
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         use ksni::menu::*;
         let mut v: Vec<ksni::MenuItem<Self>> = Vec::new();
+        for g in &self.model.glance {
+            v.push(
+                StandardItem {
+                    label: g.text.replace('_', "__"), // one alone would mark a key
+                    icon_data: icons::device(g).to_vec(),
+                    activate: Box::new(|t: &mut Self| {
+                        let _ = t.tx.send(Ask::Window);
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        if !self.model.glance.is_empty() {
+            v.push(MenuItem::Separator);
+        }
         for l in &self.model.lines {
             v.push(
                 StandardItem {

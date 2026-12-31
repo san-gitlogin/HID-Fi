@@ -158,7 +158,7 @@ pub struct Lines {
     gave_up: Vec<i32>,
 }
 /// One Mini, as the window shows it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Known {
     pub seen: Seen,
     pub mic: Option<bool>,
