@@ -1,17 +1,18 @@
 """D-24: the wrapper the board types runs here, in real shells, exactly as typed (support.board_sim.term_wrapped is
 byte-checked against term_task.h by tests/board/test_sim_contract.py).
 
-The command travels in base64 with its byte count: it runs only if it arrived whole. A key the computer missed must
+The command travels in base64 with its checksum: it runs only if it arrived whole and unchanged. A key the computer missed must
 never become another command - so a wrapper with a character dropped from (or added to) its base64 must say
 HIDFI-GARBLED and run nothing. No board here: the port the wrapper tees to does not exist, so its lines are on stdout.
 """
+import base64
 import re
 import shutil
 import subprocess
 
 import pytest
 
-from support.board_sim import term_wrapped
+from support.board_sim import term_sum, term_sum_windows, term_wrapped
 
 pytestmark = pytest.mark.unit
 SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
@@ -70,6 +71,46 @@ def test_a_command_that_arrived_changed_never_runs(shell, tmp_path, how):
     assert not marker.exists(), "the changed command ran"
 
 
+def _changed(b64):
+    """Every way one key can go wrong: missed, twice or one too many, another one, two that changed places."""
+    out = set()
+    for i in range(len(b64)):
+        out |= {b64[:i] + b64[i + 1:], b64[:i] + b64[i] + b64[i:], b64[:i] + b64[i + 1:i + 2] + b64[i] + b64[i + 2:]}
+        for c in "Qz7":
+            out |= {b64[:i] + c + b64[i:], b64[:i] + c + b64[i + 1:]}
+    return sorted(out - {b64})
+
+
+def _bytes(b64):
+    """What a decoder makes of it that takes what it can: up to a "=", and a single letter left at the end is no byte."""
+    b64 = b64.split("=")[0]
+    b64 = b64[:len(b64) - (len(b64) % 4 == 1)]
+    return base64.b64decode(b64 + "=" * (-len(b64) % 4))
+
+
+@pytest.mark.parametrize("line", ["touch ran; aaa", "touch ran; aaaa", "touch ran; aaaaa"])      # every length of the last group
+def test_no_single_wrong_key_gets_past_the_check(tmp_path, line):
+    """Until v6.0 the check was the length: a wrong letter always passed, one too many in every third command, and the shell ran the
+    rubbish that came out (D-84; found on 2026-12-31 by a folder name that happened to have the right length)."""
+    wrapped = _wrap(line)
+    b64 = base64.b64encode(line.encode()).decode()
+    cases = [c for c in _changed(b64) if _bytes(c) != line.encode()]      # some keys carry nothing: the padding, a letter after the end
+    assert len(cases) > 100
+    script = tmp_path / "all.sh"
+    script.write_text("\n".join(f"({wrapped.replace(b64, c, 1)})" for c in cases), encoding="utf-8")
+    r = subprocess.run(["bash", str(script)], capture_output=True, timeout=120, cwd=tmp_path)
+    said = [ln for ln in r.stdout.splitlines() if ln == b"HIDFI-GARBLED"]
+    assert len(said) == len(cases), f"{len(cases) - len(said)} of {len(cases)} changed commands were run"
+    assert not (tmp_path / "ran").exists()
+    # Windows does the same sum in PowerShell (companion/tests/windows/term_tasks.py runs it there); here: it tells them apart
+    assert [c for c in cases if term_sum_windows(_bytes(c)) == term_sum_windows(line.encode())] == []
+
+
+def test_the_checksum_is_the_one_cksum_makes():
+    for b in (b"", b"echo hi", "echo café 🚀".encode(), b"x" * 1500):
+        assert subprocess.run(["cksum"], input=b, capture_output=True).stdout.split()[:2] == [str(term_sum(b)).encode(), str(len(b)).encode()]
+
+
 @pytest.mark.parametrize("shell", SHELLS)
 def test_stop_ends_the_command_and_the_window_still_closes(shell, tmp_path):
     """Stop types Ctrl+C: the terminal sends SIGINT to the whole foreground group. The command must end, and the
@@ -115,8 +156,9 @@ def test_a_stop_before_the_command_starts_means_it_never_runs(shell, tmp_path):
 
 def test_the_typed_text_stays_short():
     """D-31: every character is typed (about 2-4 ms each with its release), so the wrapper is a speed budget. v4.7
-    typed 601 characters on a Mac to run a 48-character command; the owner timed 'ip addr' and found it slow."""
+    typed 601 characters on a Mac to run a 48-character command; the owner timed 'ip addr' and found it slow.
+    D-84 took 7 of them back on a Mac and 39 on Windows, for a check that finds every wrong key."""
     cmd = "ipconfig getifaddr en0 || ipconfig getifaddr en1"
-    budget = {"mac": 480, "linux": 345, "windows": 1020}   # v4.7: 601, 441, 1165
+    budget = {"mac": 487, "linux": 351, "windows": 1060}   # v4.7: 601, 441, 1165
     sizes = {o: len(term_wrapped(cmd, o, "B81F3FDA1A2C", "a1b2")) for o in budget}
     assert all(sizes[o] <= budget[o] for o in budget), f"the typed text grew: {sizes} (budget {budget})"

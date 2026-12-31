@@ -48,12 +48,20 @@ def test_front_pid_matches_what_launchservices_says_is_active():
         import mac_ax
     except ImportError:
         pytest.skip("pyobjc not installed")
-    out = subprocess.run(["lsappinfo", "info", "-only", "pid", subprocess.run(
-        ["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()], capture_output=True, text=True).stdout
-    expected = int(out.split("=")[-1]) if "=" in out else None
-    if expected is None:
-        pytest.skip("no front app (login window)")
-    assert mac_ax.front_pid() == expected
+
+    def expected():
+        out = subprocess.run(["lsappinfo", "info", "-only", "pid", subprocess.run(
+            ["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()], capture_output=True, text=True).stdout
+        return int(out.split("=")[-1]) if "=" in out else None
+
+    # Somebody may change the app between the questions: only an answer with the same app before and after it counts
+    for _ in range(10):
+        before, got, after = expected(), mac_ax.front_pid(), expected()
+        if before is None:
+            pytest.skip("no front app (login window)")
+        if before == after:
+            break
+    assert got == before == after
 
 
 def test_typing_is_watched_and_stopped_when_focus_moves():

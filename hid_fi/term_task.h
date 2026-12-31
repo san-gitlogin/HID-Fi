@@ -91,10 +91,11 @@ static String termCloser(HostOS os) {
            "</dev/null>&/dev/null&disown;exit";
 }
 
-// The command goes in base64 with its byte count: base64 has no shell syntax, so a key the computer missed can
-// never turn into another command - the decoded text runs only if it is exactly as long as it was, and otherwise
+// The command goes in base64 with its checksum: base64 has no shell syntax, so a key the computer missed can
+// never turn into another command - the decoded text runs only if it is exactly what it was, and otherwise
 // the computer says HIDFI-GARBLED and nothing runs (the board then retypes it once, slowly). It also lets any
-// text through - "echo caf\u00e9" - since only ASCII is typed.
+// text through - "echo caf\u00e9" - since only ASCII is typed. Not its length alone (until v6.0): a wrong letter keeps
+// the length, one too many does in every third command, and the shell ran what came out (D-84).
 static String termB64(const char* line) {
     size_t n = strlen(line), out = 0;
     String b;
@@ -106,11 +107,29 @@ static String termB64(const char* line) {
     return b;
 }
 
+// What `cksum` prints for these bytes: the POSIX checksum, a space, how many. The same on macOS, Linux and busybox.
+static String termSum(const char* s) {
+    const size_t n = strlen(s);
+    uint32_t c = 0;
+    auto eat = [&c](uint8_t b) {
+        c ^= (uint32_t)b << 24;
+        for (int i = 0; i < 8; i++) c = c << 1 ^ (c >> 31 ? 0x04C11DB7u : 0);
+    };
+    for (size_t i = 0; i < n; i++) eat(s[i]);
+    for (size_t k = n; k; k >>= 8) eat(k);
+    return String((unsigned long)~c) + " " + String((unsigned)n);
+}
+// PowerShell has no checksum of its own that works on every computer: this one is a line of arithmetic there.
+static String termSumWindows(const char* s) {
+    uint64_t x = 0;
+    for (; *s; s++) x = (x * 257 + (uint8_t)*s + 1) % 2147483647u;
+    return String((unsigned long)x);
+}
+
 static String termWrapped(const char* line, HostOS os, bool close = true) {
     String sn = USB.serialNumber();
     String t = term.tok;
     String b64 = termB64(line);
-    String n = String((unsigned)strlen(line));
     // D-31: every character here is typed, so it is written short - 22-25% less than v4.7, same checks.
     if (os == OS_WINDOWS) {
         // The COM port whose USB device is this board (its serial number is the parent's instance id).
@@ -122,7 +141,7 @@ static String termWrapped(const char* line, HostOS os, bool close = true) {
                "|select -First 1);$hp=[IO.Ports.SerialPort]::new($hf,115200);$hp.Encoding=$u;$hp.DtrEnable=1;$hp.Open();"
                "$hp.WriteLine('HIDFI-OUT " + t + "');$global:LASTEXITCODE=0;$hok=1;"
                "try{$hb=[Convert]::FromBase64String('" + b64 + "')}catch{$hb=@()};"
-               "if($hb.Length -ne " + n + "){$hp.WriteLine('HIDFI-GARBLED');$hok=0}else{"
+               "$hx=0;$hb|%{$hx=($hx*257+$_+1)%2147483647};if($hx -ne " + termSumWindows(line) + "){$hp.WriteLine('HIDFI-GARBLED');$hok=0}else{"
                "$hs='[Console]::OutputEncoding=[Text.Encoding]::UTF8;'+$u.GetString($hb)+[char]10+'exit $LASTEXITCODE';"
                "[Console]::OutputEncoding=$u;$he=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($hs));"
                "& powershell.exe -nop -noni -enc $he 2>&1|%{\"$_\"}|%{$_;$hp.WriteLine($_)};"
@@ -138,7 +157,7 @@ static String termWrapped(const char* line, HostOS os, bool close = true) {
     // still runs; a Stop that lands before the command starts means it never starts (the suite caught that race).
     // $(ls port): no match leaves tee writing to the terminal only (a bare glob would stop zsh outright).
     return String("s=;trap s=1 INT;c=$(echo ") + b64 + "|base64 -d);{ echo HIDFI-OUT " + t + ";"
-           "if [ -n \"$s\" ];then false;elif [ $(printf %s \"$c\"|wc -c) -eq " + n + " ];then (zshexit_functions=();eval \"$c\") 2>&1;"
+           "if [ -n \"$s\" ];then false;elif [ \"$(printf %s \"$c\"|cksum)\" = \"" + termSum(line) + "\" ];then (zshexit_functions=();eval \"$c\") 2>&1;"
            "else echo HIDFI-GARBLED;false;fi;echo HIDFI-END " + t + " $?;}|tee $(ls " + port + ")" + (close ? termCloser(os) : String(""));
 }
 

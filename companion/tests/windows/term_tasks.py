@@ -36,9 +36,9 @@ def library():
 
 
 def _tampered(script):
-    """A key the computer missed: one character gone from the base64. Nothing may run."""
+    """One wrong key in the base64: as long as it was, so its length says nothing (D-84). Nothing may run."""
     b64 = re.search(r"FromBase64String\('([A-Za-z0-9+/=]+)'\)", script).group(1)
-    return script.replace(b64, b64[:5] + b64[6:], 1)
+    return script.replace(b64, b64[:5] + ("Q" if b64[5] != "Q" else "R") + b64[6:], 1)
 
 
 def stubbed(line):

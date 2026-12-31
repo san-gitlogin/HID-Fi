@@ -2179,3 +2179,20 @@ themselves". They never could, the Minis did nothing, and no button led back. A 
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_that_forgot_the_home_is_offered_again_and_gets_its_old_number`
 - `companion/crates/hidfi-companion/src/minis/tests.rs::a_hidfi_that_says_it_for_a_moment_only_is_not_offered`
 - `tests/ui/companion/features/window.feature: A HID-Fi that was reset is offered first, by its own words, and the way back is one click`
+
+## D-84 · 2026-12-31 · A typed command runs only if its checksum is right, not only its length (corrects D-24)
+
+**What happened:** a test failed because of the name of its folder. The computer checked a typed command by its length alone (D-24). A wrong letter in the base64 keeps the length, and one too many does in every
+third command: what came out was run by the shell. Of 175 commands with one wrong key, for a command of 15 characters, 155 were run. It was mostly rubbish ("command not found"), but nothing
+made sure of that. In every version since v4.7.
+
+**Decided:**
+- The shell compares what `cksum` says (the POSIX checksum and the length; macOS, Linux and busybox have the same). Windows has nothing of the kind that works on every computer: a line of arithmetic there,
+  modulo a prime, whose factor is larger than a byte, so that no single wrong key can cancel itself out.
+- Everything else stays: HIDFI-GARBLED, nothing runs, typed once more slowly.
+- It costs 7 typed characters on a Mac, 6 on Linux and 39 on Windows (D-31's budget).
+
+**Guarded by:**
+- `tests/unit/test_term_wrapper.py::test_no_single_wrong_key_gets_past_the_check`
+- `tests/unit/test_term_wrapper.py::test_the_checksum_is_the_one_cksum_makes`
+- `tests/board/test_sim_contract.py::test_a_terminal_task_is_typed_as_the_model_types_it`
