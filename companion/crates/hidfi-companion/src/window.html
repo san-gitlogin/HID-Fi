@@ -11,7 +11,7 @@
   --r:14px;--r2:10px;
   --fs:clamp(13px,.35vw + 11.4px,14.5px);
   --pad:clamp(14px,1.4vw,20px);
-  --gap:clamp(10px,1.2vw,16px);
+  --gap:clamp(12px,1.2vw,18px);
   --btn-h:clamp(36px,1.6vw + 30px,42px);
   --ease:cubic-bezier(.2,.7,.2,1);
 }
@@ -28,7 +28,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .ic{width:18px;height:18px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.app{max-width:1440px;margin:0 auto;padding:var(--pad);padding-bottom:calc(var(--pad) + 72px);display:flex;flex-direction:column;gap:var(--gap)}
+.app{max-width:2400px;margin:0 auto;padding:var(--pad);padding-bottom:calc(var(--pad) + 72px);display:flex;flex-direction:column;gap:var(--gap)}
 
 /* ---- header ---- */
 header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -43,8 +43,19 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .dot.online{background:var(--ok)}.dot.live{background:var(--acc)}.dot.attention{background:var(--warn)}.dot.recovery{background:var(--warn);box-shadow:0 0 0 3px rgba(255,176,46,.25)}
 .dot.offline{background:var(--bad)}.dot.connecting{background:var(--acc2)}.dot.away{background:transparent;border:1.5px solid var(--idle)}
 
+/* ---- a device: its shape says what it is, the badge how it is (a shape for each state, not only a colour) ---- */
+.dev{position:relative;width:44px;height:44px;flex:0 0 44px;border-radius:13px;display:grid;place-items:center;color:#04121a;background:linear-gradient(140deg,var(--acc),var(--acc2))}
+.dev svg:first-child{width:28px;height:28px;fill:currentColor}
+.dev.mini-t{border-radius:50%;background:linear-gradient(160deg,#f2f7fb,#a9bccb)}
+.dev .bdg{position:absolute;right:-5px;bottom:-5px;width:19px;height:19px;border-radius:50%;background:#121822;padding:2px}
+.dev .bdg.ok{color:var(--ok)}.dev .bdg.live{color:var(--acc)}.dev .bdg.busy{color:#7fb2ff}.dev .bdg.warn{color:var(--warn)}.dev .bdg.bad{color:var(--bad)}.dev .bdg.none{color:#a3b2bf}
+.dev.off{background:linear-gradient(140deg,#5b6b79,#3d4956);color:#0b1018}
+.dev.blinks{animation:find .5s steps(1) infinite}
+@keyframes find{50%{background:#eaffff;box-shadow:0 0 0 4px rgba(0,210,255,.55),0 0 26px rgba(0,210,255,.9)}}
+.idc{color:var(--fg2);margin-top:2px;font:500 .82em ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.02em}
+
 /* ---- this computer ---- */
-.computer{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;padding:10px var(--pad);
+.computer{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:12px var(--pad);
   border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 .computer .who{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 220px}
 .computer .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -80,14 +91,15 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 
 /* ---- toolbar ---- */
 .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
-.toolbar h2{font-size:.82em;font-weight:620;letter-spacing:.06em;text-transform:uppercase;color:var(--fg3)}
+.toolbar h2{font-size:1.07em;font-weight:650;letter-spacing:-.005em;color:var(--fg)}
+.toolbar{min-height:var(--btn-h);margin-top:6px}
 .seg{display:inline-flex;padding:3px;border-radius:11px;background:var(--surface);border:1px solid var(--line);gap:2px;flex-wrap:wrap}
 .seg button{min-height:30px;padding:0 12px;border-radius:8px;color:var(--fg2);font-size:.9em;font-weight:560;white-space:nowrap}
 .seg button[aria-pressed="true"]{background:var(--surface2);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
 .seg button:hover{color:var(--fg)}
 
 /* ---- the grid and cards ---- */
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--gap);align-items:stretch;padding:4px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--gap);align-items:stretch}
 .card{position:relative;display:flex;flex-direction:column;gap:12px;padding:var(--pad);border-radius:var(--r);
   border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.03));
   box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px -16px rgba(0,0,0,.6);
@@ -100,7 +112,7 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .card[aria-selected="true"]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 0 0 5px rgba(0,210,255,.14)}
 .card.enter{animation:enter .28s var(--ease)}
 @keyframes enter{from{opacity:0;transform:translateY(6px) scale(.985)}}
-.top{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.top{display:flex;align-items:center;gap:14px;min-width:0}
 .sel{position:absolute;top:-9px;left:-9px;width:24px;height:24px;border-radius:7px;border:1.5px solid rgba(147,164,179,.55);display:grid;place-items:center;color:rgba(147,164,179,.45);
   background:#111824;box-shadow:0 2px 8px rgba(0,0,0,.45);transition:background .15s,border-color .15s,opacity .15s;opacity:0;z-index:1}
 .card:hover .sel,.card:focus-within .sel,body.selecting .sel,.card[aria-selected="true"] .sel{opacity:1}
@@ -117,9 +129,6 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .card[data-state="online"] .st{color:var(--ok)}.card[data-state="live"] .st{color:var(--acc)}
 .card[data-state="attention"] .st{color:var(--warn)}.card[data-state="recovery"] .st{color:var(--warn)}.card[data-state="offline"] .st{color:var(--bad)}
 .card[data-state="connecting"] .st{color:#7fb2ff}.card[data-state="away"] .st{color:var(--fg3)}
-.card[data-state="live"] .name .dot{box-shadow:0 0 0 0 rgba(0,210,255,.6);animation:pulse 2s infinite}
-.card[data-state="connecting"] .name .dot{animation:blink 1.2s infinite}
-@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(0,210,255,0)}100%{box-shadow:0 0 0 0 rgba(0,210,255,0)}}
 @keyframes blink{50%{opacity:.35}}
 .lat{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:999px;border:1px solid var(--line);
   background:rgba(0,0,0,.18);font-size:.82em;font-weight:600;font-variant-numeric:tabular-nums;color:var(--fg2);white-space:nowrap;flex:0 0 auto}
@@ -191,15 +200,18 @@ header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .btn:active{transform:scale(.97)}
 .btn.primary{background:linear-gradient(140deg,var(--acc),var(--acc2));border-color:transparent;color:#04121a}
 .btn.primary:hover{filter:brightness(1.07)}
+.btn .ic{width:16px;height:16px}.btn.lit{border-color:var(--acc);color:#7fe6ff}
 .btn.danger{color:#ff8a95;border-color:rgba(255,93,108,.35)}
 .btn.danger:hover{background:rgba(255,93,108,.1)}
 .btn[disabled]{opacity:.45;pointer-events:none}
 .more{margin-left:auto;width:var(--btn-h);padding:0;color:var(--fg2)}
 .more .ic{transition:transform .22s var(--ease)}
-.card.open .more .ic{transform:rotate(180deg)}
+.card.open .more .ic,.mini.open .more .ic{transform:rotate(180deg)}
 .details{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s var(--ease)}
-.card.open .details{grid-template-rows:1fr}
-.details>div{overflow:hidden;min-height:0}
+.card.open .details,.mini.open .details{grid-template-rows:1fr}.card:not(.open) .details>div,.mini:not(.open) .details>div{visibility:hidden}
+.details>div{overflow:hidden;min-height:0}.card:not(.open)>.details,.mini:not(.open)>.details{margin-top:-12px}
+#empty:empty{display:none}#mhid{align-self:flex-start;padding-left:0}
+.vnote#vnote{flex:1 1 320px;order:2}.computer>.clinks{order:3}.computer>.notes{order:4}#canswer{order:5}
 dl{display:grid;grid-template-columns:minmax(90px,auto) 1fr;gap:8px 14px;padding-top:12px;border-top:1px solid var(--line);font-size:.88em}
 dt{color:var(--fg3)}
 dd{color:var(--fg);display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -211,12 +223,16 @@ dd span{min-width:0}
 
 /* ---- Minis ---- */
 #minis{display:flex;flex-direction:column;gap:var(--gap)}
-#mfind{min-height:var(--btn-h);padding:0 12px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--fg);font:inherit;width:min(260px,100%)}
+#mfind{min-height:var(--btn-h);padding:0 12px;border-radius:9px;border:1px solid var(--line2);background:rgba(0,0,0,.25);color:var(--fg);font:inherit;width:220px;max-width:100%}
 #mtask p{color:var(--fg3);font-size:.88em;max-width:72ch}
-#mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:var(--gap);padding:4px}
-.mini{display:flex;flex-direction:column;gap:10px;padding:var(--pad);border-radius:var(--r);border:1px solid var(--line);background:var(--surface);min-width:0}
+#mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,272px),1fr));gap:var(--gap)}
+.mini{display:flex;flex-direction:column;gap:12px;padding:var(--pad);border-radius:var(--r);border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.03));min-width:0}
+.mini:hover{border-color:var(--line2)}.mini .hd{flex:1;min-width:0}.mini>.acts{margin-top:auto}.mini .danger-zone{margin-top:14px}
+#mmore{height:1px}.fold summary{display:inline-flex;align-items:center;gap:6px;min-height:var(--btn-h);color:var(--fg2);cursor:pointer;list-style:none;border-radius:8px;font-weight:560}
+.fold summary::-webkit-details-marker{display:none}.fold summary:hover{color:var(--fg)}.fold summary .ic{transition:transform .2s var(--ease)}.fold[open] summary .ic{transform:rotate(180deg)}
+.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .mini[data-state=new]{border-color:rgba(0,210,255,.30)}.mini[data-state=unusable]{border-color:rgba(255,176,46,.32)}
-.mini h3{font-size:1.04em;font-weight:640;overflow-wrap:anywhere}.mini .where{color:var(--fg3);font-size:.88em;overflow-wrap:anywhere}
+.mini h3{font-size:1.04em;font-weight:640;overflow-wrap:anywhere;line-height:1.3}.mini .where{color:var(--fg3);font-size:.88em;overflow-wrap:anywhere;margin-top:2px}
 .mini .where[data-at=ok]{color:var(--ok)}.mini .where[data-at=warn]{color:var(--warn)}.mini .where[data-at=bad]{color:#ff8a95}
 .mini .t{color:var(--fg2);font-size:.92em;overflow-wrap:anywhere}.mini .t:empty,.mini .chips:empty{display:none}
 .mini form{display:flex;flex-direction:column;gap:6px}.mini label{font-size:.82em;color:var(--fg3);font-weight:600}
@@ -273,7 +289,7 @@ dd span{min-width:0}
 #toast{position:fixed;top:14px;left:50%;transform:translate(-50%,-160%);visibility:hidden;padding:9px 14px;border-radius:10px;background:#122031;
   border:1px solid var(--line2);font-size:.9em;transition:transform .24s var(--ease);z-index:20;max-width:calc(100% - 24px)}
 #toast.on{transform:translate(-50%,0);visibility:visible}
-@media (max-width:520px){.counts{display:none}.toolbar h2{display:none}}
+@media (max-width:520px){.counts{display:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head>
 <body>
@@ -286,7 +302,7 @@ dd span{min-width:0}
       stroke="#04121a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.67 21.45A8.9 8.9 0 1 1 21.45 11.67"/>
       <path d="M8.64 8.64 14.96 20.66 15.7 15.7 20.66 14.96Z" fill="#04121a" stroke-width="1.5"/></g></svg>
       <div style="min-width:0"><b>HID-Fi Companion</b> <span class="pill" id="ver"></span>
-        <span class="sub">Shows this computer's screen on the dashboard</span></div>
+        <span class="sub">Your HID-Fis and Minis, from this computer</span></div>
     </div>
     <div class="counts" id="counts" aria-label="Boards"></div>
   </header>
@@ -316,22 +332,23 @@ dd span{min-width:0}
   </div>
   <div id="empty"></div>
   <div id="grid" role="listbox" aria-multiselectable="true" aria-labelledby="boards-h"></div>
-  <div class="nomatch" id="nomatch" hidden>No board matches this filter.</div>
+  <div class="nomatch" id="nomatch" hidden>No HID-Fi matches this filter.</div>
   <section id="minis" aria-labelledby="minis-h" hidden>
-    <div class="toolbar"><h2 id="minis-h">Minis</h2><input type="search" id="mfind" aria-label="Find a Mini by its name, room or what is on it" placeholder="Find a Mini" autocomplete="off" hidden></div>
+    <div class="toolbar"><h2 id="minis-h">Minis</h2><div class="tools"><div class="seg" id="mseg" role="group" aria-label="Show Minis" hidden></div><input type="search" id="mfind" aria-label="Find a Mini by its name, room, MAC or what is on it" placeholder="Find a Mini" autocomplete="off" hidden></div></div>
     <div class="banner warn" id="mdam" hidden><svg class="ic"><use href="#i-alert"/></svg><div class="body"><b>The list of your Minis cannot be read</b><p>Its file on this computer is damaged. Nothing was changed, and your Minis keep working.</p></div></div>
     <div class="banner info" id="mupd" role="status" hidden><svg class="ic"><use href="#i-down"/></svg><div class="body"><b id="mupt"></b><p id="mupx"></p><div class="progress" id="mupb" role="progressbar" aria-labelledby="mupt"><i></i></div><div class="acts"><button class="btn primary" id="mupgo" data-role="miniupdall">Update</button><button class="btn" id="mupno" data-role="miniupdstop">Stop</button></div></div></div>
     <div id="mtask" hidden><button class="switch" role="switch" id="mtasks" data-role="minitasks" aria-describedby="mtaskt"><span class="track"></span><span>Minis may ask this computer</span></button>
       <p id="mtaskt"></p></div>
     <div class="vnote" id="mwait" role="status" hidden><svg class="ic"><use href="#i-info"/></svg><span>Your HID-Fi does not have the latest changes yet. It gets them by itself as soon as it is on and in reach.</span></div>
-    <div id="mgrid"></div>
+    <div id="mgrid"></div><div id="mmore" aria-hidden="true"></div>
     <div class="nomatch" id="mnone" role="status" hidden></div>
     <article class="mini" id="mopen" aria-labelledby="mopenh" hidden><h3 id="mopenh"></h3><div class="t" id="mopent"></div>
       <form id="mopenf"><label for="mfile">The saved home (a file that ends in .hidfi-home)</label><input type="file" id="mfile" accept=".hidfi-home"><label for="mcode">Its code</label><input id="mcode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" placeholder="ABCD-EFGH-JKMN-PQRS-TVWX">
-      <div class="acts"><button class="btn primary" type="submit" data-role="miniopen">Open it here</button></div></form><div class="n" id="mopenn" role="status"></div></article>
+      <div class="acts"><button class="btn primary" type="submit" data-role="miniopen">Open it here</button><button class="btn" type="button" id="mopenno" data-role="miniopenno">Cancel</button></div></form><div class="n" id="mopenn" role="status"></div></article>
     <article class="mini" id="msaved" aria-labelledby="msavedh" hidden><h3 id="msavedh">Your home is saved</h3><div class="t" id="msavedt"></div><div class="code"><div class="digits" id="mcodeshow"></div></div><div class="t">Write this code down, or keep it somewhere else than the file. The two together are the key to all your Minis; the file alone opens nothing.</div>
       <div class="acts"><button class="btn" id="mcodecopy" data-role="minicodecopy">Copy the code</button><button class="btn" id="mcodehide" data-role="minicodehide">I have it</button></div></article>
-    <div class="clinks" id="mlinks" hidden><button class="link" id="msave" data-role="minisave">Use your home on another computer</button><button class="link" id="mother" data-role="miniother">Open another home here</button><button class="link" id="mlost" data-role="minilost">A HID-Fi was lost or stolen</button></div>
+    <button class="link" id="mhid" data-role="minihidden" hidden></button>
+    <details class="fold" id="mlinks" hidden><summary>Move or protect your home<svg class="ic"><use href="#i-chev"/></svg></summary><div class="clinks"><button class="link" id="msave" data-role="minisave">Use your home on another computer</button><button class="link" id="mother" data-role="miniother">Open another home here</button><button class="link" id="mlost" data-role="minilost">A HID-Fi was lost or stolen</button></div></details>
   </section>
 </div>
 <div id="bulk" role="toolbar" aria-label="Selected boards"><span class="count" id="bcount"></span><span class="acts" id="bacts"></span>
@@ -353,6 +370,15 @@ dd span{min-width:0}
 <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16.2 9.7"/></symbol>
 <symbol id="i-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 20.5h7M12 17v3.5"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v8M8.5 12.5 12 16l3.5-3.5"/></symbol>
+<symbol id="d-core" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M10 2.2h8a1 1 0 0 1 1 1V8h.4A2.6 2.6 0 0 1 22 10.6v12.6a2.6 2.6 0 0 1-2.6 2.6H8.6A2.6 2.6 0 0 1 6 23.2V10.6A2.6 2.6 0 0 1 8.6 8H9V3.200a1 1 0 0 1 1-1zM11.800 4.600v1.800h1.600V4.600zM14.600 4.600v1.800h1.600V4.600zM10.200 11.700l3.700 10.400 1.500-4.400 4.400-1.500z"/></symbol>
+<symbol id="d-mini" viewBox="0 0 28 28"><path fill-rule="evenodd" d="M14 3a3.700 3.700 0 0 1 3.700 3.700v6.200a3.700 3.700 0 0 1-7.400 0V6.700A3.700 3.700 0 0 1 14 3z"/><path d="M7 12.200a1.100 1.100 0 0 1 2.200 0 4.800 4.800 0 0 0 9.600 0 1.100 1.100 0 0 1 2.200 0 7 7 0 0 1-5.900 6.900v2.500h2.700a1.200 1.200 0 0 1 0 2.400h-7.600a1.200 1.200 0 0 1 0-2.400h2.700v-2.500A7 7 0 0 1 7 12.200z"/></symbol>
+<symbol id="b-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="m4.800 8.300 2.200 2.200 4.300-4.700" fill="none" stroke="#06121a" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="b-live" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M6.200 4.900v6.200L11.300 8z" fill="#06121a"/></symbol>
+<symbol id="b-busy" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.900" fill="none" stroke="currentColor" stroke-width="2.200"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></symbol>
+<symbol id="b-none" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.600" fill="none" stroke="currentColor" stroke-width="2.400"/></symbol>
+<symbol id="b-warn" viewBox="0 0 16 16"><path d="M8 1.200 15.400 14.400H.6z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M8 6v3.800M8 12v.1" stroke="#06121a" stroke-width="1.900" stroke-linecap="round"/></symbol>
+<symbol id="b-bad" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M8 4.200v4.500M8 11.500v.1" stroke="#fff" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-light" viewBox="0 0 24 24"><path d="M9 17.500h6M10 20.500h4M8.700 14.500A6 6 0 1 1 15.300 14.500c-.8.700-1.100 1.500-1.100 3H9.800c0-1.500-.3-2.300-1.100-3z"/></symbol>
 <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3.5v4M15 3.5v4"/><path d="M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0z"/><path d="M12 16.5v4"/></symbol>
 </defs></svg>
 <script>
@@ -365,6 +391,13 @@ const icon=(id,cls)=>{const s=document.createElementNS("http://www.w3.org/2000/s
   s.setAttribute("aria-hidden","true");const u=document.createElementNS("http://www.w3.org/2000/svg","use");u.setAttribute("href","#"+id);s.appendChild(u);return s;};
 const set=(e,t)=>{t=t==null?"":String(t);if(e.textContent!==t)e.textContent=t;};
 const sig=v=>JSON.stringify(v);
+// A device as a person knows it: what it is (its shape) and how it is (the badge: ok, live, busy, warn, bad, none).
+function device(kind){const e=el("span","dev"+(kind==="mini"?" mini-t":""));e.setAttribute("aria-hidden","true");const s=icon(kind==="mini"?"d-mini":"d-core"),b=icon("b-none","bdg none");s.setAttribute("class","");e.append(s,b);
+  return {e,is(st,off,blinks){const k=st+off+blinks;if(e.dataset.k===k)return;e.dataset.k=k;b.setAttribute("class","bdg "+st);b.firstChild.setAttribute("href","#b-"+st);e.classList.toggle("off",!!off);e.classList.toggle("blinks",!!blinks);}};}
+const BADGE={online:"ok",live:"live",attention:"warn",recovery:"warn",offline:"bad",connecting:"busy",away:"none"};
+const colons=m=>(m.match(/../g)||[]).join(":");
+function blinkBtn(){const b=el("button","btn"),t=el("span",null,"Blink");b.append(icon("i-light"),t);b.title="Its light blinks, so you can see which one it is";
+  return {b,is(on,busy){set(t,on?"Stop":busy?"Asking\u2026":"Blink");b.setAttribute("aria-pressed",on?"true":"false");b.classList.toggle("lit",!!on);}};}
 
 const S={m:null,cards:new Map(),order:[],sel:new Set(),anchor:null,open:new Set(),filter:"all",confirm:null};
 window.__S=S;  // tests read the page's own state
@@ -392,11 +425,12 @@ function makeCard(c){
   const top=el("div","top");
   const sel=el("button","sel");sel.dataset.role="sel";sel.setAttribute("aria-label","Select, to act on several boards at once");sel.title="Select, to act on several boards at once";sel.appendChild(icon("i-check"));
   const title=el("div","title");
-  const name=el("div","name");const dot=el("i","dot");const nm=el("span");name.append(dot,nm);
+  const dev=device("core"),bl=blinkBtn();
+  const name=el("div","name");const nm=el("span");name.append(nm);
   const line1=el("div","statusline");const st=el("span","st");const sep=el("span",null,"·");const ip=el("span","ip");line1.append(st,sep,ip);
   title.append(name,line1);
   const lat=el("span","lat");const bars=el("span","bars");bars.append(el("i"),el("i"),el("i"));const lt=el("span");lat.append(bars,lt);
-  top.append(sel,title,lat);
+  top.append(sel,dev.e,title,lat);
   const chips=el("div","chips");
   const line=el("div","line");
   const code=el("div","code");const digits=el("div","digits");code.append(digits,el("div","hint","Type this code on the dashboard's Screen tab"));
@@ -427,7 +461,7 @@ function makeCard(c){
   rin.addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();renSave(r);}});
   inner.append(ren,dl,zone,frz);det.appendChild(inner);
   e.append(top,chips,line,code,notes,upd,rec,frl,acts,det);
-  const r={e,dot,nm,st,sep,ip,lat,lt,chips,line,code,digits,prog,bar,notes,upd,ut,us,ux,uacts,acts,more,dl,zone,ren,rin,rsave,rsug,rclr,rmsg,
+  const r={e,dev,bl,nm,st,sep,ip,lat,lt,chips,line,code,digits,prog,bar,notes,upd,ut,us,ux,uacts,acts,more,dl,zone,ren,rin,rsave,rsug,rclr,rmsg,
     rec,rt,rs,rx,rn,rshow,rform,racts,frl,frz,sig:{}};
   e.addEventListener("animationend",()=>e.classList.remove("enter"),{once:true});
   return r;
@@ -490,7 +524,8 @@ function updateRename(r,c){
 function updateCard(r,c){
   const e=r.e;
   if(e.dataset.state!==c.state)e.dataset.state=c.state;
-  r.dot.className="dot "+c.state;
+  const bk=c.blink||{};r.dev.is(BADGE[c.state]||"none",c.state==="away",bk.state==="on");
+  r.bl.is(bk.state==="on",bk.state==="asked");r.bl.b.dataset.act=bk.state==="on"?bk.off:bk.on||"";r.bl.b.hidden=!c.blink;r.bl.b.disabled=bk.state==="asked";
   set(r.nm,c.name);set(r.st,c.label);r.data=c;updateRename(r,c);
   set(r.ip,c.ip||"");r.sep.hidden=!c.ip;
   e.setAttribute("aria-label",c.name+", "+c.label);
@@ -515,11 +550,11 @@ function updateCard(r,c){
     r.uacts.hidden=!u.actions.length;}
   updateRec(r,c);
   updateFr(r,c);
-  const ns=c.notes||[];
+  const ns=(c.notes||[]).concat(bk.state==="no"?["Blink: "+bk.text]:bk.state==="on"?["Look for the board whose light blinks."]:[]);
   if(sig(ns)!==r.sig.notes){r.sig.notes=sig(ns);r.notes.replaceChildren(...ns.map(n=>el("div",null,n)));}
   // buttons: rebuilt only when they change, so focus stays put
   if(sig(c.actions)!==r.sig.acts){r.sig.acts=sig(c.actions);const f=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.act:null;
-    const bs=c.actions.map(a=>makeBtn(a));r.acts.replaceChildren(...bs,r.more);
+    const bs=c.actions.map(a=>makeBtn(a));r.acts.replaceChildren(...bs,r.bl.b,r.more);
     if(f){const again=bs.find(b=>b.dataset.act===f);if(again)again.focus();}}
   // details
   const d=(c.details||[]).slice();if(c.latency){const L=c.latency;
@@ -544,7 +579,8 @@ function updateCard(r,c){
 
 // ---- the whole page ----
 window.render=m=>{
-  const t0=performance.now();S.m=m;
+  // The Minis come only when something about them has changed.
+  const t0=performance.now(),mi=m.minis;if(!mi)m.minis=S.m&&S.m.minis;S.m=m;
   set($("ver"),m.computer.version?"v"+m.computer.version:"");
   set($("pc"),m.computer.name);renderPocket(m.pocket);
   set($("watching"),m.computer.watching>0?(m.computer.watching===1?"· shown on 1 dashboard":"· shown on "+m.computer.watching+" dashboards"):"");
@@ -588,7 +624,7 @@ window.render=m=>{
   const fk=sig([many,S.filter,s]);if($("filter").dataset.sig!==fk){$("filter").dataset.sig=fk;
     $("filter").replaceChildren(...FILTERS.map(([k,l])=>{const n=k==="all"?s.total:k==="online"?s.online:k==="offline"?s.offline+s.connecting:s.attention+(s.recovery||0);
       const b=el("button",null,l+" "+n);b.dataset.filter=k;b.setAttribute("aria-pressed",S.filter===k?"true":"false");return b;}));}
-  set($("boards-h"),m.boards.length===1?"1 board":m.boards.length+" boards");
+  set($("boards-h"),m.boards.length===1?"1 HID-Fi":m.boards.length+" HID-Fis");
   $("toolbar").hidden=m.boards.length===0;
   // empty state
   const em=$("empty");const ek=sig(m.empty);
@@ -607,7 +643,7 @@ window.render=m=>{
   const now=[...grid.children];
   if(now.length!==want.length||now.some((x,i)=>x!==want[i])){const f=document.activeElement;grid.replaceChildren(...want);if(f&&grid.contains(f))f.focus();}
   $("nomatch").hidden=!(m.boards.length&&!want.length);
-  if(m.minis)renderMinis(m.minis);
+  if(mi)renderMinis(mi);
   rovingTabs();paintSel();
   S.lastRender=performance.now()-t0;
 };
@@ -643,13 +679,25 @@ function select(mac,how){
 }
 function clearSel(){S.sel.clear();S.anchor=null;paintSel();}
 
-// With more than eight of them nobody wants to scroll: each word has to be in its name, room, state, or what is on it.
-function miniFind(){const f=$("mfind"),many=S.m.minis.nodes.length>8;f.hidden=!many;if(!many)f.value="";
-  const w=f.value.toLowerCase().split(/\s+/).filter(Boolean);let n=0;
-  for(const r of MI.cards.values()){const d=r.d,ours=d.node!=null,t=ours?[d.name,d.room,miniAt(d)[0],d.mic?"microphone":"",d.listens===false?"muted":"",...d.things].join(" ").toLowerCase():"";r.e.hidden=ours&&!w.every(x=>t.includes(x));n+=ours&&!r.e.hidden;}
-  $("mnone").hidden=!w.length||n>0;set($("mnone"),"No Mini matches \u201c"+f.value.trim()+"\u201d.");}
-$("mfind").addEventListener("input",miniFind);
-$("mfind").addEventListener("keydown",e=>{if(e.key==="Escape"&&e.target.value){e.stopPropagation();e.target.value="";miniFind();}});
+// With more than eight of them nobody wants to scroll: each word has to be in its name, room, MAC, state, or what is on it.
+const MI={cards:new Map(),said:null,seg:"all",most:60,hay:new WeakMap()};
+const STEP=60;  // so many cards at a time: the next ones come while one scrolls, a home of thousands opens as quickly as one of ten
+const needs=d=>d.node==null||d.old||d.back||d.is==="away"||d.is==="silent";
+const SEGS=[["all","All",()=>true],["needs","Needs you",needs],["there","In reach",d=>d.is==="there"]];
+function hay(d){let t=MI.hay.get(d);if(!t){t=[d.name,d.room,d.mac,colons(d.mac),miniAt(d)[0],d.mic?"microphone":"",d.listens===false?"muted":"",...d.things].join(" ").toLowerCase();MI.hay.set(d,t);}return t;}
+function miniPick(m){const many=m.nodes.length>8,f=$("mfind"),g=$("mseg");f.hidden=g.hidden=!many;if(!many){f.value="";MI.seg="all";}
+  const w=f.value.toLowerCase().split(/\s+/).filter(Boolean),is=SEGS.find(s=>s[0]===MI.seg)[2];
+  if(many){const n=SEGS.map(s=>m.nodes.reduce((k,d)=>k+(s[2](d)?1:0),0)),k=sig([n,MI.seg]);if(g.dataset.sig!==k){g.dataset.sig=k;
+    g.replaceChildren(...SEGS.map((s,i)=>{const b=el("button",null,s[1]+" "+n[i]);b.dataset.mseg=s[0];b.setAttribute("aria-pressed",MI.seg===s[0]?"true":"false");return b;}));}}
+  const got=many?m.nodes.filter(d=>is(d)&&w.every(x=>hay(d).includes(x))):m.nodes;
+  $("mnone").hidden=!many||got.length>0;set($("mnone"),w.length?"No Mini matches \u201c"+f.value.trim()+"\u201d.":"None of your Minis needs you.");return got;}
+function miniAgain(){MI.most=STEP;if(S.m&&S.m.minis)renderMinis(S.m.minis);}
+$("mfind").addEventListener("input",miniAgain);
+$("mfind").addEventListener("keydown",e=>{if(e.key==="Escape"&&e.target.value){e.stopPropagation();e.target.value="";miniAgain();}});
+$("mseg").addEventListener("click",e=>{const b=e.target.closest("[data-mseg]");if(b){MI.seg=b.dataset.mseg;miniAgain();}});
+// The next ones, long before the end is in view. Measured, not observed: WebKit tells an observer nothing when the end stays near.
+function miniMore(){if(MI.left&&!MI.soon){MI.soon=requestAnimationFrame(()=>{MI.soon=0;if(MI.left&&$("mmore").getBoundingClientRect().top<innerHeight+900){MI.most+=STEP;renderMinis(S.m.minis);}});}}
+addEventListener("scroll",miniMore,{passive:true});addEventListener("resize",miniMore);
 // The home on another computer: saved with a code, opened with it.
 function miniHome(m){
   $("mlinks").hidden=!m.home||!!m.saved;$("msaved").hidden=!m.saved;
@@ -657,6 +705,7 @@ function miniHome(m){
   const other=!m.home&&m.elsewhere.length>0;$("mopen").hidden=!(other||m.damaged||MI.other);
   set($("mopenh"),m.damaged?"Open your saved home":other?m.elsewhere.join(" and ")+(m.elsewhere.length>1?" have":" has")+" Minis":"Open another home here");
   set($("mopent"),other?"This computer does not know them yet. On the computer where you set them up, click \u201cUse your home on another computer\u201d.":"You need its file and its code.");
+  $("mopenno").hidden=!MI.other;const h=$("mhid");h.hidden=!m.hidden;set(h,m.hidden===1?"Show the board you hid":"Show the "+m.hidden+" boards you hid");
   set($("mopenn"),m.not_opened||"");$("mopenn").className="n";$("mopenn").hidden=!m.not_opened;return other||MI.other;}
 $("mopenf").addEventListener("submit",e=>{e.preventDefault();const f=$("mfile").files[0],n=t=>{set($("mopenn"),t);$("mopenn").hidden=!t;};
   if(!f){n("Choose the file first.");return;}if(f.size>200000){n("This is not a saved HID-Fi home.");return;}n("");
@@ -664,6 +713,8 @@ $("mopenf").addEventListener("submit",e=>{e.preventDefault();const f=$("mfile").
     if(S.m.minis.home)ask("Open another home here?",S.m.minis.replaces+" Save your own first if you still need it.","Open it",()=>go(true),$("mopenf"));else go(S.m.minis.damaged);};r.onerror=()=>n("The file cannot be read.");r.readAsDataURL(f);});
 document.addEventListener("click",e=>{const t=e.target;if(t.closest("#msave"))send('mini:{"op":"save_home"}');else if(t.closest("#mcodehide"))send('mini:{"op":"hide_code"}');else if(t.closest("#mcodecopy"))copy($("mcodeshow").textContent,"Copied. Keep it somewhere else than the file");
   else if(t.closest("#mlost"))ask("Give your home new keys?","Then the lost HID-Fi, and whoever has it, knows nothing of your home any more. Afterwards you choose your HID-Fi again, and plug each Mini into this computer once. Names, rooms and shortcuts stay. Another computer has to open your home again.","New keys",()=>miniSend({op:"renew_home",yes:true}),$("mlost"));
+  else if(t.closest("#mhid"))send('mini:{"op":"show_hidden"}');
+  else if(t.closest("#mopenno")){MI.other=false;$("mcode").value="";$("mfile").value="";if(S.m.minis.not_opened)send('mini:{"op":"hide_code"}');renderMinis(S.m.minis);$("mlinks").querySelector("summary").focus();}
   else if(t.closest("#mother")){MI.other=true;renderMinis(S.m.minis);$("mfile").focus();}});
 // The new program for all Minis: offered, on its way, done.
 function miniUpdate(m){
@@ -676,42 +727,70 @@ function miniUpdate(m){
 document.addEventListener("click",e=>{const go=e.target.closest("#mupgo");if(go||e.target.closest("#mupno"))send("mini:"+JSON.stringify({op:"update_all",on:!!go&&go.textContent!=="OK"}));});
 document.addEventListener("click",e=>{if(e.target.closest("#mtasks"))send("mini:"+JSON.stringify({op:"tasks",on:$("mtasks").getAttribute("aria-checked")!=="true"}));});
 // ---- Minis: one card each, patched and never rebuilt, so what a person is typing stays ----
-const MI={cards:new Map(),said:null};
 const miniSend=o=>send("mini:"+JSON.stringify(o));
+const ROLE=(b,role)=>{b.dataset.role=role;return b;};
 function miniCard(key){
-  const e=el("article","mini"),id="mi-"+key,r={e,h:el("h3"),w:el("div","where"),chips:el("div","chips"),t:el("div","t"),n:el("div","n"),f:el("form"),acts:el("div","acts")};
+  const e=el("article","mini"),id="mi-"+key,r={e,dev:device("mini"),h:el("h3"),w:el("div","where"),chips:el("div","chips"),t:el("div","t"),n:el("div","n"),f:el("form"),acts:el("div","acts"),bl:blinkBtn()};
   r.h.id=id+"-h";e.setAttribute("aria-labelledby",r.h.id);r.n.setAttribute("role","status");
-  for(const [k,lab,most] of [["name","Name",31],["room","Room",23]]){const l=el("label",null,lab),x=el("input");x.id=l.htmlFor=id+"-"+k;x.maxLength=most;x.autocomplete="off";r[k]=x;r.f.append(l,x);}
-  r.go=el("button","btn primary");r.go.type="submit";r.no=el("button","btn","Cancel");r.no.type="button";const fa=el("div","acts");fa.append(r.go,r.no);r.f.append(fa);
-  r.ren=el("button","btn","Rename");r.del=el("button","btn danger","Remove");r.mu=el("button","btn");r.mu.dataset.role="minimute";r.mk=el("button","btn primary","Make it a Mini");r.mk.dataset.role="minimake";r.nt=el("button","btn","Not this one");r.nt.dataset.role="mininot";r.up=el("button","btn");r.up.dataset.role="miniupdate";r.acts.append(r.mk,r.nt,r.up,r.mu,r.ren,r.del);
+  const top=el("div","top"),hd=el("div","hd");hd.append(r.h,r.w);top.append(r.dev.e,hd);r.top=top;
+  for(const [k,lab,most,eg] of [["name","Name",31,"e.g. Desk lamp"],["room","Room",23,"e.g. Kitchen"]]){const l=el("label",null,lab),x=el("input");x.id=l.htmlFor=id+"-"+k;x.maxLength=most;x.placeholder=eg;x.autocomplete="off";r[k]=x;r.f.append(l,x);}
+  r.go=ROLE(el("button","btn primary"),"miniadd");r.go.type="submit";r.no=ROLE(el("button","btn","Cancel"),"minicancel");r.no.type="button";const fa=el("div","acts");fa.append(r.go,r.no);r.f.append(fa);
+  r.set=ROLE(el("button","btn primary","Set it up"),"miniset");r.mk=ROLE(el("button","btn primary","Make it a Mini"),"minimake");r.nt=ROLE(el("button","btn","Not this one"),"mininot");r.up=ROLE(el("button","btn"),"miniupdate");
+  r.mu=ROLE(el("button","btn"),"minimute");r.halt=ROLE(el("button","btn","Cancel"),"ministop");ROLE(r.bl.b,"miniblink");
+  r.more=ROLE(el("button","btn more"),"minimore");r.more.setAttribute("aria-expanded","false");r.more.setAttribute("aria-label","Details");r.more.title="Details";r.more.appendChild(icon("i-chev"));
+  r.acts.append(r.set,r.mk,r.up,r.halt,r.bl.b,r.mu,r.nt);r.top.append(r.more);
+  r.det=el("div","details");const inner=el("div");r.dl=el("dl");r.ren=ROLE(el("button","btn","Rename"),"minirename");r.del=ROLE(el("button","btn danger","Remove"),"miniremove");
+  r.da=el("div","acts danger-zone");r.da.append(r.ren,r.del);inner.append(r.dl,r.da);r.det.append(inner);
   r.pb=el("div","progress");r.pb.appendChild(el("i"));r.pb.setAttribute("role","progressbar");
-  r.go.dataset.role="miniadd";r.no.dataset.role="minicancel";r.ren.dataset.role="minirename";r.del.dataset.role="miniremove";
-  e.append(r.h,r.w,r.chips,r.t,r.pb,r.f,r.acts,r.n);
+  e.append(top,r.chips,r.t,r.pb,r.f,r.n,r.acts,r.det);
+  const form=on=>{r.edit=on;r.hint="";miniPatch(r,r.d);};
   r.f.addEventListener("submit",ev=>{ev.preventDefault();const d=r.d,name=r.name.value.trim(),room=r.room.value.trim();
     r.hint=name?"":"Give it a name first.";miniPatch(r,d);if(!name){r.name.focus();return;}
-    if(d.node!=null){miniSend({op:"rename",node:d.node,name,room});r.edit=false;miniPatch(r,d);r.ren.focus();return;}
+    if(d.node!=null){miniSend({op:"rename",node:d.node,name,room});form(false);r.more.focus();return;}
     const go=yes=>miniSend({op:"setup",mac:d.mac,name,room,yes});
-    if(d.state==="again")go(true);else if(d.state==="other")ask("Move this Mini to your home?","It works with another home now and will stop working there.","Move it",()=>go(true),r.go);else go(false);});
-  // Escape takes back what is being typed; it must not close the window (the page's own answer to Escape).
-  r.f.addEventListener("keydown",ev=>{if(ev.key!=="Escape")return;ev.stopPropagation();ev.preventDefault();if(r.edit)r.no.click();else ev.target.blur();});
-  r.ren.addEventListener("click",()=>{r.edit=true;r.name.value=r.d.name;r.room.value=r.d.room;miniPatch(r,r.d);r.name.focus();});
+    if(d.state==="other")ask("Move this Mini to your home?","It works with another home now and will stop working there.","Move it",()=>go(true),r.go);else go(false);});
+  // Escape is Cancel here; it must not close the window (the page's own answer to Escape).
+  r.f.addEventListener("keydown",ev=>{if(ev.key!=="Escape")return;ev.stopPropagation();ev.preventDefault();r.no.click();});
+  // Its name is known already: one click is enough.
+  r.set.addEventListener("click",()=>{const d=r.d;if(d.state==="again"&&d.was){miniSend({op:"setup",mac:d.mac,name:d.was.name,room:d.was.room,yes:true});return;}form(true);r.name.focus();});
+  r.ren.addEventListener("click",()=>{r.name.value=r.d.name;r.room.value=r.d.room;form(true);r.name.focus();});
+  // Cancel: back to the card as it was. While it is being set up, that is stopped.
+  r.no.addEventListener("click",()=>{if(r.d.busy)miniSend({op:"stop",mac:r.d.mac});const ours=r.d.node!=null;if(!ours)r.name.value=r.room.value="";form(false);(ours?r.more:r.set).focus();});
+  r.halt.addEventListener("click",()=>miniSend({op:"stop",mac:r.d.mac}));
+  r.bl.b.addEventListener("click",()=>miniSend({op:"blink",mac:r.d.mac,on:!r.d.blinking}));
+  r.more.addEventListener("click",()=>{r.open=!r.open;miniPatch(r,r.d);});
   r.mk.addEventListener("click",()=>ask("Make this board a Mini?","Everything on it is erased. Only an ESP32-C3 can become a Mini; any other board is left as it is.","Make it a Mini",()=>miniSend({op:"make",mac:r.d.mac,keep:false}),r.mk));
   r.nt.addEventListener("click",()=>miniSend({op:"not_this",mac:r.d.mac}));
   r.up.addEventListener("click",()=>miniSend({op:"make",mac:r.d.mac,keep:true}));
   r.mu.addEventListener("click",()=>miniSend({op:"mic",node:r.d.node,on:!r.d.listens}));
-  r.no.addEventListener("click",()=>{r.edit=false;r.hint="";miniPatch(r,r.d);r.ren.focus();});
-  r.del.addEventListener("click",()=>{const d=r.d;ask("Remove "+d.name+"?","It stops working with your home. To use it again, plug it into this computer and add it again.","Remove",()=>miniSend({op:"remove",node:d.node}),r.del);});
+  r.del.addEventListener("click",()=>{const d=r.d;ask("Remove "+d.name+"?","It stops working with your home. To use it again, plug it into this computer and add it again.","Remove",()=>miniSend({op:"remove",node:d.node}),r.more);});
   return r;}
 // Is it there, in words; and how much that matters.
 function miniAt(d){const t=d.minutes<1?"less than a minute":d.minutes===1?"1 minute":d.minutes<120?d.minutes+" minutes":d.minutes<2880?Math.round(d.minutes/60)+" hours":Math.round(d.minutes/1440)+" days";
-  return d.is==="there"?["In reach","ok"]:d.is==="silent"?["Quiet for "+t,"warn"]:d.is==="away"?["Out of reach for "+t,"bad"]:["",""];}
-function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bare",mk=d.making!=null,form=d.making==null&&(ours?!!r.edit:d.state==="new"||d.state==="other"||d.state==="again");if(d.was&&!r.was){r.was=true;r.name.value=d.was.name;r.room.value=d.was.room;}
-  r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);const at=!ours?["",""]:d.old?["Plug it in once","warn"]:d.back?["Its update did not work","warn"]:miniAt(d);set(r.w,[ours&&d.room,at[0]].filter(Boolean).join(" · "));r.w.hidden=!r.w.textContent;r.w.dataset.at=at[1];
-  const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&(d.listens===true?["Microphone on","info"]:d.listens===false?["Microphone muted","warn"]:["Microphone",""]),...d.things.slice(0,6).map(x=>[x,""]),d.things.length>6&&["and "+(d.things.length-6)+" more",""]].filter(Boolean):[];
+  return d.is==="there"?["In reach","ok"]:d.is==="silent"?["Quiet for "+t,"warn"]:d.is==="away"?["Out of reach for "+t,"bad"]:["Not heard from yet",""];}
+function miniDetails(r,d){const ours=d.node!=null,q=[["MAC",colons(d.mac),1],["Program",d.version?"Version "+d.version:d.state==="bare"?"None, or another one":"Not known yet"]];
+  if(ours)q.push(["Room",d.room||"None"],["Last heard",miniAt(d)[0]],["Microphone",!d.mic?"None":d.listens===true?"On":d.listens===false?"Muted":"Not known yet"],["On it",d.things.join(", ")||"Nothing else"],["Number","Mini "+d.node+" of your home"]);
+  q.push(["Plugged in",ours&&!d.plugged?"Not into this computer":"Into this computer"]);
+  const k=sig(q);if(r.dk===k)return;r.dk=k;
+  r.dl.replaceChildren(...q.flatMap(([t,v,cp])=>{const dd=el("dd");dd.append(el("span",null,v));if(cp){const b=el("button","copy");b.dataset.copy=v;b.setAttribute("aria-label","Copy "+t);b.title="Copy";b.append(icon("i-copy"));dd.append(b);}return [el("dt",null,t),dd];}));}
+function miniPatch(r,d){r.d=d;const ours=d.node!=null,bare=!ours&&d.state==="bare",mk=d.making!=null,can=!ours&&(d.state==="new"||d.state==="other"||d.state==="again"),setting=d.busy&&!mk&&!d.blinking;
+  if(d.was&&!r.was){r.was=true;r.name.value=d.was.name;r.room.value=d.was.room;}
+  if(r.busy&&!setting&&d.note&&d.note.good)r.edit=false;r.busy=setting;
+  const form=!mk&&!!r.edit&&(ours||can);r.e.dataset.state=ours?"ours":d.state;set(r.h,ours?d.name:d.title);
+  const at=!ours?[mk?"Getting its program":setting?"Setting up\u2026":d.state==="unusable"?"Cannot be reached":"Not set up yet",mk||setting?"":d.state==="unusable"?"warn":""]:d.old?["Plug it in once","warn"]:d.back?["Its update did not work","warn"]:miniAt(d);
+  const wk=sig([ours&&d.room,at,ours?"":d.mac]);if(r.wk!==wk){r.wk=wk;r.w.replaceChildren([ours&&d.room,at[0]].filter(Boolean).join(" \u00b7 "));if(!ours)r.w.append(el("div","idc",colons(d.mac)));r.w.dataset.at=at[1];}
+  r.dev.is(mk||setting?"busy":at[1]||"none",ours&&d.is==="away",d.blinking);
+  const ch=ours?[d.plugged&&["Plugged in","ok"],d.mic&&(d.listens===true?["Microphone on","info"]:d.listens===false?["Microphone muted","warn"]:["Microphone",""]),...d.things.slice(0,3).map(x=>[x,""]),d.things.length>3&&["and "+(d.things.length-3)+" more",""]].filter(Boolean):[];
   const k=sig(ch);if(r.ck!==k){r.ck=k;r.chips.replaceChildren(...ch.map(([x,c])=>{const p=el("span","chip "+c);p.append(el("span","t",x));p.title=x;return p;}));}
-  set(r.t,mk?(d.making<100?"Writing its program, "+d.making+" %. Leave it plugged in.":"Starting…"):ours?(d.old?"Your home has new keys, and this Mini still has the one from before. Plug it into this computer once.":d.back?"It works as before, with the old program. Plug it into this computer to try once more.":d.is==="away"?"Does it have power, and is a HID-Fi of your home on? Everything about it is kept.":""):d.text);r.mu.hidden=!(ours&&d.mutes&&d.listens!=null&&d.is!=="away");set(r.mu,d.listens?"Mute":"Let it listen");r.f.hidden=!form;r.ren.hidden=r.del.hidden=!ours;r.mk.hidden=r.nt.hidden=!bare||mk;r.up.hidden=!d.newer||mk;set(r.up,"Update to "+d.newer);r.acts.hidden=form&&ours||mk||!(ours||bare||d.newer);r.pb.hidden=!mk;if(mk){r.pb.firstChild.style.width=d.making+"%";r.pb.setAttribute("aria-valuenow",d.making);r.pb.setAttribute("aria-label","Writing the program");}r.no.hidden=!ours;
-  set(r.go,ours?"Save":d.busy?"Setting up…":d.state==="again"?"Give it its new key":d.state==="other"?"Move to my home":"Add to my home");
-  for(const x of [r.go,r.name,r.room,r.ren,r.del,r.mu,r.mk,r.nt,r.up])x.disabled=!!d.busy;
+  set(r.t,mk?(d.making<100?"Writing its program, "+d.making+" %. Leave it plugged in.":"Starting\u2026"):d.blinking?"Look for the one whose light blinks.":ours?(d.old?"Your home has new keys, and this Mini still has the one from before. Plug it into this computer once.":d.back?"It works as before, with the old program. Plug it into this computer to try once more.":d.is==="away"?"Does it have power, and is a HID-Fi of your home on? Everything about it is kept.":""):d.text);
+  r.f.hidden=!form;r.set.hidden=!can||form||setting;set(r.set,d.state==="other"?"Move it to my home":d.state==="again"?"Give it its new key":"Set it up");
+  r.mu.hidden=form||!(ours&&d.mutes&&d.listens!=null&&d.is!=="away");set(r.mu,d.listens?"Mute":"Let it listen");
+  r.mk.hidden=r.nt.hidden=!bare||mk;r.up.hidden=form||!d.newer||mk;set(r.up,"Update to "+d.newer);r.halt.hidden=!(mk&&bare||setting&&!form);
+  r.bl.b.hidden=form||mk||setting||d.state==="unusable";r.bl.is(d.blinking);r.more.hidden=mk;r.da.hidden=!ours;r.acts.hidden=[...r.acts.children].every(x=>x.hidden);
+  r.pb.hidden=!mk;if(mk){r.pb.firstChild.style.width=d.making+"%";r.pb.setAttribute("aria-valuenow",d.making);r.pb.setAttribute("aria-label","Writing the program");}
+  const open=!!r.open&&!mk;r.e.classList.toggle("open",open);r.more.setAttribute("aria-expanded",open?"true":"false");if(open)miniDetails(r,d);
+  set(r.go,ours?"Save":setting?"Setting up\u2026":d.state==="other"?"Move to my home":"Add to my home");
+  for(const x of [r.go,r.name,r.room,r.ren,r.del,r.mu,r.mk,r.nt,r.up,r.set])x.disabled=!!d.busy;
   const nt=r.hint&&form?{text:r.hint}:d.note;set(r.n,nt?nt.text:"");r.n.className="n"+(nt&&nt.good?" good":"");
   r.n.hidden=!r.n.textContent;}
 // Which HID-Fi the Minis work with: one row each, patched like the cards.
@@ -721,27 +800,31 @@ function miniBoards(m){
   set(MB.h,m.ready?"Add another HID-Fi":"Choose a HID-Fi for your Minis");
   set(MB.t,!m.boards.length?"None can be reached now. Plug a HID-Fi in, or pair one with this computer.":m.ready?"With a second one, your Minis reach further.":"It listens to your Minis and does what they ask. It has to stay powered.");
   const seen=new Set(),want=m.boards.map(b=>{seen.add(b.mac);let r=MB.rows.get(b.mac);
-    if(!r){r={e:el("div","mrow"),n:el("span","t"),b:el("button","btn"),s:el("div","n")};r.s.setAttribute("role","status");r.b.dataset.role="minijoin";r.e.append(r.n,r.b,r.s);MB.rows.set(b.mac,r);
+    if(!r){r={e:el("div","mrow"),n:el("span","t"),b:el("button","btn"),x:ROLE(el("button","btn","Cancel"),"minijoinstop"),s:el("div","n")};r.s.setAttribute("role","status");r.b.dataset.role="minijoin";r.e.append(r.n,r.b,r.x,r.s);MB.rows.set(b.mac,r);
+      r.x.addEventListener("click",()=>miniSend({op:"stop",mac:r.d.mac}));
       r.b.addEventListener("click",()=>{const d=r.d,go=yes=>miniSend({op:"join",mac:d.mac,yes});
         if(d.ask)ask("Move "+d.name+" to your home?","It belongs to another home now. That home's Minis will stop working with it.","Move it",()=>go(true),r.b);else go(false);});}
-    r.d=b;set(r.n,b.name);set(r.b,b.busy?"Setting up…":b.ask?"Move to my home":"Use this one");r.b.setAttribute("aria-label",r.b.textContent+": "+b.name);r.b.disabled=m.boards.some(x=>x.busy);
+    r.d=b;set(r.n,b.name);r.x.hidden=!b.busy;set(r.b,b.busy?"Setting up…":b.ask?"Move to my home":"Use this one");r.b.setAttribute("aria-label",r.b.textContent+": "+b.name);r.b.disabled=m.boards.some(x=>x.busy);
     r.b.classList.toggle("primary",!m.ready);set(r.s,b.note?b.note.text:"");r.s.hidden=!b.note;return r.e;});
   for(const [k,r] of MB.rows)if(!seen.has(k)){r.e.remove();MB.rows.delete(k);}
   const now=[...MB.l.children];if(now.length!==want.length||now.some((x,i)=>x!==want[i]))MB.l.replaceChildren(...want);
   return MB.e;}
 function renderMinis(m){
-  const all=[...m.cables.map(d=>["c"+d.mac,d]),...m.nodes.map(d=>["n"+d.mac,d])];
-  const opens=miniHome(m);$("minis").hidden=!all.length&&!m.damaged&&!opens&&!m.home;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");
+  const picked=miniPick(m),all=m.cables.length+m.nodes.length,shown=picked.slice(0,MI.most);MI.left=picked.length-shown.length;
+  const opens=miniHome(m);$("minis").hidden=!all&&!m.damaged&&!opens&&!m.home&&!m.hidden;$("mdam").hidden=!m.damaged;$("mwait").hidden=!m.waiting;miniUpdate(m);$("mtask").hidden=m.tasks==null;$("mtasks").setAttribute("aria-checked",m.tasks?"true":"false");
   set($("mtaskt"),m.tasks?"Say \u201cHi ESP\u201d, then what you want, like \u201copen the calculator\u201d. Anyone near a Mini can ask. Before anything is changed, the dashboard asks you.":"Off: what you say to a Mini only works your home.");
   set($("minis-h"),m.nodes.length===1?"1 Mini":m.nodes.length?m.nodes.length+" Minis":"Minis");
-  const seen=new Set(),want=all.map(([k,d])=>{seen.add(k);let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}miniPatch(r,d);return r.e;});
-  for(const [k,r] of MI.cards)if(!seen.has(k)){r.e.remove();MI.cards.delete(k);}
+  const card=(k,d)=>{let r=MI.cards.get(k);if(!r){r=miniCard(k);MI.cards.set(k,r);}if(r.d!==d)miniPatch(r,d);return r.e;};
+  const want=m.cables.map(d=>card("c"+d.mac,d)).concat(shown.map(d=>card("n"+d.mac,d)));
+  if(MI.of!==m){MI.of=m;const is=new Set(m.cables.map(d=>"c"+d.mac));for(const d of m.nodes)is.add("n"+d.mac);
+    for(const [k,r] of MI.cards)if(!is.has(k)){r.e.remove();MI.cards.delete(k);}}
   // First of all when nothing works without it; last, and only if there is one, when it is an extra.
-  if(all.length&&!m.damaged){if(!m.ready)want.unshift(miniBoards(m));else if(m.boards.length)want.push(miniBoards(m));}
-  miniFind();
-  const g=$("mgrid"),now=[...g.children];
-  if(now.length!==want.length||now.some((x,i)=>x!==want[i])){const f=document.activeElement;g.replaceChildren(...want);if(f&&g.contains(f))f.focus();}
-  if(MI.said!==null&&m.said.no!==MI.said&&m.said.no)toast(m.said.text);MI.said=m.said.no;}
+  if(all&&!m.damaged){if(!m.ready)want.unshift(miniBoards(m));else if(m.boards.length&&!MI.left)want.push(miniBoards(m));}
+  const g=$("mgrid"),now=g.children;
+  if(now.length!==want.length||want.some((x,i)=>x!==now[i])){const f=document.activeElement;
+    if(now.length&&now.length<want.length&&[...now].every((x,i)=>x===want[i]))g.append(...want.slice(now.length));else g.replaceChildren(...want);
+    if(f&&g.contains(f)&&f!==document.activeElement)f.focus();}
+  if(MI.said!==null&&m.said.no!==MI.said&&m.said.no)toast(m.said.text);MI.said=m.said.no;miniMore();}
 
 // ---- doing things ----
 function toast(t){const e=$("toast");set(e,t);e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),1800);}

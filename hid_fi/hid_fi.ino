@@ -96,7 +96,7 @@
 #include "esp_netif_net_stack.h"
 #include "nvs.h"
 
-// Dashboard markup lives in web_ui.h (defines WEB_INTERFACE[] in PROGMEM).
+// The dashboard is edited in web_ui.h and sent from web_page.h, compressed (tools/build_page.py, D-74).
 #include "host_detect.h"
 #include "driver/temperature_sensor.h"
 #include "combo.h"           // `press` without stopping the board (host-tested: tests/unit/test_combo.py)
@@ -105,7 +105,7 @@
 #define TYPER_COMBO '\x01'   // in the typing stream: a shortcut asked for while text types (see typerAddCombo)
 #include "thermal.h"         // the chip's temperature and its four-hour log (host-tested: tests/unit/test_thermal.py)
 #include "keymap.h"          // which key makes which character on this computer (D-56; tests/unit/test_keymap.py)
-#include "web_ui.h"
+#include "web_page.h"
 #include "mini.h"            // this board as a Core for HID-Fi Minis; starts nothing on a board without them
 static_assert(std::is_same<decltype(INADDR_NONE), const IPAddress>::value, "a header has redefined INADDR_NONE: DHCP would become 255.255.255.255 (see mini_net.h)");
 
@@ -511,9 +511,9 @@ bool heapWarned = false;
 #define  FW_TEST_SUFFIX ""
 #endif
 // FW_SERIES is FW_VERSION's MAJOR.MINOR (tests/static/test_project_rules.py checks).
-#define  FW_SERIES "6.0"
+#define  FW_SERIES "6.1"
 #ifndef HIDFI_TEST_PATCH
-#define  FW_VERSION "hid_fi_v6.0" FW_TEST_SUFFIX
+#define  FW_VERSION "hid_fi_v6.1" FW_TEST_SUFFIX
 #else
 // A test build that claims a newer patch of this series (tests/board/test_ota_download.py).
 #define  FW_STR2(x) #x
@@ -1025,6 +1025,7 @@ void handleLedSet(const JsonDocument& inDoc);
 void handleLedBlink(const JsonDocument& inDoc);
 void handleLedStatus();
 void updateLedBlink();
+void updateFind();
 void ledApply(uint8_t r, uint8_t g, uint8_t b);
 bool colorNameToRGB(const char* name, uint8_t& r, uint8_t& g, uint8_t& b);
 
@@ -1754,6 +1755,7 @@ void loop() {
     typerTick();
     updateWiggle();
     updateLedBlink();
+    updateFind();
     updateHostDetect();
 
     // The allocator's own low-water mark is exact. This tick only exists to say
@@ -3459,8 +3461,8 @@ bool scanAllowed() {
 
 void setupWebRoutes() {
     // WebServer discards every header it was not told to keep.
-    static const char* keepHeaders[] = { "X-Auth" };
-    webServer.collectHeaders(keepHeaders, 1);
+    static const char* keepHeaders[] = { "X-Auth", "If-None-Match" };
+    webServer.collectHeaders(keepHeaders, 2);
     // Serve dashboard at root
     // Every request: refused from a public IPv6 address (see peerAllowed).
     webServer.addMiddleware([](WebServer& s, Middleware::Callback next) {
@@ -3471,7 +3473,14 @@ void setupWebRoutes() {
         return next();
     });
     webServer.on("/", HTTP_GET, []() {
-        pageOut.begin(webServer.client(), "text/html", WEB_INTERFACE, sizeof(WEB_INTERFACE) - 1);   // 600 KB, a bite at a time: nobody waits for a slow phone
+        // The browser keeps the page and asks whether it is still the same one: then nothing is sent again.
+        if (webServer.header("If-None-Match") == WEB_PAGE_MARK) {
+            webServer.sendHeader("ETag", WEB_PAGE_MARK);
+            webServer.sendHeader("Cache-Control", "no-cache");
+            webServer.send(304);
+            return;
+        }
+        pageOut.begin(webServer.client(), "text/html", WEB_PAGE_MARK, (const char*)WEB_PAGE, sizeof WEB_PAGE);   // 190 KB, a bite at a time: nobody waits for a slow phone
     });
     
     // POST /api/command — accepts same JSON as serial
@@ -6035,7 +6044,37 @@ void updateLedBlink() {
     }
 }
 
+// "Which one is this?": a paired computer asks (companion.h compBlink). The RGB light is only there on boards whose 'RGB' pad is
+// bridged; the small TX light beside the COM port is on every one, and lights while something is written to it.
+static uint8_t findKeep[3] = {};
+static bool findOn = false;
+static uint32_t findAt = 0, findTx = 0;
+void findMe(bool on) {
+    if (on && !findOn) {
+        findKeep[0] = ledR; findKeep[1] = ledG; findKeep[2] = ledB;
+    }
+    if (!on && !findOn) return;
+    ledBlinkRemaining = 0;
+    findOn = on;
+    findAt = millis();
+    findTx = 0;
+    if (!on) ledApply(findKeep[0], findKeep[1], findKeep[2]);
+}
+// Twice a second, 10 s long. Never waits: what does not fit into the port's buffer is left out.
+void updateFind() {
+    if (!findOn) return;
+    const uint32_t t = millis() - findAt;
+    if (t >= 10000) { findMe(false); return; }
+    const bool lit = t % 500 < 250;
+    if (lit != ledOn) ledApply(0, lit ? 45 : 0, lit ? 45 : 0);
+    if (lit && millis() - findTx >= 10 && COM_SERIAL.availableForWrite() >= 64) {
+        findTx = millis();
+        COM_SERIAL.print("[FIND] this one                                               \n");
+    }
+}
+
 void handleLedSet(const JsonDocument& inDoc) {
+    findOn = false;
     ledBlinkRemaining = 0;  // a solid set cancels any running blink
     uint8_t r, g, b;
     if (!inDoc["color"].isNull()) {
@@ -6081,6 +6120,7 @@ void handleLedBlink(const JsonDocument& inDoc) {
         if (!(r || g || b)) { b = 60; }   // default to blue if nothing given
     }
 
+    findOn = false;
     ledBlinkR = r; ledBlinkG = g; ledBlinkB = b;
     ledBlinkOnMs = onMs; ledBlinkOffMs = offMs;
     ledBlinkRemaining = times;

@@ -29,6 +29,7 @@ log = "0.4.34"
 base64 = "0.22"
 zeroize = "1.8.2"
 hex = "0.4.3"
+sha2 = "0.10.9"
 serde_json = "1.0.154"
 getrandom = "0.4.3"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -54,6 +55,13 @@ tray-icon = "0.24.2"
 tao = "0.37.1"
 wry = "0.57"
 
+# The menu bar icon draws itself in the colour the menu bar has now (desktop.rs, mac_icon); all four come with tray-icon.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSData", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", features = ["NSButton", "NSColor", "NSControl", "NSGraphics", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "block2"] }
+
 # Linux: pure Rust over D-Bus - the freedesktop tray (StatusNotifierItem) and
 # notifications - so it builds without GTK and runs on any desktop that has them.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -63,4 +71,3 @@ ksni = { version = "0.3", default-features = false, features = ["async-io", "blo
 notify-rust = { version = "4", default-features = false, features = ["z"] }
 
 [dev-dependencies]
-sha2 = "0.10.9"

@@ -553,13 +553,23 @@ impl Lines {
             .max_by_key(|l| home.there(*l, node, now).seen == Seen::There);
         best.is_some_and(|l| home.order(l, node, thing, value, HAND, None, now).is_some())
     }
+    /// "Which one is this?": the light of a Mini of the home says "it needs an answer" (sign.h ASKS), quick and easy to see, or
+    /// nothing any more. false: no HID-Fi is there to tell it, or it has no such light.
+    pub fn find(&mut self, home: &mut Home, node: i32, on: bool, now: u32) -> bool {
+        let best = self
+            .on
+            .values()
+            .map(|o| o.line)
+            .max_by_key(|l| home.there(*l, node, now).seen == Seen::There);
+        best.is_some_and(|l| sign(home, l, node, if on { How::Asks } else { How::Over }, now))
+    }
     /// No HID-Fi has the latest changes on its flash, for longer than that takes.
     pub fn waiting(&self) -> bool {
         self.behind.is_some_and(|t| t.elapsed() > PATIENCE)
     }
 }
 /// To the Mini's light. One without a sign is told nothing.
-fn sign(home: &mut Home, line: usize, node: i32, how: How, now: u32) {
+fn sign(home: &mut Home, line: usize, node: i32, how: How, now: u32) -> bool {
     let l = home.house().list();
     let no = l["nodes"]
         .as_array()
@@ -573,9 +583,10 @@ fn sign(home: &mut Home, line: usize, node: i32, how: How, now: u32) {
                 .find(|t| t["kind"] == "sign")?["no"]
                 .as_i64()
         });
-    if let Some(no) = no {
-        home.order(line, node, no as i32, says(how), 0, None, now);
-    }
+    no.is_some_and(|no| {
+        home.order(line, node, no as i32, says(how), 0, None, now)
+            .is_some()
+    })
 }
 /// What the line says of somebody speaking.
 fn hear(

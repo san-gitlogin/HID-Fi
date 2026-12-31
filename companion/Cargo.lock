@@ -1912,7 +1912,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hidfi-agent"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "hex",
@@ -1928,9 +1928,10 @@ dependencies = [
 
 [[package]]
 name = "hidfi-companion"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "base64 0.22.1",
+ "block2",
  "dirs 7.0.0",
  "getrandom 0.4.3",
  "hex",
@@ -1944,6 +1945,9 @@ dependencies = [
  "ksni",
  "log",
  "notify-rust",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
  "png",
  "qrcodegen",
  "rcgen",
@@ -1961,7 +1965,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-core"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "hex",
@@ -1980,7 +1984,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-eyes"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
@@ -1998,7 +2002,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-flash"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "md-5",
  "serde",
@@ -2010,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-keys"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
@@ -2020,7 +2024,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-mini"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "aes",
  "cc",
@@ -2036,7 +2040,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-stream"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -2075,7 +2079,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-stt"
-version = "6.0.0"
+version = "6.1.0"
 dependencies = [
  "whisper-rs",
 ]
@@ -2913,9 +2917,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
+ "block2",
+ "libc",
  "objc2",
+ "objc2-cloud-kit",
+ "objc2-core-data",
  "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-image",
+ "objc2-core-text",
+ "objc2-core-video",
  "objc2-foundation",
+ "objc2-quartz-core",
 ]
 
 [[package]]
@@ -2970,6 +2983,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b402a653efbb5e82ce4df10683b6b28027616a2715e90009947d50b8dd298fa"
 dependencies = [
+ "bitflags 2.13.2",
  "objc2",
  "objc2-foundation",
 ]

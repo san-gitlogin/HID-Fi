@@ -139,6 +139,11 @@ pub fn name_mac(k: &PairKey, id: &str, name: &str, chal: &str) -> [u8; 32] {
     hmac(k, name_message(id, name, chal).as_bytes())
 }
 
+/// "Which one is this?": what the proof covers (companion.h compBlink).
+pub fn blink_mac(k: &PairKey, id: &str, on: bool, chal: &str) -> [u8; 32] {
+    hmac(k, format!("blink|{id}|{}|{chal}", u8::from(on)).as_bytes())
+}
+
 /// The exact ASCII a layout's proof covers (companion.h compKeys, D-56).
 pub fn keys_mac(k: &PairKey, id: &str, map: &str, name_hex: &str, chal: &str) -> [u8; 32] {
     hmac(k, format!("keys|{id}|{map}|{name_hex}|{chal}").as_bytes())

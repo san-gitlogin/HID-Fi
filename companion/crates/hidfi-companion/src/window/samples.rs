@@ -67,6 +67,7 @@ pub fn view(boards: Vec<BoardView>) -> View {
         remembered: vec![],
         recovery: vec![],
         minis: Default::default(),
+        blinks: Default::default(),
         factory: vec![],
         com_only: 0,
         voice: crate::service::VoiceState::Ready,
@@ -132,6 +133,7 @@ fn minis(
                 ask: false,
                 version: None,
                 making: None,
+                blinking: false,
             })
             .collect(),
         ..Default::default()
@@ -406,8 +408,8 @@ pub fn all() -> Vec<(&'static str, View)> {
     };
     {
         use crate::minis::OnCable::*;
-        let one = |m| View {
-            minis: m,
+        let one = |m: crate::minis::MinisView| View {
+            minis: m.into(),
             ..view(vec![b(
                 a,
                 found("192.168.0.104"),
@@ -426,6 +428,46 @@ pub fn all() -> Vec<(&'static str, View)> {
                 vec![("0A0B0C000001", New, false, None)],
             )),
         ));
+        // Two new ones that look the same: their lights tell them apart. One is being set up, one was said not to be one.
+        let mut m = minis(
+            true,
+            serde_json::json!([node(
+                1,
+                "0a0b0c000011",
+                "Hall",
+                "Upstairs",
+                vec![thing("mic", "Microphone"), thing("sign", "Sign")]
+            )]),
+            vec![
+                ("0A0B0C000001", New, false, None),
+                ("0A0B0C000002", New, true, None),
+                ("0A0B0C000003", New, true, None),
+                (
+                    "0A0B0C000004",
+                    New,
+                    false,
+                    Some((true, "Cancelled. You can start again at any time.")),
+                ),
+            ],
+        );
+        m.cables[1].blinking = true;
+        m.cables[0].version = Some("1.0.0".into());
+        (m.blinking, m.hidden) = (vec![1], 1);
+        states.push(("minis-which-one", one(m)));
+        for (name, how) in [
+            ("hidfi-blink-asked", crate::service::Blinking::Asked),
+            ("hidfi-blinks", crate::service::Blinking::On),
+            (
+                "hidfi-cannot-blink",
+                crate::service::Blinking::No(
+                    "Its firmware cannot blink yet. Update this HID-Fi first.".into(),
+                ),
+            ),
+        ] {
+            let mut v = one(Default::default());
+            v.blinks.insert(a.into(), how);
+            states.push((name, v));
+        }
         states.push((
             "mini-no-hidfi-yet",
             one(minis(
@@ -448,8 +490,8 @@ pub fn all() -> Vec<(&'static str, View)> {
             note: note.map(|t| (false, t.into())),
             ask,
         };
-        let two = |m| View {
-            minis: m,
+        let two = |m: crate::minis::MinisView| View {
+            minis: m.into(),
             ..view(vec![
                 b(a, found("192.168.0.104"), Status::Online, Some(12), 0),
                 b(bb, found("192.168.0.115"), Status::Online, Some(15), 0),
@@ -589,12 +631,12 @@ pub fn all() -> Vec<(&'static str, View)> {
         states.push((
             "minis-home-elsewhere",
             View {
-                minis: crate::minis::MinisView {
+                minis: std::sync::Arc::new(crate::minis::MinisView {
                     not_opened: Some(
                         "This code does not belong to this file. Look at both again.".into(),
                     ),
                     ..Default::default()
-                },
+                }),
                 ..view(vec![here])
             },
         ));

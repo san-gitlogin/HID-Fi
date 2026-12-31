@@ -11,14 +11,14 @@ struct PageOut {
     static constexpr uint32_t GONE_MS = 15000;   // took nothing for so long: it is not coming back
     struct One {
         NetworkClient c;
-        char head[128];
+        char head[256];
         size_t headAt = 0, headLen = 0;
         const char* p = nullptr;
         size_t left = 0;
         uint32_t moved = 0;
         bool on = false;
     } one[MOST];
-    void begin(const NetworkClient& c, const char* type, const char* body, size_t n) {
+    void begin(const NetworkClient& c, const char* type, const char* mark, const char* body, size_t n) {
         One* at = &one[0];
         for (auto& o : one) {
             if (!o.on) {
@@ -29,7 +29,7 @@ struct PageOut {
         }
         end(*at);
         at->c = c;
-        at->headLen = snprintf(at->head, sizeof at->head, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %u\r\nConnection: close\r\n\r\n", type, (unsigned)n);
+        at->headLen = snprintf(at->head, sizeof at->head, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Encoding: gzip\r\nETag: %s\r\nCache-Control: no-cache\r\nContent-Length: %u\r\nConnection: close\r\n\r\n", type, mark, (unsigned)n);
         at->headAt = 0;
         at->p = body;
         at->left = n;

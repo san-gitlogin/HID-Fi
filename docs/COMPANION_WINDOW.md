@@ -34,6 +34,13 @@ included.
 
 ## Design
 
+### Since v6.1 (D-75)
+
+Each card begins with its device: the shape says what it is (`#d-core`, `#d-mini`), the badge how it is (`#b-ok`, `#b-live`, `#b-busy`, `#b-warn`, `#b-bad`, `#b-none`). **Blink** is on
+each card; everything exact (MAC, version, last heard) under Details, which the keyboard reaches only when they are open. The Minis' part of the model is sent only when
+something about it has changed (`window::minis_key`); the page keeps what it has. It draws 60 Minis at a time. Speed: `companion/tests/window_speed.py`. The menu bar's icons:
+`companion/package/make-tray-icons.py`.
+
 ### The cards
 
 - One card per board: HID-Fi `XXXXXX` (what its WiFi and dashboard are called).

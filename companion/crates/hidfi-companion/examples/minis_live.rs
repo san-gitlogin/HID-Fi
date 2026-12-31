@@ -25,7 +25,7 @@ fn main() {
             .unwrap();
         return println!("a new home");
     }
-    let view = Arc::new(Mutex::new(MinisView::default()));
+    let view = Arc::new(Mutex::new(Arc::new(MinisView::default())));
     let store = Store::open(a[0].clone().into()).expect("the folder");
     let w = Worker::start(
         store,

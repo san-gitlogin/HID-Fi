@@ -125,6 +125,9 @@ pub fn run(handle: &Handle, a: Action) {
         Action::OtherAi(on) => {
             let _ = handle.tx.send(Cmd::OtherAi(on));
         }
+        Action::Blink { mac, on } => {
+            let _ = handle.tx.send(Cmd::Blink { mac, on });
+        }
         Action::FactoryReset(mac) => {
             let _ = handle.tx.send(Cmd::FactoryReset(mac));
         }

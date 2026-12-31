@@ -7,6 +7,19 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
+## v6.1 - not released yet
+
+- **The dashboard opens quickly, also on a busy WiFi** (D-74). It goes out compressed, 192 KB instead of 628 KB, and a browser that has it only asks whether it is
+  still the same. Before, every visit fetched all of it: up to 29 seconds on a full network, or not at all. HID-Fi's program is 14 % smaller with it, and updates shorter.
+- **"Blink": which one is this?** A button on every HID-Fi and every Mini in the Companion lets its light blink. A Mini in reach is told over the air, any other ESP32-C3 on
+  a cable through its chip's own loader, whatever program it has; nothing on it is changed.
+- **The Companion's window, clearer** (D-75): HID-Fis and Minis each have a shape of their own, a badge says how each one is by its shape as well as its colour, and Details have the
+  MAC address, the program's version, when it was last heard and what is on it.
+- **Cancel, everywhere**: setting up a Mini or a HID-Fi can be left before and while it runs; a board hidden by mistake can be shown again.
+- **The Companion starts in under 0.1 s** instead of 0.8 s, asks ten boards on a hub as quickly as one, and draws a list of thousands as quickly as one of fifty.
+- **A HID-Fi that lies in a drawer no longer costs the home network a search every five minutes for ever**: the searches get rarer, up to one an hour.
+- **A new icon in the menu bar and the taskbar** that can be seen on any background and says how things are.
+
 ## v6.0 - 2026-12-31
 
 - **HID-Fi Mini: one in every room.** A small ESP32-C3 board with a microphone, a button and a light that belongs to your HID-Fi. Say "Hi ESP, turn

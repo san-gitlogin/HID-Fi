@@ -342,12 +342,12 @@ impl Fake {
 }
 struct App {
     w: Worker,
-    v: Arc<Mutex<MinisView>>,
+    v: Arc<Mutex<Arc<MinisView>>>,
     changes: Arc<AtomicUsize>,
 }
 impl App {
     fn on(dir: &std::path::Path, f: &Fake) -> App {
-        let v = Arc::new(Mutex::new(MinisView::default()));
+        let v = Arc::new(Mutex::new(Arc::new(MinisView::default())));
         let changes = Arc::new(AtomicUsize::new(0));
         let c = changes.clone();
         let store = Store::open(dir.to_path_buf()).unwrap();
@@ -363,10 +363,10 @@ impl App {
         );
         App { w, v, changes }
     }
-    fn view(&self) -> MinisView {
+    fn view(&self) -> Arc<MinisView> {
         self.v.lock().unwrap().clone()
     }
-    fn until(&self, what: &str, f: impl Fn(&MinisView) -> bool) -> MinisView {
+    fn until(&self, what: &str, f: impl Fn(&MinisView) -> bool) -> Arc<MinisView> {
         let end = Instant::now() + Duration::from_secs(12);
         while Instant::now() < end {
             let v = self.view();
@@ -749,7 +749,7 @@ fn what_became_of_it_is_told_once_with_a_number() {
     with_home(d.path());
     let app = App::on(d.path(), &f);
     assert!(app.act(Do::Remove { node: 9 }).is_err());
-    let s = app.view().said;
+    let s = app.view().said.clone();
     assert_eq!((s.no, s.good, s.text.as_str()), (1, false, "No such Mini."));
     assert!(app
         .act(Do::Rename {
@@ -1213,7 +1213,7 @@ fn tasks_for_the_computer_are_off_until_a_person_allows_them() {
     let d = dir();
     with_home(d.path());
     let start = |ready: bool| {
-        let v = Arc::new(Mutex::new(MinisView::default()));
+        let v = Arc::new(Mutex::new(Arc::new(MinisView::default())));
         let e = Engines {
             ready: Box::new(move || ready),
             make: Box::new(|| None),
@@ -1583,9 +1583,13 @@ fn a_home_is_saved_and_opened_on_another_computer() {
     one.set_up(1, "Hall", false).unwrap();
     *f.4.lock().unwrap() = Some(a.path().to_path_buf());
     one.act(Do::SaveHome).unwrap();
-    let (path, code) = one.view().saved.unwrap();
+    let (path, code) = one.view().saved.clone().unwrap();
     one.act(Do::SaveHome).unwrap();
-    assert_ne!(one.view().saved.unwrap().0, path, "never over an older one");
+    assert_ne!(
+        one.view().saved.clone().unwrap().0,
+        path,
+        "never over an older one"
+    );
     one.act(Do::HideCode).unwrap();
     assert_eq!(one.view().saved, None);
     let file = std::fs::read(&path).unwrap();
@@ -1726,4 +1730,182 @@ fn an_empty_chip_from_the_shop_can_become_a_mini_and_holds_nobody_up() {
     app.set_up(1, "Hall", false).unwrap();
     f.pull(2);
     app.until("really gone", |v| is(v, 2).is_none());
+}
+
+#[test]
+fn ten_on_a_hub_are_asked_together() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    // Boards that never say a word: asked one after the other, the Mini behind them would be known after 35 s
+    for i in 0..10 {
+        f.plug(100 + i * 10, &Arc::new(Mutex::new(None)));
+    }
+    f.plug(1, &mini(1));
+    let t = Instant::now();
+    let app = App::on(d.path(), &f);
+    app.until("the Mini among them", |v| is(v, 1) == Some(OnCable::New));
+    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+    std::thread::sleep(LOOK + TURN);
+    assert_eq!(f.0.lock().unwrap().opened.len(), 11);
+    assert_eq!(app.view().cables.len(), 1, "the others are not shown");
+}
+
+#[test]
+fn setting_up_can_be_cancelled_and_begun_again() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    let (m, spare) = (mini(1), mini(1));
+    f.plug(1, &m);
+    let app = App::on(d.path(), &f);
+    app.until("new", |v| is(v, 1) == Some(OnCable::New));
+    // It says nothing any more: without Cancel a person waits 12 s for that
+    let was = m.lock().unwrap().take();
+    let (tx, rx) = channel();
+    let up = Do::SetUp {
+        mac: mac(1),
+        name: "Lamp".into(),
+        room: "Hall".into(),
+        yes: false,
+    };
+    app.w.act(up, move |r| tx.send(r).unwrap());
+    app.until("being set up", |v| cable(v, 1).is_some_and(|c| c.busy));
+    app.w.act(Do::Stop { mac: mac(9) }, |_| ()); // another one: nothing to do with it
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(cable(&app.view(), 1).unwrap().busy);
+    let t = Instant::now();
+    app.w.act(Do::Stop { mac: mac(1) }, |_| ());
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+        Err(STOPPED.into())
+    );
+    assert!(
+        t.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        t.elapsed()
+    );
+    let v = app.view();
+    assert!(!cable(&v, 1).unwrap().busy && v.list["nodes"].as_array().unwrap().is_empty());
+    *m.lock().unwrap() = was;
+    f.pull(1);
+    f.plug(1, &spare);
+    drop(m);
+    app.until("new again", |v| is(v, 1) == Some(OnCable::New));
+    std::thread::sleep(LOOK + TURN);
+    assert_eq!(
+        app.set_up(1, "Lamp", false),
+        Ok(()),
+        "an old Cancel is not remembered"
+    );
+}
+
+#[test]
+fn a_program_that_is_being_written_can_be_cancelled() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    *f.2.lock().unwrap() = Some(program());
+    f.new_chip(10, 5);
+    let app = App::on(d.path(), &f);
+    app.until("offered", |v| is(v, 10) == Some(OnCable::Else));
+    let make = || Do::Make {
+        mac: mac(10),
+        keep: false,
+    };
+    app.act(make()).unwrap();
+    app.act(Do::Stop { mac: mac(10) }).unwrap();
+    let v = app.view();
+    if is(&v, 10) == Some(OnCable::Else) {
+        let c = cable(&v, 10).unwrap();
+        assert!(!c.busy && c.making.is_none() && c.note.is_some());
+        std::thread::sleep(Duration::from_millis(300));
+        app.act(make()).unwrap();
+    }
+    app.until("a Mini after all", |v| is(v, 10) == Some(OnCable::New));
+}
+
+#[test]
+fn which_one_is_this() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    *f.2.lock().unwrap() = Some(program());
+    let (c3, s3) = (f.new_chip(10, 5), f.new_chip(50, 9));
+    let app = App::on(d.path(), &f);
+    app.until("both offered", |v| {
+        v.cables.iter().filter(|c| c.is == OnCable::Else).count() == 2
+    });
+    let blink = |no, on| app.act(Do::Blink { mac: mac(no), on });
+    blink(10, true).unwrap();
+    app.until("it has blinked", |v| {
+        cable(v, 10).is_some_and(|c| !c.blinking && !c.busy)
+    });
+    let on = hidfi_flash::proto::SafeWrite::C3LightOn.target().0;
+    assert!(
+        c3.lock()
+            .unwrap()
+            .reg_writes
+            .iter()
+            .filter(|w| w.0 == on)
+            .count()
+            >= 5
+    );
+    assert_eq!(
+        c3.lock().unwrap().written_total(),
+        0,
+        "nothing on it was touched"
+    );
+    assert_eq!(cable(&app.view(), 10).unwrap().note, None);
+    blink(50, true).unwrap();
+    let v = app.until("the other chip says why not", |v| {
+        cable(v, 50).is_some_and(|c| c.note.is_some())
+    });
+    assert!(cable(&v, 50).unwrap().note.unwrap().1.contains("ESP32-S3"));
+    assert!(!s3.lock().unwrap().reg_writes.iter().any(|w| w.0 == on));
+    // One that is nowhere: said, not silent
+    let no = app.view().said.no;
+    assert!(blink(77, true).unwrap_err().contains("cannot be reached"));
+    app.until("said", |v| v.said.no == no + 1);
+    assert_eq!(
+        blink(77, false),
+        Ok(()),
+        "to stop what does not blink is no mistake"
+    );
+}
+
+#[test]
+fn a_board_that_was_hidden_can_be_shown_again() {
+    let (d, f) = (dir(), Fake::default());
+    *f.2.lock().unwrap() = Some(program());
+    f.new_chip(10, 5);
+    let app = App::on(d.path(), &f);
+    app.until("offered", |v| is(v, 10) == Some(OnCable::Else));
+    app.act(Do::NotThis { mac: mac(10) }).unwrap();
+    app.until("hidden, and counted", |v| {
+        v.cables.is_empty() && v.hidden == 1
+    });
+    app.act(Do::ShowHidden).unwrap();
+    app.until("back", |v| {
+        is(v, 10) == Some(OnCable::Else) && v.hidden == 0
+    });
+}
+
+#[test]
+fn the_page_may_ask_for_blink_cancel_and_the_hidden_ones() {
+    let mac = "0A0B0C000001".to_string();
+    for (j, d) in [
+        (
+            r#"{"op":"blink","mac":"0a0b0c000001","on":true}"#,
+            Some(Do::Blink {
+                mac: mac.clone(),
+                on: true,
+            }),
+        ),
+        (r#"{"op":"blink","mac":"0a0b0c000001"}"#, None),
+        (r#"{"op":"blink","mac":"0a0b","on":true}"#, None),
+        (
+            r#"{"op":"stop","mac":"0A0B0C000001"}"#,
+            Some(Do::Stop { mac }),
+        ),
+        (r#"{"op":"show_hidden"}"#, Some(Do::ShowHidden)),
+    ] {
+        assert_eq!(parse_msg(&format!("mini:{j}")), d, "{j}");
+    }
 }

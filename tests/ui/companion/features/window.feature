@@ -450,7 +450,7 @@ Feature: The Companion's window - a card per board
     And the selection bar reads "1 selected"
     When the app shows "mixed-no-attention"
     And I filter "Needs you"
-    Then the window reads "No board matches this filter"
+    Then the window reads "No HID-Fi matches this filter"
 
   Scenario: Two boards need no filter
     When the app shows "two-boards"
@@ -819,6 +819,8 @@ Feature: The Companion's window - a card per board
 
   Scenario: A new Mini gets a name and a room and joins the home
     When the app shows "mini-new"
+    Then the Mini "New Mini" shows "0A:0B:0C:00:00:01"
+    When I click "Set it up" on the Mini "New Mini"
     And I write "Hall" as the name of the Mini "New Mini"
     And I write "Upstairs" as the room of the Mini "New Mini"
     And I click "Add to my home" on the Mini "New Mini"
@@ -826,12 +828,14 @@ Feature: The Companion's window - a card per board
 
   Scenario: A Mini without a name is not added, and the window says why
     When the app shows "mini-new"
+    And I click "Set it up" on the Mini "New Mini"
     And I click "Add to my home" on the Mini "New Mini"
     Then the Mini "New Mini" shows "Give it a name first."
     And the app is asked nothing about a Mini
 
   Scenario: What I am typing stays when the window is drawn again
     When the app shows "mini-new"
+    And I click "Set it up" on the Mini "New Mini"
     And I write "Kitch" as the name of the Mini "New Mini"
     And the app shows "minis-many"
     And the app shows "mini-new"
@@ -840,10 +844,11 @@ Feature: The Companion's window - a card per board
   Scenario: Before a HID-Fi belongs to the home, a Mini cannot be added and the window says what is missing
     When the app shows "mini-no-hidfi-yet"
     Then the Mini "New Mini" shows "Choose a HID-Fi for your Minis first"
-    And the Mini "New Mini" has no button "Add to my home"
+    And the Mini "New Mini" has no button "Set it up"
 
   Scenario: A Mini of another home is moved only after a yes
     When the app shows "minis-many"
+    And I click "Move it to my home" on the Mini "Mini of another home"
     And I write "Attic" as the name of the Mini "Mini of another home"
     And I click "Move to my home" on the Mini "Mini of another home"
     Then a dialog asks "Move this Mini to your home?" naming "stop working there"
@@ -856,7 +861,90 @@ Feature: The Companion's window - a card per board
 
   Scenario: While a Mini is being set up it cannot be asked twice
     When the app shows "minis-many"
-    Then "Setting up…" on the Mini "New Mini" cannot be clicked
+    Then the Mini "New Mini" shows "Setting up…"
+    And the Mini "New Mini" has no button "Set it up"
+    When I click "Cancel" on the Mini "New Mini"
+    Then the app is asked about a Mini {"op": "stop", "mac": "0A0B0C000001"}
+
+  Scenario: Setting up a Mini can be left again without anything happening
+    When the app shows "mini-new"
+    And I click "Set it up" on the Mini "New Mini"
+    And I write "Wrong" as the name of the Mini "New Mini"
+    And I click "Cancel" on the Mini "New Mini"
+    Then the Mini "New Mini" has no button "Add to my home"
+    And the app is asked nothing about a Mini
+    When I click "Set it up" on the Mini "New Mini"
+    Then the name of the Mini "New Mini" is ""
+    When I press "Escape"
+    Then the Mini "New Mini" has no button "Add to my home"
+    And the window is not closed
+
+  Scenario: Which one is this: its light blinks, and the window says to look for it
+    When the app shows "minis-there-or-not"
+    And I click "Blink" on the Mini "Hall"
+    Then the app is asked about a Mini {"op": "blink", "mac": "0A0B0C000011", "on": true}
+    When the app shows "minis-which-one"
+    Then the Mini "Hall" shows "Look for the one whose light blinks."
+    When I click "Stop" on the Mini "Hall"
+    Then the app is asked last about a Mini {"op": "blink", "mac": "0A0B0C000011", "on": false}
+
+  Scenario: Which HID-Fi is this
+    When the app shows "mini-new"
+    And I click "Blink" on "HID-Fi 0A0BB8"
+    Then the app is asked "act:blink:DCB4D90A0BB8"
+    When the app shows "hidfi-blink-asked"
+    Then the window reads "Asking…"
+    When the app shows "hidfi-blinks"
+    Then the window reads "Look for the board whose light blinks."
+    When I click "Stop" on "HID-Fi 0A0BB8"
+    Then the app is sent "act:blink-off:DCB4D90A0BB8"
+    When the app shows "hidfi-cannot-blink"
+    Then the window reads "Update this HID-Fi first."
+
+  Scenario: The details of a Mini name it exactly
+    When the app shows "minis-which-one"
+    Then the Mini "Hall" has no button "Remove"
+    When I open the details of the Mini "Hall"
+    Then the Mini "Hall" shows "0A:0B:0C:00:00:11"
+    And the Mini "Hall" shows "Mini 1 of your home"
+    When I click "Copy MAC" on the Mini "Hall"
+    Then the app is sent "copy:0A:0B:0C:00:00:11"
+
+  Scenario: A board I hid by mistake comes back
+    When the app shows "minis-which-one"
+    And I click "Show the board you hid"
+    Then the app is asked about a Mini {"op": "show_hidden"}
+
+  Scenario: Choosing a HID-Fi can be cancelled while it is being set up
+    When the app shows "minis-second-hidfi"
+    And I click "Cancel" on the Mini "Add another HID-Fi"
+    Then the app is asked about a Mini {"op": "stop", "mac": "DCB4D909F7C8"}
+
+  Scenario: Opening another home can be left again
+    When the app shows "minis-home-here"
+    And I open "Move or protect your home"
+    And I click "Open another home here"
+    And I click "Cancel"
+    Then the window does not read "The saved home (a file that ends in .hidfi-home)"
+
+  Scenario: Only those that need me, or those in reach
+    When the app shows "minis-47"
+    And I show the Minis "Needs you"
+    Then 1 Minis are shown
+    When I show the Minis "In reach"
+    Then 46 Minis are shown
+    When I show the Minis "All"
+    Then 47 Minis are shown
+
+  Scenario: Thousands of Minis open as quickly as a few, and all can be reached by scrolling
+    When the app shows 3000 Minis
+    Then drawing took under 200 ms
+    And at most 200 Minis are drawn
+    When I look for the Mini "mini 2999"
+    Then the Minis shown are "Mini 2999"
+    When I look for the Mini " "
+    And I scroll to the end again and again
+    Then the last Mini is "Mini 3000"
 
   Scenario: Each Mini shows its room, what is on it, and what became of it
     When the app shows "minis-many"
@@ -864,11 +952,12 @@ Feature: The Companion's window - a card per board
     And the Mini "Hall" shows "Microphone"
     And the Mini "Hall" shows "Hall belongs to your home now. You can unplug it."
     And the Mini "Living room by the big window" shows "Living room upstairs"
-    And the Mini "Living room by the big window" shows "and 2 more"
+    And the Mini "Living room by the big window" shows "and 5 more"
     And the Mini "Mini that cannot be reached" shows "Another program is using this Mini's cable"
 
   Scenario: Renaming a Mini starts from the name it has
     When the app shows "minis-many"
+    And I open the details of the Mini "Hall"
     And I click "Rename" on the Mini "Hall"
     Then the name of the Mini "Hall" is "Hall"
     When I write "Entrance" as the name of the Mini "Hall"
@@ -877,6 +966,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: Cancel and Escape take a new name back, and Escape does not close the window
     When the app shows "minis-many"
+    And I open the details of the Mini "Hall"
     And I click "Rename" on the Mini "Hall"
     And I write "Wrong" as the name of the Mini "Hall"
     And I press "Escape"
@@ -890,6 +980,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: Removing a Mini asks first
     When the app shows "minis-many"
+    And I open the details of the Mini "Buttons"
     And I click "Remove" on the Mini "Buttons"
     Then a dialog asks "Remove Buttons?" naming "add it again"
     When I answer "Remove"
@@ -1016,6 +1107,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: The home is saved for another computer, with a code that is shown once
     When the app shows "minis-home-here"
+    And I open "Move or protect your home"
     And I click "Use your home on another computer"
     Then the app is sent "mini:{"op":"save_home"}"
     When the app shows "minis-home-saved"
@@ -1037,6 +1129,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: Another home here takes the place of this one only after a yes
     When the app shows "minis-home-here"
+    And I open "Move or protect your home"
     And I click "Open another home here"
     And I choose a saved home and the code "7K2M"
     And I click "Open it here"
@@ -1071,6 +1164,7 @@ Feature: The Companion's window - a card per board
 
   Scenario: A HID-Fi was stolen: new keys only after a yes, and what follows is said
     When the app shows "minis-home-here"
+    And I open "Move or protect your home"
     And I click "A HID-Fi was lost or stolen"
     Then a dialog asks "Give your home new keys?" naming "plug each Mini into this computer once"
     And the app is asked nothing about a Mini

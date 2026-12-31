@@ -24,6 +24,17 @@ mod web;
 
 /// So long a board has to say who it is; a Mini needs a few milliseconds, one that has just been plugged in about a second.
 const LOOK: Duration = Duration::from_millis(3500);
+const STOPPED: &str = "Cancelled. You can start again at any time.";
+/// A light that blinks to be found does so for this long.
+const FOUND: Duration = Duration::from_secs(10);
+/// A chip that is off the bus for less than this has only started again.
+const AWAY: Duration = Duration::from_millis(1500);
+fn enough(s: &Stop) -> bool {
+    matches!(
+        *s.lock().unwrap_or_else(|e| e.into_inner()),
+        Some((_, true))
+    )
+}
 const UNPLUGGED: &str = "The Mini was unplugged.";
 /// A chip without a program is away from the bus for less than this.
 const BLINK: Duration = Duration::from_millis(400);
@@ -64,6 +75,8 @@ pub struct Cable {
     pub version: Option<String>,
     /// The program is being written, so many percent.
     pub making: Option<u8>,
+    /// Its light blinks: somebody wants to know which one it is.
+    pub blinking: bool,
 }
 /// What became of the last thing a person asked for (the page shows each number once).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -90,6 +103,10 @@ pub struct MinisView {
     /// `hidfi_mini::home::House::list`: nodes and cores.
     pub list: Value,
     pub cables: Vec<Cable>,
+    /// Minis whose light blinks now, told over the air.
+    pub blinking: Vec<i32>,
+    /// Boards a person said "not this one" about, that are on a cable now.
+    pub hidden: usize,
     /// HID-Fis this computer is paired with and reaches now, that are not in the home yet.
     pub boards: Vec<OnNet>,
     /// No HID-Fi has the latest changes yet, and it has had the time.
@@ -163,6 +180,17 @@ pub enum Do {
     NotThis {
         mac: String,
     },
+    /// Offer them again after all.
+    ShowHidden,
+    /// "Which one is this?": its light blinks for a few seconds. By its address, on a cable or in the home.
+    Blink {
+        mac: String,
+        on: bool,
+    },
+    /// Enough of what is being done with this one ([`Worker::act`] tells it at once: the worker itself is busy with it).
+    Stop {
+        mac: String,
+    },
     /// Its microphone: off, or on again.
     Mic {
         node: i32,
@@ -231,6 +259,12 @@ pub fn parse_msg(msg: &str) -> Option<Do> {
             replace: v["replace"] == true,
         }),
         "not_this" => Some(Do::NotThis { mac: mac()? }),
+        "show_hidden" => Some(Do::ShowHidden),
+        "blink" => Some(Do::Blink {
+            mac: mac()?,
+            on: v["on"].as_bool()?,
+        }),
+        "stop" => Some(Do::Stop { mac: mac()? }),
         "mic" => Some(Do::Mic {
             node: node()?,
             on: v["on"].as_bool()?,
@@ -341,7 +375,7 @@ pub struct Chip {
     pub mac: String,
     pub path: String,
 }
-pub trait Cables: Send {
+pub trait Cables: Send + Sync {
     fn list(&self) -> Vec<Chip>;
     fn open(&self, path: &str) -> Result<Box<dyn Port + Send>, String>;
     /// Where a saved home goes.
@@ -434,25 +468,41 @@ impl Cables for RealCables {
 #[derive(Clone)]
 pub struct Worker {
     tx: Sender<Msg>,
+    /// What is being set up now, and whether somebody has had enough of it.
+    stop: Stop,
 }
+/// What a board has said it is, and its program's version. `None`: it is gone.
+type Answer = Option<(OnCable, Option<String>)>;
+type Blinks = (
+    Arc<std::sync::atomic::AtomicBool>,
+    Receiver<Result<(), String>>,
+);
+type Stop = Arc<Mutex<Option<(String, bool)>>>;
 impl Worker {
     pub fn start(
         store: Store,
         cables: Box<dyn Cables>,
         boards: Box<dyn Boards>,
         engines: Option<Engines>,
-        view: Arc<Mutex<MinisView>>,
+        view: Arc<Mutex<Arc<MinisView>>>,
         changed: impl Fn() + Send + 'static,
     ) -> Worker {
         let (tx, rx) = channel();
+        let stop: Stop = Arc::default();
+        let stop2 = stop.clone();
         std::thread::Builder::new()
             .name("minis".into())
             .spawn(move || {
                 Run {
                     store,
-                    cables,
+                    cables: cables.into(),
                     boards,
                     engines,
+                    stop: stop2,
+                    asking: BTreeMap::new(),
+                    away: BTreeMap::new(),
+                    blinks: BTreeMap::new(),
+                    found: BTreeMap::new(),
                     near: BTreeMap::new(),
                     view,
                     changed: Box::new(changed),
@@ -473,10 +523,16 @@ impl Worker {
                 .run(rx)
             })
             .expect("the thread of the Minis");
-        Worker { tx }
+        Worker { tx, stop }
     }
     /// `done` is told what became of it, from the worker's thread.
     pub fn act(&self, d: Do, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+        if let Do::Stop { mac } = &d {
+            let mut now = self.stop.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((m, enough)) = now.as_mut() {
+                *enough |= m == mac;
+            }
+        }
         if let Err(e) = self.tx.send(Msg::Do(d, Box::new(done))) {
             if let Msg::Do(_, done) = e.0 {
                 done(Err("The Companion is closing.".into()))
@@ -490,12 +546,21 @@ impl Worker {
 
 struct Run {
     store: Store,
-    cables: Box<dyn Cables>,
+    cables: Arc<dyn Cables>,
     boards: Box<dyn Boards>,
+    stop: Stop,
+    /// Those that are being asked who they are, each in a thread of its own: ten on a hub take no longer than one.
+    asking: BTreeMap<String, Receiver<Answer>>,
+    /// Since when a chip is off the bus. One that restarts is back within a second, and its card stays.
+    away: BTreeMap<String, Instant>,
+    /// Lights that blink through the cable: enough of it, and what became of it.
+    blinks: BTreeMap<String, Blinks>,
+    /// Those that blink over the air, until when.
+    found: BTreeMap<i32, Instant>,
     /// For what is said at a Mini; `ready` once the speech model is there. Taken when the listening begins.
     engines: Option<Engines>,
     near: BTreeMap<String, OnNet>,
-    view: Arc<Mutex<MinisView>>,
+    view: Arc<Mutex<Arc<MinisView>>>,
     changed: Box<dyn Fn() + Send>,
     house: Option<Home>,
     lines: line::Lines,
@@ -524,6 +589,8 @@ impl Run {
                 self.look();
                 self.looked = Some(Instant::now());
             }
+            self.answered();
+            self.blinked();
             self.talk_lines();
             match rx.recv_timeout(self.rest()) {
                 Ok(Msg::Do(d, done)) => {
@@ -534,7 +601,10 @@ impl Run {
                         | Do::NotThis { .. }
                         | Do::UpdateAll { .. }
                         | Do::SaveHome
-                        | Do::HideCode => None, // told on its own card
+                        | Do::HideCode
+                        | Do::Blink { .. }
+                        | Do::ShowHidden
+                        | Do::Stop { .. } => None, // told on its own card
                         Do::RenewHome => Some("Your home has new keys. Choose your HID-Fi again, then plug in each Mini once."),
                         Do::Tasks { on } => Some(if *on {
                             "Your Minis can ask this computer now."
@@ -574,6 +644,8 @@ impl Run {
     fn rest(&self) -> Duration {
         if self.lines.busy() {
             STEP
+        } else if !self.asking.is_empty() || !self.blinks.is_empty() {
+            STEP * 2
         } else if self.lines.any() {
             QUIET
         } else if self.making.is_empty() {
@@ -594,6 +666,8 @@ impl Run {
             cables: self
                 .seen
                 .values()
+                // Nothing is said of one before it has said itself what it is
+                .filter(|c| c.is != OnCable::Asking)
                 .filter(|c| {
                     c.is != OnCable::Else
                         || c.making.is_some()
@@ -602,6 +676,13 @@ impl Run {
                 })
                 .cloned()
                 .collect(),
+            blinking: self.found.keys().copied().collect(),
+            hidden: self
+                .store
+                .no_minis()
+                .iter()
+                .filter(|m| self.seen.get(*m).is_some_and(|c| c.is == OnCable::Else))
+                .count(),
             boards: self.near.values().cloned().collect(),
             program: self.cables.program().map(|p| p.version),
             news: self.cables.program().map_or("", |p| p.news),
@@ -619,8 +700,8 @@ impl Run {
             said: self.said.clone(),
         };
         let mut now = self.view.lock().unwrap_or_else(|e| e.into_inner());
-        if *now != v {
-            *now = v;
+        if **now != v {
+            *now = Arc::new(v);
             drop(now);
             (self.changed)();
         }
@@ -642,6 +723,215 @@ impl Run {
             log::error!("the home's book could not be saved: {e}");
             "The home's book could not be saved on this computer: nothing was done.".into()
         })
+    }
+    /// Asks one who it is, beside everything else.
+    fn ask(&mut self, c: &Chip) {
+        let (tx, rx) = channel();
+        self.asking.insert(c.mac.clone(), rx);
+        let mac = c.mac.clone();
+        let (cables, c, t0) = (self.cables.clone(), c.clone(), self.t0);
+        let plain = self.house.as_mut().map(|h| h.house().plain());
+        let dir = self.store.dir().to_path_buf();
+        let asked = std::thread::Builder::new()
+            .name("who is it".into())
+            .spawn(move || {
+                let mut house = plain.and_then(|p| House::read(&p)).map(Home::new);
+                let _ = tx.send(Self::who(&*cables, &c, &mut house, &dir, t0));
+            });
+        if asked.is_err() {
+            self.asking.remove(&mac);
+        }
+    }
+    /// `None`: it is gone.
+    fn who(
+        cables: &dyn Cables,
+        c: &Chip,
+        house: &mut Option<Home>,
+        dir: &std::path::Path,
+        t0: Instant,
+    ) -> Answer {
+        let store = Store::open(dir.to_path_buf()).ok()?;
+        let said = cables.open(&c.path).and_then(|mut port| {
+            let gone = |_| UNPLUGGED.to_string();
+            Self::through(
+                &mut *port,
+                house,
+                &store,
+                t0,
+                (Become::Look, false, LOOK),
+                gone,
+                &|| false,
+            )
+        });
+        let is = match said {
+            Ok(s) if s.state == State::Good && s.place >= 48 && s.belongs => OnCable::Else,
+            Ok(s) if s.state == State::Good && !s.belongs => OnCable::New,
+            Ok(s) if s.state == State::Good && s.mine => OnCable::Ours(s.node),
+            Ok(s) if s.state == State::Good => OnCable::Others,
+            Ok(_) => OnCable::Else,
+            // An empty chip, as it comes from the shop, starts again and again: its cable comes and goes and takes nothing. It is
+            // there all the same, and can become a Mini
+            Err(why) if why == UNPLUGGED => {
+                std::thread::sleep(BLINK);
+                if !cables.list().iter().any(|x| x.mac == c.mac) {
+                    return None; // really gone
+                }
+                OnCable::Else
+            }
+            Err(why) => OnCable::Unusable(why),
+        };
+        let version = (!matches!(is, OnCable::Else | OnCable::Unusable(_)))
+            .then(|| Self::version(cables, c))
+            .flatten();
+        Some((is, version))
+    }
+    /// Its cable is needed: whoever is asking over it just now finishes first.
+    fn hear_out(&mut self, mac: &str) {
+        let Some(rx) = self.asking.remove(mac) else {
+            return;
+        };
+        if let Ok(a) = rx.recv_timeout(LOOK + Duration::from_secs(2)) {
+            self.know(mac, a);
+        }
+    }
+    fn know(&mut self, mac: &str, a: Answer) {
+        match a {
+            None => drop(self.seen.remove(mac)),
+            Some((is, version)) => {
+                if let Some(c) = self.seen.get_mut(mac).filter(|c| c.making.is_none()) {
+                    (c.is, c.version) = (is, version);
+                }
+            }
+        }
+    }
+    /// What those that were asked have said.
+    fn answered(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let mut said = vec![];
+        for (mac, rx) in &self.asking {
+            match rx.try_recv() {
+                Ok(a) => said.push((mac.clone(), a)),
+                Err(TryRecvError::Disconnected) => said.push((mac.clone(), None)),
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if said.is_empty() {
+            return;
+        }
+        for (mac, a) in said {
+            self.asking.remove(&mac);
+            self.know(&mac, a);
+        }
+        self.show();
+    }
+    /// "Which one is this?" One of the home that is in reach is told over the air; any other on a cable by its chip's own loader.
+    fn blink(&mut self, mac: &str, on: bool) -> Result<(), String> {
+        let now = self.t0.elapsed().as_millis() as u32;
+        if let Some((enough, _)) = self.blinks.get(mac) {
+            if !on {
+                enough.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            return Ok(());
+        }
+        let node = self.house.as_mut().and_then(|h| {
+            let l = h.house().list();
+            let l = l["nodes"].as_array()?;
+            let n = l.iter().find(|n| {
+                n["mac"]
+                    .as_str()
+                    .is_some_and(|m| m.eq_ignore_ascii_case(mac))
+            })?;
+            i32::try_from(n["node"].as_i64()?).ok()
+        });
+        if let (Some(n), Some(h)) = (node, self.house.as_mut()) {
+            let there = self
+                .there
+                .get(&n)
+                .is_some_and(|k| k.seen == hidfi_mini::home::Seen::There);
+            if (there || !on) && self.lines.find(h, n, on, now) {
+                if on {
+                    self.found.insert(n, Instant::now() + FOUND);
+                } else {
+                    self.found.remove(&n);
+                }
+                return Ok(());
+            }
+        }
+        if !on {
+            return Ok(());
+        }
+        self.hear_out(mac);
+        let away = "It cannot be reached now. Plug it into this computer, or give it power near your HID-Fi.";
+        let chip = self
+            .cables
+            .list()
+            .into_iter()
+            .find(|c| c.mac == mac)
+            .ok_or(away)?;
+        let c = self.seen.get_mut(mac).ok_or(away)?;
+        if c.busy || c.is == OnCable::Asking {
+            return Err("It is busy. Try again in a moment.".into());
+        }
+        let at = hidfi_core::discovery::Mac::parse(mac).ok_or("This board has no address.")?;
+        let port = self.cables.open(&chip.path)?;
+        (c.busy, c.blinking, c.note) = (true, true, None);
+        let (tx, rx) = channel();
+        let enough = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.blinks.insert(mac.to_string(), (enough.clone(), rx));
+        std::thread::Builder::new()
+            .name("which one".into())
+            .spawn(move || {
+                use hidfi_flash::flasher::FlashError as F;
+                let mut f = hidfi_flash::flasher::Flasher::new(crate::recovery::DynPort(port));
+                let r = hidfi_flash::mini::blink(&mut f, at.0, &mut || {
+                    !enough.load(std::sync::atomic::Ordering::Relaxed)
+                });
+                let _ = tx.send(r.map_err(|e| match e {
+                    F::WrongChip(9) => "This is an ESP32-S3, a HID-Fi's chip. Its light cannot be switched from here.".into(),
+                    F::WrongChip(_) => "This is not an ESP32-C3. Its light cannot be switched from here.".into(),
+                    F::Timeout(_) => "It does not answer. Unplug it, plug it in again, then try once more.".to_string(),
+                    e => why_not_made(&e),
+                }));
+            })
+            .map_err(|_| "This could not be begun.")?;
+        Ok(())
+    }
+    fn blinked(&mut self) {
+        let now = self.t0.elapsed().as_millis() as u32;
+        let over: Vec<i32> = self
+            .found
+            .iter()
+            .filter(|(_, t)| Instant::now() >= **t)
+            .map(|(n, _)| *n)
+            .collect();
+        let done: Vec<(String, Result<(), String>)> = self
+            .blinks
+            .iter()
+            .filter_map(|(m, (_, rx))| match rx.try_recv() {
+                Ok(r) => Some((m.clone(), r)),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some((m.clone(), Ok(()))),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            })
+            .collect();
+        if over.is_empty() && done.is_empty() {
+            return;
+        }
+        for n in over {
+            self.found.remove(&n);
+            if let Some(h) = self.house.as_mut() {
+                self.lines.find(h, n, false, now);
+            }
+        }
+        for (m, r) in done {
+            self.blinks.remove(&m);
+            // It has just been started again, and may be off the bus for a moment
+            self.away.insert(m.clone(), Instant::now());
+            if let Some(c) = self.seen.get_mut(&m) {
+                (c.busy, c.blinking) = (false, false);
+                c.note = r.err().map(|e| (false, e));
+            }
+        }
+        self.show();
     }
     /// What came and what went. New ones are asked who they are.
     fn look(&mut self) {
@@ -685,47 +975,52 @@ impl Run {
             });
         }
         self.made();
-        // One that is being written goes away for a moment when it restarts
-        self.seen
-            .retain(|m, _| chips.iter().any(|c| c.mac == *m) || self.making.contains_key(m));
-        for c in chips {
-            if self.seen.contains_key(&c.mac) {
-                continue;
-            }
-            let mut e = Cable {
-                mac: c.mac.clone(),
-                is: OnCable::Asking,
-                busy: false,
-                note: None,
-                ask: false,
-                version: None,
-                making: None,
-            };
-            self.seen.insert(c.mac.clone(), e.clone());
-            // Not shown while it is asked: most boards on a desk are not Minis.
-            e.is = match self.talk(&c, Become::Look, false, LOOK) {
-                Ok(s) if s.state == State::Good && s.place >= 48 && s.belongs => OnCable::Else,
-                Ok(s) if s.state == State::Good && !s.belongs => OnCable::New,
-                Ok(s) if s.state == State::Good && s.mine => OnCable::Ours(s.node),
-                Ok(s) if s.state == State::Good => OnCable::Others,
-                Ok(_) => OnCable::Else,
-                // An empty chip, as it comes from the shop, starts again and again: its cable comes and goes and takes nothing. It is there all
-                // the same, and can become a Mini
-                Err(why) if why == UNPLUGGED => {
-                    std::thread::sleep(BLINK);
-                    if !self.cables.list().iter().any(|x| x.mac == c.mac) {
-                        self.seen.remove(&c.mac); // really gone
-                        continue;
-                    }
-                    OnCable::Else
+        // One that is being written, or has just been started again, goes away for a moment
+        let mut back = vec![];
+        for m in self.seen.keys() {
+            let here = chips.iter().any(|c| c.mac == *m);
+            match (here, self.away.contains_key(m)) {
+                (false, false) => drop(self.away.insert(m.clone(), Instant::now())),
+                (true, true) => {
+                    self.away.remove(m);
+                    back.push(m.clone());
                 }
-                Err(why) => OnCable::Unusable(why),
-            };
-            if !matches!(e.is, OnCable::Else | OnCable::Unusable(_)) {
-                e.version = self.version(&c);
+                _ => {}
             }
-            self.seen.insert(c.mac.clone(), e);
-            self.show();
+        }
+        let gone = |m: &String, away: &BTreeMap<String, Instant>| {
+            away.get(m).is_some_and(|t| t.elapsed() >= AWAY)
+        };
+        let (making, blinks, away) = (&self.making, &self.blinks, &self.away);
+        self.seen
+            .retain(|m, _| making.contains_key(m) || blinks.contains_key(m) || !gone(m, away));
+        let seen = &self.seen;
+        self.away.retain(|m, _| seen.contains_key(m));
+        self.asking.retain(|m, _| seen.contains_key(m));
+        for c in chips {
+            let idle = !self.making.contains_key(&c.mac)
+                && !self.blinks.contains_key(&c.mac)
+                && !self.asking.contains_key(&c.mac);
+            match self.seen.get(&c.mac) {
+                // Plugged in again: it is asked anew, and its card stays meanwhile. Not the empty ones, that come and go all the time
+                Some(e) if back.contains(&c.mac) && idle && e.is != OnCable::Else => self.ask(&c),
+                Some(_) => {}
+                None => {
+                    // Not shown while it is asked: most boards on a desk are not Minis.
+                    let e = Cable {
+                        mac: c.mac.clone(),
+                        is: OnCable::Asking,
+                        busy: false,
+                        note: None,
+                        ask: false,
+                        version: None,
+                        making: None,
+                        blinking: false,
+                    };
+                    self.seen.insert(c.mac.clone(), e);
+                    self.ask(&c);
+                }
+            }
         }
         self.show();
     }
@@ -746,8 +1041,8 @@ impl Run {
         self.cables.program().is_some() && !self.store.no_minis().iter().any(|m| m == mac)
     }
     /// "?": what it is. Anything but a Mini's answer is no version.
-    fn version(&self, c: &Chip) -> Option<String> {
-        let mut port = self.cables.open(&c.path).ok()?;
+    fn version(cables: &dyn Cables, c: &Chip) -> Option<String> {
+        let mut port = cables.open(&c.path).ok()?;
         let (begin, mut asked, mut got, mut b) = (Instant::now(), 0, Vec::new(), [0u8; 512]);
         while begin.elapsed() < Duration::from_millis(1500) && got.len() < 8192 {
             // One that has just started may miss the first question
@@ -771,6 +1066,7 @@ impl Run {
     }
     /// The Mini's program onto a chip, in a thread of its own: it takes a while, and voices and other Minis do not wait for it.
     fn make(&mut self, mac: &str, keep: bool) -> Result<(), String> {
+        self.hear_out(mac);
         let program = self
             .cables
             .program()
@@ -851,6 +1147,7 @@ impl Run {
     fn talk(&mut self, c: &Chip, to: Become, yes: bool, most: Duration) -> Result<Status, String> {
         let mut port = self.cables.open(&c.path)?;
         let gone = |_| UNPLUGGED.to_string();
+        let stop = self.stop.clone();
         Self::through(
             &mut *port,
             &mut self.house,
@@ -858,6 +1155,7 @@ impl Run {
             self.t0,
             (to, yes, most),
             gone,
+            &|| enough(&stop),
         )
     }
     fn through(
@@ -867,6 +1165,7 @@ impl Run {
         t0: Instant,
         (to, yes, most): (Become, bool, Duration),
         gone: impl Fn(std::io::Error) -> String,
+        enough: &dyn Fn() -> bool,
     ) -> Result<Status, String> {
         let start = Instant::now();
         // Looking needs a home for nothing but the comparison: without one, an empty one that is thrown away.
@@ -891,6 +1190,9 @@ impl Run {
             }
             if s.state != State::Working {
                 return Ok(a.status());
+            }
+            if enough() {
+                return Err(STOPPED.into());
             }
             if start.elapsed() > most {
                 return Ok(Status {
@@ -973,13 +1275,22 @@ impl Run {
             })
             .collect()
     }
+    /// From here on a person may have enough of it.
+    fn begin(&self, mac: &str) {
+        *self.stop.lock().unwrap_or_else(|e| e.into_inner()) = Some((mac.into(), false));
+    }
+    fn over(&self) {
+        *self.stop.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
     fn join(&mut self, mac: &str, yes: bool) -> Result<(), String> {
         let Some(n) = self.near.get_mut(mac) else {
             return Err("This HID-Fi cannot be reached now.".into());
         };
         (n.busy, n.note, n.ask) = (true, None, false);
         self.show();
+        self.begin(mac);
         let r = self.join_now(mac, yes);
+        self.over();
         let n = self.near.get_mut(mac).expect("only this thread takes out");
         n.busy = false;
         match r {
@@ -992,7 +1303,7 @@ impl Run {
                     Ok(s) => (sentence(&s.why), s.ask),
                     Err(e) => (e, false),
                 };
-                (n.note, n.ask) = (Some((false, why.clone())), ask);
+                (n.note, n.ask) = (Some((why == STOPPED, why.clone())), ask);
                 Err(why)
             }
         }
@@ -1022,6 +1333,7 @@ impl Run {
         }
         let mut port = web::WebPort::new(&*self.boards, board, self.store.state().id, key);
         let (t0, most) = (self.t0, Duration::from_secs(20));
+        let stop = self.stop.clone();
         // Has it a number of this home already (a book from before it joined)? It keeps that one.
         let s = Self::through(
             &mut port,
@@ -1030,6 +1342,7 @@ impl Run {
             t0,
             (Become::Look, false, most),
             |e| e.to_string(),
+            &|| enough(&stop),
         )?;
         let number = match s.place {
             p @ 48..=55 if s.state == State::Good && s.mine => p as i32 - 48,
@@ -1042,6 +1355,7 @@ impl Run {
             t0,
             (Become::Core { number }, yes, most),
             |e| e.to_string(),
+            &|| enough(&stop),
         )
     }
     fn save_home_file(&mut self) -> Result<(), String> {
@@ -1130,6 +1444,39 @@ impl Run {
                 let r = self.open_home_file(&file, &code, replace);
                 self.not_opened = r.as_ref().err().cloned();
                 return r;
+            }
+            Do::Blink { mac, on } => {
+                let r = self.blink(&mac, on);
+                if let (Err(why), Some(c)) = (&r, self.seen.get_mut(&mac)) {
+                    c.note = Some((false, why.clone()));
+                } else if let Err(why) = &r {
+                    self.said = Said {
+                        no: self.said.no + 1,
+                        good: false,
+                        text: why.clone(),
+                    };
+                }
+                return r;
+            }
+            Do::Stop { mac } => {
+                // A new chip whose program is being written: it was empty before, and is again
+                let new = |c: &Cable| c.is == OnCable::Else;
+                if let Some(c) = self
+                    .seen
+                    .get_mut(&mac)
+                    .filter(|c| c.making.is_some() && new(c))
+                {
+                    self.making.remove(&mac);
+                    (c.busy, c.making) = (false, None);
+                    c.note = Some((true, STOPPED.into()));
+                }
+                return Ok(());
+            }
+            Do::ShowHidden => {
+                return self
+                    .store
+                    .all_may_be_minis()
+                    .map_err(|_| "This could not be saved.".into())
             }
             _ => {}
         }
@@ -1241,6 +1588,9 @@ impl Run {
             | Do::Mic { .. }
             | Do::Make { .. }
             | Do::NotThis { .. }
+            | Do::ShowHidden
+            | Do::Blink { .. }
+            | Do::Stop { .. }
             | Do::UpdateAll { .. }
             | Do::SaveHome
             | Do::RenewHome
@@ -1257,6 +1607,7 @@ impl Run {
         self.save(removed.is_some())
     }
     fn set_up(&mut self, mac: &str, name: &str, room: &str, yes: bool) -> Result<(), String> {
+        self.hear_out(mac);
         let chip = self
             .cables
             .list()
@@ -1270,12 +1621,17 @@ impl Run {
         };
         (c.busy, c.note, c.ask) = (true, None, false);
         self.show();
+        self.begin(mac);
         let r = self.talk(
             &chip,
             Become::Mini { name, room },
             yes,
             Duration::from_secs(15),
         );
+        self.over();
+        if r.as_ref().is_err_and(|e| e == STOPPED) {
+            self.ask(&chip); // how far it had come, it says itself
+        }
         let c = self
             .seen
             .get_mut(mac)
@@ -1297,7 +1653,7 @@ impl Run {
                 Err(why)
             }
             Err(why) => {
-                c.note = Some((false, why.clone()));
+                c.note = Some((why == STOPPED, why.clone()));
                 Err(why)
             }
         }

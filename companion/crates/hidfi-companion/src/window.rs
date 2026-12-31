@@ -51,6 +51,8 @@ fn id_of(a: &Action) -> String {
         Action::OpenNetworkSettings => "net-settings".into(),
         Action::AllowMicrophone => "allow-mic".into(),
         Action::OtherAi(_) => "other-ai".into(),
+        Action::Blink { mac, on: true } => format!("blink:{mac}"),
+        Action::Blink { mac, on: false } => format!("blink-off:{mac}"),
         Action::FactoryReset(m) => format!("reset:{m}"),
         Action::FactoryClear(m) => format!("reset-clear:{m}"),
         Action::BringHere { mac, force: false } => format!("bring:{mac}"),
@@ -336,7 +338,48 @@ fn factory_card(v: &View, mac: &str, reachable: bool, paired: bool) -> Value {
     json!({"path": path, "how": how, "job": job})
 }
 
+/// "Which one is this?" of a HID-Fi: how it stands, and the ids of its two buttons.
+fn blink_card(v: &View, mac: &str, add: &mut impl FnMut(String, Action)) -> Value {
+    use crate::service::Blinking;
+    let button = |on| Action::Blink {
+        mac: mac.to_string(),
+        on,
+    };
+    let (on, off) = (button(true), button(false));
+    let (state, text) = match v.blinks.get(mac) {
+        None => ("", ""),
+        Some(Blinking::Asked) => ("asked", ""),
+        Some(Blinking::On) => ("on", ""),
+        Some(Blinking::No(why)) => ("no", why.as_str()),
+    };
+    let card = json!({"on": id_of(&on), "off": id_of(&off), "state": state, "text": text});
+    add(id_of(&on), on);
+    add(id_of(&off), off);
+    card
+}
+
+/// What the page's Minis depend on. While it stays the same they need not be made, nor sent, again: a home may be large.
+#[derive(Clone, PartialEq, Eq)]
+pub struct MinisKey(usize, Vec<(String, String, bool)>);
+pub fn minis_key(v: &View) -> MinisKey {
+    let of = |b: &BoardView| {
+        let has = b.wifi.as_ref().is_some_and(|w| w.minis.is_some());
+        (b.mac.clone(), crate::service::board_label(b), has)
+    };
+    MinisKey(
+        std::sync::Arc::as_ptr(&v.minis) as usize,
+        v.boards.iter().map(of).collect(),
+    )
+}
+
 pub fn model(v: &View) -> Window {
+    let mut w = model_without_minis(v);
+    w.json["minis"] = minis_json(v);
+    w
+}
+
+/// Everything but the Minis: the page keeps those it has.
+pub fn model_without_minis(v: &View) -> Window {
     let mut acts: Vec<(String, Action)> = Vec::new();
     let mut add = |id: String, a: Action| {
         if !acts.iter().any(|(i, _)| *i == id) {
@@ -540,6 +583,7 @@ pub fn model(v: &View) -> Window {
             "paired": matches!(b.session, Status::Online | Status::Reconnecting),
             "actions": buttons, "details": details,
             "recovery": rec_card(v, &b.mac),
+            "blink": if url.is_some() && matches!(b.session, Status::Online | Status::Reconnecting) { blink_card(v, &b.mac, &mut add) } else { Value::Null },
             "factory": factory_card(v, &b.mac, url.is_some(),
                                     matches!(b.session, Status::Online | Status::Reconnecting)),
         });
@@ -554,7 +598,11 @@ pub fn model(v: &View) -> Window {
         cards.push((rank(state), b.mac.clone(), card));
     }
     for r in &v.remembered {
-        cards.push((5, r.mac.clone(), remembered_card(r, &mut add)));
+        let mut card = remembered_card(r, &mut add);
+        if r.usb.is_some() {
+            card["blink"] = blink_card(v, &r.mac, &mut add); // in another room, and it answers
+        }
+        cards.push((5, r.mac.clone(), card));
     }
     cards.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     let count = |s: &[&str]| {
@@ -725,7 +773,6 @@ pub fn model(v: &View) -> Window {
         "updates": {"latest": v.updates.latest, "problem": v.updates.problem, "checking": v.updates.checking,
             "answer": check_answer(v)},
         "summary": summary,
-        "minis": minis_json(v),
         "empty": empty,
         "boards": cards.into_iter().map(|c| c.2).collect::<Vec<_>>(),
     });
@@ -768,7 +815,7 @@ fn minis_json(v: &View) -> Value {
                 OnCable::New if ready => (
                     "new",
                     "New Mini",
-                    "Give it a name and the room it will be in.".to_string(),
+                    String::new(),
                 ),
                 OnCable::New => (
                     "wait",
@@ -797,7 +844,7 @@ fn minis_json(v: &View) -> Value {
                 OnCable::Asking | OnCable::Ours(_) => return None,
             };
             Some(
-                json!({"mac": c.mac, "state": state, "title": old(&c.mac).filter(|_| state == "again").and_then(|n| n["name"].as_str()).map_or(title.to_string(), |n| format!("{n}: its new key")), "text": text, "busy": c.busy, "making": c.making, "newer": newer(c),
+                json!({"mac": c.mac, "state": state, "title": old(&c.mac).filter(|_| state == "again").and_then(|n| n["name"].as_str()).map_or(title.to_string(), |n| format!("{n}: its new key")), "text": text, "busy": c.busy, "making": c.making, "blinking": c.blinking, "version": c.version, "newer": newer(c),
                 "was": old(&c.mac).map(|n| json!({"name": n["name"], "room": n["room"]})),
             "note": c.note.as_ref().map(|(good, t)| json!({"good": good, "text": t}))}),
             )
@@ -821,6 +868,8 @@ fn minis_json(v: &View) -> Value {
                 "mutes": things.iter().any(|t| t["kind"] == "mic" && t["set"] == true),
             "things": things.iter().filter(|t| t["kind"] != "mic" && t["kind"] != "sign").map(|t| t["name"].clone()).collect::<Vec<_>>(),
             "making": cable.and_then(|c| c.making), "newer": cable.and_then(newer),
+            "blinking": n["node"].as_i64().is_some_and(|k| m.blinking.contains(&(k as i32))) || cable.is_some_and(|c| c.blinking),
+            "version": cable.and_then(|c| c.version.clone()).or_else(|| known.and_then(|k| k.version).map(|v| format!("{}.{}.{}", v >> 16, v >> 8 & 255, v & 255))),
             "plugged": cable.is_some(), "busy": cable.is_some_and(|c| c.busy),
             "note": cable.and_then(|c| c.note.as_ref()).map(|(good, t)| json!({"good": good, "text": t}))})
     }).collect();
@@ -851,7 +900,7 @@ fn minis_json(v: &View) -> Value {
         "saved": m.saved.as_ref().map(|(path, code)| json!({"path": path, "code": code})),
         "not_opened": m.not_opened, "replaces": crate::minis::REPLACES,
 
-        "old": m.old, "program": m.program, "news": m.news,
+        "hidden": m.hidden, "old": m.old, "program": m.program, "news": m.news,
         "update": m.update.as_ref().map(|u| json!({"percent": u.percent, "done": u.done, "of": u.of,
             "gave_up": u.gave_up.iter().filter_map(|n| m.list["nodes"].as_array()?.iter().find(|x| x["node"] == *n)?["name"].as_str().map(str::to_string)).collect::<Vec<_>>()})),
         "tasks": if nodes.is_empty() { None } else { m.tasks }, "waiting": m.waiting && !nodes.is_empty(), "damaged": m.damaged, "cables": cables, "nodes": nodes,

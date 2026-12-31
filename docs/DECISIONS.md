@@ -1991,3 +1991,38 @@ makes the air emptier. It asks again after 5 s. A driver that is stuck passes no
 - `tests/unit/test_link_check.py::test_scenario`
 - `tests/unit/test_link_check.py::test_every_planted_bug_is_caught`
 - `tests/board/test_busy_air.py::test_a_flood_never_restarts_it_and_it_answers_at_once`
+
+## D-74 · 2026-12-31 · The dashboard is sent compressed, and once
+
+**What happened:** the owner could not always reach the dashboard. Measured on their WiFi, which was slow for everybody at that hour (the router itself answered after 126 ms, 869 at
+worst): the page, 628 KB as it is, took 2.7, 14.2 and 17.0 s, and 29 s at worst, and again on every visit, because nothing told the browser to keep it.
+
+**Decided:**
+- `tools/build_page.py` makes `hid_fi/web_page.h` from `web_ui.h`: 192 KB, gzip, which every browser since the nineties reads. It is in the repository, so that whoever builds with
+  the Arduino IDE needs no Python; a test says when it is older than its source.
+- It is sent with a mark (ETag) and `no-cache`: the browser keeps it, asks each time, and gets a 304 of a few bytes while it is the same. So a new firmware's page is there at once.
+- The uncompressed page is no longer in the program: 3.06 MB become 2.62 MB, for every update over the air too. A client that cannot read gzip gets it all the same.
+
+**Guarded by:**
+- `tests/static/test_page_is_small.py::test_what_is_sent_is_the_page_as_it_is_edited`
+- `tests/static/test_page_is_small.py::test_the_board_sends_that_one_and_says_so`
+
+## D-75 · 2026-12-31 · Which one is this, how is it, and how do I get back
+
+**What happened:** the owner, with the first Minis on the desk: which ESP is which cannot be seen, there is no address, "Add to my home" has no way back, and the app feels slower.
+
+**Decided:**
+- Every device has a shape (HID-Fi: a stick; Mini: a round microphone) and a badge whose shape alone says how it is. The menu bar icon is the same drawing.
+- "Blink" on each. In reach: over the air (`sign.h` ASKS). On a cable: the ESP32-C3's own loader switches GPIO8 (`mini.rs` `blink`), three register writes looked up in Espressif's
+  header and fixed in `SafeWrite`; the board starts again afterwards. A HID-Fi: `blink` in `/api/companion`, sealed like a rename; the RGB light, and the TX light for boards
+  whose RGB pad is not bridged.
+- Whatever begins something has a Cancel, before and during it. A Mini that was half set up is not in the home, and says itself how far it had come.
+- What costs time is never on the way to the first picture: the speech model is checked beside the start, cables are asked all at once, and the page draws 60 Minis and the next ones
+  while one scrolls. The state is shared, not copied, and looked at only when something has changed, not for each movement of the mouse.
+- A home still holds 47 Minis: that is a rule of the air (`link.h`), not of the Companion, which was measured with 5,000.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::which_one_is_this`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::setting_up_can_be_cancelled_and_begun_again`
+- `companion/crates/hidfi-companion/src/minis/tests.rs::ten_on_a_hub_are_asked_together`
+- `companion/crates/hidfi-flash/src/mini.rs::a_light_blinks_and_nothing_is_written`

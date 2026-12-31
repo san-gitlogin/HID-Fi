@@ -236,6 +236,21 @@ class CompanionBoard:
         self.sim.board_name = n
         return 200, {"status": "ok", "name": n}
 
+    # ---- "which one is this?": the light blinks (companion.h compBlink) ----
+    def _blink(self, b):
+        if not (hex_ok(b.get("id"), 16) and hex_ok(b.get("chal"), 16) and hex_ok(b.get("mac"), 32)):
+            return self._refuse(400, "bad_request", "Malformed request")
+        c = self._find_paired(b["id"])
+        if not c:
+            return self._refuse(404, "unknown_pc", "This computer is not paired")
+        if not self._take_chal(c, b["chal"]):
+            return self._refuse(401, "stale_chal", "Ask for a new challenge")
+        on = b.get("on") is True
+        if not hmac.compare_digest(mac(c["key"], f'blink|{b["id"]}|{int(on)}|{b["chal"]}'), b["mac"]):
+            return self._refuse(401, "bad_mac", "The request proof is wrong")
+        self.sim.blinking = on
+        return 200, {"status": "ok", "reply": "blink"}
+
     # ---- factory reset (hid_fi.ino compReset / compResetRequest) ----
     def _reset(self, b):
         if not (hex_ok(b.get("id"), 16) and hex_ok(b.get("chal"), 16) and hex_ok(b.get("mac"), 32)):

@@ -151,6 +151,10 @@ impl Store {
         let t = fs::read_to_string(self.dir.join("not-minis")).unwrap_or_default();
         t.lines().map(str::to_string).collect()
     }
+    /// Every board may be offered again.
+    pub fn all_may_be_minis(&self) -> std::io::Result<()> {
+        write_atomic(&self.dir.join("not-minis"), b"", false)
+    }
     pub fn not_a_mini(&self, mac: &str) -> std::io::Result<()> {
         let mut all = self.no_minis();
         if all.iter().any(|m| m == mac) {

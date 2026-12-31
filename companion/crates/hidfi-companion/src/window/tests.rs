@@ -46,6 +46,7 @@ fn view(boards: Vec<BoardView>) -> View {
         remembered: vec![],
         recovery: vec![],
         minis: Default::default(),
+        blinks: Default::default(),
         factory: vec![],
         com_only: 0,
         voice: crate::service::VoiceState::Ready,
@@ -703,7 +704,7 @@ fn the_tray_shows_the_door_as_a_check_mark_and_not_twice() {
 #[test]
 fn a_hidfi_for_the_minis_is_never_only_an_address() {
     let mut v = view(vec![]); // it is found for the Minis, and has no card at this moment
-    v.minis.boards = vec![crate::minis::OnNet {
+    std::sync::Arc::make_mut(&mut v.minis).boards = vec![crate::minis::OnNet {
         mac: A.into(),
         busy: false,
         note: None,

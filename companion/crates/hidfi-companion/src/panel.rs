@@ -122,6 +122,13 @@ impl Panel {
             .evaluate_script(&format!("window.render&&window.render({json})"));
     }
 
+    /// `f` runs once the page is there and has drawn all it was given.
+    pub fn when_drawn(&self, f: impl Fn() + Send + 'static) {
+        let _ = self
+            .view
+            .evaluate_script_with_callback("document.body.offsetHeight", move |_| f());
+    }
+
     /// To the front, from whatever state a person left it in. tao's set_focus
     /// alone skips a window that is minimized or hidden (macOS and Windows) -
     /// in v4.1 and v4.2 Open then did nothing until the app was quit.

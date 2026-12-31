@@ -21,9 +21,27 @@ pub fn model_path(dir: &Path) -> PathBuf {
     dir.join("models").join(MODEL_NAME)
 }
 
-/// The model, checked: `true` when the file there is exactly the published one.
+const MODEL_LEN: u64 = 147_964_211;
+/// Is there a file that can be the model? A look that costs nothing: [`model_ok`] reads all of it.
+pub fn model_there(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.len() == MODEL_LEN)
+}
+/// The model, checked: `true` when the file there is exactly the published one. A piece at a time: it is 148 MB. Never on the
+/// thread that starts the app (it took most of the start, 2026-12-31).
 pub fn model_ok(path: &Path) -> bool {
-    std::fs::read(path).is_ok_and(|b| hidfi_core::sha256_hex(&b) == MODEL_SHA256)
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let (mut h, mut b) = (Sha256::new(), vec![0u8; 1 << 20]);
+    loop {
+        match f.read(&mut b) {
+            Ok(0) => return hex::encode(h.finalize()) == MODEL_SHA256,
+            Ok(n) => h.update(&b[..n]),
+            Err(_) => return false,
+        }
+    }
 }
 
 /// Fetches the model once (background), checked before it is kept.

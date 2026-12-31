@@ -337,7 +337,7 @@ def _has_button(win, name, label):
 @then(parsers.parse('the card "{name}" has no button "{label}" in view'))
 def _no_button(win, name, label):
     c = card(win, name)
-    b = c.get_by_role("button", name=label, exact=True)
+    b = c.get_by_role("button", name=label, exact=True, include_hidden=True)
     assert b.count() == 1, "it is there - under Details"
     assert b.evaluate("b => !!b.closest('.details')") and "open" not in (c.get_attribute("class") or "").split()
 
@@ -775,7 +775,7 @@ def _ren_no_save(win, name):
 @then(parsers.parse('the name box on "{name}" cannot be used and says "{text}"'))
 def _ren_disabled(win, name, text):
     r = _ren(win, name)
-    assert r.locator("input").is_disabled() and r.get_by_role("button", name="Save").is_disabled()
+    assert r.locator("input").is_disabled() and r.get_by_role("button", name="Save", include_hidden=True).is_disabled()
     assert text in r.locator(".rmsg").text_content()
 
 
@@ -874,6 +874,7 @@ def _mini_no_button(win, name, label):
 
 
 @then(parsers.parse('the {field} of the Mini "{name}" is "{text}"'))
+@then(parsers.re(r'the (?P<field>name|room) of the Mini "(?P<name>[^"]+)" is "(?P<text>)"$'))
 def _mini_field(win, field, name, text):
     assert mini(win, name).get_by_label(field.capitalize(), exact=True).input_value() == text
 
@@ -891,6 +892,57 @@ def _mini_asked(win, j):
 @then("the app is asked nothing about a Mini")
 def _mini_nothing(win):
     assert mini_sent(win) == []
+
+
+@then(parsers.re(r"the app is asked last about a Mini (?P<j>\{.*\})$"))
+def _mini_asked_last(win, j):
+    assert mini_sent(win)[-1] == json.loads(j)
+
+
+@when(parsers.parse('I open the details of the Mini "{name}"'))
+def _mini_details(win, name):
+    m = mini(win, name)
+    m.get_by_role("button", name="Details", exact=True).click()
+    m.get_by_role("button", name="Copy MAC").wait_for()
+    win.page.wait_for_timeout(300)      # it unfolds
+
+
+@when(parsers.parse('I open "{summary}"'))
+def _open_fold(win, summary):
+    win.page.locator("summary", has_text=summary).click()
+
+
+@when(parsers.parse('I show the Minis "{which}"'))
+def _mini_segment(win, which):
+    win.page.locator("#mseg").get_by_role("button", name=re.compile(f"^{which} [0-9]+$")).click()
+
+
+@when(parsers.parse("the app shows {n:d} Minis"))
+def _thousands(win, n):
+    d = copy.deepcopy(win.states["minis-47"])
+    one = next(x for x in d["minis"]["nodes"] if x["is"] == "there")
+    d["minis"]["nodes"] = [{**one, "node": i, "mac": f"0A0B0C{i:06X}", "name": f"Mini {i}"} for i in range(1, n + 1)]
+    win.show("minis-47", d)
+
+
+@then(parsers.parse("at most {n:d} Minis are drawn"))
+def _drawn(win, n):
+    assert 0 < win.page.locator("#mgrid > .mini").count() <= n
+
+
+@when("I scroll to the end again and again")
+def _scroll(win):
+    was = -1
+    for _ in range(200):
+        now = win.page.evaluate("async () => { scrollTo(0, 1e9); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); return document.querySelectorAll('#mgrid > .mini').length }")
+        if now == was:
+            return
+        was = now
+
+
+@then(parsers.parse('the last Mini is "{name}"'))
+def _last_mini(win, name):
+    assert win.page.locator("#mgrid > .mini h3").last.inner_text() == name
 
 
 @then("nothing about Minis is shown")
@@ -916,7 +968,7 @@ def _no_toast(win):
 
 @then("the button for the second HID-Fi cannot be clicked")
 def _mini_second(win):
-    assert mini(win, "Add another HID-Fi").get_by_role("button").is_disabled()
+    assert win.page.locator("[data-role=minijoin]").is_disabled()
     assert win.page.locator("#mgrid > .mini h3").all_inner_texts()[-1] == "Add another HID-Fi"
 
 

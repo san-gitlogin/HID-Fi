@@ -27,6 +27,10 @@ name = "cable_update"
 required-features = ["serial"]
 
 [[example]]
+name = "blink_live"
+required-features = ["serial"]
+
+[[example]]
 name = "loader_probe"
 required-features = ["serial"]
 

@@ -17,7 +17,7 @@ def test_nothing_is_sent_to_a_page_without_a_look():
 
 
 def test_the_page_never_goes_out_in_one_piece():
-    assert "WEB_INTERFACE" in INO and not re.search(r"webServer\.send(_P|Content(_P)?)?\([^;]*WEB_INTERFACE", INO)
+    assert "WEB_PAGE" in INO and not re.search(r"webServer\.send(_P|Content(_P)?)?\([^;]*WEB_PAGE", INO)
     loop = INO[INO.index("\nvoid loop() {"):]
     assert loop.index("webServer.handleClient();") < loop.index("pageOut.tick();") < loop.index("webSocket.tick();")
     assert re.search(r"^PatientServer +webServer\(80\);\nPatientSockets +webSocket\(81\);", INO, re.M)

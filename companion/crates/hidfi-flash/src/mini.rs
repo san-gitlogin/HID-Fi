@@ -83,13 +83,36 @@ pub fn write<P: Port>(
     let up = f.hard_reset();
     r.and(up)
 }
-fn go<P: Port>(
+/// "Which one is this?": the light of an ESP32-C3 board blinks, twice a second, for 8 s or until `on` says no. It works with any
+/// program on it, or none: the chip's own loader does it, nothing is written, and the board starts again afterwards.
+pub fn blink<P: Port>(
     f: &mut Flasher<P>,
     mac: [u8; 6],
-    parts: Parts,
-    keep: bool,
-    told: &mut dyn FnMut(usize, usize) -> bool,
+    on: &mut dyn FnMut() -> bool,
 ) -> Result<(), FlashError> {
+    f.enter_bootloader_usb()?;
+    let r = (|| {
+        the_one(f, mac)?;
+        f.safe_write(SafeWrite::C3LightOff)?;
+        f.safe_write(SafeWrite::C3LightIs)?;
+        for i in 0..32 {
+            if !on() {
+                break;
+            }
+            f.safe_write(if i % 2 == 0 {
+                SafeWrite::C3LightOn
+            } else {
+                SafeWrite::C3LightOff
+            })?;
+            f.port.sleep_ms(250);
+        }
+        f.safe_write(SafeWrite::C3LightOff)
+    })();
+    let up = f.hard_reset();
+    r.and(up)
+}
+/// It is a C3, the one that was meant, and it stays awake.
+fn the_one<P: Port>(f: &mut Flasher<P>, mac: [u8; 6]) -> Result<(), FlashError> {
     f.sync()?;
     let chip = f.chip_id()?;
     if chip != CHIP {
@@ -104,6 +127,16 @@ fn go<P: Port>(
     for w in SafeWrite::QUIET_C3 {
         f.safe_write(*w)?;
     }
+    Ok(())
+}
+fn go<P: Port>(
+    f: &mut Flasher<P>,
+    mac: [u8; 6],
+    parts: Parts,
+    keep: bool,
+    told: &mut dyn FnMut(usize, usize) -> bool,
+) -> Result<(), FlashError> {
+    the_one(f, mac)?;
     f.attach_flash(FLASH)?;
     let empty = vec![0xFF; NVS.1];
     let mut all: Vec<(u32, &[u8])> = Vec::new();
@@ -219,6 +252,48 @@ mod tests {
         assert!(!s.waits_in_loader(), "and it was started");
         assert!(FORBIDDEN.iter().all(|(op, _)| !s.seen.contains(op)));
         assert!(s.reg_writes.iter().all(|w| !EFUSE_RANGE_C3.contains(&w.0)));
+    }
+
+    #[test]
+    fn a_light_blinks_and_nothing_is_written() {
+        for stop_after in [usize::MAX, 5, 0] {
+            let mut f = Flasher::new(chip());
+            let mut n = 0;
+            blink(&mut f, MAC, &mut || {
+                n += 1;
+                n <= stop_after
+            })
+            .unwrap();
+            let s = &f.port;
+            let of = |w: SafeWrite| s.reg_writes.iter().filter(|x| x.0 == w.target().0).count();
+            assert_eq!(of(SafeWrite::C3LightOn), stop_after.min(32).div_ceil(2));
+            let last = s
+                .reg_writes
+                .iter()
+                .rfind(|w| (0x6000_4000..0x6000_5000).contains(&w.0));
+            assert_eq!(
+                last.unwrap().0,
+                SafeWrite::C3LightOff.target().0,
+                "dark at the end"
+            );
+            assert_eq!(s.written_total(), 0);
+            assert!(
+                s.flash.iter().all(|b| *b == 0xAB) && !s.waits_in_loader(),
+                "and it goes on"
+            );
+        }
+        for (id, mac) in [(9, MAC), (5, [1; 6])] {
+            let mut s = chip();
+            s.faults.chip_id = Some(id);
+            let mut f = Flasher::new(s);
+            assert!(blink(&mut f, mac, &mut || true).is_err());
+            assert!(!f
+                .port
+                .reg_writes
+                .iter()
+                .any(|w| (0x6000_4000..0x6000_5000).contains(&w.0)));
+            assert!(!f.port.waits_in_loader(), "another board goes on too");
+        }
     }
 
     #[test]

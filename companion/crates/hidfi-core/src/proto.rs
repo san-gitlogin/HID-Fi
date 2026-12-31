@@ -101,6 +101,13 @@ pub enum Request {
         chal: String,
         mac: String,
     },
+    /// "Which one is this?": its light blinks for 10 s (companion.h compBlink).
+    Blink {
+        id: String,
+        on: bool,
+        chal: String,
+        mac: String,
+    },
     /// This board becomes the HID-Fi of this computer's home of Minis (companion.h compHome): one message of the
     /// cable's talk, sealed for this challenge alone (hidfi_mini::home::Tunnel).
     Home {

@@ -43,7 +43,14 @@ fn usb() -> Box<dyn hidfi_agent::env::UsbList> {
     Box::new(NusbList)
 }
 
+/// When this program began: how long a person waits for it is written to the log (desktop.rs).
+pub static BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+pub fn since_start() -> u128 {
+    BEGAN.get().map_or(0, |t| t.elapsed().as_millis())
+}
+
 fn main() {
+    let _ = BEGAN.set(std::time::Instant::now());
     // Which version is installed - for a person, a script or a support request.
     // A diagnostic, run as the app so it has the app's permissions:
     //   open -n -W "HID-Fi Companion.app" --args --check-sound system|mic SECS OUT.jsonl
@@ -181,7 +188,12 @@ fn main() {
     // Paired with no board yet (a pairing from before 4.0.2, not yet moved to
     // its board's file, counts).
     let first_run = store.keys().is_empty() && !store.dir().join("pairing.key").exists();
+    let before = since_start();
     let handle = service::start(store, env);
+    log::info!(
+        "start: {before} ms to here, the service {} ms",
+        since_start() - before
+    );
 
     #[cfg(target_os = "macos")]
     replaced::watch();

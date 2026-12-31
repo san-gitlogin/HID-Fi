@@ -1,5 +1,5 @@
-//! The tray icons, drawn from the HID-Fi mark (assets/, made from
-//! docs/assets/logo.svg): monochrome templates on macOS, cyan elsewhere.
+//! The tray icons (assets/, made by package/make-tray-icons.py): a HID-Fi with a badge whose shape says how it is. macOS: body and
+//! badge apart, the body in the menu bar's own colour; elsewhere on a cyan tile.
 
 use hidfi_companion::menu::Icon;
 
@@ -31,6 +31,29 @@ pub fn rgba(kind: Icon) -> (Vec<u8>, u32, u32) {
     let info = r.next_frame(&mut buf).expect("bundled icon");
     buf.truncate(info.buffer_size());
     (buf, info.width, info.height)
+}
+
+/// macOS: the body (its shape only) and the badge, as PNG.
+#[cfg(target_os = "macos")]
+pub fn mac(kind: Icon) -> (&'static [u8], &'static [u8]) {
+    match kind {
+        Icon::Idle => (
+            include_bytes!("../assets/mac-idle-44.png"),
+            include_bytes!("../assets/mac-idle-badge-44.png"),
+        ),
+        Icon::Ready => (
+            include_bytes!("../assets/mac-ready-44.png"),
+            include_bytes!("../assets/mac-ready-badge-44.png"),
+        ),
+        Icon::Live => (
+            include_bytes!("../assets/mac-live-44.png"),
+            include_bytes!("../assets/mac-live-badge-44.png"),
+        ),
+        Icon::Attention => (
+            include_bytes!("../assets/mac-attention-44.png"),
+            include_bytes!("../assets/mac-attention-badge-44.png"),
+        ),
+    }
 }
 
 #[cfg(test)]

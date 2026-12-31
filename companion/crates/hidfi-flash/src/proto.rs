@@ -78,6 +78,11 @@ pub enum SafeWrite {
     C3SuperOpen,
     C3SuperFeeds,
     C3SuperLock,
+    /// "Which one is this?" (mini.rs `blink`): the blue light of an ESP32-C3 board hangs on GPIO8 and is on while that is low.
+    /// GPIO8 becomes an output, low, high. The next reset undoes it.
+    C3LightIs,
+    C3LightOn,
+    C3LightOff,
 }
 
 pub const RTC_CNTL_OPTION1_REG: u32 = 0x6000_812C;
@@ -102,6 +107,9 @@ impl SafeWrite {
         SafeWrite::C3SuperOpen,
         SafeWrite::C3SuperFeeds,
         SafeWrite::C3SuperLock,
+        SafeWrite::C3LightIs,
+        SafeWrite::C3LightOn,
+        SafeWrite::C3LightOff,
     ];
 
     /// (address, value, mask)
@@ -114,6 +122,10 @@ impl SafeWrite {
             SafeWrite::C3SuperOpen => (0x6000_80B0, 0x8F1D_312A, u32::MAX),
             SafeWrite::C3SuperFeeds => (0x6000_80AC, 1 << 31, 1 << 31),
             SafeWrite::C3SuperLock => (0x6000_80B0, 0, u32::MAX),
+            // GPIO_ENABLE_W1TS, GPIO_OUT_W1TC, GPIO_OUT_W1TS: each touches this one pin alone
+            SafeWrite::C3LightIs => (0x6000_4024, 1 << 8, u32::MAX),
+            SafeWrite::C3LightOn => (0x6000_400C, 1 << 8, u32::MAX),
+            SafeWrite::C3LightOff => (0x6000_4008, 1 << 8, u32::MAX),
         }
     }
 
@@ -205,7 +217,7 @@ mod tests {
     #[test]
     fn the_only_register_writes_touch_no_efuse() {
         // Each one by hand: a new write fails here until somebody has looked up what it does.
-        const KNOWN: [(u32, u32, u32); 7] = [
+        const KNOWN: [(u32, u32, u32); 10] = [
             (0x6000_812C, 0, 1), // ESP32-S3 RTC_CNTL_OPTION1: only the force-download bit
             (0x6000_80A8, 0x50D8_3AA1, u32::MAX), // ESP32-C3 RTC_CNTL_WDTWPROTECT: the key
             (0x6000_8090, 0, u32::MAX), // ESP32-C3 RTC_CNTL_WDTCONFIG0: off
@@ -213,6 +225,11 @@ mod tests {
             (0x6000_80B0, 0x8F1D_312A, u32::MAX), // ESP32-C3 RTC_CNTL_SWD_WPROTECT: the key
             (0x6000_80AC, 1 << 31, 1 << 31), // ESP32-C3 RTC_CNTL_SWD_CONF: only "feed yourself"
             (0x6000_80B0, 0, u32::MAX), // ... locked again
+            // ESP32-C3 GPIO_ENABLE_W1TS, OUT_W1TC, OUT_W1TS (gpio_reg.h of esp32c3-libs 3.3.12): "write 1 to set / to clear", so a
+            // one in bit 8 is about pin 8 alone. That pin is a plain output after a reset (GPIO_FUNC8_OUT_SEL 0x80).
+            (0x6000_4024, 0x100, u32::MAX),
+            (0x6000_400C, 0x100, u32::MAX),
+            (0x6000_4008, 0x100, u32::MAX),
         ];
         assert_eq!(
             SafeWrite::ALL

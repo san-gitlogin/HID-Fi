@@ -46,6 +46,11 @@ pub enum Action {
     AllowMicrophone,
     /// Let other AI apps use HID-Fi's hands here, or no longer.
     OtherAi(bool),
+    /// "Which one is this?": this HID-Fi's light blinks, or no longer.
+    Blink {
+        mac: String,
+        on: bool,
+    },
     /// Factory reset this board (its MAC) - sent when the window's countdown ran out.
     FactoryReset(String),
     /// Close a finished factory reset's result.
@@ -1149,6 +1154,7 @@ mod tests {
             remembered: vec![],
             recovery: vec![],
             minis: Default::default(),
+            blinks: Default::default(),
             factory: vec![],
             com_only: 0,
             voice: crate::service::VoiceState::Ready,

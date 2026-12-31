@@ -17,6 +17,40 @@ fn icon(kind: Icon) -> tray_icon::Icon {
     tray_icon::Icon::from_rgba(px, w, h).expect("bundled icon")
 }
 
+/// The icon in the menu bar. macOS picks light or dark for each menu bar by what lies behind it, and may change its mind: so the
+/// image is no picture but a way to draw one, in the text colour of the moment, with the badge in its own colours on top.
+#[cfg(target_os = "macos")]
+fn show_icon(t: &TrayIcon, kind: Icon) {
+    use objc2::{runtime::Bool, AnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSColor, NSCompositingOperation as Op, NSImage, NSRectFill};
+    use objc2_foundation::{NSData, NSRect, NSSize};
+    let made = MainThreadMarker::new().and_then(|mtm| {
+        let button = t.ns_status_item()?.button(mtm)?;
+        let (body, badge) = icons::mac(kind);
+        let load = |b: &[u8]| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(b));
+        let (body, badge) = (load(body)?, load(badge)?);
+        let draw = block2::RcBlock::new(move |r: NSRect| {
+            NSColor::labelColor().set();
+            NSRectFill(r);
+            let all = NSRect::default();
+            body.drawInRect_fromRect_operation_fraction(r, all, Op::DestinationIn, 1.0);
+            badge.drawInRect_fromRect_operation_fraction(r, all, Op::SourceOver, 1.0);
+            Bool::YES
+        });
+        let image =
+            NSImage::imageWithSize_flipped_drawingHandler(NSSize::new(22.0, 22.0), false, &draw);
+        button.setImage(Some(&image));
+        Some(())
+    });
+    if made.is_none() {
+        let _ = t.set_icon(Some(icon(kind)));
+    }
+}
+#[cfg(not(target_os = "macos"))]
+fn show_icon(t: &TrayIcon, kind: Icon) {
+    let _ = t.set_icon(Some(icon(kind)));
+}
+
 /// The menu as built, with the ids that map back to actions.
 struct Built {
     menu: Menu,
@@ -131,6 +165,9 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
     let mut in_dock = false; // macOS: the window open shows the app in the Dock (panel::dock)
                              // What the window shows now (its JSON): redrawn only when that changes.
     let mut drawn: Option<String> = None;
+    let mut drawn_minis: Option<window::MinisKey> = None;
+    // Something has changed since the last look. Many changes that come together are one look.
+    let mut news = true;
     // The window comes forward by itself once per new thing to do.
     let mut auto = menu::AutoOpen::default();
     // `--window`: open the window at start (a person asking again, and tests).
@@ -138,6 +175,24 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
 
     event_loop.run(move |event, target, flow| {
         *flow = ControlFlow::Wait;
+        // Every movement of the mouse over the window is an event, too. Only what changes something is worth a look at everything.
+        let look = match &event {
+            Event::UserEvent(()) => {
+                news = true;
+                false
+            }
+            Event::MainEventsCleared => std::mem::take(&mut news),
+            Event::NewEvents(tao::event::StartCause::Init) | Event::Reopen { .. } => true,
+            Event::WindowEvent {
+                window_id,
+                event: WindowEvent::CloseRequested,
+                ..
+            } => panel.as_ref().is_some_and(|p| p.id() == *window_id),
+            _ => false,
+        };
+        if !look {
+            return;
+        }
         let t0 = Instant::now();
         let what = format!("{event:?}").chars().take(60).collect::<String>();
         let view = handle
@@ -151,12 +206,12 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                 let b = build(&m, state.start_at_login);
                 let t = TrayIconBuilder::new()
                     .with_icon(icon(m.icon))
-                    .with_icon_as_template(cfg!(target_os = "macos"))
                     .with_tooltip(&m.tooltip)
                     .with_menu(Box::new(b.menu.clone()))
                     .build();
                 match t {
                     Ok(t) => {
+                        show_icon(&t, m.icon);
                         t.set_title(m.title.as_deref());
                         tray = Some(t);
                     }
@@ -164,6 +219,7 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                 }
                 built = Some(b);
                 shown = Some(m);
+                log::info!("in the menu bar after {} ms", crate::since_start());
             }
             Event::WindowEvent {
                 window_id,
@@ -274,7 +330,7 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                     _ => log::info!("window: recovery for {} no longer applies", m.mac.hex()),
                 },
                 // By id, in the model of this moment: a button that is gone does nothing.
-                Click::Action(id) => match window::model(&view).action(&id) {
+                Click::Action(id) => match window::model_without_minis(&view).action(&id) {
                     Some(a) => act.push(a.clone()),
                     None => log::info!("window: {id} no longer applies"),
                 },
@@ -308,9 +364,12 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                 }
             }) {
                 Ok(p) if !was_open => {
-                    let j = window::model(&view).json.to_string();
-                    p.render(&j);
-                    drawn = Some(j);
+                    p.render(&window::model(&view).json.to_string());
+                    p.when_drawn(move || {
+                        log::info!("the window was there after {} ms", t0.elapsed().as_millis())
+                    });
+                    drawn = None;
+                    drawn_minis = Some(window::minis_key(&view));
                     handle.health.set_active(true);
                 }
                 Ok(_) => {}
@@ -325,8 +384,7 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
         if shown.as_ref() != Some(&m) {
             if let Some(t) = tray.as_ref() {
                 if shown.as_ref().map(|s| s.icon) != Some(m.icon) {
-                    let _ = t.set_icon(Some(icon(m.icon)));
-                    t.set_icon_as_template(cfg!(target_os = "macos"));
+                    show_icon(t, m.icon);
                 }
                 t.set_title(m.title.as_deref());
                 let _ = t.set_tooltip(Some(&m.tooltip));
@@ -337,10 +395,18 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
             shown = Some(m);
         }
         if let Some(p) = panel.as_ref() {
-            let j = window::model(&view).json.to_string();
-            if drawn.as_deref() != Some(j.as_str()) {
-                p.render(&j);
-                drawn = Some(j);
+            let (j, key) = (
+                window::model_without_minis(&view).json,
+                window::minis_key(&view),
+            );
+            let minis = drawn_minis.as_ref() != Some(&key);
+            let text = j.to_string();
+            if minis {
+                p.render(&window::model(&view).json.to_string());
+                (drawn, drawn_minis) = (Some(text), Some(key));
+            } else if drawn.as_deref() != Some(text.as_str()) {
+                p.render(&text);
+                drawn = Some(text);
             }
         }
         // The main thread must never be busy long: everything on screen waits on it.

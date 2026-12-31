@@ -178,24 +178,25 @@ pub fn parse_subnet(s: &str) -> Option<(Ipv4Addr, Ipv4Addr)> {
 /// per subnet and by the caller's rate limit.
 pub fn tcp_sweep(subnets: &[(Ipv4Addr, Ipv4Addr)], wait: Duration) -> Vec<Ipv4Addr> {
     let hosts: Vec<Ipv4Addr> = subnets.iter().flat_map(|(a, m)| hosts(*a, *m)).collect();
-    let found = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    for chunk in hosts.chunks(64) {
-        let handles: Vec<_> = chunk
-            .iter()
-            .map(|&h| {
-                let f = found.clone();
-                std::thread::spawn(move || {
+    let (found, next) = (
+        std::sync::Mutex::new(Vec::new()),
+        std::sync::atomic::AtomicUsize::new(0),
+    );
+    // Threads that take the next address each: one for every address were 253 of them for one look round.
+    std::thread::scope(|s| {
+        for _ in 0..hosts.len().min(64) {
+            s.spawn(|| {
+                while let Some(&h) =
+                    hosts.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                {
                     if std::net::TcpStream::connect_timeout(&(h, 80).into(), wait).is_ok() {
-                        f.lock().unwrap_or_else(|e| e.into_inner()).push(h);
+                        found.lock().unwrap_or_else(|e| e.into_inner()).push(h);
                     }
-                })
-            })
-            .collect();
-        for t in handles {
-            let _ = t.join();
+                }
+            });
         }
-    }
-    let mut v = found.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    });
+    let mut v = found.into_inner().unwrap_or_else(|e| e.into_inner());
     v.sort();
     v
 }

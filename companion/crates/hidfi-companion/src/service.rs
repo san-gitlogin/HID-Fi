@@ -253,6 +253,11 @@ const USB_PROBE_EVERY: Duration = Duration::from_secs(30);
 /// D-33: how often a paired board that answers nowhere has its saved subnets swept. A board
 /// that is simply off would otherwise cost hundreds of connects every 30 s, for nothing.
 const SWEEP_EVERY: Duration = Duration::from_secs(300);
+/// Each search that found nothing doubles the time to the next, up to this: a HID-Fi that lies in a drawer must not cost the
+/// home's network 253 connections every five minutes for ever.
+const SWEEP_SELDOM: Duration = Duration::from_secs(3600);
+/// The light blinks for 10 s (hid_fi.ino updateFind).
+const BLINK_SHOWN: u64 = 10;
 
 /// Everything the tray shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -293,7 +298,17 @@ pub struct View {
     /// HID-Fi Pocket: the code a phone scans (crate::pocket). None: not asked for.
     pub pocket: Option<PocketView>,
     /// The Minis of this home, and those on this computer's cables (crate::minis). Never a key.
-    pub minis: crate::minis::MinisView,
+    /// Shared, not copied: the view is looked at on every click and every change, and a home may be large.
+    pub minis: Arc<crate::minis::MinisView>,
+    /// HID-Fis whose light a person asked to blink, by address.
+    pub blinks: BTreeMap<String, Blinking>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Blinking {
+    Asked,
+    On,
+    /// Why not, for a person.
+    No(String),
 }
 
 /// What the window shows for "Add to your phone".
@@ -341,6 +356,11 @@ pub enum Cmd {
     OtherAi(bool),
     /// An update action (the person's consent is the click that sends it).
     Update(crate::updates::center::UpdCmd),
+    /// "Which one is this?": the light of this HID-Fi (MAC) blinks, or no longer.
+    Blink {
+        mac: String,
+        on: bool,
+    },
     /// Factory reset this board (MAC): the window's countdown ran out.
     FactoryReset(String),
     /// Close a finished factory reset's result.
@@ -501,6 +521,7 @@ pub fn start(store: Store, env: Env) -> Handle {
         recovery: Vec::new(),
         factory: Vec::new(),
         minis: Default::default(),
+        blinks: Default::default(),
     }));
     // Sound: one capture for every viewer, only while someone listens.
     let sound_settings = hidfi_stream::audio::Settings::new(state.share_sound, state.share_mic);
@@ -555,27 +576,31 @@ pub fn start(store: Store, env: Env) -> Handle {
                                 ));
                         }
                     }
-                    if crate::voice::model_ok(&crate::voice::model_path(store.dir())) {
+                    if crate::voice::model_there(&crate::voice::model_path(store.dir())) {
                         let mut vw = view.lock().unwrap_or_else(|e| e.into_inner());
                         if vw.voice == VoiceState::Preparing {
                             vw.voice = VoiceState::Ready;
                         }
-                    } else {
-                        let (dir, vs) = (store.dir().to_path_buf(), view.clone());
-                        let _ = std::thread::Builder::new().name("voice-model".into()).spawn(move || {
-                            let r = crate::voice::fetch_model(&dir, &crate::updates::real::UreqFetch::new());
-                            vs.lock().unwrap_or_else(|e| e.into_inner()).voice = match &r {
-                                Ok(p) => {
-                                    log::info!("voice: speech model ready at {}", p.display());
-                                    VoiceState::Ready
-                                }
-                                Err(e) => {
-                                    log::warn!("voice: speech model not fetched: {e}");
-                                    VoiceState::Unavailable(format!("the speech model could not be downloaded ({e}) - it is tried again when HID-Fi Companion starts"))
-                                }
-                            };
-                        });
                     }
+                    // Checked in full, and fetched if it is not the published one, while the app already works.
+                    let (dir, vs) = (store.dir().to_path_buf(), view.clone());
+                    let _ = std::thread::Builder::new().name("voice-model".into()).spawn(move || {
+                        let was = crate::voice::model_there(&crate::voice::model_path(&dir));
+                        let r = crate::voice::fetch_model(&dir, &crate::updates::real::UreqFetch::new());
+                        if was && r.is_ok() {
+                            return;
+                        }
+                        vs.lock().unwrap_or_else(|e| e.into_inner()).voice = match &r {
+                            Ok(p) => {
+                                log::info!("voice: speech model ready at {}", p.display());
+                                VoiceState::Ready
+                            }
+                            Err(e) => {
+                                log::warn!("voice: speech model not fetched: {e}");
+                                VoiceState::Unavailable(format!("the speech model could not be downloaded ({e}) - it is tried again when HID-Fi Companion starts"))
+                            }
+                        };
+                    });
                     Some((s, l))
                 }
                 Err(e) => {
@@ -709,7 +734,7 @@ pub fn start(store: Store, env: Env) -> Handle {
         let own = Store::open(store.dir().to_path_buf())
             .map_err(|e| log::error!("no Minis: {e}"))
             .ok()?;
-        let state: Arc<Mutex<crate::minis::MinisView>> = Arc::default();
+        let state: Arc<Mutex<Arc<crate::minis::MinisView>>> = Arc::default();
         let (v2, n2, s2) = (view.clone(), notify.clone(), state.clone());
         let boards = Box::new(HomeBoards(view.clone(), Default::default()));
         Some(crate::minis::Worker::start(
@@ -848,7 +873,7 @@ fn run(
     // D-33: a paired board not on this USB found at a new address (it moved networks), for
     // the loop to remember: (MAC hex, URL).
     let moved: Arc<std::sync::Mutex<Vec<(String, String)>>> = Arc::default();
-    let swept: Arc<std::sync::Mutex<HashMap<String, Instant>>> = Arc::default();
+    let swept: Arc<std::sync::Mutex<HashMap<String, (Instant, Duration)>>> = Arc::default();
     // D-14: what the last "Bring the board here" did, per board, for its card: with when,
     // and the network the board was on then. Shown only while that still holds and for
     // BRING_SHOWN at most - a move that did not happen gives the button back.
@@ -1217,9 +1242,15 @@ fn run(
                         let mut v = ask(&u);
                         let sweep_due = {
                             let mut s = swept.lock().unwrap_or_else(|e| e.into_inner());
-                            let due = s.get(&key).is_none_or(|t| t.elapsed() >= SWEEP_EVERY);
+                            if v.is_some() {
+                                s.remove(&key); // it is there: should it go again, the search begins anew
+                            }
+                            let was = s.get(&key).copied();
+                            let due = was.is_none_or(|(t, every)| t.elapsed() >= every);
                             if v.is_none() && due {
-                                s.insert(key.clone(), Instant::now());
+                                let next =
+                                    was.map_or(SWEEP_EVERY, |(_, e)| (e * 2).min(SWEEP_SELDOM));
+                                s.insert(key.clone(), (Instant::now(), next));
                             }
                             due
                         };
@@ -1377,6 +1408,50 @@ fn run(
             Ok(Cmd::Update(c)) => {
                 if let Some(tx) = &upd_tx {
                     let _ = tx.send(c);
+                }
+            }
+            Ok(Cmd::Blink { mac, on }) => {
+                // Beside the service: a slow answer holds up no heartbeat
+                if let Some(m) = Mac::parse(&mac) {
+                    let url = here.get(&m).map(|h| h.url.clone()).or_else(|| {
+                        let k = state
+                            .boards
+                            .iter()
+                            .find(|k| k.mac.eq_ignore_ascii_case(&mac));
+                        k.map(|k| k.url.clone())
+                    });
+                    let (v2, n2) = (view.clone(), notify.clone());
+                    let put = move |b: Option<Blinking>| {
+                        let mut v = v2.lock().unwrap_or_else(|e| e.into_inner());
+                        match b {
+                            Some(b) => v.blinks.insert(mac.clone(), b),
+                            None => v.blinks.remove(&mac),
+                        };
+                        drop(v);
+                        if let Some(f) = n2.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                            f();
+                        }
+                    };
+                    match (url, store.key_for(&m), env.usb_probe.clone()) {
+                        (Some(url), Some(key), Some(http)) => {
+                            let id = state.id.clone();
+                            put(Some(Blinking::Asked));
+                            let _ = std::thread::Builder::new().name("which one".into()).spawn(
+                                move || {
+                                    let r =
+                                        hidfi_agent::session::blink(&*http, &url, &id, &key, on);
+                                    let wait = if r.is_ok() && !on { 0 } else { BLINK_SHOWN };
+                                    put(Some(r.map_or_else(Blinking::No, |()| Blinking::On)));
+                                    std::thread::sleep(Duration::from_secs(wait));
+                                    put(None);
+                                },
+                            );
+                        }
+                        (_, None, _) => put(Some(Blinking::No(
+                            "Pair this HID-Fi with this computer first.".into(),
+                        ))),
+                        _ => put(Some(Blinking::No("It cannot be reached now.".into()))),
+                    }
                 }
             }
             Ok(Cmd::FactoryReset(mac)) => {

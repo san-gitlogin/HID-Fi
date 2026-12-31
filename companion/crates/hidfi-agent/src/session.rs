@@ -661,6 +661,32 @@ fn board_uptime(http: &dyn Http, base: &str) -> Option<Duration> {
     v.get("uptime_sec")?.as_u64().map(Duration::from_secs)
 }
 
+/// "Which one is this?": the light of a paired board blinks. Asked beside the session, so that nothing waits for it; the board
+/// may be on this computer's USB or in another room.
+pub fn blink(http: &dyn Http, base: &str, id: &str, key: &PairKey, on: bool) -> Result<(), String> {
+    let away =
+        || "It does not answer now. Is it on, and on the same WiFi as this computer?".to_string();
+    let ask = |r: &Request| -> Result<RawReply, String> {
+        let url = format!("{}/api/companion", base.trim_end_matches('/'));
+        let (code, body) = http.post_json(&url, &r.to_body()).map_err(|_| away())?;
+        RawReply::parse_http(code, &body).map_err(|e| match e {
+            // A board from before this answers an op it does not know with bad_request.
+            ReplyError::Refused(Refusal::Other(w)) if w == "bad_request" => {
+                "Its firmware cannot blink yet. Update this HID-Fi first.".into()
+            }
+            ReplyError::Refused(_) => "It did not do it. Try again in a moment.".into(),
+            _ => away(),
+        })
+    };
+    let id = id.to_string();
+    let chal = ask(&Request::Chal { id: id.clone() })?
+        .challenge()
+        .map_err(|_| away())?;
+    let chal = hex::encode(chal);
+    let mac = hex::encode(pairing::blink_mac(key, &id, on, &chal));
+    ask(&Request::Blink { id, on, chal, mac }).map(|_| ())
+}
+
 #[cfg(test)]
 mod via_tests {
     use super::local_addr_toward;

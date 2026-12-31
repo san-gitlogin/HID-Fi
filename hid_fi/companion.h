@@ -559,6 +559,30 @@ static void compName(const JsonDocument& in, uint32_t ip) {
     compReply(200, d);
 }
 
+// "Which one is this?": its light blinks for 10 s ("blink|<id>|<1 or 0>|<chal>", HMAC with the pairing key). Changes nothing else.
+void findMe(bool on);
+static void compBlink(const JsonDocument& in) {
+    uint8_t id[16], chal[16], mac[32], want[32];
+    const char* ch = in["chal"] | "";
+    const bool on = in["on"] | false;
+    if (!comp_hex_parse(in["id"] | "", id, 16) || !comp_hex_parse(ch, chal, 16) || !comp_hex_parse(in["mac"] | "", mac, 32)) {
+        compRefuse(400, "bad_request", "Malformed request"); return;
+    }
+    int i = compFindPaired(id);
+    if (i < 0) { compRefuse(404, "unknown_pc", "This computer is not paired"); return; }
+    CompPaired& c = compPaired[i];
+    if (!compChalTake(c, chal)) { compRefuse(401, "stale_chal", "Ask for a new challenge"); return; }
+    char idh[33]; comp_hex(id, 16, idh);
+    String msg = String("blink|") + idh + (on ? "|1|" : "|0|") + ch;
+    if (comp_hmac(c.key, msg.c_str(), want) != 0 || !comp_ct_equal(want, mac, 32)) {
+        compRefuse(401, "bad_mac", "The request proof is wrong"); return;
+    }
+    findMe(on);
+    JsonDocument d;
+    d["status"] = "ok"; d["reply"] = "blink";
+    compReply(200, d);
+}
+
 // D-56: the layout of the computer this board's USB cable is in, read by its Companion: "keys|<id>|<table>|<name as
 // hex>|<chal>", HMAC with the pairing key. An empty table: it types like a US keyboard. The Companion sends it only for
 // a board it sees on its own USB; here the cable must have been in for a moment, so a late message from the computer the
@@ -670,6 +694,7 @@ void handleCompanionHttp() {
     else if (!strcmp(op, "keys"))   compKeys(in);           // D-56: the computer's keyboard layout
     else if (!strcmp(op, "home"))   compHome(in);           // Minis: this board becomes part of a home
     else if (!strcmp(op, "name"))   compName(in, ip);       // a name people recognise
+    else if (!strcmp(op, "blink"))  compBlink(in);          // which one is this?
     else if (!strcmp(op, "reset"))  compReset(in, ip);      // docs/FACTORY_RESET.md
     else if (!strcmp(op, "reset_request")) compResetRequest(in, ip);
     else if (!strcmp(op, "reset_request_status")) compResetRequestStatus(in, ip);
