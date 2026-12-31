@@ -11,7 +11,7 @@ import subprocess
 
 import pytest
 
-from support import paths
+from support import paths, spoken
 
 pytestmark = pytest.mark.ui
 
@@ -42,7 +42,7 @@ def heard(tmp_path_factory):
               if x and (paths.REPO / x / "models" / "ggml-base.en.bin").exists()), None)
     if not d:
         pytest.skip("needs the speech model (HIDFI_STT_MODEL_DIR)")
-    voices = subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout
+    voices = spoken.say("-v", "?")
     missing = [v for v in VOICES if not re.search(rf"^{v}\s", voices, re.M)]
     if missing:
         pytest.skip(f"macOS voices not installed: {missing}")
@@ -55,7 +55,7 @@ def heard(tmp_path_factory):
         for i, ph in enumerate(phrases):
             for v in VOICES:
                 f = tmp / f"{kind}_{v}_{i}.wav"
-                subprocess.run(["say", "-v", v, "-o", str(f), "--data-format=LEI16@16000", ph], check=True)
+                spoken.say("-v", v, "-o", f, "--data-format=LEI16@16000", ph)
                 files[str(f)] = ph
     silence = tmp / "silence.wav"
     import wave

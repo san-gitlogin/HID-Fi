@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from support import mini_bench as mb
-from support import paths
+from support import paths, spoken
 
 pytestmark = pytest.mark.perf
 RATE = 16000
@@ -49,7 +49,7 @@ def judge(tmp_path_factory):
             parts = []
             for t in filter(None, [call, text]):
                 f = here / f"{i}-{len(parts)}.wav"
-                subprocess.run(["say", "-v", voice, "-r", str(pace), "--file-format=WAVE", f"--data-format=LEI16@{RATE}", "-o", str(f), t], check=True)
+                spoken.say("-v", voice, "-r", pace, "--file-format=WAVE", f"--data-format=LEI16@{RATE}", "-o", f, t)
                 b = f.read_bytes()
                 x = np.frombuffer(b[b.index(b"data") + 8:][:len(b) // 2 * 2 - 200], np.int16).astype(float)
                 loud = np.nonzero(np.abs(x) > .02 * np.abs(x).max())[0]

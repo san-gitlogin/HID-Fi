@@ -19,7 +19,7 @@ import wave
 
 import pytest
 
-from support import paths  # noqa: F401
+from support import paths, spoken  # noqa: F401
 
 
 # The voice server fixture (`server`) lives in conftest.py, shared with test_voice_cases.py.
@@ -174,7 +174,7 @@ def test_recognition_is_fast_enough_to_feel_instant(pw, server):
     times = []
     for i, ph in enumerate(["show me my IP address"] + phrases):
         wav = audio / f"p{i}.wav"
-        subprocess.run(["say", "-o", str(wav), "--data-format=LEI16@16000", ph], check=True)
+        spoken.say("-o", wav, "--data-format=LEI16@16000", ph)
         t = time.perf_counter()
         text = post(f"/voice/stt?s={s}", wav.read_bytes(), "audio/wav")["text"]
         took = time.perf_counter() - t

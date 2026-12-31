@@ -19,7 +19,7 @@ import threading
 import time
 from pathlib import Path
 
-from support import paths
+from support import paths, spoken
 
 APP = paths.REPO / "companion" / "target" / "debug" / "examples" / "hw_app"
 MODEL = Path.home() / "Library/Application Support/HID-Fi Companion/models/ggml-base.en.bin"
@@ -45,7 +45,7 @@ def speech(text, voice):
     import numpy as np
     with tempfile.TemporaryDirectory() as d:
         f = Path(d, "a.wav")
-        subprocess.run(["say", "-v", voice, "--file-format=WAVE", "--data-format=LEI16@16000", "-o", str(f), text], check=True)
+        spoken.say("-v", voice, "--file-format=WAVE", "--data-format=LEI16@16000", "-o", f, text)
         b = f.read_bytes()
     at = b.index(b"data") + 8
     x = np.frombuffer(b[at:at + (len(b) - at) // 2 * 2], np.int16).astype(np.float32)

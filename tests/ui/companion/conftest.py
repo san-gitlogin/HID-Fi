@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from support import paths, window_contract
+from support import paths, spoken, window_contract
 
 PAGE = paths.REPO / "companion" / "crates" / "hidfi-companion" / "src" / "window.html"
 STATES_FILE = paths.TESTS / "golden" / "companion_window_states.tsv"
@@ -230,7 +230,7 @@ def server(tmp_path_factory):
     p = subprocess.Popen([str(EXE), str(home)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     port = int(p.stdout.readline().split()[1])
     audio = tmp_path_factory.mktemp("audio")
-    subprocess.run(["say", "-o", str(audio / "ip.wav"), "--data-format=LEI16@44100", "show me my IP address"], check=True)
+    spoken.say("-o", audio / "ip.wav", "--data-format=LEI16@44100", "show me my IP address")
     with wave.open(str(audio / "silence.wav"), "wb") as w:
         w.setnchannels(1), w.setsampwidth(2), w.setframerate(16000), w.writeframes(b"\0\0" * 48000)
     yield port, audio

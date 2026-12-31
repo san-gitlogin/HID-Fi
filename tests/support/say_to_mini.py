@@ -2,6 +2,7 @@
 
 say_to_mini.py <volume> <seconds after> "<voice>|<text>" ... : says it, and what the Companion made of it. Volume is always put back."""
 import subprocess,sys,time,signal,os,re
+import spoken
 osa=lambda c:subprocess.run(["osascript","-e",c],capture_output=True,text=True).stdout.strip()
 LOG=os.path.expanduser("~/Library/Application Support/HID-Fi Companion/companion.log")
 v0,m0=osa("output volume of (get volume settings)"),osa("output muted of (get volume settings)")
@@ -12,7 +13,7 @@ try:
     for s in sys.argv[3:]:
         v,t=s.split("|"); at=os.path.getsize(LOG); f0=front()
         if t.endswith((".wav",".aiff")): subprocess.run(["afplay",t])
-        else: subprocess.run(["say","-v",v,t])
+        else: spoken.say("-v",v,t)
         t0=time.time(); got=[]
         while time.time()-t0<float(sys.argv[2]):
             with open(LOG) as f:
