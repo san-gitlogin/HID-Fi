@@ -18,8 +18,8 @@ use wry::WebViewBuilder;
 /// The narrowest the window can be made (panel.rs).
 const NARROW: f64 = 380.0;
 
-const INIT: &str = "window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));\
-addEventListener('DOMContentLoaded',()=>setTimeout(()=>window.ipc.postMessage('ready'),50));";
+// It begins when the page itself says "ready", as the app does (D-87): a page that never says so draws nothing here either.
+const INIT: &str = "window.__errs=[];addEventListener('error',e=>__errs.push(String(e.message)));";
 
 const PASS: &str = r#"(async () => {
  const STATES = __STATES__, PASS = __PASS__; const res = {fits: [], engine: navigator.userAgent};
