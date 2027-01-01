@@ -1,11 +1,11 @@
 """The voice page against the cases in docs/TEST_PLAN_VOICE.md - in Chromium AND WebKit (Safari's engine).
 
-The real Companion voice server (TLS, sessions, whisper base.en), the real page. The microphone is faked
+The real Companion voice server (TLS, sessions, the real speech engine), the real page. The microphone is faked
 inside the page, the same way in both engines: getUserMedia returns a stream played from a real recording
 (macOS `say`) through Web Audio, or rejects with the error a phone gives (denied, no microphone, busy).
 An "old Safari" profile removes what older iOS lacks. The plan's case ID is in each test's name.
 
-Needs the speech model (HIDFI_STT_MODEL_DIR) and macOS `say`; skips saying which is missing.
+Needs macOS `say`; skips without it.
 """
 import base64
 import contextlib
@@ -361,15 +361,15 @@ def test_U2_companion_gone_says_so_and_keeps_the_recording(pw, server, speech, e
         b.close()
 
 
-def test_U3_model_still_downloading_is_said(pw, server, speech, engine_name):
+def test_U3_a_fault_of_the_speech_engine_is_said(pw, server, speech, engine_name):
     port, _ = server
     with _shared(pw) as p:
         b, ctx, pg, _, _ = _page(p, engine_name, port, speech)
         pg.route("**/voice/stt*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
-            {"error": "voice is getting ready: the speech model (148 MB) is downloading once - try again in a minute"})))
+            {"error": "recognition: the speech engine failed"})))
         _tap(pg); time.sleep(1.5); _tap(pg)
-        _until(pg, "/getting ready/.test(document.getElementById('state').textContent)", 15000)
-        assert not pg.locator("#resend").is_hidden() or True
+        _until(pg, "/speech engine failed/.test(document.getElementById('state').textContent)", 15000)
+        assert not pg.locator("#talk").is_disabled(), "the next recording can be made"
         b.close()
 
 

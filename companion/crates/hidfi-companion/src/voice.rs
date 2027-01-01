@@ -1,64 +1,32 @@
-//! Voice on this computer (D-36): the speech model and the HTTPS identity the voice page needs.
+//! Voice on this computer (D-36, D-90): the speech engine and the HTTPS identity the voice page needs.
 //!
-//! The model (whisper base.en, 148 MB, MIT) is fetched once into the app's folder and checked
-//! against its SHA-256 before it is ever loaded; it then recognises a spoken command in about
-//! 130 ms on the M3 Pro (measured), offline. The certificate is made once and kept, so a phone
-//! accepts it once.
+//! The engine and its model are part of this program (crate `hidfi-stt`): nothing is fetched, and it works without the internet.
+//! It is loaded when somebody speaks (a tenth of a second) and let go when nobody has spoken for a while. The certificate is made
+//! once and kept, so a phone accepts it once.
 
 use hidfi_stream::voice::{Recognise, Voice};
-use std::path::{Path, PathBuf};
+use hidfi_stt::{Finder, Stt, SttError};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-/// whisper.cpp's base.en, as published by its author (ggerganov/whisper.cpp on Hugging Face).
-pub const MODEL_NAME: &str = "ggml-base.en.bin";
-pub const MODEL_URL: &str =
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin";
-pub const MODEL_SHA256: &str = "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002";
-const MODEL_CAP: usize = 200 * 1024 * 1024;
+/// So long after the last word the engine is let go: its 120 MB are of more use to somebody else then.
+const REST: Duration = Duration::from_secs(600);
 
-/// Where the model is kept: in the app's own folder.
-pub fn model_path(dir: &Path) -> PathBuf {
-    dir.join("models").join(MODEL_NAME)
-}
-
-const MODEL_LEN: u64 = 147_964_211;
-/// Is there a file that can be the model? A look that costs nothing: [`model_ok`] reads all of it.
-pub fn model_there(path: &Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|m| m.len() == MODEL_LEN)
-}
-/// The model, checked: `true` when the file there is exactly the published one. A piece at a time: it is 148 MB. Never on the
-/// thread that starts the app (it took most of the start, 2026-12-31).
-pub fn model_ok(path: &Path) -> bool {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    let Ok(mut f) = std::fs::File::open(path) else {
-        return false;
-    };
-    let (mut h, mut b) = (Sha256::new(), vec![0u8; 1 << 20]);
-    loop {
-        match f.read(&mut b) {
-            Ok(0) => return hex::encode(h.finalize()) == MODEL_SHA256,
-            Ok(n) => h.update(&b[..n]),
-            Err(_) => return false,
+/// Up to v6.0 the speech model was a download of 148 MB in the app's folder. Nothing reads it any more.
+pub fn clear_old_model(dir: &Path) {
+    let d = dir.join("models");
+    for f in [
+        "ggml-base.en.bin",
+        "ggml-base.en.part",
+        "speech-finder-5.1.2.bin",
+    ] {
+        if std::fs::remove_file(d.join(f)).is_ok() {
+            log::info!("voice: the old speech model {f} is gone, this version has its own");
         }
     }
-}
-
-/// Fetches the model once (background), checked before it is kept.
-pub fn fetch_model(dir: &Path, fetch: &dyn crate::updates::Fetch) -> Result<PathBuf, String> {
-    let path = model_path(dir);
-    if model_ok(&path) {
-        return Ok(path);
-    }
-    let bytes = fetch.get(MODEL_URL, MODEL_CAP)?;
-    if hidfi_core::sha256_hex(&bytes) != MODEL_SHA256 {
-        return Err("the speech model did not match its published checksum".into());
-    }
-    std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-    Ok(path)
+    let _ = std::fs::remove_file(dir.join("speech-finder-5.1.2.bin"));
+    let _ = std::fs::remove_dir(d); // only when nothing else is in it
 }
 
 /// This computer's HTTPS identity for the voice page, made once and kept (key file 0600).
@@ -93,63 +61,89 @@ pub fn tls_config(dir: &Path) -> Result<Arc<rustls::ServerConfig>, String> {
     Ok(Arc::new(cfg))
 }
 
-type Kept = Arc<Mutex<Option<hidfi_stt::Stt>>>;
-/// One speech model for the whole app, 150 MB: a phone and a Mini take turns.
-fn kept(path: &Path) -> Kept {
-    static ALL: Mutex<Vec<(PathBuf, Kept)>> = Mutex::new(Vec::new());
-    let mut a = ALL.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(k) = a.iter().find(|k| k.0 == path) {
-        return k.1.clone();
-    }
-    let k = Kept::default();
-    a.push((path.into(), k.clone()));
-    k
+/// One engine for the whole app: a phone and two Minis may speak at the same time.
+struct Kept {
+    now: Mutex<Option<(Arc<Stt>, Instant)>>,
+    rest: Duration,
 }
-/// `f` with the model, loaded on first use and kept (loading takes a few seconds once).
-fn with<T>(
-    path: &Path,
-    engine: &Kept,
-    f: impl FnOnce(&hidfi_stt::Stt) -> Result<T, hidfi_stt::SttError>,
-) -> Result<T, String> {
-    let mut e = engine.lock().unwrap_or_else(|e| e.into_inner());
-    if e.is_none() {
-        if !path.exists() {
-            return Err("voice is getting ready: the speech model (148 MB) is downloading once - try again in a minute".into());
+static KEPT: Kept = Kept::new(REST);
+impl Kept {
+    const fn new(rest: Duration) -> Kept {
+        Kept {
+            now: Mutex::new(None),
+            rest,
         }
-        *e = Some(hidfi_stt::Stt::load(path).map_err(|e| e.to_string())?);
     }
-    f(e.as_ref().expect("just loaded")).map_err(|e| e.to_string())
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(Arc<Stt>, Instant)>> {
+        self.now.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn get(&'static self) -> Result<Arc<Stt>, String> {
+        let mut k = self.lock();
+        if let Some((s, used)) = k.as_mut() {
+            *used = Instant::now();
+            return Ok(s.clone());
+        }
+        let s = Arc::new(Stt::load().map_err(|e| e.to_string())?);
+        *k = Some((s.clone(), Instant::now()));
+        drop(k);
+        // It looks after itself only while there is something to let go
+        let _ = std::thread::Builder::new()
+            .name("voice-rest".into())
+            .spawn(move || loop {
+                std::thread::sleep(self.rest / 4);
+                let mut k = self.lock();
+                match k.as_ref() {
+                    Some((_, used)) if used.elapsed() < self.rest => {}
+                    _ => {
+                        *k = None;
+                        return;
+                    }
+                }
+            });
+        Ok(s)
+    }
+    fn with<T>(&'static self, f: impl FnOnce(&Stt) -> Result<T, SttError>) -> Result<T, String> {
+        let s = self.get()?;
+        let r = f(&s);
+        if let Some(k) = self.lock().as_mut() {
+            k.1 = Instant::now();
+        }
+        r.map_err(|e| e.to_string())
+    }
 }
 
 /// Speech to text for the dashboard's recordings.
-pub fn recogniser(dir: &Path) -> Recognise {
-    let path = model_path(dir);
-    let engine = kept(&path);
-    Arc::new(move |wav: &[u8]| {
+pub fn recogniser() -> Recognise {
+    Arc::new(|wav: &[u8]| {
         let pcm = hidfi_stt::wav_to_pcm(wav).map_err(|e| e.to_string())?;
-        with(&path, &engine, |s| s.transcribe(&pcm))
+        KEPT.with(|s| s.transcribe(&pcm))
     })
 }
 
-/// The same model for what is said at a Mini.
-pub fn for_minis(dir: &Path) -> crate::minis::Engines {
-    struct Real(PathBuf, Kept, hidfi_stt::Vad);
-    impl hidfi_mini::judge::Engine for Real {
+/// The same for what is said at a Mini.
+pub fn for_minis() -> crate::minis::Engines {
+    use hidfi_mini::judge::{Engine, Word};
+    struct Real(Finder);
+    impl Engine for Real {
         fn spoken(&mut self, pcm: &[f32]) -> Vec<(f32, f32)> {
-            self.2.spoken(pcm).unwrap_or_else(|e| {
+            self.0.spoken(pcm).unwrap_or_else(|e| {
                 log::warn!("Minis: {e}");
                 vec![]
             })
         }
-        fn write(&mut self, pcm: &[f32], hint: &str) -> String {
-            with(&self.0, &self.1, |s| s.hear(pcm, hint)).unwrap_or_else(|e| {
+        fn write(&mut self, pcm: &[f32], names: &[String]) -> Vec<Word> {
+            let w = KEPT.with(|s| s.hear(pcm, names)).unwrap_or_else(|e| {
                 log::warn!("Minis: {e}");
-                String::new()
-            })
+                vec![]
+            });
+            let (w, word) = (w.into_iter(), |w: hidfi_stt::Word| Word {
+                text: w.text,
+                from: w.from,
+                to: w.to,
+            });
+            w.map(word).collect()
         }
     }
-    let (dir, path) = (dir.to_path_buf(), model_path(dir));
-    let p = path.clone();
     struct Here;
     impl crate::minis::line::Tasks for Here {
         fn begin(&self, board: &str, text: &str) -> Option<u32> {
@@ -175,17 +169,10 @@ pub fn for_minis(dir: &Path) -> crate::minis::Engines {
     }
     crate::minis::Engines {
         tasks: Arc::new(Here),
-        ready: Box::new(move || path.exists()),
-        make: Box::new(move || {
-            let k = kept(&p);
-            let v = hidfi_stt::Vad::new(&dir)
-                .map_err(|e| log::warn!("Minis: {e}"))
-                .ok()?;
-            // Load it now: the first sentence should not wait for it
-            with(&p, &k, |_| Ok(()))
-                .map_err(|e| log::warn!("Minis: {e}"))
-                .ok()?;
-            Some(Box::new(Real(p.clone(), k, v)) as Box<dyn hidfi_mini::judge::Engine>)
+        ready: Box::new(|| true),
+        make: Box::new(|| {
+            let f = Finder::new().map_err(|e| log::warn!("Minis: {e}")).ok()?;
+            Some(Box::new(Real(f)) as Box<dyn Engine>)
         }),
     }
 }
@@ -194,7 +181,7 @@ pub fn for_minis(dir: &Path) -> crate::minis::Engines {
 pub fn setup(dir: &Path, name: &str) -> Result<Voice, String> {
     Ok(Voice {
         tls: tls_config(dir)?,
-        recognise: recogniser(dir),
+        recognise: recogniser(),
         name: name.to_string(),
     })
 }
@@ -229,26 +216,49 @@ mod tests {
     }
 
     #[test]
-    fn a_model_that_is_not_the_published_one_is_never_used() {
-        struct Bad;
-        impl crate::updates::Fetch for Bad {
-            fn get(&self, _: &str, _: usize) -> Result<Vec<u8>, String> {
-                Ok(b"not the model".to_vec())
-            }
+    fn the_old_model_goes_and_nothing_else_does() {
+        let d = tempfile::tempdir().unwrap();
+        let m = d.path().join("models");
+        std::fs::create_dir(&m).unwrap();
+        for f in [
+            "ggml-base.en.bin",
+            "speech-finder-5.1.2.bin",
+            "my own notes.txt",
+        ] {
+            std::fs::write(m.join(f), "x").unwrap();
         }
-        let d = std::env::temp_dir().join(format!("hidfi-voice-m-{}", std::process::id()));
-        assert!(fetch_model(&d, &Bad).unwrap_err().contains("checksum"));
-        assert!(!model_path(&d).exists());
-        let r = recogniser(&d);
-        let silence: Vec<u8> = {
-            let mut v =
-                b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data"
-                    .to_vec();
-            v.extend(&(16000u32 * 2).to_le_bytes());
-            v.extend(vec![0u8; 32000]);
-            v
-        };
-        assert!(r(&silence).unwrap_err().contains("getting ready"));
-        let _ = std::fs::remove_dir_all(&d);
+        std::fs::write(d.path().join("state.json"), "{}").unwrap();
+        clear_old_model(d.path());
+        clear_old_model(d.path());
+        assert!(d.path().join("state.json").exists() && m.join("my own notes.txt").exists());
+        assert_eq!(std::fs::read_dir(&m).unwrap().count(), 1);
+        std::fs::remove_file(m.join("my own notes.txt")).unwrap();
+        clear_old_model(d.path());
+        assert!(!m.exists());
+    }
+
+    /// Loaded when somebody speaks, kept while they do, let go afterwards, and there again the next time.
+    #[test]
+    fn the_engine_is_let_go_when_nobody_speaks() {
+        static K: Kept = Kept::new(Duration::from_secs(4));
+        let quiet = vec![0.0; 16_000];
+        assert!(K.lock().is_none());
+        let begun = Instant::now();
+        while begun.elapsed() < Duration::from_secs(6) {
+            assert_eq!(K.with(|s| s.transcribe(&quiet)), Ok(String::new()));
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(K.lock().is_some(), "somebody is still speaking");
+        }
+        let end = Instant::now() + Duration::from_secs(20);
+        while K.lock().is_some() {
+            assert!(Instant::now() < end, "it is never let go");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(K.with(|s| s.transcribe(&quiet)), Ok(String::new()));
+    }
+
+    #[test]
+    fn a_recording_that_is_none_is_said_so() {
+        assert!(recogniser()(b"hello").unwrap_err().contains("not a WAV"));
     }
 }

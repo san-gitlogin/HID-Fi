@@ -174,15 +174,11 @@ pub fn all() -> Vec<(&'static str, View)> {
     v.board = BoardState::NotPluggedIn { elsewhere: 0 };
     v.com_only = 1;
     states.push(("com-port-only", v));
-    // D-36: voice getting ready (the model downloading once) and not available
-    let mut v = view(vec![]);
-    v.board = BoardState::NotPluggedIn { elsewhere: 0 };
-    v.voice = crate::service::VoiceState::Preparing;
-    states.push(("voice-preparing", v));
+    // D-36: voice not available
     let mut v = view(vec![]);
     v.board = BoardState::NotPluggedIn { elsewhere: 0 };
     v.voice = crate::service::VoiceState::Unavailable(
-        "the speech model could not be downloaded (offline)".into(),
+        "its secure page could not start (no space left)".into(),
     );
     states.push(("voice-unavailable", v));
 

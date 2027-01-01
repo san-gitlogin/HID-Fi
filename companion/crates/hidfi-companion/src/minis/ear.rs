@@ -285,10 +285,14 @@ impl Names<'_> {
     }
 }
 impl Sense for Names<'_> {
-    fn names(&mut self) -> String {
-        // The home's own names last: a speech model minds the end of a long hint
-        let home = self.house.as_mut().map(|h| h.names()).unwrap_or_default();
-        format!("{} {home}", computer_words())
+    fn names(&mut self) -> Vec<String> {
+        // Of a big home, what is in this room first: that is what people talk about here
+        let mut l = self.house.as_mut().map(|h| h.names()).unwrap_or_default();
+        let room = self.room.to_lowercase();
+        l.sort_by_key(|n| room.is_empty() || !n.contains(&room));
+        l.truncate(OF_HOME);
+        l.extend_from_slice(common_words());
+        l
     }
     fn ready(&mut self, t: &str) -> f32 {
         if self.asks && !plain(t).is_empty() && plain(t).len() <= 3 {
@@ -304,24 +308,43 @@ impl Sense for Names<'_> {
         (may && a.iter().any(|x| x["is"] == "confirm")).then(|| "?".to_string())
     }
 }
-/// What people ask a computer for, and the names of the programs here: without them "open Chrome" was written "open front". No verbs:
-/// a whole request in the hint would look like the model repeating its hint (judge.rs `echo`).
-fn computer_words() -> &'static str {
-    static W: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+/// So many names of a home; the engine takes 64 in all.
+const OF_HOME: usize = 30;
+/// What people ask a computer and a home for, and the names of the programs here: without them "open Chrome" was written "open front".
+fn common_words() -> &'static [String] {
+    static W: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     W.get_or_init(|| {
-        let mut apps: Vec<String> = ["Chrome", "Safari", "Firefox", "Mail", "Spotify", "WhatsApp", "YouTube"]
+        let say = [
+            "turn on",
+            "turn off",
+            "turn everything off",
+            "set the",
+            "set a timer",
+            "open the",
+            "close the",
+            "downloads folder",
+        ];
+        let mut w: Vec<String> = say
+            .into_iter()
+            .chain([
+                "Chrome",
+                "Safari",
+                "Firefox",
+                "Mail",
+                "Spotify",
+                "WhatsApp",
+                "YouTube",
+                "calculator",
+                "screenshot",
+            ])
             .map(String::from)
-            .to_vec();
+            .collect();
         for n in programs(std::path::Path::new("/Applications")) {
-            if !apps.iter().any(|a| n.contains(a.as_str())) {
-                apps.push(n);
+            if !w.iter().any(|a| n.contains(a.as_str())) {
+                w.push(n);
             }
         }
-        apps.truncate(24);
-        format!(
-            "On the computer: {}, calculator, music, volume, screenshot, downloads folder, note, timer, weather, recipe, battery.",
-            apps.join(", ")
-        )
+        w
     })
 }
 /// The programs in a folder, by names that can be said: letters, at most three words. None where there is no such folder.

@@ -139,7 +139,7 @@ fn a_person_changes_things_and_is_told_what_is_wrong() {
         h.shortcut(1, 1, 3, "CTRL+M"),
         Err("that is no button".into())
     );
-    assert!(h.names().contains("lamp"));
+    assert_eq!(h.names(), ["lamp", "hall lamp", "hall"]);
     assert_eq!(h.acts("Hall", "Turn on the lamp.")[0]["value"], 100);
     assert_eq!(
         h.acts("Hall", "Do not turn on the lamp.")
@@ -240,8 +240,9 @@ fn no_key_in_any_answer() {
     );
     let p = h.plain();
     let home_key = &p[8..40];
-    let mut all =
-        h.list().to_string() + &h.names() + &h.acts("Hall", "turn on the light").to_string();
+    let mut all = h.list().to_string()
+        + &h.names().concat()
+        + &h.acts("Hall", "turn on the light").to_string();
     all.make_ascii_lowercase();
     assert!(
         !all.contains(&hex::encode(&home_key[..6])),

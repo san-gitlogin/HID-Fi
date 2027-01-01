@@ -68,17 +68,14 @@ impl Engine for Ear {
         }
         out
     }
-    /// Hearing nothing, it says its hint, as the real one does.
-    fn write(&mut self, x: &[f32], hint: &str) -> String {
-        self.writes.push(hint.to_string());
-        let r = self.runs(x);
-        if r.is_empty() {
-            return hint.split(['?', '.']).next().unwrap_or("").to_string();
-        }
-        r.iter()
-            .map(|q| self.words[q.2])
-            .collect::<Vec<_>>()
-            .join(" ")
+    fn write(&mut self, x: &[f32], names: &[String]) -> Vec<Word> {
+        self.writes.push(names.join(", "));
+        let word = |r: (usize, usize, usize)| Word {
+            text: self.words[r.2].into(),
+            from: r.0 as f32 / RATE as f32,
+            to: r.1 as f32 / RATE as f32,
+        };
+        self.runs(x).into_iter().map(word).collect()
     }
 }
 #[derive(Default)]
@@ -86,8 +83,8 @@ struct Home {
     asks: bool,
 }
 impl Sense for Home {
-    fn names(&mut self) -> String {
-        "names of the home".into()
+    fn names(&mut self) -> Vec<String> {
+        vec!["desk lamp".into(), "hall".into()]
     }
     fn ready(&mut self, t: &str) -> f32 {
         over(t, plain(t).contains(&"light".to_string()))
@@ -197,14 +194,6 @@ fn the_same_sentences_as_in_the_bench() {
     ] {
         assert_eq!(called(t).as_deref(), want, "{t}");
     }
-    let home =
-        "Hi ESP, turn on the light. Commands for a home: lights, curtains, temperature, kitchen.";
-    assert!(
-        echo("Hi ESP, turn on the light.", home)
-            && echo("Hi ESP, kitchen.", home)
-            && !echo("Hi ESP, turn on the lamp.", home)
-            && !echo("Hi ESP", home)
-    );
     for (t, want) in [
         ("Yes.", true),
         ("Yes, please!", true),
@@ -248,7 +237,7 @@ fn a_request_said_straight_on() {
     );
     assert_eq!(
         w.last().unwrap(),
-        "names of the home",
+        "Hi ESP, Hey ESP, ESP, desk lamp, hall",
         "written down with the names of this home"
     );
 }
@@ -310,13 +299,12 @@ fn the_real_call_while_a_false_one_is_open() {
 }
 
 #[test]
-fn a_dream_of_the_model_is_not_a_call() {
+fn silence_is_not_a_call() {
     let (o, w) = talk(vec![], false, FOREVER, &[]);
     assert_eq!(o[0].1, Out::NoCall { place: 50 });
     assert_eq!(
-        w,
-        [HINT, OTHER, HINT, OTHER],
-        "each look was heard again with the other hint"
+        w, ["Hi ESP, Hey ESP, ESP"; 2],
+        "looked at twice, listening for the call"
     );
 }
 
@@ -334,7 +322,7 @@ fn a_question_is_asked_and_only_a_clear_yes_counts() {
         assert_eq!(
             w.last().unwrap(),
             "",
-            "no hint: it would be heard in the silence"
+            "an answer is heard without any names"
         );
     }
     let (o, _) = talk(
@@ -372,20 +360,27 @@ fn talking_without_end_is_ended() {
     assert!((13.9..14.3).contains(&o[0].0), "{}", o[0].0);
 }
 
+/// The call was sure at the first look; at the next one it is written in another way, or not at all. The request is the same.
 #[test]
-fn pauses_are_shortened_and_nothing_of_the_words_is_lost() {
-    let x: Vec<f32> = (0..RATE * 4).map(|i| i as f32).collect();
-    let y = tight(&x, &[(0.5, 1.0), (2.5, 3.0)]);
-    assert!(
-        (y.len() as f32 / RATE as f32 - 2.8).abs() < 0.01,
-        "1.5 s of pause are 0.3 s"
-    );
-    for s in [0.6, 0.99, 2.51, 2.9] {
-        assert!(y.contains(&((s * RATE as f32) as usize as f32)));
+fn a_request_is_not_lost_when_the_call_is_written_otherwise() {
+    let w = |l: &[(&str, f32, f32)]| -> Vec<Word> {
+        l.iter()
+            .map(|w| Word {
+                text: w.0.into(),
+                from: w.1,
+                to: w.2,
+            })
+            .collect()
+    };
+    let rest = [("open", 1.3, 1.5), ("the", 1.5, 1.6), ("door.", 1.6, 2.0)];
+    for call in [
+        &[("Hi", 0.3, 0.5), ("ESP,", 0.5, 1.1)][..],
+        &[("EST,", 0.4, 1.1)],
+        &[("Hi,", 0.2, 0.4), ("Les", 0.4, 0.7), ("P.", 0.7, 1.15)],
+        &[],
+    ] {
+        let all = w(&[call, &rest].concat());
+        assert_eq!(request(&all, 1.0), "open the door.", "{call:?}");
+        assert_eq!(request(&w(call), 1.0), "", "{call:?}");
     }
-    assert_eq!(
-        tight(&x, &[(0.5, 1.0), (1.4, 3.0)]).len(),
-        x.len(),
-        "a short one stays"
-    );
 }

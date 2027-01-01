@@ -102,6 +102,10 @@ class FakeNet:
         self._maybe_down(repo)
         return self.adv.get(repo, [])
 
+    def newest_commit(self, repo):
+        self._maybe_down(repo)
+        return "f" * 40, "2099-01-01"
+
     def osv(self, eco, packages):
         self._maybe_down("osv")
         return {k: v for k, v in self.osv_hits.items() if k in packages}
@@ -284,3 +288,14 @@ windows = { version = "0.61", features = ["x"] }
 name = "not-a-dependency"
 """
     assert dw.crates_in_toml(toml) == {"hex", "sha2", "windows"}
+
+
+def test_the_speech_engine_is_watched_too():
+    """It has no versions: an advisory from before the day of our copy is in it, a later one is open until shown otherwise."""
+    adv = lambda day: {"id": f"GHSA-{day}", "severity": "high", "summary": "s", "published": day, "ranges": ["<= 0.1"], "patched": [""]}  # noqa: E731
+    repo = "dkaraush/tinyasr"
+    r = dw.run(net=FakeNet({repo: [adv("2026-01-01"), adv("2098-01-01")]}), data_dir=None)
+    assert [a["id"] for a in r["advisories"] if a["part"] == "TinyASR"] == ["GHSA-2098-01-01"] and r["exit"] == 1
+    assert next(x for x in r["rows"] if x["part"] == "TinyASR")["latest"] == "fffffff 2099-01-01"
+    r = dw.run(net=FakeNet(down=[repo]), data_dir=None)
+    assert any("TinyASR" in c for c in r["cannot_check"]) and r["exit"] == 2

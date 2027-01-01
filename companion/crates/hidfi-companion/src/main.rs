@@ -87,6 +87,10 @@ fn main() {
         println!("HID-Fi Companion {}", hidfi_companion::handover::VERSION);
         return;
     }
+    if std::env::args().any(|a| a == "--licenses") {
+        println!("{}", hidfi_stt::LICENCES);
+        return;
+    }
     // HIDFI_HOME and HIDFI_NO_AUTOSTART exist for development and tests: a
     // test run must not install a login item or touch the real app folder.
     let dir = std::env::var_os("HIDFI_HOME")

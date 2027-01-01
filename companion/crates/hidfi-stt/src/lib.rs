@@ -1,20 +1,44 @@
-//! Speech to text on this computer, for voice on the dashboard (D-36).
+//! Speech to text on this computer: for the phone's voice page (D-36) and for the Minis.
 //!
-//! The owner: "a home grown app that has that feature work fast ... no depending on anything else to
-//! transcribe". whisper.cpp (MIT) through whisper-rs, built into the Companion; the model file lives
-//! on this computer. Nothing leaves it. On a Mac it runs on the GPU (Metal).
+//! TinyASR (Apache 2.0) does the work: plain Rust, no C++, no GPU, and its model is part of this program. So nothing is
+//! fetched, nothing leaves the computer, and it is ready in a tenth of a second (D-90).
 //!
-//! Whisper makes up words on silence ("thank you", "you") - the owner measured it (2026-10): drop
-//! text that is only filler, and segments the model itself thinks are not speech.
+//! This is the only place that knows the engine. A newer one, or a newer model, is taken with `tools/speech.py update`;
+//! `companion/speech.json` says which one is here (docs/SPEECH.md).
 
-use std::path::Path;
-use whisper_rs::{
-    FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperVadContext,
-    WhisperVadContextParams, WhisperVadParams,
-};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use tinyasr::{Files, Models, Transcription, Vad, VadState};
 
-/// Whisper listens at 16 kHz, mono.
-pub const RATE: u32 = 16_000;
+/// It listens at 16 kHz, mono.
+pub const RATE: u32 = tinyasr::SAMPLE_RATE;
+
+/// Whose work the speech engine is: `hidfi-companion --licenses`.
+pub const LICENCES: &str = concat!(
+    "HID-Fi Companion understands speech with TinyASR and its models, https://github.com/dkaraush/tinyasr, used unchanged.\n",
+    "The models were trained mainly on YODAS v3 (ESPnet, CC BY 3.0), https://huggingface.co/datasets/espnet/yodas3.\n",
+    "It finds where somebody speaks with Silero VAD, MIT License, Copyright (c) 2020-present Silero Team:\n",
+    "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the ",
+    "\"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, ",
+    "distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to ",
+    "the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of ",
+    "the Software. THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE ",
+    "WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE ",
+    "LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN ",
+    "CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.\n\nTinyASR:\n",
+    include_str!("../../../vendor/tinyasr/LICENSE")
+);
+
+const SPEECH: &[u8] = include_bytes!("../models/en.tzf");
+const FINDER: &[u8] = include_bytes!("../models/vad.onnx");
+/// The model knows more languages than this one (docs/SPEECH.md).
+const LANGUAGE: &str = "en";
+/// How much a name that was handed over counts. Measured (docs/SPEECH.md): under 1.5 "Hi ESP" is missed more often, from 3
+/// on names appear that nobody said.
+const NAMES: f32 = 2.0;
+/// The engine takes this many names; the first ones count.
+pub const MOST_NAMES: usize = 64;
+/// A longer recording is cut here: nobody asks a computer for something for two minutes.
+const LONGEST: usize = RATE as usize * 120;
 
 #[derive(Debug)]
 pub enum SttError {
@@ -33,202 +57,156 @@ impl std::fmt::Display for SttError {
     }
 }
 
-/// The words of computer tasks, given to the model as context (never shown, never returned).
-pub const VOCABULARY: &str = "Commands for my computer: open Safari, open Terminal, Wi-Fi, IP address, disk space, \
-DNS servers, port 8080, lock the computer, put the computer to sleep, empty the trash, take a screenshot, \
-check for updates, battery, volume, mute.";
-
-/// ggml's Metal device is taken down by a C++ destructor at exit, and that aborts the whole program while a model is still
-/// loaded (`GGML_ASSERT([rsets->data count] == 0)`): "HID-Fi Companion quit unexpectedly" at every quit after voice was used
-/// (found 2026-12-23 in v4.9). The model lives as long as the app, in threads nobody joins, so it cannot be freed first.
-/// What is registered last runs first: this, right after a load, ends the program before ggml's turn. The exit code is 0.
-#[cfg(target_os = "macos")]
-fn end_before_ggml_does() {
-    extern "C" {
-        fn atexit(f: extern "C" fn()) -> i32;
-        fn _exit(code: i32) -> !;
-    }
-    extern "C" fn end() {
-        use std::io::Write;
-        let _ = std::io::stdout().flush();
-        // SAFETY: ends the process at once; nothing of ours is owed after this point.
-        unsafe { _exit(0) }
-    }
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        // SAFETY: a plain function that lives as long as the program.
-        unsafe { atexit(end) };
-    });
+/// A word with its marks ("light."), and when it was said, in seconds from the beginning of the recording.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub from: f32,
+    pub to: f32,
 }
 
-#[cfg(not(target_os = "macos"))]
-fn end_before_ggml_does() {}
-
-/// The engine prints what it does, and a debug build of it prints every word that it hears (found by bench/s3/app.py of the Mini
-/// project, 2026-12-29). What a person said is in no log and on no screen: nothing it prints goes anywhere.
-fn silent() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(whisper_rs::install_logging_hooks);
-}
-
-pub struct Stt {
-    ctx: WhisperContext,
-}
+/// The engine with its model: about 120 MB while it is loaded. Several may ask it at the same time.
+pub struct Stt(Models);
 
 impl Stt {
-    /// Loads a ggml model file (ggml-base.en.bin ...). Seconds, once; then every recognition is quick.
-    pub fn load(model: &Path) -> Result<Stt, SttError> {
-        silent();
-        let p = model
-            .to_str()
-            .ok_or_else(|| SttError::Model("path is not text".into()))?;
-        let ctx = WhisperContext::new_with_params(p, WhisperContextParameters::default())
-            .map_err(|e| SttError::Model(format!("{e:?}")))?;
-        end_before_ggml_does();
-        Ok(Stt { ctx })
+    pub fn load() -> Result<Stt, SttError> {
+        let f = Files {
+            asr: SPEECH,
+            vad: FINDER,
+        };
+        let mut m = safely(|| Models::load(f))?.map_err(|e| SttError::Model(e.into()))?;
+        // Half the cores, at most 4: the screen stream and the computer's own work keep the rest. More are not faster.
+        m.set_threads(
+            std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4)),
+        );
+        Ok(Stt(m))
     }
 
     /// 16 kHz mono samples (-1..1) to text. Empty when nothing was said.
     pub fn transcribe(&self, pcm: &[f32]) -> Result<String, SttError> {
-        // What people ask a computer for, as a hint to the model (whisper's initial prompt): measured on 80 commands
-        // in four accents (docs/TEST_PLAN_VOICE.md, U9) - "Wi-Fi" stopped being "wife", "open" stopped being "hope".
-        self.run(pcm, VOCABULARY, SamplingStrategy::Greedy { best_of: 1 })
+        let all: Vec<String> = self.hear(pcm, &[])?.into_iter().map(|w| w.text).collect();
+        Ok(all.join(" "))
     }
 
-    /// The same with a hint of the caller's (empty: none), looking harder: for a Mini, where "Hi ESP" has to be told from
-    /// what only sounds like it (the Mini project's E14).
-    pub fn hear(&self, pcm: &[f32], hint: &str) -> Result<String, SttError> {
-        self.run(
-            pcm,
-            hint,
-            SamplingStrategy::BeamSearch {
-                beam_size: 5,
-                patience: -1.0,
-            },
-        )
-    }
-
-    fn run(&self, pcm: &[f32], hint: &str, how: SamplingStrategy) -> Result<String, SttError> {
-        if pcm.len() < (RATE as usize) / 4 {
-            return Ok(String::new()); // under 0.25 s: a tap, not words
+    /// The same, listening for these names and phrases in particular: what only this home or this computer has.
+    pub fn hear(&self, pcm: &[f32], names: &[String]) -> Result<Vec<Word>, SttError> {
+        if pcm.len() < RATE as usize / 4 {
+            return Ok(vec![]); // under 0.25 s: a tap, not words
         }
-        let mut st = self
-            .ctx
-            .create_state()
-            .map_err(|e| SttError::Run(format!("{e:?}")))?;
-        let mut p = FullParams::new(how);
-        p.set_language(Some("en"));
-        p.set_no_context(true); // condition_on_previous_text=False: no carried-over hallucination
-        p.set_single_segment(false);
-        p.set_print_progress(false);
-        p.set_print_realtime(false);
-        p.set_print_timestamps(false);
-        p.set_print_special(false);
-        p.set_suppress_blank(true);
-        p.set_no_speech_thold(0.6);
-        if !hint.is_empty() {
-            p.set_initial_prompt(hint);
-        }
-        // Half the cores, at most 4: the screen stream and the computer's own work keep the rest (the voice
-        // flow map, U6). Measured on the M3 Pro: base.en stays ~130 ms per command.
-        p.set_n_threads(
-            std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4)) as i32,
-        );
-        st.full(p, pcm)
-            .map_err(|e| SttError::Run(format!("{e:?}")))?;
-        let mut words = Vec::new();
-        for seg in st.as_iter() {
-            let t = seg
-                .to_str_lossy()
-                .map_err(|e| SttError::Run(format!("{e:?}")))?;
-            let t = t.trim();
-            if !t.is_empty() && !is_filler(t) {
-                words.push(t.to_string());
+        let x = clean(pcm);
+        let names: Vec<&str> = names.iter().take(MOST_NAMES).map(String::as_str).collect();
+        let all = safely(|| {
+            let mut t = Transcription::new(&self.0, LANGUAGE, tinyasr::DEFAULT_BEAM)?;
+            t.set_context_phrases(&names, NAMES);
+            t.push(&x);
+            t.finish();
+            let mut all: Vec<Word> = vec![];
+            for w in t.by_ref().flatten() {
+                match all.last_mut() {
+                    Some(l) if w.join => {
+                        l.text += &w.text;
+                        l.to = w.end;
+                    }
+                    _ => all.push(Word {
+                        text: w.text,
+                        from: w.start,
+                        to: w.end,
+                    }),
+                }
             }
-        }
-        Ok(words
-            .join(" ")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" "))
+            Ok::<_, String>(all)
+        })?
+        .map_err(SttError::Run)?;
+        Ok(said(all))
     }
+}
+
+/// A fault in the engine is an error of this one sentence, never the end of the app.
+fn safely<T>(f: impl FnOnce() -> T) -> Result<T, SttError> {
+    catch_unwind(AssertUnwindSafe(f)).map_err(|_| SttError::Run("the speech engine failed".into()))
+}
+
+/// Only sound: a number that is none would stay in the engine's memory of this recording.
+fn clean(pcm: &[f32]) -> Vec<f32> {
+    pcm.iter()
+        .take(LONGEST)
+        .map(|v| {
+            if v.is_finite() {
+                v.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            }
+        })
+        .collect()
+}
+
+/// What was said, or nothing: a sound of thinking is no request. "..." means that the person may go on; here they are done.
+fn said(mut all: Vec<Word>) -> Vec<Word> {
+    if let Some(l) = all.last_mut() {
+        let t = l.text.trim_end_matches("...").trim_end_matches('…').len();
+        l.text.truncate(t);
+    }
+    all.retain(|w| w.text.chars().any(char::is_alphanumeric) || w.text == "%");
+    let thinks = |w: &Word| {
+        let k = w.text.to_lowercase();
+        let k = k.trim_matches(|c: char| !c.is_alphanumeric());
+        matches!(k, "uh" | "um" | "hmm" | "mm" | "mhm")
+    };
+    if all.iter().all(thinks) {
+        all.clear();
+    }
+    all
 }
 
 /// Where somebody speaks (Silero VAD): by loudness alone a sentence in a real room never ends, a soft voice is only 5 to 12 dB
-/// above it (the Mini project's E20). Small and quick: its model is part of the program.
-pub struct Vad(WhisperVadContext);
-const VAD_MODEL: &[u8] = include_bytes!("../models/ggml-silero-v5.1.2.bin");
+/// above it (the Mini project's E20).
+pub struct Finder(Vad);
 
-impl Vad {
-    /// `dir`: where the model is put for the engine, which only reads files.
-    pub fn new(dir: &Path) -> Result<Vad, SttError> {
-        silent();
-        let p = dir.join("speech-finder-5.1.2.bin");
-        let bad = |e: &dyn std::fmt::Display| SttError::Model(e.to_string());
-        if std::fs::read(&p).ok().as_deref() != Some(VAD_MODEL) {
-            let tmp = p.with_extension("tmp");
-            std::fs::write(&tmp, VAD_MODEL).map_err(|e| bad(&e))?;
-            std::fs::rename(&tmp, &p).map_err(|e| bad(&e))?;
-        }
-        let path = p
-            .to_str()
-            .ok_or_else(|| SttError::Model("path is not text".into()))?;
-        let mut c = WhisperVadContextParams::new();
-        c.set_n_threads(1);
-        c.set_use_gpu(false);
-        WhisperVadContext::new(path, c)
-            .map(Vad)
-            .map_err(|e| SttError::Model(format!("{e:?}")))
+impl Finder {
+    pub fn new() -> Result<Finder, SttError> {
+        safely(|| Vad::from_onnx(FINDER))?
+            .map(Finder)
+            .map_err(|e| SttError::Model(e.into()))
     }
     /// From and to, in seconds.
-    pub fn spoken(&mut self, pcm: &[f32]) -> Result<Vec<(f32, f32)>, SttError> {
-        if pcm.len() < RATE as usize / 10 {
-            return Ok(Vec::new());
+    pub fn spoken(&self, pcm: &[f32]) -> Result<Vec<(f32, f32)>, SttError> {
+        /// Samples it looks at together (32 ms).
+        const LOOK: usize = 512;
+        /// It begins above ON and ends below OFF: a voice does not end at every soft letter.
+        const ON: f32 = 0.5;
+        const OFF: f32 = 0.35;
+        /// A shorter silence is part of the speech, a shorter sound is none.
+        const SILENCE: f32 = 0.1;
+        const SOUND: f32 = 0.06;
+        let mut x = clean(pcm);
+        x.resize(x.len().next_multiple_of(LOOK), 0.0);
+        let p: Vec<f32> = safely(|| {
+            let mut s = VadState::new();
+            x.as_chunks::<LOOK>()
+                .0
+                .iter()
+                .map(|c| self.0.chunk(&mut s, c))
+                .collect()
+        })?;
+        let at = |i: usize| (i * LOOK).min(pcm.len()) as f32 / RATE as f32;
+        let (mut out, mut from): (Vec<(f32, f32)>, Option<usize>) = (vec![], None);
+        for i in 0..=p.len() {
+            let v = p.get(i).copied().unwrap_or(0.0);
+            match from {
+                None if v >= ON => from = Some(i),
+                Some(a) if v < OFF => {
+                    from = None;
+                    match out.last_mut() {
+                        Some(l) if at(a) - l.1 < SILENCE => l.1 = at(i),
+                        _ => out.push((at(a), at(i))),
+                    }
+                }
+                _ => {}
+            }
         }
-        let mut p = WhisperVadParams::new();
-        p.set_min_silence_duration(100);
-        p.set_speech_pad(0);
-        p.set_min_speech_duration(60);
-        let s = self
-            .0
-            .segments_from_samples(p, pcm)
-            .map_err(|e| SttError::Run(format!("{e:?}")))?;
-        Ok((0..s.num_segments())
-            .filter_map(|i| {
-                Some((
-                    s.get_segment_start_timestamp(i)? / 100.0,
-                    s.get_segment_end_timestamp(i)? / 100.0,
-                ))
-            })
-            .collect())
+        out.retain(|s| s.1 - s.0 >= SOUND);
+        Ok(out)
     }
-}
-
-/// What Whisper says on silence or noise - never what a person asked for.
-pub fn is_filler(t: &str) -> bool {
-    let k: String = t
-        .chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
-        .collect::<String>()
-        .to_lowercase();
-    let k = k.trim();
-    k.is_empty()
-        || t.starts_with('[') && t.ends_with(']')
-        || t.starts_with('(') && t.ends_with(')')
-        || matches!(
-            k,
-            "you"
-                | "thank you"
-                | "thanks"
-                | "thank you so much"
-                | "thanks for watching"
-                | "thank you for watching"
-                | "bye"
-                | "okay"
-                | "uh"
-                | "um"
-                | "hmm"
-        )
 }
 
 /// A WAV file (PCM 8/16/32-bit or float32, any rate, any channels) as 16 kHz mono samples.
@@ -347,22 +325,90 @@ mod tests {
     }
 
     #[test]
-    fn whispers_silence_words_are_dropped() {
-        for t in [
-            "Thank you.",
-            "you",
-            "[BLANK_AUDIO]",
-            "(silence)",
-            " Thanks for watching! ",
-        ] {
-            assert!(is_filler(t), "{t}");
+    fn a_sound_of_thinking_is_no_request() {
+        let words = |t: &str| {
+            let w = t.split(' ').map(|t| Word {
+                text: t.into(),
+                from: 0.0,
+                to: 0.0,
+            });
+            let l: Vec<String> = said(w.collect()).into_iter().map(|w| w.text).collect();
+            l.join(" ")
+        };
+        for t in ["", " ", "...", "Uh...", "um", "Hmm.", "?", "Um, uh."] {
+            assert_eq!(words(t), "", "{t}");
         }
-        for t in [
-            "show me my IP address",
-            "lock the screen",
-            "thank you for the tea, open notes",
+        for (t, w) in [
+            ("Show me my IP address.", "Show me my IP address."),
+            ("Open Safari...", "Open Safari"),
+            ("Um, open it ...", "Um, open it"),
+            ("Thank you.", "Thank you."),
+            ("Set it to 50%.", "Set it to 50%."),
         ] {
-            assert!(!is_filler(t), "{t}");
+            assert_eq!(words(t), w);
         }
+    }
+
+    /// One engine for all of these: loading it in a debug build takes a moment.
+    #[test]
+    fn it_answers_to_every_kind_of_sound_and_never_falls() {
+        let s = Stt::load().expect("the model in this program loads");
+        let f = Finder::new().unwrap();
+        let n = RATE as usize;
+        let mut r = 1u32;
+        let mut noise = |loud: f32| {
+            r ^= r << 13;
+            r ^= r >> 17;
+            r ^= r << 5;
+            (r as f32 / u32::MAX as f32 * 2.0 - 1.0) * loud
+        };
+        let none: Vec<(&str, Vec<f32>)> = vec![
+            ("nothing", vec![]),
+            ("a tap", vec![0.5; 900]),
+            ("silence", vec![0.0; n * 3]),
+            ("numbers that are none", vec![f32::NAN; n]),
+            ("without end", vec![f32::INFINITY; n]),
+            ("a microphone that is stuck", vec![1.0; n * 2]),
+            ("a soft hiss", (0..n * 3).map(|_| noise(0.01)).collect()),
+            ("a loud hiss", (0..n * 3).map(|_| noise(0.6)).collect()),
+            (
+                "the hum of the mains",
+                (0..n * 3)
+                    .map(|i| (i as f32 * 0.0196).sin() * 0.3)
+                    .collect(),
+            ),
+        ];
+        for (what, x) in none {
+            assert_eq!(s.transcribe(&x).unwrap(), "", "{what}");
+            let names = ["Hi ESP".to_string(), "kitchen light".into()];
+            assert_eq!(s.hear(&x, &names).unwrap(), vec![], "{what}, with names");
+            assert_eq!(f.spoken(&x).unwrap(), vec![], "{what}");
+        }
+    }
+
+    /// Names come from people: every letter there is, far too many, far too long.
+    #[test]
+    fn no_name_brings_it_down() {
+        let s = Stt::load().unwrap();
+        let x = vec![0.0; RATE as usize];
+        let long = "a very long name ".repeat(400);
+        let odd = [
+            "",
+            " ",
+            "\0",
+            "😀🏠",
+            "சமையலறை விளக்கு",
+            "İstanbul",
+            "a",
+            "50%",
+            "---",
+            &long,
+        ];
+        let many: Vec<String> = odd
+            .iter()
+            .map(|s| s.to_string())
+            .chain((0..3000).map(|i| format!("lamp number {i}")))
+            .collect();
+        assert_eq!(s.hear(&x, &many).unwrap(), vec![]);
     }
 }

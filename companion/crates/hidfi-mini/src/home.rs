@@ -132,9 +132,12 @@ impl House {
         }))
         .unwrap_or_default()
     }
-    /// The hint for the speech model: the names of this home.
-    pub fn names(&mut self) -> String {
+    /// What people here call their things and rooms, for the speech engine to listen for.
+    pub fn names(&mut self) -> Vec<String> {
         grown(|o, n| unsafe { ffi::hmc_house_names(self.p(), o, n) })
+            .lines()
+            .map(str::to_string)
+            .collect()
     }
     /// What a sentence means here. `at`: the room of the Mini that heard it.
     pub fn acts(&mut self, at: &str, words: &str) -> serde_json::Value {

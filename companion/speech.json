@@ -1,0 +1,21 @@
+{
+  "engine": "TinyASR",
+  "from": "https://github.com/dkaraush/tinyasr",
+  "commit": "82df8aaa266baacd80f54f80459028dd24e55b31",
+  "day": "2027-01-01",
+  "version": 10,
+  "source": "578fb6cad649a1cf31d3bbbcae8692a2a922296e253b8dc48706c575ddb742a3",
+  "weights": "688bb321efd4609a4ff1378647faba0a6ce4e48e",
+  "models": {
+    "en.tzf": {
+      "from": "en-ru-uk.tzf",
+      "sha256": "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
+      "bytes": 38257705
+    },
+    "vad.onnx": {
+      "from": "silero_vad.onnx",
+      "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+      "bytes": 2204103
+    }
+  }
+}

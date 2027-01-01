@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEPS = ROOT / "tests" / "deps.json"
 ACK = Path(__file__).resolve().parent / "dep_watch_ack.json"
 CARGO_LOCK = ROOT / "companion" / "Cargo.lock"
+SPEECH = ROOT / "companion" / "speech.json"          # the speech engine: a copy at one commit (tools/speech.py news says what is new)
 PY_TOOLS = ["pytest", "pytest-bdd", "pytest-xdist", "pyserial", "playwright", "cryptography"]
 
 # name in deps.json -> GitHub repository
@@ -159,6 +160,11 @@ class Net:
                 "patched": [v.get("patched_versions") or "" for v in vulns],
             })
         return out
+
+    def newest_commit(self, repo):
+        """-> its id and its day"""
+        c = github(f"repos/{repo}/commits/HEAD")
+        return c["sha"], c["commit"]["committer"]["date"][:10]
 
     def osv(self, ecosystem, packages):
         """packages: [(name, version)] -> {(name, version): [ids]}"""
@@ -336,6 +342,19 @@ def run(net=None, deps_path=DEPS, ack_path=ACK, data_dir="auto", lock=CARGO_LOCK
         except CannotCheck as e:
             report["cannot_check"].append(f"{name} advisories: {e}")
 
+    # It has no versions, only days: every advisory after the day of our copy may reach it.
+    s = json.loads(SPEECH.read_text(encoding="utf-8"))
+    repo = s["from"].removeprefix("https://github.com/")
+    row = {"part": s["engine"], "kind": "speech", "pinned": f"{s['commit'][:7]} {s['day']}", "latest": None, "latest_branch": None}
+    try:
+        c, day = net.newest_commit(repo)
+        row["latest"] = f"{c[:7]} {day}"
+        report["advisories"] += [dict(a, part=s["engine"], pinned=row["pinned"], ack=acks.get(a["id"]))
+                                 for a in net.advisories(repo) if a["published"] >= s["day"]]
+    except CannotCheck as e:
+        report["cannot_check"].append(f"{s['engine']}: {e}")
+    report["rows"].append(row)
+
     crates = cargo_lock_packages(lock)
     locked = dict(crates)
     for name in direct_crates():
@@ -389,7 +408,8 @@ def show(report):
     print(f"{'part':<{w}}  {'kind':<9}  {'pinned':<16} {'latest':<16} same branch")
     for r in report["rows"]:
         latest = r["latest"] or "?"
-        mark = "" if (r["latest"] is None or parse_version(r["latest"]) == parse_version(r["pinned"] or "")) else "  <- newer"
+        same = r["latest"] == r["pinned"] if r["kind"] == "speech" else parse_version(r["latest"] or "") == parse_version(r["pinned"] or "")
+        mark = "" if r["latest"] is None or same else "  <- newer"
         print(f"{r['part']:<{w}}  {r['kind']:<9}  {str(r['pinned']):<16} {latest:<16} {r['latest_branch'] or ''}{mark}")
     print()
     if report["advisories"]:

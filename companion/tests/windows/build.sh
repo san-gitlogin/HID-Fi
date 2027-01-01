@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build HID-Fi Companion for Windows on a Mac (no Windows needed): cargo-xwin - Microsoft's C runtime and SDK
-# fetched once, clang-cl and lld for the C/C++ inside (whisper.cpp for voice, D-36; aws-lc for its HTTPS).
+# fetched once, clang-cl and lld for the C inside (aws-lc for HTTPS).
 #
 #   cargo install --locked cargo-xwin
 #   brew install llvm cmake          (clang 19+: Microsoft's C++ library refuses older ones)
@@ -29,7 +29,7 @@ case "${1:-both}" in x64) archs=(x86_64) ;; arm64) archs=(aarch64) ;; both) arch
 cd "$here/../.."
 for a in "${archs[@]}"; do
   tgt="$a-pc-windows-msvc"
-  # .cargo/config.toml's +crt-static holds (no runtime DLL); vendor/whisper-rs-sys builds whisper.cpp /MT to match.
+  # .cargo/config.toml's +crt-static holds (no runtime DLL).
   CARGO_TARGET_DIR="$T" cargo xwin build --release --target "$tgt" -p hidfi-companion -p hidfi-stream --bins --examples
   python3 - "$T/$tgt/release" <<'EOF'
 import pathlib, re, struct, sys

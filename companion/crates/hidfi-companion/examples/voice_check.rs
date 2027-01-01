@@ -1,5 +1,5 @@
 //! The voice path end to end on this computer (D-36): HTTPS, the page, a ticket, the model.
-//! cargo run --release -p hidfi-companion --example voice_check -- <dir with models/ggml-base.en.bin>
+//! cargo run --release -p hidfi-companion --example voice_check -- <a folder for its certificate>
 //! Serves one port; prints it; a ticket "ok" is admitted (stands in for the board's).
 use hidfi_stream::server::{Admit, Gate};
 use std::net::TcpListener;

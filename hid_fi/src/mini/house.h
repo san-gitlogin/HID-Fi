@@ -313,20 +313,25 @@ struct House {
         }
         return "{\"nodes\":[" + l + "],\"cores\":[" + c + "]}";
     }
+    // What people call the things and rooms here, a line for each: "lamp", "kitchen lamp", "kitchen"
     std::string names() {
         nThings = book.all(things, ids, 200);
-        std::string t, r;
-        auto once = [](std::string& l, std::string w) {
+        std::string l = "\n";
+        auto once = [&l](std::string w) {
             for (auto& c : w)
                 if (c >= 'A' && c <= 'Z') c += 32;
-            if (!w.empty() && (", " + l + ",").find(", " + w + ",") == std::string::npos) l += (l.empty() ? "" : ", ") + w;
+            if (!w.empty() && l.find("\n" + w + "\n") == std::string::npos) l += w + "\n";
         };
+        auto said = [this](int i) { return things[i].what != MIC && things[i].what != BUTTON && things[i].what != SIGN; };
         for (int i = 0; i < nThings; i++)
-            if (things[i].what != MIC && things[i].what != BUTTON && things[i].what != SIGN) {
-                once(t, things[i].name);
-                once(r, things[i].room);
+            if (said(i)) {
+                const std::string n = things[i].name, r = things[i].room;
+                once(n);
+                if (!r.empty()) once(r + " " + n);
             }
-        return "Hi ESP, what time is it? Things at home: " + t + ". Rooms: " + r + ".";
+        for (int i = 0; i < nThings; i++)
+            if (said(i)) once(things[i].room);
+        return l.substr(1);
     }
     // What a sentence means in this home; room: where the Mini that heard it stands
     std::string acts(const std::string& room, const std::string& text) {

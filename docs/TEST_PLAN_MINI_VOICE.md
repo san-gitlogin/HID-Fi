@@ -16,7 +16,7 @@ This is the Mini's counterpart of [TEST_PLAN_VOICE.md](TEST_PLAN_VOICE.md) (the 
 ```
  V1 somebody says "Hi ESP, ..."      V2 the Mini's microphone      V3 its wake word (WakeNet on the ESP32-C3)
  V4 over the air to the HID-Fi, sealed; two Minis: the nearer one  V5 over WiFi to the Companion
- V6 was it a call? the words (whisper)                             V7 what it means: the home, the computer, stop, an answer
+ V6 was it a call? the words (TinyASR)                             V7 what it means: the home, the computer, stop, an answer
  V8 the home: done at once, or asked back                          V9 the computer: a remembered task, or the AI
  V10 questions: which one? may I?                                  V11 done, failed, stopped: the Mini's light, its card, the dashboard
  V12 more in the same conversation

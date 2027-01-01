@@ -871,5 +871,8 @@ than not share it at all.
 
 Built by **Santhosh**.
 
+Speech is understood with [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0) and
+[Silero VAD](https://github.com/snakers4/silero-vad) (MIT), on your own computer ([docs/SPEECH.md](docs/SPEECH.md)).
+
 If you build on this, credit is required by the license and appreciated well
 beyond it. A link back to this repo is enough.

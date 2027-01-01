@@ -23,22 +23,39 @@ const END: f32 = 14.0;
 /// So long there is time to say yes. Anything but a clear yes is a no, and so is silence.
 const ANSWER: f32 = 6.0;
 
-/// The hint for the first look, and the other one: a speech model that hears nothing repeats its hint, so whatever stands in the
-/// hint is heard again with another one. What was really said stays.
-const HINT: &str =
-    "Hi ESP, what time is it? Commands for a home: lights, curtains, temperature, kitchen.";
-const OTHER: &str = "Hi ESP, close the door. Commands for a home: doors, music, camera, window.";
+/// What people call, for the engine to listen for: without it "Hi ESP" is written in many other ways.
+const CALL: [&str; 3] = ["Hi ESP", "Hey ESP", "ESP"];
+
+/// A word and when it was said, in seconds from the beginning of the sound that was written down.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Word {
+    pub text: String,
+    pub from: f32,
+    pub to: f32,
+}
+
+impl Word {
+    /// A sentence of a stand-in for the engine, without times (tests).
+    pub fn all(t: &str) -> Vec<Word> {
+        let word = |t: &str| Word {
+            text: t.into(),
+            from: 0.0,
+            to: 0.0,
+        };
+        t.split_whitespace().map(word).collect()
+    }
+}
 
 pub trait Engine {
     /// Where somebody speaks, in seconds.
     fn spoken(&mut self, pcm: &[f32]) -> Vec<(f32, f32)>;
-    /// The words. `hint` may be empty.
-    fn write(&mut self, pcm: &[f32], hint: &str) -> String;
+    /// The words. `names`: what to listen for in particular, the most important first.
+    fn write(&mut self, pcm: &[f32], names: &[String]) -> Vec<Word>;
 }
 /// What the home knows about a sentence.
 pub trait Sense {
-    /// The hint with the names of this home.
-    fn names(&mut self) -> String;
+    /// What only this home and this computer have: names of things, rooms, programs.
+    fn names(&mut self) -> Vec<String>;
     /// After how much silence this request is over: [`QUIET`] when it is whole, [`OPEN`] when not.
     fn ready(&mut self, text: &str) -> f32;
     /// The question to ask before it is done, if there is one.
@@ -67,6 +84,21 @@ pub fn called(t: &str) -> Option<String> {
     });
     R.captures(t.trim()).map(|c| c[1].trim().to_string())
 }
+fn text(w: &[Word]) -> String {
+    let t: Vec<&str> = w.iter().map(|w| w.text.as_str()).collect();
+    t.join(" ")
+}
+/// Was the sound before `at`, where the Mini noticed its word, that word?
+pub fn calls(w: &[Word], _at: f32) -> bool {
+    called(&text(w)).is_some()
+}
+/// What was said after a call that is sure. However the call itself is written down this time: then it is known from when it was said.
+pub fn request(w: &[Word], at: f32) -> String {
+    called(&text(w)).unwrap_or_else(|| {
+        let i = w.iter().position(|w| (w.from + w.to) / 2.0 > at + 0.1);
+        text(&w[i.unwrap_or(w.len())..])
+    })
+}
 fn words(t: &str, extra: &str) -> Vec<String> {
     t.to_lowercase()
         .split(|c: char| !(c.is_ascii_lowercase() || extra.contains(c)))
@@ -77,13 +109,6 @@ fn words(t: &str, extra: &str) -> Vec<String> {
 /// The letters of a sentence as plain words.
 pub fn plain(t: &str) -> Vec<String> {
     words(t, "")
-}
-fn echo(t: &str, hint: &str) -> bool {
-    called(t).is_some_and(|c| !c.is_empty())
-        && !hint.is_empty()
-        && plain(hint)
-            .join(" ")
-            .contains(&plain(&called(t).unwrap_or_default()).join(" "))
 }
 /// Only a clear yes is one, and nothing else may be said with it.
 pub fn yes(t: &str) -> bool {
@@ -143,20 +168,6 @@ fn level(x: &[f32]) -> Vec<f32> {
         .fold(1.0 / 32768.0, |m: f32, v| m.max((v - mean).abs()));
     x.iter().map(|v| (v - mean) / top * 0.9).collect()
 }
-/// Pauses over half a second inside a sentence cut to 0.3 s: the speech model makes two sentences of it otherwise, or guesses.
-fn tight(x: &[f32], t: &[(f32, f32)]) -> Vec<f32> {
-    let at = |s: f32| ((s * RATE as f32) as usize).min(x.len());
-    let (mut out, mut from) = (Vec::with_capacity(x.len()), 0);
-    for w in t.windows(2) {
-        if w[1].0 - w[0].1 > 0.5 {
-            out.extend(&x[from..at(w[0].1 + 0.15).max(from)]);
-            from = at(w[1].0 - 0.15);
-        }
-    }
-    out.extend(&x[from.min(x.len())..]);
-    out
-}
-
 /// One call, from the word to the end of the request.
 pub struct Judge {
     /// Everything since place 0 of this call.
@@ -164,6 +175,7 @@ pub struct Judge {
     word: u16,
     sure: bool,
     tried: Vec<(u16, bool)>,
+    /// What was said after the call, as far as it has been written down.
     text: String,
     looked: f32,
     base: f32,
@@ -204,18 +216,9 @@ impl Judge {
             }
         }
     }
-    fn write(e: &mut dyn Engine, x: &[f32], hint: &str) -> String {
-        let x = level(x);
-        let r = e.write(&x, hint);
-        if !echo(&r, hint) {
-            return r;
-        }
-        let r = e.write(&x, OTHER);
-        if echo(&r, OTHER) {
-            String::new()
-        } else {
-            r
-        }
+    fn write(e: &mut dyn Engine, x: &[f32], names: Vec<String>) -> Vec<Word> {
+        let call = CALL.iter().map(|c| c.to_string());
+        e.write(&level(x), &call.chain(names).collect::<Vec<_>>())
     }
     /// `t`: seconds since the call was opened. `cut`: the Mini sends no more. `again`: the latest place where the word came again.
     pub fn step(
@@ -240,8 +243,8 @@ impl Judge {
                 return None;
             }
             self.tried.push((self.word, late));
-            self.text = Self::write(e, &self.pcm[from..], HINT);
-            self.sure = called(&self.text).is_some();
+            let w = Self::write(e, &self.pcm[from..], vec![]);
+            self.sure = calls(&w, (self.word - a) as f32 * PLACE);
             if self.sure || !late {
                 return None;
             }
@@ -259,15 +262,15 @@ impl Judge {
         }
         let x = &self.pcm[from..];
         let s = e.spoken(&level(x));
-        let word = (self.word - a) as f32 * PLACE + 0.4;
-        let own: Vec<(f32, f32)> = s.iter().copied().filter(|q| q.1 > word).collect();
+        let at = (self.word - a) as f32 * PLACE;
+        let own: Vec<(f32, f32)> = s.iter().copied().filter(|q| q.1 > at + 0.4).collect();
         let quiet = len - s.last().map_or(0.0, |q| q.1);
         let n = own.last().map_or(0.0, |q| (q.1 * 10.0).round() / 10.0);
         let fresh = |looked: f32| (n - looked).abs() <= 0.15;
         if !own.is_empty() && quiet >= LOOK && !fresh(self.looked) {
             self.looked = n;
-            self.text = Self::write(e, &tight(x, &s), &h.names());
-            self.base = h.ready(&called(&self.text).unwrap_or_default());
+            self.text = request(&Self::write(e, x, h.names()), at);
+            self.base = h.ready(&self.text);
         }
         let pause = own.windows(2).map(|w| w[1].0 - w[0].1).fold(0.0, f32::max);
         let need = if own.is_empty() {
@@ -282,16 +285,16 @@ impl Judge {
         }
         let place = again.max(self.word);
         if own.is_empty() || !fresh(self.looked) {
-            self.text = Self::write(e, &tight(x, &s), &h.names());
+            self.text = request(&Self::write(e, x, h.names()), at);
         } else if !gone {
-            if let Some(q) = h.asks(&called(&self.text).unwrap_or_default()) {
+            if let Some(q) = h.asks(&self.text) {
                 self.question = Some(Question { from: None, place });
                 return Some(Out::Ask(q));
             }
         }
         Some(Out::Done {
             place,
-            text: called(&self.text).unwrap_or_default(),
+            text: self.text.clone(),
             yes: None,
         })
     }
@@ -308,7 +311,7 @@ impl Judge {
         let done = |yes| {
             Some(Out::Done {
                 place: q.place,
-                text: called(&self.text).unwrap_or_default(),
+                text: self.text.clone(),
                 yes: Some(yes),
             })
         };
@@ -318,8 +321,7 @@ impl Judge {
                 .last()
                 .is_some_and(|s| y.len() as f32 / RATE as f32 - s.1 > 0.5)
             {
-                // No hint here: the model would hear its own hint in the silence.
-                return done(yes(&e.write(&y, "")));
+                return done(yes(&text(&e.write(&y, &[]))));
             }
         }
         if cut || t >= end {

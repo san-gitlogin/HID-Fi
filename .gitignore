@@ -3,7 +3,11 @@ hid_fi/build/
 # build output may be a link to an external build drive (tools/ssd_builds.sh): ignore the link too
 hid_fi/build
 *.bin
-!companion/crates/hidfi-stt/models/ggml-silero-v5.1.2.bin
+# the speech model: tools/speech.py fetch
+companion/crates/hidfi-stt/models/*.tzf
+companion/crates/hidfi-stt/models/*.onnx
+companion/crates/hidfi-stt/models/*.part
+companion/vendor/tinyasr.new/
 !companion/mini-program/*.bin
 *.elf
 *.map

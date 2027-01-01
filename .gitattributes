@@ -7,7 +7,7 @@ tests/vectors/** -text
 companion/crates/hidfi-companion/src/window.html -text
 companion/crates/hidfi-stream/src/voice.html -text
 companion/crates/hidfi-mini/tests/vectors.txt -text
-companion/crates/hidfi-stt/models/** -text
+companion/vendor/tinyasr/** -text linguist-vendored
 companion/mini-program/** -text
 tests/support/scripted_ai.py -text
 hid_fi/web_page.h linguist-generated -diff

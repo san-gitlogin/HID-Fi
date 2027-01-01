@@ -1123,8 +1123,8 @@ impl hidfi_mini::judge::Engine for Says {
     fn spoken(&mut self, x: &[f32]) -> Vec<(f32, f32)> {
         vec![(0.0, (x.len() as f32 / 16_000.0 - 3.5).max(0.1))]
     }
-    fn write(&mut self, _: &[f32], _: &str) -> String {
-        self.0.into()
+    fn write(&mut self, _: &[f32], _: &[String]) -> Vec<hidfi_mini::judge::Word> {
+        hidfi_mini::judge::Word::all(self.0)
     }
 }
 fn light(orders: &[ear::Order]) -> Vec<(i32, i32)> {
@@ -1236,13 +1236,14 @@ impl hidfi_mini::judge::Engine for Tones {
         let end = x.iter().rposition(|v| v.abs() > 0.05).unwrap_or(0);
         vec![(0.2, end as f32 / 16e3)]
     }
-    fn write(&mut self, x: &[f32], _: &str) -> String {
+    fn write(&mut self, x: &[f32], _: &[String]) -> Vec<hidfi_mini::judge::Word> {
         let turns = x
             .windows(2)
             .filter(|w| w[0].signum() != w[1].signum())
             .count();
         let high = turns as f32 / (x.len() as f32 / 16e3) > 900.0;
-        format!("Hi ESP, {}", if high { self.1 } else { self.0 })
+        let t = format!("Hi ESP, {}", if high { self.1 } else { self.0 });
+        hidfi_mini::judge::Word::all(&t)
     }
 }
 /// How loud a syllable is, 0 to 1: by chance, the same each time (splitmix64).
@@ -1455,8 +1456,8 @@ impl hidfi_mini::judge::Engine for Short {
     fn spoken(&mut self, _: &[f32]) -> Vec<(f32, f32)> {
         vec![(0.0, 1.6)]
     }
-    fn write(&mut self, _: &[f32], _: &str) -> String {
-        self.0.into()
+    fn write(&mut self, _: &[f32], _: &[String]) -> Vec<hidfi_mini::judge::Word> {
+        hidfi_mini::judge::Word::all(self.0)
     }
 }
 #[test]

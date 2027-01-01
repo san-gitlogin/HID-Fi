@@ -27,7 +27,9 @@ def test_companion_lists_every_registry_crate_with_its_checksum():
     lock = (paths.TESTS.parent / "companion" / "Cargo.lock").read_text(encoding="utf-8")
     want = {(n, v) for n, v, s in re.findall(r'name = "([^"]+)"\nversion = "([^"]+)"\nsource = "([^"]+)"', lock)}
     d = sbom.companion("4.1.0")
+    speech = json.loads((paths.TESTS.parent / "companion" / "speech.json").read_text(encoding="utf-8"))
+    want |= {("tinyasr", speech["commit"])} | {(m["from"], speech["weights"]) for m in speech["models"].values()}
     got = {(c["name"], c["version"]) for c in d["components"]}
-    assert want and want == got
+    assert len(want) > 100 and want == got
     assert all(c.get("hashes") for c in d["components"]), "every crate pinned by its registry checksum"
     assert {x["ref"] for x in d["dependencies"]} == {"hid-fi-companion"}

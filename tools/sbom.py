@@ -68,6 +68,16 @@ def companion(version):
         if "checksum" in f:
             c["hashes"] = [{"alg": "SHA-256", "content": f["checksum"]}]
         comps.append(c)
+    # The speech engine is a copy at one commit, and its models are part of the app (tools/speech.py)
+    s = json.loads((ROOT / "companion" / "speech.json").read_text(encoding="utf-8"))
+    purl = f"pkg:github/dkaraush/tinyasr@{s['commit']}"
+    comps.append({"type": "library", "bom-ref": purl, "name": "tinyasr", "version": s["commit"], "purl": purl,
+                  "licenses": [{"license": {"id": "Apache-2.0"}}], "hashes": [{"alg": "SHA-256", "content": s["source"]}]})
+    for name, m in s["models"].items():
+        ref = f"pkg:huggingface/TelegramMessenger/TinyASR@{s['weights']}#models/{m['from']}"
+        comps.append({"type": "machine-learning-model", "bom-ref": ref, "name": m["from"], "version": s["weights"], "purl": ref,
+                      "licenses": [{"license": {"id": "MIT" if name == "vad.onnx" else "Apache-2.0"}}],
+                      "hashes": [{"alg": "SHA-256", "content": m["sha256"]}]})
     return _doc("hid-fi-companion", version, comps, "application")
 
 

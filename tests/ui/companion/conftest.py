@@ -206,28 +206,15 @@ def _shared(pw):
     yield pw
 
 
-def _model_dir():
-    for d in [os.environ.get("HIDFI_STT_MODEL_DIR", ""), "/Volumes/HIDFi-Build/voice-e2e",
-              str(pathlib.Path.home() / "Library/Application Support/HID-Fi Companion")]:
-        if d and (pathlib.Path(d) / "models" / "ggml-base.en.bin").exists():
-            return d
-    return None
-
-
 @pytest.fixture(scope="module")
 def server(tmp_path_factory):
     if not shutil.which("say"):
         pytest.skip("needs macOS's say to make the speech")
-    d = _model_dir()
-    if not d:
-        pytest.skip("needs the speech model: set HIDFI_STT_MODEL_DIR to a folder holding models/ggml-base.en.bin")
     r = subprocess.run(["cargo", "build", "--release", "-q", "-p", "hidfi-companion", "--example", "voice_check"],
                        cwd=ROOT, capture_output=True, text=True, timeout=1800)
     assert r.returncode == 0, r.stderr[-800:]
-    # the server's own folder: the model linked in, a fresh certificate
+    # the server's own folder: a fresh certificate
     home = tmp_path_factory.mktemp("voice")
-    (home / "models").mkdir()
-    (home / "models" / "ggml-base.en.bin").symlink_to(pathlib.Path(d) / "models" / "ggml-base.en.bin")
     p = subprocess.Popen([str(EXE), str(home)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     port = int(p.stdout.readline().split()[1])
     audio = tmp_path_factory.mktemp("audio")

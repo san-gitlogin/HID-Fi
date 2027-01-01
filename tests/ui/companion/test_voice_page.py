@@ -2,12 +2,11 @@
 
 The real voice server (hidfi_companion::voice::setup + hidfi_stream::voice::serve, built as the
 voice_check example: its own certificate, a stand-in board ticket "ok"), the real page, Chromium
-with a fake microphone playing speech made by macOS, and whisper base.en. Proves: the page is a
+with a fake microphone playing speech made by macOS, and the real speech engine. Proves: the page is a
 secure context over the Companion's own certificate, a spoken command comes back as its words,
 silence comes back as nothing (no made-up "thank you"), a bad ticket never reaches the engine.
 
-Needs the model (HIDFI_STT_MODEL_DIR, holding models/ggml-base.en.bin) and macOS's `say`; skips
-saying which is missing.
+Needs macOS's `say`; skips without it.
 """
 import contextlib
 import os

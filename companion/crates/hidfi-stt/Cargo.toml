@@ -4,10 +4,11 @@ version.workspace = true
 edition.workspace = true
 license-file.workspace = true
 rust-version.workspace = true
-description = "Speech to text on this computer for HID-Fi Companion (whisper.cpp) - no cloud, no AI service"
+description = "Speech to text on this computer for HID-Fi Companion (TinyASR) - no cloud, no AI service"
 
 [dependencies]
-whisper-rs = "0.16"
+tinyasr = { path = "../../vendor/tinyasr" }
 
-[target.'cfg(target_os = "macos")'.dependencies]
-whisper-rs = { version = "0.16", features = ["metal"] }
+[build-dependencies]
+serde_json = "1"
+sha2 = "0.10"

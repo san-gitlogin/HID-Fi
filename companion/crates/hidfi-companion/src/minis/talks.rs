@@ -18,8 +18,8 @@ impl hidfi_mini::judge::Engine for Written {
     fn spoken(&mut self, x: &[f32]) -> Vec<(f32, f32)> {
         vec![(0.0, (x.len() as f32 / 16_000.0 - 3.5).max(0.1))]
     }
-    fn write(&mut self, _: &[f32], _: &str) -> String {
-        format!("Hi ESP, {}", self.0.lock().unwrap())
+    fn write(&mut self, _: &[f32], _: &[String]) -> Vec<hidfi_mini::judge::Word> {
+        hidfi_mini::judge::Word::all(&format!("Hi ESP, {}", self.0.lock().unwrap()))
     }
 }
 struct Ai(Option<PathBuf>, u64);

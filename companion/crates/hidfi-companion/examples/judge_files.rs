@@ -1,11 +1,10 @@
-//! The Judge with the real engine, on sound from files as a Mini would send it (bench only). `judge_files <folder with
-//! ggml-base.en.bin> <file.wav>...`: 16 kHz, the word noticed at the second given in the name: "x@1.25.wav". Prints JSON.
+//! The Judge with the real engine, on sound from files as a Mini would send it (bench only). `judge_files <file.wav>...`: 16 kHz, the
+//! word noticed at the second given in the name: "x@1.25.wav". NAMES: what this home and computer have, a line each. Prints JSON.
 use hidfi_mini::judge::*;
-use hidfi_stt::{wav_to_pcm, Stt, Vad};
-use std::path::Path;
+use hidfi_stt::{wav_to_pcm, Finder, Stt};
 use std::time::Instant;
 
-struct Real(Stt, Vad, f32, f32);
+struct Real(Stt, Finder, f32, f32);
 impl Engine for Real {
     fn spoken(&mut self, x: &[f32]) -> Vec<(f32, f32)> {
         let t = Instant::now();
@@ -13,23 +12,28 @@ impl Engine for Real {
         self.3 = self.3.max(t.elapsed().as_secs_f32());
         r
     }
-    fn write(&mut self, x: &[f32], hint: &str) -> String {
+    fn write(&mut self, x: &[f32], names: &[String]) -> Vec<Word> {
         let t = Instant::now();
-        let r = self.0.hear(x, hint).unwrap_or_default();
+        let r = self.0.hear(x, names).unwrap_or_default();
         self.2 = self.2.max(t.elapsed().as_secs_f32());
         if std::env::var_os("SAY_ALL").is_some() {
-            eprintln!("   {:.1} s, hint {:.12}: {r}", x.len() as f32 / 16e3, hint);
+            let t: Vec<&str> = r.iter().map(|w| w.text.as_str()).collect();
+            let (s, t) = (x.len() as f32 / 16e3, t.join(" "));
+            eprintln!("   {s:.1} s, {} names: {t}", names.len());
         }
-        r
+        let word = |w: hidfi_stt::Word| Word {
+            text: w.text,
+            from: w.from,
+            to: w.to,
+        };
+        r.into_iter().map(word).collect()
     }
 }
 struct Home;
 impl Sense for Home {
-    fn names(&mut self) -> String {
-        std::env::var("NAMES").unwrap_or_else(|_| {
-            "Hi ESP, what time is it? Commands for a home: lights, curtains, temperature, kitchen."
-                .into()
-        })
+    fn names(&mut self) -> Vec<String> {
+        let n = std::env::var("NAMES").unwrap_or_default();
+        n.lines().map(str::to_string).collect()
     }
     fn ready(&mut self, t: &str) -> f32 {
         over(t, true)
@@ -40,14 +44,13 @@ impl Sense for Home {
 }
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let dir = Path::new(&a[0]);
     let mut e = Real(
-        Stt::load(&dir.join("ggml-base.en.bin")).expect("the model"),
-        Vad::new(&std::env::temp_dir()).expect("the finder"),
+        Stt::load().expect("the model"),
+        Finder::new().expect("the finder"),
         0.0,
         0.0,
     );
-    for f in &a[1..] {
+    for f in &a {
         let mut x = wav_to_pcm(&std::fs::read(f).expect("the file")).expect("sound");
         let at: f32 = f
             .rsplit_once('@')

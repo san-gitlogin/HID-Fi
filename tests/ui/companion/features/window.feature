@@ -712,13 +712,11 @@ Feature: The Companion's window - a card per board
     Then the card "HID-Fi 0A0BB8" has a select box titled "Select, to act on several boards at once"
 
   # ---- D-36: voice on this computer ----
-  Scenario: The computer's card says whether voice is ready, getting ready, or why not
+  Scenario: The computer's card says whether voice is ready or why not
     When the app shows "two-boards"
     Then this computer reads "Voice is ready"
-    When the app shows "voice-preparing"
-    Then this computer reads "downloading the speech model once (148 MB)"
     When the app shows "voice-unavailable"
-    Then this computer reads "Voice is not available: the speech model could not be downloaded"
+    Then this computer reads "Voice is not available: its secure page could not start"
 
   # ---- The board's WiFi (owner 2026-12-18: "show which wifi network the board is connected to") ----
   Scenario: Each board shows its WiFi at a glance, the signal and whose network it is on hover

@@ -4,8 +4,7 @@
 #   tools/build_mac_release.sh <commit> <work folder, not on the internal disk>
 #
 # The same steps as .github/workflows/companion.yml on macOS, from a clean copy of the commit, plus what a personal Mac
-# needs and a runner does not: the M1 as the oldest chip (whisper.cpp otherwise compiles for the chip it is built on,
-# and an M3's instructions stop an M1), and no path of this Mac in the app. Windows open for a minute while it tests.
+# needs and a runner does not: no path of this Mac in the app. Windows open for a minute while it tests.
 # Then sign it: tools/sign_mac_release.sh <the .dmg it prints>.
 set -euo pipefail
 commit="${1:?usage: tools/build_mac_release.sh <commit> <work folder>}"; work="${2:?a work folder, such as /Volumes/HIDFi-Build}"
@@ -14,8 +13,9 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 src="$work/mac-release-$(git -C "$repo" rev-parse --short "$commit^{commit}")"
 [ -d "$src" ] || git -C "$repo" worktree add --detach "$src" "$commit"
 [ -z "$(git -C "$src" status --porcelain)" ] || { echo "$src has local changes - not a clean copy"; exit 1; }
+python3 "$src/tools/speech.py" fetch
 cd "$src/companion"
-export CARGO_TARGET_DIR="$src/companion/target" GGML_NATIVE=OFF
+export CARGO_TARGET_DIR="$src/companion/target"
 export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$src=/src"
 map="-ffile-prefix-map=$src=/src -ffile-prefix-map=$HOME/.cargo=/cargo"; export CFLAGS="$map" CXXFLAGS="$map"
 rustc --version

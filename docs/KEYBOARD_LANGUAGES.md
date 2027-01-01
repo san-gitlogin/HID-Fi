@@ -66,7 +66,7 @@ The full map, every situation and its test: [TEST_PLAN_KEYBOARD.md](TEST_PLAN_KE
 4. **The Companion inserts letters**, and tells the dashboard which language the computer is set to.
 5. **More kinds, in this order:** Russian and Greek; Arabic and Hebrew (right to left); Tamil, Hindi and Thai (joined letters);
    Chinese, Japanese and Korean. Then the rest in batches.
-6. **Voice in other languages**, as a download per language (today: English only, whisper `base.en`). Its own decision.
+6. **Voice in other languages**, as a download per language (today: English only; TinyASR has models for 75 languages, docs/SPEECH.md). Its own decision.
 
 ## Tests each language must pass
 

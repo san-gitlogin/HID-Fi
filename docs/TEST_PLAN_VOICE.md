@@ -30,7 +30,7 @@ old or assistive-tech phone.
  H7  page: the microphone                                    (permission, hardware, other apps)
  H8  page: recording                                         (hold or tap; level, timer; limits)
  H9  page -> Companion: POST /voice/stt (WAV)                (upload over WiFi)
- H10 Companion: speech to text (whisper base.en)             (the model, the CPU, other work on the computer)
+ H10 Companion: speech to text (TinyASR, docs/SPEECH.md)     (the model, the CPU, other work on the computer)
  H11 page -> dashboard: postMessage(text)                    (only to the tab that opened it)
  H12 dashboard: back to where the person was; the text in "Find a task"; the matches shown
  H13 the person taps a task (dangerous ones ask twice); arguments filled or asked
@@ -109,8 +109,8 @@ old or assistive-tech phone.
 |---|---|---|---|
 | U1 | WiFi drops during upload: says so, the recording kept, Try again resends | disruption | AUTO test_voice_cases U1 (Send again, the same recording) |
 | U2 | Companion closed mid-upload | sudden change | AUTO test_voice_cases U2 |
-| U3 | Model still downloading: "getting ready" | first use | AUTO unit; test_voice_cases U3 |
-| U4 | Model file damaged: never loaded | attack/failure | AUTO companion voice.rs |
+| U3 | A fault in the speech engine: one sentence is lost, it is said, the next one works | failure | AUTO test_voice_cases U3 |
+| U4 | Model file damaged or exchanged: cannot be, it is part of the app; a build takes only the one of speech.json | attack/failure | AUTO hidfi-stt build.rs, test_speech_engine |
 | U5 | **Speech-engine flood: one session posting recordings back to back starves the screen stream** | DoS | AUTO voice.rs flood test (10/min per session, one at a time, 429); engine on half the cores |
 | U6 | Recognition while the screen is shared: the screen keeps its frame rate | R6 | GAP (not measured) |
 | U7 | Speed: median < 1 s | R6 | AUTO --perf |

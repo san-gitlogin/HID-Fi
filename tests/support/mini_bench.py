@@ -22,7 +22,6 @@ from pathlib import Path
 from support import paths, spoken
 
 APP = paths.REPO / "companion" / "target" / "debug" / "examples" / "hw_app"
-MODEL = Path.home() / "Library/Application Support/HID-Fi Companion/models/ggml-base.en.bin"
 RATE, PIECE = 16000, 320                  # 20 ms
 WAKE = "Hi, E S P."
 TEST_NAME = "HID-Fi hardware test"         # how the app calls itself (examples/hw_app)
@@ -158,8 +157,6 @@ class App:
     def __init__(self, board_mac, cables=True, ai=True, program=APP, home=None):
         self.program = program
         self.folder = Path(tempfile.mkdtemp(prefix="hidfi-hw-"))
-        (self.folder / "models").mkdir()
-        (self.folder / "models" / MODEL.name).symlink_to(MODEL)
         if home:                      # a home that is there already
             home(self.folder / "home.key")
             shutil.copy(self.folder / "home.key", self.folder / "home.before.key")
@@ -361,6 +358,4 @@ def why_not(port):
         return "the voice of these tests is macOS's"
     if not port:
         return "needs a Mini with the test build on this computer: --mini-port (python3 mini/mini.py build --bench, then flash)"
-    if not MODEL.is_file():
-        return "HID-Fi Companion's speech model is not on this computer yet: start the app once"
     return None

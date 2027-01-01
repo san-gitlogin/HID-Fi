@@ -15,11 +15,11 @@ def test_companion_rust_is_formatted():
     cargo = shutil.which("cargo")
     if not cargo:
         pytest.skip("cargo not installed")
-    r = subprocess.run([cargo, "fmt", "--all", "--check"], cwd=paths.REPO / "companion", capture_output=True, text=True, timeout=300)
+    r = subprocess.run([cargo, "fmt", "--check"], cwd=paths.REPO / "companion", capture_output=True, text=True, timeout=300)
     if r.returncode != 0 and "rustfmt" in r.stderr and "not installed" in r.stderr:
         pytest.skip("rustfmt not installed")
     files = sorted({ln.split(" at line")[0].replace("Diff in ", "") for ln in r.stdout.splitlines() if ln.startswith("Diff in ")})
-    assert r.returncode == 0, f"run `cargo fmt --all` in companion/: {files[:10]}"
+    assert r.returncode == 0, f"run `cargo fmt` in companion/: {files[:10]}"
 
 
 def test_companion_passes_clippy_as_ci_runs_it():

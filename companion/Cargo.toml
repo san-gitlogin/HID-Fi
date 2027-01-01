@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# The speech engine is an exact copy of somebody else's work (../docs/SPEECH.md): used, not formatted or linted here.
+exclude = ["vendor/tinyasr"]
 
 [workspace.package]
 version = "6.1.0"
@@ -14,9 +16,13 @@ codegen-units = 1
 strip = true
 panic = "unwind"
 
+# The speech engine at full speed also in tests, and counting as it does in the release: it computes one place in its memory in two steps,
+# the first of which may be below zero (its pull request 188).
+[profile.dev.package.tinyasr]
+opt-level = 3
+overflow-checks = false
+
 # str0m with one fix from libwebrtc it does not port yet (vendor/str0m/PATCH.md):
 # after an idle screen, the bandwidth estimate no longer collapses on WiFi.
 [patch.crates-io]
 str0m = { path = "vendor/str0m" }
-# whisper.cpp's build reads the target, not the build machine (vendor/whisper-rs-sys/PATCH.md).
-whisper-rs-sys = { path = "vendor/whisper-rs-sys" }

@@ -1071,6 +1071,8 @@ Companion changes.
 
 ## D-36 · 2026-12-17 · Voice: the phone records on the Companion's secure page; the computer turns it into text
 
+*The speech engine is another one since v7: D-90.*
+
 **Asked:** the owner: "the dashboard to record voice and ... decode the wav to text", on the ESP32 only if it costs
 no performance, else in the Companion; then "why use AI for voice transcription ... lightweight libraries ... build
 ourselves in Rust and have the companion have that feature inbuilt ... fast". The certificate warning once per phone:
@@ -1127,12 +1129,11 @@ Antigravity (an AI) 15 s.
 - `tests/ui/companion/test_voice_page.py::test_the_dashboard_button_goes_back_even_without_an_opener`
 - `tests/ui/companion/test_voice_page.py::test_recognition_is_fast_enough_to_feel_instant` (--perf)
 - `tests/ui/bdd/features/computer_tasks.feature: Back from voice by itself: the dashboard closes the voice tab and shows what was said`
-- `tests/ui/companion/features/window.feature: The computer's card says whether voice is ready, getting ready, or why not`
+- `tests/ui/companion/features/window.feature: The computer's card says whether voice is ready or why not`
 - `companion/crates/hidfi-stream/src/voice.rs::audio_reaches_the_engine_only_with_a_session_bought_by_a_board_ticket`
 - `companion/crates/hidfi-stream/src/voice.rs::a_request_is_read_strictly`
-- `companion/crates/hidfi-companion/src/voice.rs::a_model_that_is_not_the_published_one_is_never_used`
 - `companion/crates/hidfi-companion/src/voice.rs::the_identity_is_made_once_and_kept`
-- `companion/crates/hidfi-stt/src/lib.rs::whispers_silence_words_are_dropped`
+- `companion/crates/hidfi-stt/src/lib.rs::it_answers_to_every_kind_of_sound_and_never_falls`
 - `tests/ui/companion/test_voice_page.py::test_a_spoken_command_comes_back_as_its_words`
 - `tests/ui/companion/test_voice_page.py::test_silence_comes_back_as_nothing`
 - `tests/ui/companion/test_voice_page.py::test_a_bad_ticket_never_reaches_the_engine`
@@ -2276,3 +2277,41 @@ Our reader took the `@` for a letter and the rest for a block, saw `a=rm`, and n
 **Guarded by:**
 - `companion/crates/hidfi-core/src/policy/powershell.rs::a_table_glued_to_a_word_hides_no_command`
 - `companion/crates/hidfi-core/src/policy/powershell.rs::a_block_behind_an_option_and_an_arrow_is_not_a_file`
+
+## D-90 · 2027-01-02 · TinyASR is the speech engine, inside the app, and a newer one slides in
+
+**Asked:** the owner, 2027-01-01: TinyASR instead of Whisper, completely, "and any future feature, update, bug fix or new model must easily slide in".
+
+**Found:** a board run heard "How much space is left on my disk?" as "left on my desk." although every piece of sound had arrived. Whisper (base.en, in every version up to v6.0) drops parts of
+what was said without a word: on 300 recordings of two requests with a pause between them it lost half of 6. Measured side by side (docs/SPEECH.md):
+- 600 requests of real people (SLURP, many accents): 26.3 % of the words wrong with Whisper, 18.0 % with TinyASR (8.2 points fewer, 95 % sure: 6.4 to 10.2).
+- "Hi ESP" and a request, six computer voices, slow to quick: 376 of 378 calls noticed (Whisper 369), 4.3 % of the words wrong (5.3 %).
+- No call: 0 of 778 moments of real talk taken for one by either; of 540 that sound like it ("High S P", "A DSP chip") 65, Whisper 95.
+- 25 ms for a request instead of 130, on the CPU alone. Loaded in 0.1 s.
+
+**Decided:**
+- TinyASR (Apache 2.0, Rust, no other crate) is the only speech engine. Whisper, its 13 MB of C++ and the build tools it needed are gone.
+- Its model (38 MB) is part of the app. No download, no "getting ready", nothing that another company's server can break, and the app always runs with the model it was tested with.
+  The 148 MB that older versions fetched are deleted at the first start.
+- It is loaded when somebody speaks and let go after ten minutes of silence (120 MB).
+- Of its English models the one its own list names is used (English, Russian, Ukrainian). Another one was better with computer voices and worse with real people: people decide.
+- Names of things, rooms and programs are handed over as words to listen for, not as a sentence. Names that do not fit change nothing.
+- At a Mini the request begins where the call ended in time, however the call was written down. Whisper's ways had to be worked around (it repeats its hint); all of that is gone.
+- The source is an exact copy at one commit (`companion/vendor/tinyasr`), never edited by hand; `companion/speech.json` names it and its models, each with its SHA-256. The crate on crates.io is not
+  used: it is older and GPL. Only `hidfi-stt` knows the engine. `tools/speech.py news`, `update` and `compare` bring a newer one, and the same recordings decide whether it is better.
+- A fault in the engine ends one sentence, never the app. Models come only from the app, never from a file somebody could change (its issue 176).
+- A HID-Fi's own ear on the chip (Espressif's MultiNet) stays: TinyASR needs 120 MB of memory.
+
+**Guarded by:**
+- `tests/static/test_speech_engine.py::test_the_engine_is_the_copy_that_speech_json_names`
+- `tests/static/test_speech_engine.py::test_only_one_crate_knows_the_engine`
+- `tests/static/test_speech_engine.py::test_its_licence_lets_us_ship_it`
+- `tests/static/test_speech_engine.py::test_nothing_of_the_old_engine_is_left`
+- `tests/unit/test_hearing_counts.py::test_a_worse_engine_is_named_and_an_equal_one_is_not`
+- `tests/ui/companion/test_voice_accuracy.py::test_requests_in_many_accents`
+- `tests/ui/companion/test_voice_accuracy.py::test_nothing_is_lost_behind_a_pause`
+- `tests/perf/test_mini_hears.py::test_requests_are_understood_by_many_voices`
+- `tests/perf/test_mini_hears.py::test_talk_that_is_no_call_does_nothing`
+- `companion/crates/hidfi-companion/src/voice.rs::the_engine_is_let_go_when_nobody_speaks`
+- `companion/crates/hidfi-companion/src/voice.rs::the_old_model_goes_and_nothing_else_does`
+- `companion/crates/hidfi-mini/src/judge/tests.rs::a_request_is_not_lost_when_the_call_is_written_otherwise`

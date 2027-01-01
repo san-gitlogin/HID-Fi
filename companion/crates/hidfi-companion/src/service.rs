@@ -331,11 +331,8 @@ pub enum PocketView {
 /// D-36: the voice feature on this computer, as the window says it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum VoiceState {
-    /// The speech model is here and checked.
-    Ready,
-    /// The model is being fetched (once, 148 MB).
     #[default]
-    Preparing,
+    Ready,
     /// Voice cannot work here, and why.
     Unavailable(String),
 }
@@ -561,46 +558,22 @@ pub fn start(store: Store, env: Env) -> Handle {
                         fp,
                         voice: false,
                     };
-                    // D-36: the same port answers HTTPS for the voice page; the speech model is fetched
-                    // once in the background (checked against its SHA-256) the first time.
-                    match crate::voice::setup(store.dir(), &state.name) {
+                    // D-36: the same port answers HTTPS for the voice page.
+                    let voice = match crate::voice::setup(store.dir(), &state.name) {
                         Ok(v) => {
                             s.set_voice(v);
                             l.voice = true;
+                            VoiceState::Ready
                         }
                         Err(e) => {
                             log::warn!("voice is not available: {e}");
-                            view.lock().unwrap_or_else(|e| e.into_inner()).voice =
-                                VoiceState::Unavailable(format!(
-                                    "its secure page could not start ({e})"
-                                ));
+                            VoiceState::Unavailable(format!(
+                                "its secure page could not start ({e})"
+                            ))
                         }
-                    }
-                    if crate::voice::model_there(&crate::voice::model_path(store.dir())) {
-                        let mut vw = view.lock().unwrap_or_else(|e| e.into_inner());
-                        if vw.voice == VoiceState::Preparing {
-                            vw.voice = VoiceState::Ready;
-                        }
-                    }
-                    // Checked in full, and fetched if it is not the published one, while the app already works.
-                    let (dir, vs) = (store.dir().to_path_buf(), view.clone());
-                    let _ = std::thread::Builder::new().name("voice-model".into()).spawn(move || {
-                        let was = crate::voice::model_there(&crate::voice::model_path(&dir));
-                        let r = crate::voice::fetch_model(&dir, &crate::updates::real::UreqFetch::new());
-                        if was && r.is_ok() {
-                            return;
-                        }
-                        vs.lock().unwrap_or_else(|e| e.into_inner()).voice = match &r {
-                            Ok(p) => {
-                                log::info!("voice: speech model ready at {}", p.display());
-                                VoiceState::Ready
-                            }
-                            Err(e) => {
-                                log::warn!("voice: speech model not fetched: {e}");
-                                VoiceState::Unavailable(format!("the speech model could not be downloaded ({e}) - it is tried again when HID-Fi Companion starts"))
-                            }
-                        };
-                    });
+                    };
+                    view.lock().unwrap_or_else(|e| e.into_inner()).voice = voice;
+                    crate::voice::clear_old_model(store.dir());
                     Some((s, l))
                 }
                 Err(e) => {
@@ -741,7 +714,7 @@ pub fn start(store: Store, env: Env) -> Handle {
             own,
             cables,
             boards,
-            Some(crate::voice::for_minis(store.dir())),
+            Some(crate::voice::for_minis()),
             state,
             move || {
                 let now = s2.lock().unwrap_or_else(|e| e.into_inner()).clone();

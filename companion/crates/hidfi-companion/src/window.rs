@@ -795,8 +795,6 @@ pub fn model_without_minis(v: &View) -> Window {
         "voice": match &v.voice {
             crate::service::VoiceState::Ready => json!({"state": "ready",
                 "text": "Voice is ready: speech from the dashboard's microphone is turned into text on this computer"}),
-            crate::service::VoiceState::Preparing => json!({"state": "preparing",
-                "text": "Voice is getting ready: downloading the speech model once (148 MB)"}),
             crate::service::VoiceState::Unavailable(why) => json!({"state": "unavailable",
                 "text": format!("Voice is not available: {why}")}),
         },

@@ -34,6 +34,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: The speech model, exactly the one of speech.json
+        working-directory: .
+        run: python tools/speech.py fetch
       - name: Linux packages (X server, an app to draw on it, OpenH264 from Cisco)
         if: runner.os == 'Linux'
         working-directory: .
