@@ -38,6 +38,8 @@ MUST_PASS = (
     "test_ota_rollback.py::test_a_crash_before_the_verdict_goes_back",
     "test_perf.py::test_heap_under_sustained_load",
     "test_perf.py::test_memory_with_a_home_and_a_look_for_updates",                                  # D-88
+    "test_everything_at_once_hw.py::test_everything_at_once",                                        # D-88: needs HIDFI_PIN and both Minis
+    "test_typing_under_load_e2e.py::test_typing_is_exact_while_everything_else_goes_on",
     "test_perf.py::test_key_to_host_latency",
     "test_perf.py::test_typing_throughput",
     "test_perf.py::test_pointer_to_host_latency",

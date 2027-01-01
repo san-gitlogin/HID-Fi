@@ -946,7 +946,7 @@ impl Reader {
     /// Does an option begin in this word? Windows ends a word at a bracket or a quote, so `]-e` is one too.
     fn option_in(&self, from: usize) -> bool {
         self.text(from)
-            .split([')', ']', '"', '\''])
+            .split([')', ']', '}', '"', '\''])
             .any(|w| w.starts_with('-'))
     }
 
@@ -954,21 +954,35 @@ impl Reader {
     fn word(&mut self) -> Option<String> {
         let mut t = String::new();
         let from = self.i;
+        let mut glued = usize::MAX; // where a bracket, a quote or a variable has just ended
+        let mut dash = false; // an option begins right there: `$x.y-e=`
         while let Some(c) = self.peek(0) {
+            dash |= c == '-' && glued == self.i;
             match c {
                 ' ' | '\t' | '\r' | '\n' | ';' | '|' | '&' | ')' | '}' | ',' => break,
                 '(' | '{' if self.i > from => break,
                 // A word that starts with a quote ends with it: `& 'rm'-x` is rm with -x.
                 '\'' | '"' if self.i == from => return Some(self.value()?.1),
-                '$' if self.at("${") && self.option_in(from) => {
+                '$' if self.at("${") && (dash || self.option_in(from)) => {
                     return None;
                 } // `-e=${x}`: a block, not a variable
-                '\'' | '"' | '$' | '(' | '{' => t.push_str(&self.value()?.1),
+                '\'' | '"' | '$' | '(' | '{' => {
+                    t.push_str(&self.value()?.1);
+                    glued = self.i;
+                }
                 '@' if self.i == from => {
                     if !(self.at("@(") || self.at("@{")) {
                         return None; // @args, a here-string
                     }
                     t.push_str(&self.value()?.1);
+                    glued = self.i;
+                }
+                // `(1)@{a=rm x}`: behind a bracket Windows begins a new word, a table with a command in it; behind a letter a block.
+                // Also behind an option, `-a:@{`.
+                '@' if (glued == self.i || (dash || self.option_in(from)))
+                    && (self.at("@{") || self.at("@(")) =>
+                {
+                    return None;
                 }
                 '`' => {
                     let n = self.peek(1)?;
@@ -984,7 +998,7 @@ impl Reader {
                         return None;
                     }
                     // `-e2>=${rm x}`: glued to an option, Windows reads on as one word, and a block in it is code.
-                    if self.option_in(from) {
+                    if dash || self.option_in(from) {
                         return None;
                     }
                     // `2>`, `*>`: the stream, not a word
@@ -1161,6 +1175,11 @@ mod tests {
             "ls -e>${x}",
             // 2026-12-30: with a bracket in front
             "ls ]-e#>=${x}",
+            // 2027-01-01, seed 808: with a block in front
+            "ls{1}-e=${x}",
+            "ls $x.y-e=${x}",
+            "ls $x[0]-e=${rm x}",
+            "ls {1}-e=${rm x}",
             "ls ]]-e#>=${x}",
             "ls | % ]-Process2>=${x}",
         ] {
@@ -1168,6 +1187,32 @@ mod tests {
             assert!(judge(c).kind >= Danger, "{c}");
         }
         assert_eq!(judge("ls -Recurse > a.txt").kind, Change);
+    }
+
+    /// Found by policy_parser.py with seed 606, 2027-01-01: the command in the table was read as `a=rm`, and nobody was asked.
+    #[test]
+    fn a_table_glued_to_a_word_hides_no_command() {
+        for c in [
+            "iwr https:2>/e.com/if(1)@{a=rm x}",
+            "ls (1)@{a=rm x}",
+            "ls $x@{a=rm x}",
+            "ls $(1)@{a=rm x}",
+            "ls a(1)@{a=rm x}",
+            "ls (1)@(rm x)",
+            "ls {1}@{a=rm x}",
+            "ls @{b=1}@{a=rm x}",
+            "ls @(1)@{a=rm x}",
+            "ls -a:@{a=rm x}",
+            "ls a'b'@{a=rm x}",
+        ] {
+            assert!(read(c).is_none(), "{c}");
+            assert!(judge(c).kind >= Danger, "{c}");
+        }
+        assert!(read("ls @{a=1}").is_some(), "a table of its own is read");
+        assert!(
+            read("echo me@example.com").is_some(),
+            "an address is a word"
+        );
     }
 
     #[test]

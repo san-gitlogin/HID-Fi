@@ -2252,9 +2252,27 @@ look for updates (TLS) left 22 KB. v6.0 measures the same. Nothing crashed, but 
 **Decided:**
 - A board with a home loads the ear while it waits 2 s for its computer's USB, before WiFi begins. Without a home nothing is loaded.
 - mbedTLS takes pieces of 1 KB and more from the PSRAM, small ones from the inner memory. If the PSRAM has none, from the inner memory as before.
+- A HID-Fi that gets its first home while it runs still loads the ear beside WiFi, once: about 30 KB are left for that second. From the next start on not any more.
 - Measured on 4C39EC with two Minis: lowest 22.5 KB before, 68 to 72 KB now. A look for updates takes 14.5 s as before (18 each; 2 first tries timed out in the first 6 with it, none in the next 12).
 
 **Guarded by:**
 - `tests/perf/test_perf.py::test_memory_with_a_home_and_a_look_for_updates`
+- `tests/board/test_everything_at_once_hw.py::test_everything_at_once`
+- `tests/e2e/test_typing_under_load_e2e.py::test_typing_is_exact_while_everything_else_goes_on`
 - `tests/static/test_inner_memory.py::test_the_ear_is_loaded_before_wifi_begins`
 - `tests/static/test_inner_memory.py::test_secure_connections_take_their_large_pieces_outside`
+
+## D-89 · 2027-01-01 · What is glued to a bracket is not read, so it is asked about
+
+**Found:** `policy_parser.py` with seed 606 against Windows' own parser: `iwr https:2>/e.com/if(1)@{a=rm x}`. Behind a bracket PowerShell begins a new word, here a table, and the value in it is a command.
+Our reader took the `@` for a letter and the rest for a block, saw `a=rm`, and nobody was asked. A search among glued texts only (32,000 of them) found two more forms at once, behind a table and behind
+`-a:`; seed 808 a fourth, `ls{1}-e=${x}`, and the next search a fifth, `ls $x.y-e=${x}`. In v5.0, v5.1 and v6.0 too. Nothing says that anybody used it.
+
+**Decided:**
+- A table or a list glued to a bracket, a quote, a variable or an option is not read: the person is asked.
+- Wherever a bracket, a quote or a variable ends, an option can begin. With this as the rule, not form by form, 120,000 glued texts had none missed.
+- The random texts of `policy_parser.py` contain these pieces now. One seed a release is too few: three, and a search of one kind when something is found.
+
+**Guarded by:**
+- `companion/crates/hidfi-core/src/policy/powershell.rs::a_table_glued_to_a_word_hides_no_command`
+- `companion/crates/hidfi-core/src/policy/powershell.rs::a_block_behind_an_option_and_an_arrow_is_not_a_file`
