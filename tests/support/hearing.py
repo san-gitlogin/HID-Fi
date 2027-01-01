@@ -191,7 +191,7 @@ def count(rows):
 def build(checkout, target=None):
     subprocess.run([sys.executable, "tools/speech.py", "fetch"], cwd=checkout, check=True)
     env = {**os.environ, **({"CARGO_TARGET_DIR": str(target)} if target else {})}
-    subprocess.run(["cargo", "build", "--release", "-q", "-p", "hidfi-stt", "-p", "hidfi-companion", "--example", "stt_bench", "--example", "judge_files"],
+    subprocess.run(["cargo", "build", "--release", "-q", "-p", "hidfi-stt", "--example", "stt_bench", "--example", "judge_files"],
                    cwd=Path(checkout) / "companion", check=True, env=env)
     return Path(target or Path(checkout) / "companion" / "target") / "release" / "examples"
 

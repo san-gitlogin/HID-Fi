@@ -2030,6 +2030,7 @@ dependencies = [
 name = "hidfi-stt"
 version = "6.1.0"
 dependencies = [
+ "hidfi-mini",
  "serde_json",
  "sha2 0.10.9",
  "tinyasr",

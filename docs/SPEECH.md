@@ -49,7 +49,8 @@ If its interface changes, one file has to follow: `companion/crates/hidfi-stt/sr
 - It takes the sound as it is. Silence added at either end, more threads than four or a wider search bring nothing.
 - It is weaker than Whisper with the robot voices of the 1980s. Nobody sounds like that.
 - It has few tests of its own, and words that were dropped are fixed there almost daily: so our measurements are the safety net, and nothing is taken without them.
+- Its sense of when somebody has finished is not used: it says yes to 92 % of whole requests, and to 59 % of the same requests cut off in the middle. A Mini would interrupt people.
 - The crate on crates.io (0.1.0) is older, and GPL. We take the source from GitHub.
 - Its open security report (issue 176) is about model files and texts from strangers. Here both come from the app itself; names are limited in number, and a fault in the engine ends one sentence, not the app.
 
-**Possible next**: other languages (75, a model of 30 to 38 MB for each group), words appearing while you speak, its own sense of when a sentence is over.
+**Possible next**: other languages (75, a model of 30 to 38 MB for each group), words appearing while you speak.

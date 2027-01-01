@@ -9,6 +9,11 @@ description = "Speech to text on this computer for HID-Fi Companion (TinyASR) - 
 [dependencies]
 tinyasr = { path = "../../vendor/tinyasr" }
 
+[dev-dependencies]
+# Only for examples/judge_files: a Mini's sentences as they are heard at home
+hidfi-mini = { path = "../hidfi-mini" }
+serde_json = "1"
+
 [build-dependencies]
 serde_json = "1"
 sha2 = "0.10"
