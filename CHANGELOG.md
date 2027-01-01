@@ -48,7 +48,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   installed at the next restart. An automatic security update is no longer downloaded twice.
 - **A brand-new ESP32-C3 is always offered as a new Mini on a Mac** (D-86). Often it was not shown at all, and the Companion could not be closed until the chip was unplugged.
 - **More than three times the memory left on a HID-Fi with Minis** (D-88). While it started, and during every look for updates, 22 KB of its fast memory were left, in v6.0 too: little for WiFi.
-  Now it is never less than about 70 KB.
+  Now about 70 KB are left, and 58 KB when everything happens at once.
 - **A command that hides another one in a table is always asked about, on Windows** (D-89). `ls (1)@{a=rm x}` runs `rm`, and HID-Fi's check read `a=rm`: an AI that somebody had tricked could have used it
   to delete without the question. Five forms of it, in v5.0, v5.1 and v6.0: please update.
 - **On Linux**, a message from another program could stop the Companion's tray (zbus and zvariant, three security notices): updated.
