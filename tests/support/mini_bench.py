@@ -192,7 +192,11 @@ class App:
 
     def kill(self):
         self.process.kill()
-        self.process.wait()
+        try:
+            self.process.wait(30)
+        except subprocess.TimeoutExpired:       # 20 minutes of a run, 2027-01-01
+            raise AssertionError("the killed app does not end: macOS still waits for a chip on a cable to take what was sent to it. "
+                                 "Take the Mini that answers nothing off its cable") from None
 
     def quit(self):
         try:

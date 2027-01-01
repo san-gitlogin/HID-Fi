@@ -40,6 +40,7 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
   Minis together, with a picture and how they are.
 - **"Cancel" right after "Install" always stops the update** (D-85). In the first moment it could be answered "Cancelled" and be forgotten: the update went on and was
   installed at the next restart. An automatic security update is no longer downloaded twice.
+- **A brand-new ESP32-C3 is always offered as a new Mini on a Mac** (D-86). Often it was not shown at all, and the Companion could not be closed until the chip was unplugged.
 - **On Linux**, a message from another program could stop the Companion's tray (zbus and zvariant, three security notices): updated.
 
 ## v6.0 - 2026-12-31

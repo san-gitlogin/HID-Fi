@@ -17,6 +17,8 @@ struct Desk {
     pull_after: Option<usize>,
     /// Chips without a program: on the bus, and they take nothing.
     empty: Vec<String>,
+    /// Of those, the ones that say so, as an ESP32-C3's own loader does.
+    says_so: Vec<String>,
 }
 #[derive(Clone, Default)]
 struct Fake(
@@ -79,6 +81,10 @@ impl Port for FakePort {
             .any(|c| c.0.mac == self.mac)
         {
             return Err(io::Error::other("gone"));
+        }
+        if self.out.is_empty() && self.desk.0.lock().unwrap().says_so.contains(&self.mac) {
+            self.out
+                .extend(b"ader: 0xffffffff\r\ninvalid header: 0xffffffff\r\n");
         }
         if self.out.is_empty() {
             std::thread::sleep(Duration::from_millis(ms.min(5) as u64));
@@ -1960,6 +1966,22 @@ fn an_empty_chip_from_the_shop_can_become_a_mini_and_holds_nobody_up() {
     app.set_up(1, "Hall", false).unwrap();
     f.pull(2);
     app.until("really gone", |v| is(v, 2).is_none());
+}
+
+/// It says "invalid header" for ever. One byte sent to it, and macOS did not close its cable any more (2027-01-01).
+#[test]
+fn an_empty_chip_that_says_so_is_offered_and_never_written_to() {
+    let (d, f) = (dir(), Fake::default());
+    with_home(d.path());
+    f.0.lock().unwrap().empty.push(mac(2));
+    f.0.lock().unwrap().says_so.push(mac(2));
+    *f.2.lock().unwrap() = Some(program());
+    let app = App::on(d.path(), &f);
+    f.plug(2, &Default::default());
+    app.until("a board without a program", |v| {
+        is(v, 2) == Some(OnCable::Else)
+    });
+    assert_eq!(f.0.lock().unwrap().written.get(&mac(2)), None);
 }
 
 #[test]

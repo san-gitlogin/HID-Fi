@@ -2212,3 +2212,19 @@ the request and written its note to flash. A cancel that came in those milliseco
 - `tests/static/test_ota_cancel.py::test_only_a_new_request_forgets_a_cancel`
 - `tests/static/test_ota_cancel.py::test_a_request_is_asked_for_in_one_place`
 - `tests/static/test_ota_cancel.py::test_switching_and_cancelling_exclude_each_other`
+
+## D-86 · 2027-01-01 · An empty chip is listened to, and asked nothing
+
+**Found:** the board test "a new chip becomes a Mini with one click" failed three times in a row. The Companion asks every chip on a cable who it is. An empty ESP32-C3 takes nothing of it, and macOS does not
+close a cable while something is still on its way to the chip: `close` never came back. The chip stayed "being asked", which is not shown, and the app could not be ended. It depends on the moment, so the
+test had passed the night before. On 4 of 4 freshly emptied chips the old app showed nothing, the new one showed all of them.
+
+**Decided:**
+- The Companion listens for 0.15 s first. An empty chip says "invalid header" hundreds of times a second: then it is offered as a new Mini, and nothing is sent to it.
+- Closing a cable is waited for no longer than 0.5 s. A Mini whose program has crashed may take nothing either, and says nothing.
+- No setting of the port helps: clearing the queue leaves what is already on its way, and the port was non-blocking all the time.
+
+**Guarded by:**
+- `companion/crates/hidfi-companion/src/minis/tests.rs::an_empty_chip_that_says_so_is_offered_and_never_written_to`
+- `companion/crates/hidfi-flash/src/serial.rs::a_port_that_does_not_close_holds_nobody_up`
+- `tests/board/test_minis_updates_and_limits.py::test_a_new_chip_becomes_a_mini_with_one_click`

@@ -66,7 +66,8 @@ pub fn candidates() -> Vec<Candidate> {
 }
 
 pub struct Serial {
-    port: Box<dyn serialport::SerialPort>,
+    /// Always there until it is dropped.
+    port: Option<Box<dyn serialport::SerialPort>>,
     /// How long the other side has for taking what was written. `None`: as long as it needs.
     patience: Option<Duration>,
 }
@@ -83,9 +84,12 @@ impl Serial {
         let _ = port.write_request_to_send(false);
         let _ = port.write_data_terminal_ready(false);
         Ok(Serial {
-            port,
+            port: Some(port),
             patience: None,
         })
+    }
+    fn port(&mut self) -> &mut Box<dyn serialport::SerialPort> {
+        self.port.as_mut().expect("open until it is dropped")
     }
     /// For a board that may stop reading at any moment (a Mini, whose program can crash): nobody waits for it without an end. The system's own
     /// waiting has none, and a program that waits like that cannot even be ended: the app hung for 14 minutes until the board was taken off the bus
@@ -98,17 +102,34 @@ impl Serial {
 
 impl Drop for Serial {
     fn drop(&mut self) {
+        let Some(port) = self.port.take() else { return };
         if self.patience.is_some() {
-            let _ = self.port.clear(serialport::ClearBuffer::Output);
+            let _ = port.clear(serialport::ClearBuffer::Output);
+            let_go(port);
         }
+    }
+}
+
+/// Closed beside everything else, and waited for only a moment. What is already on its way to the chip cannot be taken back, and macOS closes
+/// a port only when the chip has taken it: an empty ESP32-C3 never does. Whoever had asked it waited for ever (2027-01-01).
+fn let_go<T: Send + 'static>(port: T) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let closing = std::thread::Builder::new()
+        .name("a cable closes".into())
+        .spawn(move || {
+            drop(port);
+            let _ = tx.send(());
+        });
+    if closing.is_ok() {
+        let _ = rx.recv_timeout(Duration::from_millis(500));
     }
 }
 
 impl Port for Serial {
     fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
         let Some(patience) = self.patience else {
-            self.port.write_all(data)?;
-            return self.port.flush();
+            self.port().write_all(data)?;
+            return self.port().flush();
         };
         // Never more at a time than there is room for: the system's own write waits for room without an end
         let room = |port: &dyn serialport::SerialPort, most: u32| {
@@ -121,26 +142,27 @@ impl Port for Serial {
             }
             Ok(())
         };
+        let port = self.port();
         let mut r = Ok(());
         for piece in data.chunks(256) {
-            r = room(&*self.port, 256).and_then(|()| self.port.write_all(piece));
+            r = room(&**port, 256).and_then(|()| port.write_all(piece));
             if r.is_err() {
                 break;
             }
         }
-        let r = r.and_then(|()| room(&*self.port, 0));
+        let r = r.and_then(|()| room(&**port, 0));
         if r.is_err() {
             // What it did not take must not wait for it either, not when the port is closed and not when this program ends
-            let _ = self.port.clear(serialport::ClearBuffer::Output);
+            let _ = port.clear(serialport::ClearBuffer::Output);
         }
         r
     }
 
     fn read(&mut self, buf: &mut [u8], timeout_ms: u32) -> io::Result<usize> {
-        self.port
+        self.port()
             .set_timeout(Duration::from_millis(timeout_ms.max(1) as u64))
             .map_err(io::Error::other)?;
-        match self.port.read(buf) {
+        match self.port().read(buf) {
             Ok(n) => Ok(n),
             Err(e) if e.kind() == io::ErrorKind::TimedOut => Ok(0),
             Err(e) => Err(e),
@@ -148,19 +170,19 @@ impl Port for Serial {
     }
 
     fn set_dtr(&mut self, on: bool) -> io::Result<()> {
-        self.port
+        self.port()
             .write_data_terminal_ready(on)
             .map_err(io::Error::other)
     }
 
     fn set_rts(&mut self, on: bool) -> io::Result<()> {
-        self.port
+        self.port()
             .write_request_to_send(on)
             .map_err(io::Error::other)
     }
 
     fn set_baud(&mut self, baud: u32) -> io::Result<()> {
-        self.port.set_baud_rate(baud).map_err(io::Error::other)
+        self.port().set_baud_rate(baud).map_err(io::Error::other)
     }
 
     fn sleep_ms(&mut self, ms: u32) {
@@ -173,12 +195,26 @@ mod impatient_tests {
     use super::*;
     use std::time::Instant;
 
+    /// macOS: closing waits until the chip has taken what is on its way.
+    #[test]
+    fn a_port_that_does_not_close_holds_nobody_up() {
+        struct Stuck;
+        impl Drop for Stuck {
+            fn drop(&mut self) {
+                std::thread::sleep(Duration::from_secs(20));
+            }
+        }
+        let t = Instant::now();
+        let_go(Stuck);
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+    }
+
     /// A board that takes nothing any more: the other end of a pair that nobody reads.
     #[test]
     fn a_board_that_stopped_reading_holds_nobody_up() {
         let (silent, ours) = serialport::TTYPort::pair().unwrap();
         let mut p = Serial {
-            port: Box::new(ours),
+            port: Some(Box::new(ours)),
             patience: None,
         }
         .impatient();
@@ -209,7 +245,7 @@ mod impatient_tests {
             (got, there)
         });
         let mut p = Serial {
-            port: Box::new(ours),
+            port: Some(Box::new(ours)),
             patience: None,
         }
         .impatient();

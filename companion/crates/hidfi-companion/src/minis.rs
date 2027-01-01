@@ -36,6 +36,22 @@ fn enough(s: &Stop) -> bool {
     )
 }
 const UNPLUGGED: &str = "The Mini was unplugged.";
+const EMPTY: &str = "There is no program on it.";
+/// An empty chip says so itself, hundreds of times a second. It is listened to first and then asked nothing: it takes nothing, and macOS
+/// does not close a cable while something is still on its way (2027-01-01: a new chip was never shown, the app could not be ended).
+fn is_empty(port: &mut dyn Port) -> bool {
+    let (begin, mut heard, mut b) = (Instant::now(), Vec::<u8>::new(), [0u8; 512]);
+    while begin.elapsed() < Duration::from_millis(150) && heard.len() < 8192 {
+        match port.read(&mut b, 20) {
+            Ok(n) => heard.extend(&b[..n]),
+            Err(_) => return false,
+        }
+        if heard.windows(18).any(|w| w == b"invalid header: 0x") {
+            return true;
+        }
+    }
+    false
+}
 /// A chip without a program is away from the bus for less than this.
 const BLINK: Duration = Duration::from_millis(400);
 /// An empty chip starts again and again; it is asked no more often than this.
@@ -787,6 +803,9 @@ impl Run {
         let store = Store::open(dir.to_path_buf()).ok()?;
         let said = cables.open(&c.path).and_then(|mut port| {
             let gone = |_| UNPLUGGED.to_string();
+            if is_empty(&mut *port) {
+                return Err(EMPTY.into());
+            }
             Self::through(
                 &mut *port,
                 house,
@@ -803,6 +822,7 @@ impl Run {
             Ok(s) if s.state == State::Good && s.mine => OnCable::Ours(s.node),
             Ok(s) if s.state == State::Good => OnCable::Others,
             Ok(_) => OnCable::Else,
+            Err(why) if why == EMPTY => OnCable::Else,
             // An empty chip, as it comes from the shop, starts again and again: its cable comes and goes and takes nothing. It is
             // there all the same, and can become a Mini
             Err(why) if why == UNPLUGGED => {
