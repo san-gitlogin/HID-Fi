@@ -470,6 +470,17 @@ def pytest_sessionstart(session):
         ui_contract.reset()
         responsive.reset()
         window_contract.reset()
+        _speech_model()
+
+
+def _speech_model():
+    """Every test that builds the Companion needs it (38 MB, once). Without the network they say so themselves."""
+    sys.path.insert(0, str(paths.REPO / "tools"))
+    import speech
+    try:
+        speech.fetch()
+    except (SystemExit, OSError) as e:
+        print(f"the speech model is not here: {e}", file=sys.stderr)
 
 
 def pytest_runtest_logreport(report):

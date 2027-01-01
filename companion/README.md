@@ -38,6 +38,7 @@ that opens the right page in System Settings.
 Rust 1.89 or newer. No other toolchain: macOS needs only the Command Line Tools.
 
 ```bash
+python3 tools/speech.py fetch    # once: the speech model, 38 MB (docs/SPEECH.md)
 cd companion
 cargo build --release            # target/release/hidfi-companion
 cargo test                       # unit + model integration tests (needs python3)

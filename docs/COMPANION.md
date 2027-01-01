@@ -259,6 +259,7 @@ Then remove the computer on the dashboard's Screen tab.
 
 ## Build it yourself
 
-Rust 1.89 or newer: `cd companion && cargo build --release`. Details, tests and
+Rust 1.89 or newer: `python3 tools/speech.py fetch` once, for the speech model, then
+`cd companion && cargo build --release`. Details, tests and
 the design: [companion/README.md](../companion/README.md),
 [companion/DESIGN.md](../companion/DESIGN.md).
