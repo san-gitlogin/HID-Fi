@@ -714,3 +714,39 @@ fn a_hidfi_for_the_minis_is_never_only_an_address() {
     let w = model(&v);
     assert_eq!(w.json["minis"]["boards"][0]["name"], "HID-Fi 0A0BB8");
 }
+
+/// The first window after installing 6.1 had no Minis, and never got them: they are sent only when something about them changes, and the page was
+/// not there yet when they were (2027-01-01).
+#[test]
+fn a_page_that_says_it_has_just_begun_gets_everything_again() {
+    let mut v = view(vec![]);
+    let mut page = Page::default();
+    let has = |t: &Option<String>| t.as_ref().is_some_and(|t| t.contains("\"minis\":"));
+    assert!(has(&page.next(&v)), "at first everything");
+    assert_eq!(page.next(&v), None, "nothing has changed: nothing is sent");
+    page.forget();
+    assert!(
+        has(&page.next(&v)),
+        "it says that it is ready: everything again"
+    );
+    v.problem = Some("something else".into());
+    let t = page.next(&v);
+    assert!(t.is_some() && !has(&t), "the Minis stay as they are");
+}
+
+/// Each new state of the Minis is seen, also when it happens to lie where the last one lay.
+#[test]
+fn every_change_of_the_minis_is_sent() {
+    let mut v = view(vec![]);
+    let mut page = Page::default();
+    page.next(&v);
+    for i in 0..2000 {
+        v.minis = Default::default(); // the last one is let go first: its place is free
+        v.minis = std::sync::Arc::new(crate::minis::MinisView {
+            hidden: i,
+            ..Default::default()
+        });
+        let t = page.next(&v).unwrap_or_default();
+        assert!(t.contains("\"minis\":"), "change {i} was not sent");
+    }
+}

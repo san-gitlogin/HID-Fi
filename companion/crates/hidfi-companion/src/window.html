@@ -1039,4 +1039,6 @@ document.addEventListener("keydown",e=>{
 });
 // "3 s ago": the page counts, so the app does not redraw every second.
 setInterval(()=>{for(const [,r] of S.cards)if(r.e.classList.contains("open"))for(const s of r.dl.querySelectorAll("[data-ago]"))set(s,ago(r.lastOk));},1000);
+// Only now is there somebody to draw: what was sent before is lost.
+send("ready");
 </script></body></html>

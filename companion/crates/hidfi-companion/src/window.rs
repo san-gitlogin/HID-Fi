@@ -374,17 +374,51 @@ fn blink_card(v: &View, mac: &str, add: &mut impl FnMut(String, Action)) -> Valu
 }
 
 /// What the page's Minis depend on. While it stays the same they need not be made, nor sent, again: a home may be large.
-#[derive(Clone, PartialEq, Eq)]
-pub struct MinisKey(usize, Vec<(String, String, bool)>);
-pub fn minis_key(v: &View) -> MinisKey {
+/// It holds on to them: an address alone can be given to the next ones, and then a change looks like none.
+#[derive(Clone)]
+struct MinisKey(
+    std::sync::Arc<crate::minis::MinisView>,
+    Vec<(String, String, bool)>,
+);
+impl PartialEq for MinisKey {
+    fn eq(&self, o: &MinisKey) -> bool {
+        std::sync::Arc::ptr_eq(&self.0, &o.0) && self.1 == o.1
+    }
+}
+fn minis_key(v: &View) -> MinisKey {
     let of = |b: &BoardView| {
         let has = b.wifi.as_ref().is_some_and(|w| w.minis.is_some());
         (b.mac.clone(), crate::service::board_label(b), has)
     };
-    MinisKey(
-        std::sync::Arc::as_ptr(&v.minis) as usize,
-        v.boards.iter().map(of).collect(),
-    )
+    MinisKey(v.minis.clone(), v.boards.iter().map(of).collect())
+}
+
+/// What the page has been given. It gets only what has changed, and the Minis only when something about them has.
+#[derive(Default)]
+pub struct Page {
+    drawn: Option<String>,
+    minis: Option<MinisKey>,
+}
+impl Page {
+    /// A new page, or one that says it has just begun: what it was sent before may have come to nobody. It gets everything again.
+    /// (2027-01-01: the first window after installing 6.1 on a slow start had no Minis, and never got them.)
+    pub fn forget(&mut self) {
+        *self = Page::default();
+    }
+    /// What to send it now, if anything.
+    pub fn next(&mut self, v: &View) -> Option<String> {
+        let text = model_without_minis(v).json.to_string();
+        let key = minis_key(v);
+        if self.minis.as_ref() != Some(&key) {
+            (self.drawn, self.minis) = (Some(text), Some(key));
+            return Some(model(v).json.to_string());
+        }
+        if self.drawn.as_ref() == Some(&text) {
+            return None;
+        }
+        self.drawn = Some(text.clone());
+        Some(text)
+    }
 }
 
 pub fn model(v: &View) -> Window {

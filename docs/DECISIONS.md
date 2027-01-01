@@ -2228,3 +2228,18 @@ test had passed the night before. On 4 of 4 freshly emptied chips the old app sh
 - `companion/crates/hidfi-companion/src/minis/tests.rs::an_empty_chip_that_says_so_is_offered_and_never_written_to`
 - `companion/crates/hidfi-flash/src/serial.rs::a_port_that_does_not_close_holds_nobody_up`
 - `tests/board/test_minis_updates_and_limits.py::test_a_new_chip_becomes_a_mini_with_one_click`
+
+## D-87 · 2027-01-01 · The window's page says when it is there, and then gets everything
+
+**Found:** after installing the release candidate the window opened without its Minis, and never got them; opened again it had them. The Minis are sent only when something about them has changed (D-74: a
+home may be large). What was sent before the page had begun came to nobody, and the next changes did not bring the Minis. Seen on the first start after an installation, when the computer was slow; not in
+seven starts after that. "Has it changed?" also compared only an address, which can be given to the next list: then a change looks like none.
+
+**Decided:**
+- The page sends "ready" when it can draw. The app then forgets what it has sent and sends everything.
+- What the page has been given is kept in one place (`window::Page`). It holds on to the Minis it compares with, so an address cannot be used twice.
+
+**Guarded by:**
+- `tests/ui/companion/test_page_begins.py::test_the_page_says_when_it_is_there`
+- `companion/crates/hidfi-companion/src/window/tests.rs::a_page_that_says_it_has_just_begun_gets_everything_again`
+- `companion/crates/hidfi-companion/src/window/tests.rs::every_change_of_the_minis_is_sent`

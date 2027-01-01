@@ -208,8 +208,7 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
     let mut panel: Option<Panel> = None;
     let mut in_dock = false; // macOS: the window open shows the app in the Dock (panel::dock)
                              // What the window shows now (its JSON): redrawn only when that changes.
-    let mut drawn: Option<String> = None;
-    let mut drawn_minis: Option<window::MinisKey> = None;
+    let mut page = window::Page::default();
     // Something has changed since the last look. Many changes that come together are one look.
     let mut news = true;
     // The window comes forward by itself once per new thing to do.
@@ -271,7 +270,7 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                 ..
             } if panel.as_ref().is_some_and(|p| p.id() == window_id) => {
                 panel = None;
-                drawn = None;
+                page.forget();
                 handle.health.set_active(false);
                 auto.dismissed(&view);
             }
@@ -343,11 +342,12 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
             match c {
                 Click::Close => {
                     panel = None;
-                    drawn = None;
+                    page.forget();
                     handle.health.set_active(false);
                     auto.dismissed(&view);
                 }
                 Click::Copy(t) => act::copy(&t),
+                Click::Ready => page.forget(),
                 Click::Rename { mac, name } => {
                     let _ = handle
                         .tx
@@ -408,12 +408,13 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
                 }
             }) {
                 Ok(p) if !was_open => {
-                    p.render(&window::model(&view).json.to_string());
+                    page.forget();
+                    if let Some(all) = page.next(&view) {
+                        p.render(&all);
+                    }
                     p.when_drawn(move || {
                         log::info!("the window was there after {} ms", t0.elapsed().as_millis())
                     });
-                    drawn = None;
-                    drawn_minis = Some(window::minis_key(&view));
                     handle.health.set_active(true);
                 }
                 Ok(_) => {}
@@ -439,18 +440,8 @@ pub fn run(handle: Handle, mut state: State, store_for_settings: Store, first_ru
             shown = Some(m);
         }
         if let Some(p) = panel.as_ref() {
-            let (j, key) = (
-                window::model_without_minis(&view).json,
-                window::minis_key(&view),
-            );
-            let minis = drawn_minis.as_ref() != Some(&key);
-            let text = j.to_string();
-            if minis {
-                p.render(&window::model(&view).json.to_string());
-                (drawn, drawn_minis) = (Some(text), Some(key));
-            } else if drawn.as_deref() != Some(text.as_str()) {
-                p.render(&text);
-                drawn = Some(text);
+            if let Some(what) = page.next(&view) {
+                p.render(&what);
             }
         }
         // The main thread must never be busy long: everything on screen waits on it.

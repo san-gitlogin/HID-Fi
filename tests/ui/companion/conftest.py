@@ -154,7 +154,8 @@ class Win:
 
     @property
     def sent(self):
-        return self.page.evaluate("window.__sent") if self.page else []
+        """What a person asked for. The page's own "ready" is apart (test_the_page_says_when_it_is_there)."""
+        return [m for m in self.page.evaluate("window.__sent") if m != "ready"] if self.page else []
 
     def close(self):
         if not self.page:

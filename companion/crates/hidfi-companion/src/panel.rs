@@ -27,12 +27,17 @@ pub enum Click {
     /// HID-Fi Pocket: show a code for a phone (true) or take it away (false).
     Pocket(bool),
     Close,
+    /// The page has begun: it has nothing yet.
+    Ready,
 }
 
 /// A message from the page. Anything else is ignored.
 pub fn parse(msg: &str) -> Option<Click> {
     if msg == "close" {
         return Some(Click::Close);
+    }
+    if msg == "ready" {
+        return Some(Click::Ready);
     }
     if msg == "pocket:on" || msg == "pocket:off" {
         return Some(Click::Pocket(msg == "pocket:on"));
@@ -263,6 +268,7 @@ mod tests {
             Some(Click::Action("sound-mic".into()))
         );
         assert_eq!(parse("close"), Some(Click::Close));
+        assert_eq!(parse("ready"), Some(Click::Ready));
         // A position (the old protocol), junk, or something long: nothing.
         assert_eq!(
             parse("copy:DC:B4:D9:0A:0B:B8"),
