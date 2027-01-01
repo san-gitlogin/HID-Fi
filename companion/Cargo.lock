@@ -1860,7 +1860,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hidfi-agent"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "getrandom 0.3.4",
  "hex",
@@ -1876,7 +1876,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-companion"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -1914,7 +1914,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-core"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "getrandom 0.3.4",
  "hex",
@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-eyes"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-flash"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "md-5",
  "serde",
@@ -1963,7 +1963,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-keys"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",
@@ -1973,7 +1973,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-mini"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "aes",
  "cc",
@@ -1989,7 +1989,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-stream"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -2028,7 +2028,7 @@ dependencies = [
 
 [[package]]
 name = "hidfi-stt"
-version = "6.1.0"
+version = "7.0.0"
 dependencies = [
  "hidfi-mini",
  "serde_json",

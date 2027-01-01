@@ -715,7 +715,7 @@ fn a_hidfi_for_the_minis_is_never_only_an_address() {
     assert_eq!(w.json["minis"]["boards"][0]["name"], "HID-Fi 0A0BB8");
 }
 
-/// The first window after installing 6.1 had no Minis, and never got them: they are sent only when something about them changes, and the page was
+/// The first window after installing a new version had no Minis, and never got them: they are sent only when something about them changes, and the page was
 /// not there yet when they were (2027-01-01).
 #[test]
 fn a_page_that_says_it_has_just_begun_gets_everything_again() {

@@ -1,6 +1,6 @@
 """The Companion's icons (D-76): the app is HID-Fi's logo, and the window's devices are the drawings the menu's are made from.
 
-In v6.1's first drafts the menu bar had a new drawing in place of the logo; the owner: "the old one is what HID-Fi Logo is".
+In v7.0's first drafts the menu bar had a new drawing in place of the logo; the owner: "the old one is what HID-Fi Logo is".
 """
 import re, subprocess, sys
 import pytest

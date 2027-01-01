@@ -13,6 +13,8 @@ const LATE: f32 = 1.5;
 /// Seconds of silence: write it down; a whole request is over; at most, for somebody who pauses much; it is not whole yet; only
 /// the call so far.
 const LOOK: f32 = 0.35;
+/// So much new sound before it is listened to again: all of it is, and 20 ms more change nothing.
+const NEW: usize = RATE * 6 / 100;
 pub const QUIET: f32 = 0.8;
 const SLOW: f32 = 2.0;
 pub const OPEN: f32 = 3.0;
@@ -180,6 +182,8 @@ pub struct Judge {
     looked: f32,
     base: f32,
     question: Option<Question>,
+    /// How much sound there was when it was last searched for speech.
+    searched: usize,
 }
 struct Question {
     /// Where the answer begins, and until when it is waited for. `None`: it has not been asked yet.
@@ -198,6 +202,7 @@ impl Judge {
             looked: -9.0,
             base: OPEN,
             question: None,
+            searched: 0,
         }
     }
     /// The next 20 ms, or those that are missing.
@@ -215,6 +220,14 @@ impl Judge {
                 *o = *v as f32 / 32768.0;
             }
         }
+    }
+    /// Is there enough new sound to look at it again?
+    fn news(&mut self) -> bool {
+        let new = self.pcm.len() >= self.searched + NEW;
+        if new {
+            self.searched = self.pcm.len();
+        }
+        new
     }
     fn write(e: &mut dyn Engine, x: &[f32], names: Vec<String>) -> Vec<Word> {
         let call = CALL.iter().map(|c| c.to_string());
@@ -257,7 +270,7 @@ impl Judge {
             });
         }
         // Is the person done? It depends on what was said and how, not on one fixed silence.
-        if after < 1.0 && !gone {
+        if !gone && (after < 1.0 || !self.news()) {
             return None;
         }
         let x = &self.pcm[from..];
@@ -306,6 +319,7 @@ impl Judge {
         }
     }
     fn answer(&mut self, t: f32, cut: bool, e: &mut dyn Engine) -> Option<Out> {
+        let new = self.news() || cut;
         let q = self.question.as_ref()?;
         let (from, end) = q.from?;
         let done = |yes| {
@@ -315,7 +329,7 @@ impl Judge {
                 yes: Some(yes),
             })
         };
-        if let Some(y) = self.pcm.get(from..).filter(|y| y.len() > RATE / 2) {
+        if let Some(y) = self.pcm.get(from..).filter(|y| new && y.len() > RATE / 2) {
             let y = level(y);
             if e.spoken(&y)
                 .last()

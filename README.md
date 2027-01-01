@@ -39,8 +39,11 @@ no rights to install anything on.
 
 ---
 
-## New in 6.1
+## New in 7.0
 
+- **It understands you much better.** Speech is understood by a new engine, [TinyASR](docs/SPEECH.md), on your own computer as before. With 600 requests of real people in many accents
+  it gets 18 of 100 words wrong instead of 26, answers in a fraction of the time, and hardly ever loses a part of what you said.
+- **Nothing to download before you can speak.** The speech model is part of the app, so voice works from the first minute, also without the internet.
 - **A safety fix, please update.** When HID-Fi types a command into a terminal, your computer now runs it only if every letter arrived right. Until 6.0 it
   only checked the length.
 - **The dashboard opens about three times as fast,** and at once on the second visit.
@@ -98,7 +101,7 @@ tour of the dashboard.
 
 ## Contents
 
-- [New in 6.1](#new-in-61)
+- [New in 7.0](#new-in-70)
 - [See it in two minutes](#see-it-in-two-minutes)
 - [Watch the build](#watch-the-build)
 - [What it does](#what-it-does)

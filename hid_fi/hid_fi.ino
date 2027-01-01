@@ -511,9 +511,9 @@ bool heapWarned = false;
 #define  FW_TEST_SUFFIX ""
 #endif
 // FW_SERIES is FW_VERSION's MAJOR.MINOR (tests/static/test_project_rules.py checks).
-#define  FW_SERIES "6.1"
+#define  FW_SERIES "7.0"
 #ifndef HIDFI_TEST_PATCH
-#define  FW_VERSION "hid_fi_v6.1" FW_TEST_SUFFIX
+#define  FW_VERSION "hid_fi_v7.0" FW_TEST_SUFFIX
 #else
 // A test build that claims a newer patch of this series (tests/board/test_ota_download.py).
 #define  FW_STR2(x) #x

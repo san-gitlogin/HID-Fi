@@ -22,6 +22,7 @@ impl Script {
 struct Ear {
     words: Vec<&'static str>,
     writes: Vec<String>,
+    searches: usize,
 }
 impl Ear {
     /// From, to, which word.
@@ -58,6 +59,7 @@ impl Ear {
 }
 impl Engine for Ear {
     fn spoken(&mut self, x: &[f32]) -> Vec<(f32, f32)> {
+        self.searches += 1;
         let mut out: Vec<(f32, f32)> = vec![];
         for (a, b, _) in self.runs(x) {
             let (a, b) = (a as f32 / RATE as f32, b as f32 / RATE as f32);
@@ -132,6 +134,11 @@ fn talk(
                 j.asked(t - 1.0);
             }
             Some(o) => {
+                assert!(
+                    ear.searches as f32 <= t / 0.06 + 3.0,
+                    "{} searches in {t} s: each takes all of the sound, so only for something new",
+                    ear.searches
+                );
                 out.push((t, o));
                 return (out, ear.writes);
             }

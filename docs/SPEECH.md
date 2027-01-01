@@ -11,7 +11,7 @@ to a Mini. Nothing of it leaves the computer, nothing is fetched, it works witho
 | Which one it is | `companion/speech.json`: the commit, the models, and a fingerprint (SHA-256) of each |
 | Who knows it | only the crate `companion/crates/hidfi-stt` (`Stt`: words with their times, `Finder`: where somebody speaks) |
 | The model | 38 MB, part of the app; not in git: `python3 tools/speech.py fetch` brings it once, and a build stops without exactly that one |
-| Memory | about 120 MB while somebody speaks, nothing ten minutes later |
+| Memory | 57 MB while somebody speaks, nothing ten minutes later |
 
 ## A newer TinyASR
 
@@ -41,6 +41,7 @@ If its interface changes, one file has to follow: `companion/crates/hidfi-stt/sr
 | Sounds like the call, taken for one | 95 of 540 | **65** |
 | Real talk taken for a call | 0 of 778 | 0 |
 | One request | 130 ms, with the graphics chip | **25 ms**, without |
+| Memory while it is used | 278 MB | **57 MB** |
 | To be fetched at the first start | 148 MB | **nothing** |
 
 **What we learned about it**

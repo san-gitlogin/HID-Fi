@@ -34,7 +34,7 @@ included.
 
 ## Design
 
-### Since v6.1 (D-75)
+### Since v7.0 (D-75)
 
 Each card begins with its device: the shape says what it is (`#d-core`, `#d-mini`), the badge how it is (`#b-ok`, `#b-near`, `#b-live`, `#b-busy`, `#b-warn`, `#b-bad`, `#b-none`). **Blink** is on
 each card; everything exact (MAC, version, last heard) under Details, which the keyboard reaches only when they are open. The Minis' part of the model is sent only when

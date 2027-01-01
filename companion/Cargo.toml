@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["vendor/tinyasr"]
 
 [workspace.package]
-version = "6.1.0"
+version = "7.0.0"
 edition = "2021"
 license-file = "../LICENSE.md"
 rust-version = "1.89"

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// So long after the last word the engine is let go: its 120 MB are of more use to somebody else then.
+/// So long after the last word the engine is let go: its 57 MB are of more use to somebody else then.
 const REST: Duration = Duration::from_secs(600);
 
 /// Up to v6.0 the speech model was a download of 148 MB in the app's folder. Nothing reads it any more.

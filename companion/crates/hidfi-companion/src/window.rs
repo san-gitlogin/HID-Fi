@@ -401,7 +401,7 @@ pub struct Page {
 }
 impl Page {
     /// A new page, or one that says it has just begun: what it was sent before may have come to nobody. It gets everything again.
-    /// (2027-01-01: the first window after installing 6.1 on a slow start had no Minis, and never got them.)
+    /// (2027-01-01: the first window after installing it on a slow start had no Minis, and never got them.)
     pub fn forget(&mut self) {
         *self = Page::default();
     }

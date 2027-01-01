@@ -65,7 +65,7 @@ pub struct Word {
     pub to: f32,
 }
 
-/// The engine with its model: about 120 MB while it is loaded. Several may ask it at the same time.
+/// The engine with its model: about 57 MB while it is loaded. Several may ask it at the same time.
 pub struct Stt(Models);
 
 impl Stt {

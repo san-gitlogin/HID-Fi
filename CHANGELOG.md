@@ -7,8 +7,14 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 
 ---
 
-## v6.1 - 2027-01-01
+## v7.0 - 2027-01-02
 
+- **HID-Fi understands you much better, and everything it needs is in the app** (D-90). Speech is turned into text by TinyASR now, on your own computer, as before without any cloud. 600 requests of
+  real people, in many accents: 18 of 100 words wrong instead of 26. A part of what you said was sometimes lost without a word ("How much space is left on my disk?" became "left on my desk."); that
+  is rare now. An answer takes 25 thousandths of a second instead of 130.
+- **No download any more before you can speak.** The speech model (148 MB) was fetched at the first start; now it is part of the app and works at once, also without the internet.
+  The old one is deleted from your computer, and the app needs a fifth of the memory for speech (57 MB instead of 278), and none when nobody has spoken for ten minutes.
+- **"Hi ESP" is noticed more often, and talk that only sounds like it less often.** A request is no longer thrown away because the call itself was written down in another way.
 - **The dashboard opens quickly, also on a busy WiFi** (D-74). It goes out compressed, 192 KB instead of 628 KB, and a browser that has it only asks whether it is
   still the same. Before, every visit fetched all of it: up to 29 seconds on a full network, or not at all. HID-Fi's program is 14 % smaller with it, and updates shorter.
 - **"Blink": which one is this?** A button on every HID-Fi and every Mini in the Companion lets its light blink. A Mini in reach is told over the air, any other ESP32-C3 on

@@ -2293,14 +2293,14 @@ what was said without a word: on 300 recordings of two requests with a pause bet
 - TinyASR (Apache 2.0, Rust, no other crate) is the only speech engine. Whisper, its 13 MB of C++ and the build tools it needed are gone.
 - Its model (38 MB) is part of the app. No download, no "getting ready", nothing that another company's server can break, and the app always runs with the model it was tested with.
   The 148 MB that older versions fetched are deleted at the first start.
-- It is loaded when somebody speaks and let go after ten minutes of silence (120 MB).
+- It is loaded when somebody speaks and let go after ten minutes of silence: 57 MB, then nothing. Whisper took 278 MB, and kept them.
 - Of its English models the one its own list names is used (English, Russian, Ukrainian). Another one was better with computer voices and worse with real people: people decide.
 - Names of things, rooms and programs are handed over as words to listen for, not as a sentence. Names that do not fit change nothing.
 - At a Mini the request begins where the call ended in time, however the call was written down. Whisper's ways had to be worked around (it repeats its hint); all of that is gone.
 - The source is an exact copy at one commit (`companion/vendor/tinyasr`), never edited by hand; `companion/speech.json` names it and its models, each with its SHA-256. The crate on crates.io is not
   used: it is older and GPL. Only `hidfi-stt` knows the engine. `tools/speech.py news`, `update` and `compare` bring a newer one, and the same recordings decide whether it is better.
 - A fault in the engine ends one sentence, never the app. Models come only from the app, never from a file somebody could change (its issue 176).
-- A HID-Fi's own ear on the chip (Espressif's MultiNet) stays: TinyASR needs 120 MB of memory.
+- A HID-Fi's own ear on the chip (Espressif's MultiNet) stays: TinyASR needs more than 50 MB of memory, a HID-Fi has 8.
 
 **Guarded by:**
 - `tests/static/test_speech_engine.py::test_the_engine_is_the_copy_that_speech_json_names`
