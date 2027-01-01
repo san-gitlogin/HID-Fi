@@ -113,6 +113,28 @@ def test_heap_under_sustained_load(board, perf, request):
     assert endst.get("heap_floor", 10**9) >= 40000, f"heap floor fell to {endst.get('heap_floor')}"
 
 
+@pytest.mark.board
+@pytest.mark.slow
+def test_memory_with_a_home_and_a_look_for_updates(board, perf):
+    """As people use it: Minis in the home, the ear loaded, a secure connection open. Until 2027-01-01 (v6.0 too) 22 KB of the inner memory
+    were left then, and no test had ever looked with a home (D-88). The lowest since the start counts: the loading of the ear is in it."""
+    st = board.status()
+    if not st.get("minis"):
+        pytest.skip("needs a board with a home and a Mini in it: this is what it is about")
+    if st.get("ota_step") == "idle":
+        assert board.cmd({"cmd": "ota_check"}, "ota_check")["status"] == "ok"
+    end, steps = time.time() + 180, set()
+    while time.time() < end:
+        st = board.status()
+        steps.add(st["ota_step"])
+        if "checking" in steps and st["ota_step"] == "idle":
+            break
+        time.sleep(0.2)
+    assert "checking" in steps and st["ota_step"] == "idle", steps
+    used = max(0, 110_000 - st["heap_floor"])
+    perf.check("memory_used_at_most_with_a_home", used, "B", 60_000, detail={"floor": st["heap_floor"], "minis": st["minis"], "ota_error": st["ota_error"]})
+
+
 # ---- the host side, through the test page ------------------------------------------------------
 def _same_clock(sink):
     if sink.info().get("value") is None:

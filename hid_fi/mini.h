@@ -1476,6 +1476,7 @@ static void earLoad() {
     }
     seen.earIs = speech_chunk() < 1 || speech_chunk() > 1024 ? 4 : 5;  // 5: it listens
 }
+static volatile bool early = false;  // it is being loaded before everything else
 static void earTask(void*) {
     speech_quiet(true);
     while (!stopNow) {
@@ -1487,7 +1488,7 @@ static void earTask(void*) {
             core->ear();
             continue;
         }
-        if (seen.earIs == 0 || seen.earIs == 7) earLoad();
+        if (!early && (seen.earIs == 0 || seen.earIs == 7)) earLoad();
         if (seen.earIs != 5) vTaskDelay(pdMS_TO_TICKS(seen.earIs == 7 ? 3000 : 200));
     }
     speech_quiet(false);
@@ -1531,13 +1532,30 @@ static bool start() {
 }
 
 // ---- what hid_fi.ino calls, all from loop()'s task
+static bool homeSaved() {
+    HomeStore s;
+    uint8_t b[hm::Paired::MAX + 4];
+    return s.get(0, b, sizeof b) || s.get(1, b, sizeof b);
+}
+// Loading the ear takes, for a second, 100 KB of the inner memory. Beside WiFi that left 29 KB (every board with a home, v6.0 too). So it is
+// done while the board waits for its computer's USB and WiFi has not begun (D-88).
+static void earFirst() {
+    if (!part() || !homeSaved()) return;
+    early = true;
+    auto load = [](void*) {
+        speech_quiet(true);
+        earLoad();
+        speech_quiet(false);
+        early = false;
+        vTaskDelete(nullptr);
+    };
+    if (xTaskCreatePinnedToCore(load, "earfirst", 8192, nullptr, 1, nullptr, 0) != pdPASS) early = false;
+}
 static void begin(bool (*still)(), bool (*there)()) {
     isStill = still;
     isThere = there;
     if (!part()) return;
-    HomeStore s;
-    uint8_t b[hm::Paired::MAX + 4];
-    if (s.get(0, b, sizeof b) || s.get(1, b, sizeof b)) start();
+    if (homeSaved()) start();
 }
 // The cable. A Mini line begins with 'H', a command with '{'. Taken as it comes, never waited for: a line of 400
 // characters needs 35 ms, and the pointer does not wait that long. true: the characters were ours.

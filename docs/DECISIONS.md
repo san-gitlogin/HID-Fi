@@ -2243,3 +2243,18 @@ seven starts after that. "Has it changed?" also compared only an address, which 
 - `tests/ui/companion/test_page_begins.py::test_the_page_says_when_it_is_there`
 - `companion/crates/hidfi-companion/src/window/tests.rs::a_page_that_says_it_has_just_begun_gets_everything_again`
 - `companion/crates/hidfi-companion/src/window/tests.rs::every_change_of_the_minis_is_sent`
+
+## D-88 · 2027-01-01 · The ear is loaded before WiFi, and a secure connection takes its memory outside
+
+**Found:** the memory tests failed the first time they ran on a board with a home. One second after WiFi began, loading the speech library took 100 KB of the inner memory for a second and left 29 KB. Each
+look for updates (TLS) left 22 KB. v6.0 measures the same. Nothing crashed, but WiFi takes its buffers from the same memory; whether this is a cause of D-29 is not known.
+
+**Decided:**
+- A board with a home loads the ear while it waits 2 s for its computer's USB, before WiFi begins. Without a home nothing is loaded.
+- mbedTLS takes pieces of 1 KB and more from the PSRAM, small ones from the inner memory. If the PSRAM has none, from the inner memory as before.
+- Measured on 4C39EC with two Minis: lowest 22.5 KB before, 68 to 72 KB now. A look for updates takes 14.5 s as before (18 each; 2 first tries timed out in the first 6 with it, none in the next 12).
+
+**Guarded by:**
+- `tests/perf/test_perf.py::test_memory_with_a_home_and_a_look_for_updates`
+- `tests/static/test_inner_memory.py::test_the_ear_is_loaded_before_wifi_begins`
+- `tests/static/test_inner_memory.py::test_secure_connections_take_their_large_pieces_outside`

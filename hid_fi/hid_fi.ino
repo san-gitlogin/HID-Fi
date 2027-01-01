@@ -1561,6 +1561,7 @@ void setup() {
         agentSerial->begin(115200);
     }
     USB.begin();
+    mini::earFirst();  // needs a lot of memory for a second: before WiFi does
     delay(2000);  // PC needs time to enumerate the USB HID device
     hidReady = true;
     COM_SERIAL.println("[HID] USB HID ready (keyboard + mouse + media + system)");

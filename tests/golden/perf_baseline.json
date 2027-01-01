@@ -1,6 +1,7 @@
 {
  "mac/boot_to_banner": 3.043,
  "mac/key_to_host_p95": 9.744,
+ "mac/memory_used_at_most_with_a_home": 37504,
  "mac/os_detection": 3.146,
  "mac/pointer_to_host_p95": 9.589,
  "mac/serial_cmds_per_s": 58.813,

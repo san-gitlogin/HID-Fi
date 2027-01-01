@@ -195,6 +195,7 @@ void otaJobFields(JsonDocument& doc);
 #include <NetworkClientSecure.h>
 #include "lwip/dns.h"
 #include "lwip/tcpip.h"
+#include "mbedtls/platform.h"
 #include "mbedtls/sha256.h"
 #include "ota_verify.h"
 
@@ -704,7 +705,16 @@ static void otaWorker(void*) {
     }
 }
 
+// A secure connection takes 50 to 70 KB. The core takes them from the inner memory, which WiFi needs: on a board with Minis 22 KB were left
+// during every look for updates. The large pieces come from the 8 MB outside now (D-88); small ones stay inside, where they are quick.
+static void* tlsMemory(size_t n, size_t size) {
+    if (size && n > SIZE_MAX / size) return nullptr;
+    void* p = n * size >= 1024 ? heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : nullptr;
+    return p ? p : heap_caps_calloc(n, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
 void otaStartWorker() {
+    mbedtls_platform_set_calloc_free(tlsMemory, heap_caps_free);
     preferences.begin("ota", true);
     otaAuto = preferences.getBool("auto", true);
     otaAutoSecurity = preferences.getBool("autosec", false);

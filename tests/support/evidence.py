@@ -37,6 +37,7 @@ MUST_PASS = (
     "test_networks_rehearsed.py::test_asked_to_move_a_computer_still_there_does_not_pull_it_back",
     "test_ota_rollback.py::test_a_crash_before_the_verdict_goes_back",
     "test_perf.py::test_heap_under_sustained_load",
+    "test_perf.py::test_memory_with_a_home_and_a_look_for_updates",                                  # D-88
     "test_perf.py::test_key_to_host_latency",
     "test_perf.py::test_typing_throughput",
     "test_perf.py::test_pointer_to_host_latency",
