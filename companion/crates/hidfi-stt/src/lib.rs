@@ -147,6 +147,19 @@ fn said(mut all: Vec<Word>) -> Vec<Word> {
         l.text.truncate(t);
     }
     all.retain(|w| w.text.chars().any(char::is_alphanumeric) || w.text == "%");
+    // What a computer has is a disk, in every accent; tasks are found by this word.
+    for w in &mut all {
+        for (a, b) in [("disc", "disk"), ("Disc", "Disk")] {
+            let rest = w.text.strip_prefix(a).unwrap_or("-");
+            if rest
+                .trim_start_matches('s')
+                .chars()
+                .all(|c| ".,!?;:".contains(c))
+            {
+                w.text = format!("{b}{rest}");
+            }
+        }
+    }
     let thinks = |w: &Word| {
         let k = w.text.to_lowercase();
         let k = k.trim_matches(|c: char| !c.is_alphanumeric());
@@ -342,6 +355,9 @@ mod tests {
             ("Show me my IP address.", "Show me my IP address."),
             ("Open Safari...", "Open Safari"),
             ("Um, open it ...", "Um, open it"),
+            ("Space on my disc?", "Space on my disk?"),
+            ("Discs", "Disks"),
+            ("Discover my discount.", "Discover my discount."),
             ("Thank you.", "Thank you."),
             ("Set it to 50%.", "Set it to 50%."),
         ] {
