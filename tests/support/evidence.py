@@ -30,6 +30,7 @@ TIERS = ("static", "unit", "build", "ui", "board", "e2e", "perf")
 MUST_PASS = (
     "test_ota_drops.py::test_drops",                                        # v5.0 and before: damaged memory
     "test_ota_download.py::test_a_check_rides_out_a_wifi_blip",
+    "test_ota_download.py::test_a_cancel_is_never_forgotten_whenever_it_comes",   # up to v6.0: "stopping", and it went on
     "test_link_check_hw.py::test_a_network_dead_from_the_join_is_noticed",  # D-59
     "test_link_check_hw.py::test_a_network_that_stops_answering_is_joined_again",
     "test_http_client_order.py::test_no_connection_is_declared_after_its_http_client",

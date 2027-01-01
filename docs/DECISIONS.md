@@ -2196,3 +2196,19 @@ made sure of that. In every version since v4.7.
 - `tests/unit/test_term_wrapper.py::test_no_single_wrong_key_gets_past_the_check`
 - `tests/unit/test_term_wrapper.py::test_the_checksum_is_the_one_cksum_makes`
 - `tests/board/test_sim_contract.py::test_a_terminal_task_is_typed_as_the_model_types_it`
+
+## D-85 · 2027-01-01 · Only a new request forgets a cancel
+
+**Found:** the board test "cancel right after install" failed once on 4C39EC: HID-Fi answered "stopping" and the update went on to "ready". The update task cleared the cancel mark itself, after it had taken
+the request and written its note to flash. A cancel that came in those milliseconds was lost. In every version with updates over the air.
+
+**Decided:**
+- The mark is cleared where a check or an install is asked for, and nowhere else. A request that is cancelled before the task begins does not run.
+- The step "switching" and a cancel are decided together under one lock: a cancel either stops the update or is told "switching".
+- An install is asked for in one place, together with its step. The automatic security install did it without, and could be asked for, and downloaded, twice.
+
+**Guarded by:**
+- `tests/board/test_ota_download.py::test_a_cancel_is_never_forgotten_whenever_it_comes`
+- `tests/static/test_ota_cancel.py::test_only_a_new_request_forgets_a_cancel`
+- `tests/static/test_ota_cancel.py::test_a_request_is_asked_for_in_one_place`
+- `tests/static/test_ota_cancel.py::test_switching_and_cancelling_exclude_each_other`

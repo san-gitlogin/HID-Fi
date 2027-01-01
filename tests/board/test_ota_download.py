@@ -274,6 +274,28 @@ def test_cancel_right_after_install_withdraws_it(env):
     assert st["ota_step"] == "idle" and st["ota_error"] == "cancelled" and st["ota_slot"] == slot
 
 
+def test_a_cancel_is_never_forgotten_whenever_it_comes(env):
+    """The first half second of an install, in small steps: the task takes the request (every 0.2 s), writes its note to flash and
+    begins (the test build holds that moment open for 0.3 s: otaTestMoment). A cancel between those was answered "stopping" and forgotten, and the update went on to "ready" (4C39EC, 2027-01-01)."""
+    board = fresh(env)
+    check(board)
+    slot = board.status()["ota_slot"]
+    env["srv"].faults["chunk_delay"] = 0.05          # a forgotten cancel is seen going on, not finished in between
+    late = []
+    for ms in range(0, 500, 20):
+        assert board.cmd({"cmd": "ota_install"}, "ota_install")["status"] == "ok"
+        time.sleep(ms / 1000)
+        assert board.cmd({"cmd": "ota_cancel"}, "ota_cancel")["done"] == "stopping"
+        until = time.time() + 15
+        while (st := board.status()).get("ota_step") != "idle" and time.time() < until:
+            time.sleep(0.1)
+        if st["ota_step"] != "idle" or st["ota_error"] != "cancelled":
+            late.append((ms, st["ota_step"], st["ota_error"]))
+            _settle(board)
+        assert st["ota_slot"] == slot
+    assert not late, f"cancelled this many ms after the install, and it went on: {late}"
+
+
 def test_cancel_when_ready_switches_back(env):
     board = fresh(env)
     check(board)
@@ -463,7 +485,7 @@ def app(env):
     it computed, unpaired afterwards (the data check at the end includes pairings)."""
     from support import companion_sim as cs
     board = env["holder"].get()
-    ip = board.status()["wifi_ip"]
+    ip = wait_status(board, lambda s: s.get("wifi_connected"), 60, "the board on its network")["wifi_ip"]     # it may have just restarted
     a = cs.FakeApp(cs.RealBoardHttp(ip), name="OTA test")
     a.ip = env["srv"].url_for(ip).split("//")[1].split(":")[0]     # this computer, as the board sees it
     assert a.hello()[1].get("state") == "pending"

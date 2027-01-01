@@ -38,6 +38,8 @@ The version string reported by `{"cmd":"status"}` is `firmware`, e.g.
 - **A HID-Fi that lies in a drawer no longer costs the home network a search every five minutes for ever**: the searches get rarer, up to one an hour.
 - **HID-Fi's logo in the menu bar and the taskbar** can be seen on any background, and a light at its corner says how things are, with a colour and a shape for each state. The menu begins with a summary: each HID-Fi, and the
   Minis together, with a picture and how they are.
+- **"Cancel" right after "Install" always stops the update** (D-85). In the first moment it could be answered "Cancelled" and be forgotten: the update went on and was
+  installed at the next restart. An automatic security update is no longer downloaded twice.
 - **On Linux**, a message from another program could stop the Companion's tray (zbus and zvariant, three security notices): updated.
 
 ## v6.0 - 2026-12-31

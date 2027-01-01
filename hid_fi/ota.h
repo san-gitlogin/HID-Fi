@@ -257,6 +257,38 @@ static void otaSetError(const char* why) {
     COM_SERIAL.printf("[OTA] stopped: %s\n", why);
 }
 
+// A new request, from loop(): the one place that forgets an earlier cancel. The task must never clear it: between taking a request
+// and its first step it writes a note to flash, and a cancel that came in then was answered "stopping" and forgotten - the
+// update went on to "ready" (found on the board, 2027-01-01; tests/board/test_ota_download.py sweeps the moment).
+static void otaAskCheck() { job.cancel = false; job.reqCheck = true; }
+static void otaAskInstall() {
+    // Progress from an earlier attempt must not show as this one's (a test cancelled
+    // "too late" because of it), and the step changes the moment it is accepted.
+    job.bytes = 0;
+    job.total = job.size;
+    job.cancel = false;
+    job.step = OTA_STEP_DOWNLOADING;
+    job.reqInstall = true;
+}
+
+// Cancelled before the task began: nothing runs, and what an earlier check found stays.
+static bool otaWithdrawn() {
+    if (!job.cancel) return false;
+    otaSetError("cancelled");
+    job.step = OTA_STEP_IDLE;
+    return true;
+}
+
+// The last moment a cancel can stop an install. Decided together with otaActCancel() under otaMux: either the cancel is seen here, or
+// it is told "switching".
+static bool otaMaySwitch() {
+    xSemaphoreTake(otaMux, portMAX_DELAY);
+    bool go = !job.cancel;
+    if (go) job.step = OTA_STEP_SWITCHING;
+    xSemaphoreGive(otaMux);
+    return go;
+}
+
 static size_t otaTrustedKeys(OtaKey* out, size_t max) {
     size_t n = 0;
     for (size_t i = 0; i < OTA_RELEASE_KEY_COUNT && n < max; i++) out[n++] = OTA_RELEASE_KEYS[i];
@@ -408,7 +440,7 @@ static void otaDoCheck() {
     int slen = mlen > 0 ? otaFetch(src + "hidfi-ota.sig", (uint8_t*)sigbuf, sizeof(sigbuf) - 1) : -1;
     job.checkedOnce = true;
     job.lastCheckAt = millis();
-    if (mlen <= 0 || slen <= 0) {
+    if (mlen <= 0 || slen <= 0 || job.cancel) {
         free(man);
         otaSetError(job.cancel ? "cancelled" : "no_connection");
         job.step = OTA_STEP_IDLE;
@@ -508,7 +540,7 @@ static void otaDoInstall() {
     String url = job.source + job.imageName;
     uint32_t total = job.size;
     if (total > part->size) { otaSetError("too_big"); return; }
-    job.total = total; job.bytes = 0; job.cancel = false; job.paused = false;
+    job.total = total; job.bytes = 0; job.paused = false;
     job.step = OTA_STEP_DOWNLOADING;
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha); mbedtls_sha256_starts(&sha, 0);
@@ -604,7 +636,6 @@ static void otaDoInstall() {
     if (!ok) {
         free(buf);
         if (job.cancel) otaSetError("cancelled");
-        job.cancel = false;
         job.step = OTA_STEP_IDLE;
         return;
     }
@@ -616,13 +647,13 @@ static void otaDoInstall() {
         uint32_t n = min((uint32_t)BUF, total - off);
         if (esp_partition_read(part, off, buf, n) != ESP_OK) { free(buf); otaSetError("flash_read"); job.step = OTA_STEP_IDLE; return; }
         mbedtls_sha256_update(&sha, buf, n);
-        if (job.cancel) { free(buf); job.cancel = false; otaSetError("cancelled"); job.step = OTA_STEP_IDLE; return; }
+        if (job.cancel) { free(buf); otaSetError("cancelled"); job.step = OTA_STEP_IDLE; return; }
     }
     free(buf);
     mbedtls_sha256_finish(&sha, digest);
     mbedtls_sha256_free(&sha);
     if (!otaHexEq(digest, job.sha256)) { otaSetError("flash_verify"); job.step = OTA_STEP_IDLE; return; }
-    job.step = OTA_STEP_SWITCHING;
+    if (!otaMaySwitch()) { otaSetError("cancelled"); job.step = OTA_STEP_IDLE; return; }
     // esp_ota_set_boot_partition() checks the image itself (format, segments, its
     // own appended SHA-256) and refuses an invalid one - a fourth check.
     esp_err_t se = esp_ota_set_boot_partition(part);
@@ -655,11 +686,19 @@ static void otaNoteDownload(const String& version) {
     xSemaphoreTake(otaMux, portMAX_DELAY); ota.cut = ""; xSemaphoreGive(otaMux);
 }
 
+// Test builds only: holds the few milliseconds between taking an install and its first step open, so that a cancel lost there is lost
+// every time (at its real length 25 cancels in a row missed it).
+static void otaTestMoment() {
+#ifdef HIDFI_TEST_OTA_KEY
+    vTaskDelay(pdMS_TO_TICKS(300));
+#endif
+}
+
 static void otaWorker(void*) {
     for (;;) {
-        if (job.reqCheck) { job.reqCheck = false; job.cancel = false; otaDoCheck(); }
-        if (job.reqInstall) { job.reqInstall = false; job.cancel = false;
-                              otaNoteDownload(job.version); otaDoInstall(); otaNoteDownload(""); }
+        if (job.reqCheck) { job.reqCheck = false; if (!otaWithdrawn()) otaDoCheck(); }
+        if (job.reqInstall) { job.reqInstall = false;
+                              if (!otaWithdrawn()) { otaTestMoment(); otaNoteDownload(job.version); otaDoInstall(); otaNoteDownload(""); } }
         otaStackFree = uxTaskGetStackHighWaterMark(nullptr);
         vTaskDelay(pdMS_TO_TICKS(200));
     }
@@ -712,13 +751,13 @@ void otaService() {
     if (ota.twoSlot && !ota.pending &&
         otaShouldCheck(otaAuto, wifiConnected, onlineSince ? millis() - onlineSince : 0, job.checkedOnce,
                        millis() - job.lastCheckAt, otaBusy() || job.step == OTA_STEP_READY)) {
-        job.reqCheck = true;
+        otaAskCheck();
         job.checkedOnce = true;            // one request; the task sets the time when it ran
         job.lastCheckAt = millis();
     }
     if (job.available && job.step == OTA_STEP_IDLE && otaAutoSecurity && job.security && !job.reqInstall
         && job.error.length() == 0) {
-        job.reqInstall = true;
+        otaAskInstall();                   // the step with it: asked for twice, it was downloaded twice
     }
     if (job.step == OTA_STEP_READY &&
         otaMayApply(job.applyAsked, otaAutoSecurity, job.security,
@@ -765,7 +804,7 @@ static const char* otaActCheck() {
     xSemaphoreTake(otaMux, portMAX_DELAY); job.error = ""; xSemaphoreGive(otaMux);
     // Seen at once, not when the task picks it up: status never shows a stale step.
     job.step = OTA_STEP_CHECKING;
-    job.reqCheck = true;
+    otaAskCheck();
     return nullptr;
 }
 
@@ -777,32 +816,20 @@ static const char* otaActInstall() {
     if (otaBusy() || job.step == OTA_STEP_READY) return "busy";
     if (!job.available) return "nothing_to_install";
     xSemaphoreTake(otaMux, portMAX_DELAY); job.error = ""; xSemaphoreGive(otaMux);
-    // Progress from an earlier attempt must not show as this one's (a test cancelled
-    // "too late" because of it), and the step changes the moment it is accepted.
-    job.bytes = 0;
-    job.total = job.size;
-    job.step = OTA_STEP_DOWNLOADING;
-    job.reqInstall = true;
+    otaAskInstall();
     return nullptr;
 }
 
 // done: what cancel did - "stopping", "switched_back" or "nothing".
 static const char* otaActCancel(const char** done) {
+    // The task sees the mark at its next look, also when it has not begun yet: it ends the request as "cancelled".
+    xSemaphoreTake(otaMux, portMAX_DELAY);
     OtaCancel a = otaCancelAction(job.step);
+    if (a == OTA_CANCEL_STOP) job.cancel = true;
+    xSemaphoreGive(otaMux);
     *done = "nothing";
     if (a == OTA_CANCEL_REFUSED) return "switching";           // the 0.1 s otadata write: ask again
-    if (a == OTA_CANCEL_STOP) {
-        if (job.reqInstall || job.reqCheck) {
-            // Accepted but not started yet: withdraw it, nothing ran.
-            job.reqInstall = job.reqCheck = false;
-            job.step = OTA_STEP_IDLE;
-            xSemaphoreTake(otaMux, portMAX_DELAY); job.error = "cancelled"; xSemaphoreGive(otaMux);
-        } else {
-            job.cancel = true;
-        }
-        *done = "stopping";
-        return nullptr;
-    }
+    if (a == OTA_CANCEL_STOP) { *done = "stopping"; return nullptr; }
     if (a == OTA_CANCEL_SWITCH_BACK) {
         // Cancelling a ready update must leave no way for it to start. Choosing the
         // running slot again is not enough: IDF writes that choice as NEW, so after
